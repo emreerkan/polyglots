@@ -175,6 +175,11 @@ __( 'Read the <a href="https://example.com/docs">documentation</a>.', 'my-plugin
 sprintf( __( 'Read the %s.', 'my-plugin' ), '<a href="https://example.com/docs">' . esc_html__( 'documentation', 'my-plugin' ) . '</a>' );
 ```
 
+A string that is only a URL, such as
+`https://wordpress.org/support/article/%s/`, is not reported: it is
+translated on purpose, so a locale can link to its own site, and there is no
+markup around it to break. A URL inside a sentence still is.
+
 With `createInterpolateElement()` in JavaScript the tags are meant to be in
 the string, and translators keep them. Silence the warning there with a
 marker, or for the whole plugin in the settings file.

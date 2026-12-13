@@ -144,6 +144,16 @@ describe('markup-in-string', () => {
     expect(fires('markup-in-string', unit('See https://example.com'))).toBe(true)
     expect(fires('markup-in-string', unit('%d item', { msgidPlural: '<strong>%d</strong> items' }))).toBe(true)
   })
+  it('passes a string that is only a URL, placeholders and surrounding spaces included', () => {
+    expect(fires('markup-in-string', unit('https://wordpress.org/'))).toBe(false)
+    expect(fires('markup-in-string', unit('https://wordpress.org/support/article/%s/'))).toBe(false)
+    expect(fires('markup-in-string', unit('https://api.wordpress.org/{name}?locale=%1$s'))).toBe(false)
+    expect(fires('markup-in-string', unit(' https://wordpress.org/ '))).toBe(false)
+  })
+  it('still fires on a URL beside words, or in HTML', () => {
+    expect(fires('markup-in-string', unit('https://wordpress.org/ is the home of WordPress'))).toBe(true)
+    expect(fires('markup-in-string', unit('<a href="https://wordpress.org/">'))).toBe(true)
+  })
   it('passes comparison signs', () => {
     expect(fires('markup-in-string', unit('Use a < b'))).toBe(false)
     expect(fires('markup-in-string', unit('Value <= 5'))).toBe(false)

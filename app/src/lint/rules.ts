@@ -96,6 +96,13 @@ const referenceFile = (ref: string): string => ref.replace(/:\d+$/, '')
 
 const HTML_TAG = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/i
 const URL = /https?:\/\//i
+// A string that is only a URL is translated on purpose, so a locale can link
+// to its own site, and it has no markup around it for a translation to break.
+// It may carry placeholders, as https://wordpress.org/support/article/%s/
+// does, so anything but whitespace may follow the scheme.
+// Leaving URLs out of the rule instead would also pass a URL inside a
+// sentence, which belongs in a placeholder.
+const URL_ONLY = /^https?:\/\/\S+$/i
 
 export const RULES: readonly Rule[] = [
   {
@@ -171,7 +178,7 @@ export const RULES: readonly Rule[] = [
     id: 'markup-in-string',
     level: 'warning',
     fix: 'Keep HTML and URLs out of the string: use a placeholder and add the markup or URL in code, where a translation cannot break it.',
-    test: (unit) => forms(unit).some((t) => HTML_TAG.test(t) || URL.test(t)),
+    test: (unit) => forms(unit).some((t) => HTML_TAG.test(t) || (URL.test(t) && !URL_ONLY.test(t.trim()))),
   },
   {
     id: 'typography',
