@@ -8,7 +8,7 @@ import { runRegexOps, skippedFor, type RegexOp } from '../../rules/sandbox.js'
 import type { CustomPattern, DateTimeRules, SentenceEndRules } from '../../rules/schema.js'
 import { dateFormatProblems, isDateFormat } from './date-format.js'
 import { nameOrderProblem, type NameRules } from './name-order.js'
-import { missingPlaceholders, movedPlaceholders, placeholderKeys } from '../../draft/placeholders.js'
+import { missingPlaceholders, movedPlaceholders, placeholderKeys, placeholdersIn } from '../../draft/placeholders.js'
 import type { PluralDistribution } from '../../po/plural-forms.js'
 import {
   acronymStem,
@@ -251,16 +251,20 @@ interface PlaceholderCheck {
  *
  * A placeholder without a position takes the next argument in order, so only
  * the last of those can go: dropping the %d of "%d items in %s" leaves %s
- * printing the number. Positioned ones (%1$d) can go wherever they stand.
+ * printing the number. Nor can it go when the source writes another one the
+ * same way and the form keeps a bare copy: in "%d items and %d selected" a
+ * form's bare %d does not say which one it is, and it prints argument 1. A
+ * form that writes %1$d or %2$d says which. Positioned ones (%1$d) can go
+ * wherever they stand.
  *
- * What it cannot tell apart: two numbers of the same kind, as in "Sold %1$d
- * items in the last %2$d days", or a count and a title both written %s. Either
- * one may go there.
+ * What it cannot tell apart: two positioned numbers of the same kind, as in
+ * "Sold %1$d items in the last %2$d days". Either one may go there.
  */
 function spellsOutTheNumber(source: string, text: string): boolean {
   // Read as missingPlaceholders reads them, so an all-unnumbered source's %s is
   // the %1$s a form numbers it as.
-  const written = placeholderKeys(source).map(({ key }) => key)
+  const keys = placeholderKeys(source)
+  const written = keys.map(({ key }) => key)
   const kept = placeholderKeys(text).map(({ key }) => key)
   const lost = written.filter((placeholder) => {
     const at = kept.indexOf(placeholder)
@@ -270,6 +274,10 @@ function spellsOutTheNumber(source: string, text: string): boolean {
   })
   if (lost.length !== 1) return false
   const gone = lost[0]!
+  const { shown } = keys.find(({ key }) => key === gone)!
+  const unnumbered = shown.startsWith('%') && !/^%\d+\$/.test(shown)
+  const copies = keys.filter((ph) => ph.shown === shown).length
+  if (unnumbered && copies > 1 && placeholdersIn(text).includes(shown)) return false
   const isNumber = (placeholder: string) => placeholder.startsWith('%') && /[bdeEfFgGouxX]$/.test(placeholder)
   if (!isNumber(gone) && written.some(isNumber)) return false
   const inOrder = written.filter((placeholder) => placeholder.startsWith('%') && !/^%\d+\$/.test(placeholder))
