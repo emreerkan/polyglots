@@ -714,6 +714,36 @@ describe('glossary alternatives', () => {
     expect(glossaryRule('es', glossaryFor('es', 'dependency', 'dependiente/s'), 'Dependency', 'Dependientes')).toEqual([])
   })
 
+  it('splits a row on the Arabic comma', () => {
+    expect(glossaryAlternatives('تنسيق، أسلوب')).toEqual(['تنسيق', 'أسلوب'])
+    expect(glossaryRule('ar', glossaryFor('ar', 'style', 'تنسيق، أسلوب'), 'Responsive styles', 'تنسيقات مستجيبة')).toEqual([])
+  })
+
+  it('still flags an Arabic comma row none of whose parts is used', () => {
+    expect(glossaryRule('ar', glossaryFor('ar', 'style', 'تنسيق، أسلوب'), 'Style', 'نمط').map((f) => f.message)).toEqual([
+      'glossary term not used: "style" -> "تنسيق، أسلوب"',
+    ])
+  })
+
+  it('matches an Arabic term whatever harakat or tatweel either side carries', () => {
+    const detailed = glossaryFor('ar', 'detailed', 'مُفصَّل')
+    expect(glossaryRule('ar', detailed, 'Detailed content', 'المحتوى المفصل')).toEqual([])
+    expect(glossaryRule('ar', detailed, 'Detailed content', 'المحتوى المفصّل')).toEqual([])
+    expect(glossaryRule('ar', detailed, 'Detailed content', 'المحتوى المفـــصل')).toEqual([])
+    expect(glossaryRule('ar', glossaryFor('ar', 'free', 'مجاني'), 'Free plan', 'الخطة المجّانية')).toEqual([])
+  })
+
+  it('still flags an Arabic translation that uses another word, naming the row as stored', () => {
+    expect(glossaryRule('ar', glossaryFor('ar', 'block', 'مُكوِّن'), 'Block settings', 'إعدادات الكتلة').map((f) => f.message)).toEqual([
+      'glossary term not used: "block" -> "مُكوِّن"',
+    ])
+  })
+
+  // Devanagari vowel signs and the virama are spelling, not optional pointing.
+  it('leaves the combining marks of other scripts alone', () => {
+    expect(glossaryRule('hi', glossaryFor('hi', 'block', 'ब्लॉक'), 'Block settings', 'बलक सेटिंग्स')).toHaveLength(1)
+  })
+
   it('treats a row with no separators as before', () => {
     const glossary = glossaryFor('tr', 'sidebar', 'kenar çubuğu')
     expect(glossaryRule('tr', glossary, 'Open the sidebar', 'Kenar çubuğunu aç')).toEqual([])

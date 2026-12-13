@@ -927,11 +927,12 @@ export function glossaryKey(match: GlossaryMatch): string {
  *
  * A row's translation is a single field, and translators fill it with more
  * than one wording because GlotPress does not search it strictly: nl stores
- * "waarschuwing/waarschuwingen", tr and es list synonyms with commas, es
- * abbreviates a plural as "dependiente/s". Matched whole, such a row is found
- * in no translation at all, so the rule flagged "Noodwaarschuwing" exactly as
- * it flagged "Noodmelding", and a check that fires on the right answer teaches
- * everyone to ignore it.
+ * "waarschuwing/waarschuwingen", tr and es list synonyms with commas, ar and
+ * fa with the Arabic comma ("تنسيق، أسلوب"), es abbreviates a plural as
+ * "dependiente/s". Matched whole, such a row is found in no translation at
+ * all, so the rule flagged "Noodwaarschuwing" exactly as it flagged
+ * "Noodmelding", and a check that fires on the right answer teaches everyone
+ * to ignore it.
  *
  * Parts under three characters are dropped, the same floor glossaryMatches
  * puts on a source term: the "s" of a suffix row is not a word to look for, and
@@ -946,7 +947,7 @@ export function glossaryKey(match: GlossaryMatch): string {
  */
 export function glossaryAlternatives(translation: string): string[] {
   const parts: string[] = []
-  for (const raw of translation.split(/[/,]/)) {
+  for (const raw of translation.split(/[/,\u060C]/)) {
     const part = raw.trim().normalize('NFC')
     if ([...part].length < 3 || parts.includes(part)) continue
     parts.push(part)
@@ -954,17 +955,32 @@ export function glossaryAlternatives(translation: string): string[] {
   return parts.length > 0 ? parts : [translation]
 }
 
+// Harakat and tatweel, which Arabic script writes or leaves out as the writer
+// pleases: the ar glossary stores "مُكوِّن" for block, approved translations
+// write the same word with other marks or none, and the rule reported "block"
+// missing from 417 approved core strings that use it. Taken out only where a
+// translation is searched for a glossary term, not in comparable(), which also
+// decides whether two translations are the same wording for the memory and for
+// consistency. Named one by one rather than as every combining mark, which
+// would take the virama and vowel signs out of Devanagari, where they are
+// spelling: "बलक" is not "ब्लॉक".
+const ARABIC_POINTING = /[\u0640\u064B-\u0652\u0670]/g
+
+function glossaryComparable(value: string, locale: Locale): string {
+  return comparable(value, locale).replace(ARABIC_POINTING, '')
+}
+
 const glossary: Rule = (entry, ctx) => {
   const text = entry.msgstr.find(Boolean)
   if (!text) return []
-  const target = comparable(text, ctx.locale)
+  const target = glossaryComparable(text, ctx.locale)
 
   const missed: string[] = []
   for (const match of glossaryMatches(entry.msgid, ctx)) {
     // Shown as stored, matched by alternative: the message is what a reviewer
     // and the model read, and the GTE's own wording is the clearer of the two.
     const approved = match.translations.map((t) => comparable(t, ctx.locale))
-    const accepted = match.translations.flatMap((t) => glossaryAlternatives(t).map((a) => comparable(a, ctx.locale)))
+    const accepted = match.translations.flatMap((t) => glossaryAlternatives(t).map((a) => glossaryComparable(a, ctx.locale)))
     if (accepted.some((t) => containsTerm(target, t, ctx.profile.glossaryStemRatio))) continue
     missed.push(`"${lowerSource(match.term)}" -> ${approved.map((t) => `"${t}"`).join(' / ')}`)
   }
