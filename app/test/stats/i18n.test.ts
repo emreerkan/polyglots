@@ -92,7 +92,7 @@ describe('embedTranslations', () => {
 
 describe('the embedded translations', () => {
   it('are current with the .po files in i18n/stats', () => {
-    const files = ['tr_TR.po'].map((name) => ({ name, text: read(name) }))
+    const files = ['hi_IN.po', 'tr_TR.po'].map((name) => ({ name, text: read(name) }))
     expect(render(embedTranslations(read('stats.pot'), files))).toBe(
       readFileSync(join(import.meta.dirname, '..', '..', 'src', 'stats', 'translations-data.ts'), 'utf8'),
     )
