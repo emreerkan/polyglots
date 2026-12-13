@@ -141,7 +141,31 @@ Thank you to everyone who has improved polyglots:
   - text that differs only in Unicode encoding, such as Hindi ड़ or Bengali
     য়, compared as the same text in the glossary, memory and consistency
     checks ([#23](https://github.com/emreerkan/polyglots/issues/23),
-    [#24](https://github.com/emreerkan/polyglots/pull/24)).
+    [#24](https://github.com/emreerkan/polyglots/pull/24));
+  - a sentence's own full stop, such as Hindi `।` or Japanese `。`, ignored
+    when the memory compares translations
+    ([#31](https://github.com/emreerkan/polyglots/issues/31),
+    [#32](https://github.com/emreerkan/polyglots/pull/32));
+  - a bare letter in a rules-file literal no longer matching the same letter
+    with a nukta ([#40](https://github.com/emreerkan/polyglots/issues/40),
+    [#41](https://github.com/emreerkan/polyglots/pull/41));
+  - plural forms checked against the numbers their plural formula gives them,
+    so a form that serves only one number may say it in words
+    ([#45](https://github.com/emreerkan/polyglots/issues/45),
+    [#46](https://github.com/emreerkan/polyglots/pull/46));
+  - a plural form for one number that keeps one of two identical unnumbered
+    placeholders, as in `%d items and %d selected`, reported as an error, as
+    GlotPress does ([#71](https://github.com/emreerkan/polyglots/issues/71),
+    [#72](https://github.com/emreerkan/polyglots/pull/72));
+  - glossary rows split on the Arabic comma, and Arabic-script terms found
+    whatever harakat or tatweel they carry
+    ([#74](https://github.com/emreerkan/polyglots/issues/74),
+    [#75](https://github.com/emreerkan/polyglots/pull/75));
+  - `lint` no longer reporting `N/A` and date formats such as `g:i a` as
+    sentence fragments ([#76](https://github.com/emreerkan/polyglots/issues/76),
+    [#77](https://github.com/emreerkan/polyglots/pull/77));
+  - a Hindi translation of the statistics page
+    ([#78](https://github.com/emreerkan/polyglots/pull/78)).
 
 ## License
 
