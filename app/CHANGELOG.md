@@ -24,6 +24,7 @@ Entries say what changed. For why and how, read the commit.
 - The glossary rule splits a row's synonyms on the Arabic comma, and finds a term whatever harakat or tatweel either side carries.
 - The date-format check no longer reports letters of other scripts, such as Thai or Tibetan, as unknown PHP date letters: PHP prints them as they are. `rules check` accepts such formats too.
 - `lint` no longer reports strings made only of single letters, such as `N/A` or the date format `g:i a`, as sentence fragments.
+- `lint` no longer reports a string that is only a URL, such as `https://wordpress.org/download/releases/%s/`, under `markup-in-string`.
 
 ## [1.7.0] - 2026-11-11
 
