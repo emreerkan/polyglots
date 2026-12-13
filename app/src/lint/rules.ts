@@ -99,10 +99,13 @@ const URL = /https?:\/\//i
 // A string that is only a URL is translated on purpose, so a locale can link
 // to its own site, and it has no markup around it for a translation to break.
 // It may carry placeholders, as https://wordpress.org/support/article/%s/
-// does, so anything but whitespace may follow the scheme.
+// does, so anything a URL can hold may follow the scheme. Not a quote or an
+// angle bracket: https://wordpress.org/%s">link is one half of a split link,
+// the markup this rule is for. printfPlaceholders ends a URL at the same
+// characters.
 // Leaving URLs out of the rule instead would also pass a URL inside a
 // sentence, which belongs in a placeholder.
-const URL_ONLY = /^https?:\/\/\S+$/i
+const URL_ONLY = /^https?:\/\/[^\s"'<>]+$/i
 
 export const RULES: readonly Rule[] = [
   {
