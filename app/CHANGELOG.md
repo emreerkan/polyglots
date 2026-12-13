@@ -10,6 +10,8 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-13
+
 ### Added
 
 - The stats page is available in Hindi.
