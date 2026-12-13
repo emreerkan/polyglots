@@ -77,6 +77,11 @@ function endsOnJoiningWord(text: string): boolean {
   if (!m) return false
   const last = m[1]!.toLowerCase()
   if (!JOINING_WORDS.has(last)) return false
+  // "N/A" and date formats such as "g:i a" are single letters throughout:
+  // their last "a" is a letter or PHP's am/pm code, not the article.
+  // Taking "a" off the list instead would also pass "Select a", which is a
+  // fragment.
+  if (text.match(/\p{L}+/gu)!.every((word) => word.length === 1)) return false
   // "Add-on", "Opt-in", "Built-in": one hyphenated word, not a fragment.
   if (text[m.index - 1] === '-') return false
   const previous = /([\p{L}']+)$/u.exec(text.slice(0, m.index).trimEnd())?.[1]?.toLowerCase()
