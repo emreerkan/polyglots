@@ -73,6 +73,38 @@ function letters(value: string): string[] {
 
 const has = (found: readonly string[], set: string) => found.some((c) => set.includes(c))
 
+// PHP's date(), and wp_date before it, walk the format a byte at a time and
+// know only ASCII letters as codes; every other character is printed as it
+// is. th writes "G:i น." and bo "Y ལོའི་ཟླ n ཚེས j ཉིན།" in approved core,
+// and both were reported as unknown letters, which made `rules check` refuse
+// them too. A format spelled out in another script ("एफ जे, वाई") still loses
+// its year, month and day, and is reported for that.
+const ASCII_LETTER = /[A-Za-z]/
+const LATIN_NOT_ASCII = /(?![A-Za-z])\p{Script=Latin}/u
+
+/**
+ * The words left unescaped in a translated format, each named whole.
+ *
+ * A Latin word is text however it mixes ASCII and other letters: Turkish
+ * "yılı" prints a year and a weekday around its two ı. Letters of another
+ * script are printed as they are, so they end a run rather than join it: in
+ * th "lที่" the l is the weekday glued to the word for "on", and only a run
+ * of two or more ASCII letters with one PHP does not know is still a word.
+ */
+function textWords(t: string): string[] {
+  const words = new Set<string>()
+  for (const run of t.replace(/\\./g, ' ').match(/\p{L}[\p{L}\p{M}]*/gu) ?? []) {
+    if (ASCII_LETTER.test(run) && LATIN_NOT_ASCII.test(run)) {
+      words.add(run)
+      continue
+    }
+    for (const ascii of run.match(/[A-Za-z]{2,}/g) ?? []) {
+      if ([...ascii].some((c) => !FORMAT_LETTERS.has(c))) words.add(ascii)
+    }
+  }
+  return [...words]
+}
+
 /**
  * Whether a source string is a PHP date format.
  *
@@ -120,7 +152,7 @@ export function dateFormatProblems(source: string, translation: string, rules?: 
   // A word left in the format, such as Turkish "yılı" after the year: its
   // PHP letters print a year and a weekday, so naming only the ı would leave
   // the person fixing it with a format that still prints nonsense.
-  const words = [...new Set(t.replace(/\\./g, ' ').match(/\p{L}{2,}/gu) ?? [])].filter((w) => [...w].some((c) => !FORMAT_LETTERS.has(c)))
+  const words = textWords(t)
   for (const word of words) {
     problems.push({
       severity: 'error',
@@ -128,7 +160,7 @@ export function dateFormatProblems(source: string, translation: string, rules?: 
     })
   }
   const inWords = new Set(words.flatMap((w) => [...w]))
-  const unknown = [...new Set(to.filter((c) => !FORMAT_LETTERS.has(c) && !inWords.has(c)))]
+  const unknown = [...new Set(to.filter((c) => ASCII_LETTER.test(c) && !FORMAT_LETTERS.has(c) && !inWords.has(c)))]
   if (unknown.length > 0) {
     problems.push({
       severity: 'error',
@@ -207,5 +239,5 @@ export function dateTimeInstruction(rules: DateTimeRules | undefined, language: 
   const style = clock && order ? `${clock} and ${order}.` : clock ? `${clock}.` : order ? `${language} ${order}.` : ''
   const formats = Object.entries(rules.formats ?? {})
   const examples = formats.length === 0 ? '' : ` Its usual formats: ${formats.map(([from, to]) => `"${from}" → "${to}"`).join(', ')}. Rearrange a longer format the same way.`
-  return `- Dates and times: a source that is a PHP date format (such as "F j, Y" or "g:i a", where each letter prints a part of the date) must stay one, with only letters PHP knows and any letter meant as text escaped with a backslash.${style ? ` ${style}` : ''}${examples}\n`
+  return `- Dates and times: a source that is a PHP date format (such as "F j, Y" or "g:i a", where each letter prints a part of the date) must stay one. Only ASCII letters are format codes: each must be one PHP knows, and an ASCII letter meant as text is escaped with a backslash; letters of other scripts print as they are.${style ? ` ${style}` : ''}${examples}\n`
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { dateFormatProblems, isDateFormat, type DateTimeRules } from '../../src/audit/rules/date-format.js'
+import { dateFormatProblems, dateTimeInstruction, isDateFormat, type DateTimeRules } from '../../src/audit/rules/date-format.js'
 
 // Every PHP date format polyglots-data's analyzer found in the tr_TR and
 // nl_NL memories (core and the locale projects), with what it found wrong.
@@ -122,6 +122,27 @@ describe('dateFormatProblems', () => {
     expect(only('j F Y', 'j F Y yılı')).toContainEqual(['error', expect.stringContaining('"yılı"')])
   })
 
+  // PHP reads the format a byte at a time and knows only ASCII letters as
+  // codes: approved th and bo core formats print their own letters as they are.
+  it('leaves letters of other scripts alone, which PHP prints as they are', () => {
+    expect(only('g:i a', 'G:i น.')).toEqual([])
+    expect(only('F j, Y', 'Y ལོའི་ཟླ n ཚེས j ཉིན།')).toEqual([])
+    expect(only('l, M j, Y', 'lที่ j F Y')).toEqual([])
+  })
+
+  it('still reports a format spelled out in another script by the parts it lost', () => {
+    expect(only('F j, Y', 'एफ जे, वाई')).toEqual([
+      ['error', expect.stringContaining('year')],
+      ['error', expect.stringContaining('month')],
+      ['error', expect.stringContaining('day')],
+    ])
+    expect(only('Y', 'ལོ།')).toEqual([['error', expect.stringContaining('year')]])
+  })
+
+  it('still reports an ASCII letter PHP does not know, beside text of another script', () => {
+    expect(only('g:i a', 'G:i Jน.')).toContainEqual(['error', expect.stringContaining('"J" is not a PHP date letter')])
+  })
+
   it('takes escaped text as text', () => {
     expect(only('j F Y \\a\\t G:i', 'j F Y \\o\\m G:i')).toEqual([])
   })
@@ -173,5 +194,14 @@ describe('dateFormatProblems', () => {
     it('says nothing about a 12-hour locale’s am and pm', () => {
       expect(only('g:i a', 'g:i a', { clock: '12h' })).toEqual([])
     })
+  })
+})
+
+describe('dateTimeInstruction', () => {
+  // The prompt must not teach the model to escape what PHP prints as it is.
+  it('tells the model that only ASCII letters are codes and other scripts print as they are', () => {
+    const line = dateTimeInstruction({ clock: '24h', formats: { 'g:i a': 'G:i น.' } }, 'Thai')
+    expect(line).toContain('Only ASCII letters are format codes')
+    expect(line).toContain('letters of other scripts print as they are')
   })
 })

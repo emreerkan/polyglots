@@ -14,10 +14,15 @@ Entries say what changed. For why and how, read the commit.
 
 - The stats page is available in Hindi.
 
+### Changed
+
+- The review and translate prompts say that only ASCII letters are PHP date codes. Locales whose rules file has a `dateTime` section re-review and redraft once, as their cached verdicts and drafts are pruned.
+
 ### Fixed
 
 - Review's placeholder check no longer lets a form for a single number drop one of two identical unnumbered placeholders and keep the other unnumbered, as in `%d items and %d selected`.
 - The glossary rule splits a row's synonyms on the Arabic comma, and finds a term whatever harakat or tatweel either side carries.
+- The date-format check no longer reports letters of other scripts, such as Thai or Tibetan, as unknown PHP date letters: PHP prints them as they are. `rules check` accepts such formats too.
 - `lint` no longer reports strings made only of single letters, such as `N/A` or the date format `g:i a`, as sentence fragments.
 
 ## [1.7.0] - 2026-11-11
