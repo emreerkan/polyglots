@@ -85,6 +85,7 @@ problems that need your judgement.
 | `same-text-different-use` | warning | A short string used in several files, with no context |
 | `markup-in-string` | warning | HTML or a URL inside the string |
 | `typography` | warning | Three full stops for an ellipsis, or a double space |
+| `count-without-plural` | warning | A number that counts something, in a string with no plural form |
 
 ### `translators-comment`
 
@@ -182,6 +183,57 @@ marker, or for the whole plugin in the settings file.
 ### `typography`
 
 Use `…` instead of `...`, and one space between words.
+
+### `count-without-plural`
+
+```php
+// Bad: "1 errors". Polish and Russian need one form for 2 and another for 5.
+printf( __( '%d errors', 'my-plugin' ), $count );
+
+// Good
+/* translators: %d: number of errors */
+printf( _n( '%d error', '%d errors', $count, 'my-plugin' ), $count );
+```
+
+Even `%d selected`, with one form in English, needs plural forms in Polish
+or Russian. Two `__()` strings picked in code, `%d error` when the count is
+1 and `%d errors` otherwise, are found too: they give those languages two
+forms where they need three or more.
+
+Found: `%d`, `%u` or `%1$d` followed by a word, at the start of the string,
+after punctuation, or after a word that leads into a count, such as `of`,
+`than`, `have` or a verb ending in -ed or -ing (`Removed %d files`,
+`Displaying %d themes`). A `%s` is not read as a number, even when it holds
+one, because most `%s` are names.
+
+Not found:
+
+- Ids: `#%d`, `No. %d`, and a number right after a noun, as in
+  `Comment %d does not exist`.
+- Positions: `Step %d`, `%1$d of %2$d`. `%1$d of %2$d items` counts the
+  items, and is found.
+- Percentages: `%d%%`.
+- Unit abbreviations, which do not change with the number: `%d px`,
+  `%d MB`, `%d ms` and the like.
+- Years: `© %d`, `Copyright %d`.
+- A number with no word after it: `Items found: %d`.
+
+Where `_n()` cannot be used, silence the warning. WordPress core passes
+moment.js its relative times as plain strings, which leaves `_n()` no count
+to choose by, so core's settings file would list them:
+
+```json
+{
+  "ignore": [
+    { "rule": "count-without-plural", "msgid": "%d seconds" },
+    { "rule": "count-without-plural", "msgid": "%d minutes" },
+    { "rule": "count-without-plural", "msgid": "%d hours" },
+    { "rule": "count-without-plural", "msgid": "%d days" },
+    { "rule": "count-without-plural", "msgid": "%d months" },
+    { "rule": "count-without-plural", "msgid": "%d years" }
+  ]
+}
+```
 
 ## Silencing a warning
 

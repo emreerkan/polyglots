@@ -13,9 +13,9 @@ const fires = (id: RuleId, u: TranslationUnit): boolean => RULES.find((r) => r.i
 const noted = ['translators: %s: a name']
 
 describe('RULES', () => {
-  it('lists the four certain rules as errors and the five heuristics as warnings, in RULE_IDS order', () => {
+  it('lists the four certain rules as errors and the six heuristics as warnings, in RULE_IDS order', () => {
     expect(RULES.map((r) => r.id)).toEqual([...RULE_IDS])
-    expect(RULES.map((r) => r.level)).toEqual(['error', 'error', 'error', 'error', 'warning', 'warning', 'warning', 'warning', 'warning'])
+    expect(RULES.map((r) => r.level)).toEqual(['error', 'error', 'error', 'error', 'warning', 'warning', 'warning', 'warning', 'warning', 'warning'])
     for (const r of RULES) expect(r.fix.length).toBeGreaterThan(20)
   })
 })
@@ -204,5 +204,48 @@ describe('placeholders inside URLs', () => {
     expect(printfPlaceholders('Visit https://wordpress.org/plugins/%s/ now')).toEqual(['%s'])
     expect(printfPlaceholders('See https://%1$s/wp-admin')).toEqual(['%1$s'])
     expect(printfPlaceholders('Docs at https://x.com/?p=%d.')).toEqual(['%d'])
+  })
+})
+
+// #76: a number in a string with no plural form reads "1 items", and in
+// Polish or Russian even "%d selected" changes with the number.
+describe('count-without-plural', () => {
+  const counts = (msgid: string, extra: Partial<TranslationUnit> = {}): boolean =>
+    fires('count-without-plural', unit(msgid, { comments: noted, ...extra }))
+  it('fires on a number followed by the words it counts', () => {
+    for (const text of ['%d items selected', '%d selected', '%d error', '%d Search Results Found', '%d WordPress Update', '(%d payments)', '%1$d / %2$d points']) {
+      expect(counts(text), text).toBe(true)
+    }
+  })
+  it('fires after a word that leads into a count', () => {
+    for (const text of ['Displaying %d themes', 'must all be shorter than %1$d bytes.', 'image size of %d pixels', 'Removed %d notifications.', 'Delete %d items?', 'between %1$d and %2$d days', '%1$d of %2$d items', '(%1$d x %2$d pixels)']) {
+      expect(counts(text), text).toBe(true)
+    }
+  })
+  it('passes a plural entry and a string with no integer placeholder', () => {
+    expect(counts('%d item', { msgidPlural: '%d items' })).toBe(false)
+    expect(counts('%s items')).toBe(false)
+    expect(counts('%.1f items')).toBe(false)
+    expect(counts('5 items')).toBe(false)
+  })
+  it('passes percentages, unit abbreviations and years', () => {
+    for (const text of ['%d%%', '%d%% complete', '%d px', 'Width: %d px wide', '%d MB', 'Up to %d KB', 'Opens at %d am', '%d ms', 'Quoted %d min ago', '© %d', '© %d Acme Inc.', '&copy; %1$d %2$s', 'Copyright %d Acme']) {
+      expect(counts(text), text).toBe(false)
+    }
+  })
+  it('passes ids', () => {
+    for (const text of ['#%d', '#%d (no title)', 'Email #%1$d to user #%2$d triggered by %3$s', 'ID %d does not exist', 'Comment %d does not exist', 'Customer %d created successfully', 'No. %d selected']) {
+      expect(counts(text), text).toBe(false)
+    }
+  })
+  it('passes positions and ranges', () => {
+    for (const text of ['Step %d settings', 'Page %1$d of %2$d', '%1$d of %2$d', 'Item %1$d of %2$d', '%1$d out of 5', 'Use %1$d to %2$d', '%1$d x %2$d', 'Must be %d or more.']) {
+      expect(counts(text), text).toBe(false)
+    }
+  })
+  it('passes a number followed by a word that is not what it counts', () => {
+    for (const text of ['%1$d is a refund order.', '+%d this period', 'charged %2$d against a cycle price', 'Defaults to %1$d, or to %2$d when a list is given.', 'Number of items found: %d', 'Invalid API response code (%d).']) {
+      expect(counts(text), text).toBe(false)
+    }
   })
 })

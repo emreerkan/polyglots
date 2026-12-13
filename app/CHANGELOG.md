@@ -13,6 +13,7 @@ Entries say what changed. For why and how, read the commit.
 ### Added
 
 - The stats page is available in Hindi.
+- `lint` warns about a number that counts something in a string with no plural form, such as `%d items` in `__()` (`count-without-plural`).
 
 ### Changed
 
