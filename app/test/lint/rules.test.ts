@@ -95,6 +95,12 @@ describe('concatenation', () => {
     expect(fires('concatenation', unit('Posted by'))).toBe(true)
     expect(fires('concatenation', unit('Read more of'))).toBe(true)
     expect(fires('concatenation', unit('Or'))).toBe(true)
+    expect(fires('concatenation', unit('Select a'))).toBe(true)
+  })
+  it('passes single letters throughout, where the last "a" is not the article', () => {
+    expect(fires('concatenation', unit('N/A'))).toBe(false)
+    expect(fires('concatenation', unit('g:i a'))).toBe(false)
+    expect(fires('concatenation', unit('F j, Y g:i a'))).toBe(false)
   })
   it('fires on punctuation or symbols only', () => {
     expect(fires('concatenation', unit(':'))).toBe(true)
