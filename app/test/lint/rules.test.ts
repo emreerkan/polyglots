@@ -154,6 +154,11 @@ describe('markup-in-string', () => {
     expect(fires('markup-in-string', unit('https://wordpress.org/ is the home of WordPress'))).toBe(true)
     expect(fires('markup-in-string', unit('<a href="https://wordpress.org/">'))).toBe(true)
   })
+  it('still fires on a URL that runs into a quote or an angle bracket, as a split link does', () => {
+    expect(fires('markup-in-string', unit('https://wordpress.org/%s">link'))).toBe(true)
+    expect(fires('markup-in-string', unit("https://wordpress.org/' target='_blank"))).toBe(true)
+    expect(fires('markup-in-string', unit('https://wordpress.org/>'))).toBe(true)
+  })
   it('passes comparison signs', () => {
     expect(fires('markup-in-string', unit('Use a < b'))).toBe(false)
     expect(fires('markup-in-string', unit('Value <= 5'))).toBe(false)
