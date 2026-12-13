@@ -17,6 +17,7 @@ export const RULE_IDS = [
   'same-text-different-use',
   'markup-in-string',
   'typography',
+  'count-without-plural',
 ] as const
 
 export type RuleId = (typeof RULE_IDS)[number]
@@ -91,6 +92,58 @@ function endsOnJoiningWord(text: string): boolean {
 
 const isAmbiguousWord = (unit: TranslationUnit): boolean =>
   unit.msgctxt === undefined && AMBIGUOUS_WORDS.has(unit.msgid.trim().toLowerCase())
+
+// The word right after the number is what it counts; with none, as in
+// "Items found: %d", nothing changes with it. Words that cannot be counted
+// come after a position ("%1$d of %2$d"), a range ("%d or more",
+// "%1$d x %2$d") or an id that starts a sentence ("%1$d is a refund order").
+const NOT_COUNTED = new Set([
+  'of', 'out', 'to', 'and', 'or', 'x', 'by', 'in', 'on', 'at', 'for', 'from', 'with', 'within', 'without', 'per', 'than',
+  'as', 'below', 'above', 'under', 'over', 'into', 'until', 'since', 'after', 'before', 'via', 'against', 'across',
+  'through', 'during', 'when', 'while', 'is', 'are', 'was', 'were', 'be', 'been', 'has', 'have', 'had', 'will', 'can',
+  'must', 'does', 'the', 'a', 'an', 'this', 'that', 'these', 'those', 'more', 'less', 'fewer',
+])
+// Abbreviations do not change with the number in the languages that need
+// plural forms ("5 MB" in Russian and Polish too), so "%d px" is fine. Units,
+// and am and pm after an hour.
+const UNITS = new Set([
+  'px', 'em', 'rem', 'pt', 'vw', 'vh', 'dpi', 'ppi', 'fps', 'b', 'kb', 'mb', 'gb', 'tb', 'kib', 'mib', 'gib', 'kbps', 'mbps',
+  'ms', 's', 'sec', 'min', 'h', 'hr', 'hz', 'khz', 'mhz', 'ghz', 'mm', 'cm', 'm', 'km', 'mg', 'g', 'kg', 'lb', 'oz', 'ft', 'k',
+  'am', 'pm',
+])
+// A number after a noun names something by its number ("Comment %d does not
+// exist", "Step %d of %d"), and a list of such nouns would never end: any
+// object a plugin stores has an id. So a number after a word counts only
+// when that word leads into a count: these, the verbs that ask for an action
+// on several items, and verbs and adverbs ending in -ed, -ing or -ly
+// ("Removed %d", "Displaying %d", "Currently %d"). Three letters before the
+// ending, so "Ring %d" and "July %d" are not read as one.
+const LEADS_INTO_COUNT = new Set([
+  'of', 'than', 'in', 'for', 'with', 'within', 'after', 'about', 'over', 'under', 'at', 'to', 'except', 'between', 'and',
+  'or', 'x', 'all', 'least', 'most', 'only', 'just', 'every', 'first', 'total', 'maximum', 'minimum', 'max', 'min', 'have',
+  'has', 'had', 'is', 'are', 'was', 'were', 'be', 'been', 'now', 'show', 'hide', 'select', 'remove', 'delete', 'sync',
+])
+
+function countsWithoutPlural(text: string): boolean {
+  // %% first, so "%d%%" is a percentage and "%%d" is not a placeholder.
+  const masked = text.replaceAll('%%', '\0\0')
+  for (const m of masked.matchAll(new RegExp(PRINTF_PLACEHOLDER, 'g'))) {
+    // Only the integer conversions. A count passed through
+    // number_format_i18n() is a %s and is missed, but reading %s as a number
+    // would flag "%s settings" where %s is a plugin's name, and most %s are
+    // names.
+    if (!/[du]$/.test(m[0])) continue
+    const counted = /^\s+(\p{L}+)/u.exec(masked.slice(m.index + m[0].length))?.[1]?.toLowerCase()
+    if (counted === undefined || NOT_COUNTED.has(counted) || UNITS.has(counted)) continue
+    const before = masked.slice(0, m.index).trimEnd()
+    // An id ("#%d", "No. %d") or a year ("© %d", "Copyright %d").
+    if (/(?:#|№|\bno\.|©|&copy;|\bcopyright)$/i.test(before)) continue
+    // A placeholder before the number ("%1$s %2$d") is not a word.
+    const word = /(?<![%$\d\p{L}])\p{L}+$/u.exec(before)?.[0]?.toLowerCase()
+    if (word === undefined || LEADS_INTO_COUNT.has(word) || /.{3}(?:ed|ing|ly)$/.test(word)) return true
+  }
+  return false
+}
 
 const referenceFile = (ref: string): string => ref.replace(/:\d+$/, '')
 
@@ -192,5 +245,11 @@ export const RULES: readonly Rule[] = [
     level: 'warning',
     fix: 'Use the ellipsis character … instead of three full stops, and one space between words.',
     test: (unit) => forms(unit).some((t) => t.includes('...') || /\S {2,}\S/.test(t)),
+  },
+  {
+    id: 'count-without-plural',
+    level: 'warning',
+    fix: 'Use _n() when the number counts something: the words beside it change with the number in many languages, often in more than two forms, and even where English has one form, as in "%d selected".',
+    test: (unit) => unit.msgidPlural === undefined && countsWithoutPlural(unit.msgid),
   },
 ]
