@@ -100,6 +100,23 @@ printf( __( 'Hello %s', 'my-plugin' ), $name );
 The comment must be directly above the call, with nothing between, or
 make-pot does not carry it into the `.pot`.
 
+```php
+// Bad: the comment is above sprintf(, not the line above __(), so make-pot
+// drops it.
+/* translators: %s: the customer's first name */
+$greeting = sprintf(
+  __( 'Hello %s', 'my-plugin' ),
+  $name
+);
+
+// Bad: the comments are before the ternary's ? and :, so make-pot drops them.
+$greeting = $is_new
+  /* translators: %s: the customer's first name */
+  ? sprintf( __( 'Welcome, %s', 'my-plugin' ), $name )
+  /* translators: %s: the customer's first name */
+  : sprintf( __( 'Welcome back, %s', 'my-plugin' ), $name );
+```
+
 ### `unordered-placeholders`
 
 ```php

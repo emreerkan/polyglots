@@ -111,7 +111,11 @@ export const RULES: readonly Rule[] = [
   {
     id: 'translators-comment',
     level: 'error',
-    fix: 'Add a /* translators: */ comment directly above the call, saying what each placeholder stands for.',
+    // "Add a comment" read as a false positive to a developer whose comment
+    // sits above sprintf( or before a ternary's ?, where make-pot drops it.
+    // Reading the source to tell a dropped comment from a missing one was the
+    // alternative; naming where make-pot looks covers both in one sentence.
+    fix: "Put a /* translators: */ comment on the line directly above the __() call itself, saying what each placeholder stands for; make-pot does not carry one that sits above an outer sprintf() or before a ternary's ? or :.",
     test: (unit) =>
       forms(unit).some((t) => printfPlaceholders(t).length > 0) &&
       !unit.comments.some((c) => /^\s*translators:/i.test(c)),
