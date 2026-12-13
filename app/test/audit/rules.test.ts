@@ -261,6 +261,32 @@ describe('placeholder rule on plural forms', () => {
     ])
   })
 
+  // Two unnumbered placeholders written the same way look alike: a bare copy
+  // left in the form does not say which one it is, and it prints argument 1.
+  it('does not let a form for one drop one of two identical unnumbered placeholders', () => {
+    const plural = { msgidPlural: '%d items and %d selected' }
+    const drop = (one: string) =>
+      placeholderFindings('de', 'nplurals=2; plural=n != 1;', 2, entry('%d item and %d selected', [one, '%d Elemente, %d ausgewählt'], plural))
+    expect(drop('Ein Element, %d ausgewählt')).toEqual(['error: translation is missing placeholder(s) %d'])
+    // A form that numbers the one it kept says which argument it means.
+    expect(drop('Ein Element, %2$d ausgewählt')).toEqual([glotpress('%d', 0)])
+    expect(drop('%1$d Element, eins ausgewählt')).toEqual([glotpress('%d', 0)])
+    const e = entry('%s item in %s', ['لا عناصر في %s', 'عنصر واحد في %s', 'عنصران في %s', '%s عناصر في %s', '%s عنصرًا في %s', '%s عنصر في %s'], {
+      msgidPlural: '%s items in %s',
+    })
+    expect(placeholderFindings('ar', ARABIC, 6, e)).toEqual(['error: translation is missing placeholder(s) %s'])
+    // Beside %1$d, the source's one bare %d is the same argument, so the form's %d is not ambiguous.
+    const total = entry('%d item (%1$d total)', ['Ein Element (%d insgesamt)', '%d Elemente (%1$d insgesamt)'], {
+      msgidPlural: '%d items (%1$d total)',
+    })
+    expect(placeholderFindings('de', 'nplurals=2; plural=n != 1;', 2, total)).toEqual([glotpress('%d', 0)])
+    // Both copies of a brace placeholder print the same value.
+    const brace = entry('{count} item ({count} new)', ['Ein Element ({count} neu)', '{count} Elemente ({count} neu)'], {
+      msgidPlural: '{count} items ({count} new)',
+    })
+    expect(placeholderFindings('de', 'nplurals=2; plural=n != 1;', 2, brace)).toEqual([glotpress('{count}', 0)])
+  })
+
   it('does not let the form for one drop the title with the count', () => {
     const e = entry('%1$s response to %2$s', ['תגובה אחת', '%1$s תגובות על %2$s'], {
       msgidPlural: '%1$s responses to %2$s',
