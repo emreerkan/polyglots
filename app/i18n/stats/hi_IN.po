@@ -1,0 +1,585 @@
+# Hindi strings of the polyglots stats page.
+# Terms follow the hi glossary on translate.wordpress.org and the hi_IN style
+# guide (https://hi.wordpress.org/team/handbook/style-guide/): वर्डप्रेस for
+# WordPress, AI and polyglots in Latin script, Western digits, and the danda
+# where the English ends with a full stop.
+msgid ""
+msgstr ""
+"Project-Id-Version: polyglots stats\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: hi\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgctxt "title"
+msgid "Review statistics"
+msgstr "समीक्षा के आँकड़े"
+
+msgctxt "generated"
+msgid "generated"
+msgstr "जनरेट किया गया"
+
+msgctxt "rangeTo"
+msgid "to"
+msgstr "–"
+
+msgctxt "noneYet"
+msgid "No finished reviews recorded yet."
+msgstr "अभी तक कोई पूरी हुई समीक्षा दर्ज नहीं है।"
+
+msgctxt "submissions"
+msgid "submissions reviewed"
+msgstr "समीक्षा किए गए सबमिशन"
+
+msgctxt "entries"
+msgid "entries"
+msgstr "प्रविष्टियाँ"
+
+msgctxt "flagged"
+msgid "flagged"
+msgstr "फ़्लैग की गईं"
+
+msgctxt "repaired"
+msgid "repaired automatically"
+msgstr "अपने आप ठीक की गईं"
+
+msgctxt "turnaround"
+msgid "median turnaround"
+msgstr "माध्यिका समय"
+
+msgctxt "weeklyHeading"
+msgid "Entries reviewed, by week"
+msgstr "हर सप्ताह समीक्षा की गई प्रविष्टियाँ"
+
+msgctxt "peak"
+msgid "peak"
+msgstr "सबसे ज़्यादा"
+
+msgctxt "donutHeading"
+msgid "What gets flagged"
+msgstr "क्या-क्या फ़्लैग होता है"
+
+msgctxt "projectHeading"
+msgid "By project"
+msgstr "प्रोजेक्ट के अनुसार"
+
+msgctxt "colProject"
+msgid "Project"
+msgstr "प्रोजेक्ट"
+
+msgctxt "colSubmissions"
+msgid "Submissions"
+msgstr "सबमिशन"
+
+msgctxt "colEntries"
+msgid "Entries"
+msgstr "प्रविष्टियाँ"
+
+msgctxt "colFlagged"
+msgid "Flagged"
+msgstr "फ़्लैग की गईं"
+
+msgctxt "colRate"
+msgid "Rate"
+msgstr "दर"
+
+msgctxt "emptyBody"
+msgid "No finished reviews have been recorded yet. Run a review over a submission and its totals will appear here."
+msgstr "अभी तक कोई पूरी हुई समीक्षा दर्ज नहीं हुई है। किसी सबमिशन की समीक्षा चलाएँ, उसके कुल आँकड़े यहाँ दिखाई देंगे।"
+
+msgctxt "caveat"
+msgid "“Flagged” counts entries polyglots raised for a human to look at: a mix of mechanical faults and judgement calls. It measures what this tool flags, not the quality of anyone’s work, and a flag is not a judgement about the contributor who submitted it."
+msgstr "“फ़्लैग की गईं” में वे प्रविष्टियाँ गिनी जाती हैं जिन्हें polyglots ने किसी व्यक्ति के देखने के लिए आगे रखा: इनमें कुछ यांत्रिक ग़लतियाँ होती हैं और कुछ ऐसी बातें जिन पर राय बनानी पड़ती है। यह गिनती बताती है कि यह टूल क्या फ़्लैग करता है, किसी के काम की गुणवत्ता नहीं। फ़्लैग उस योगदानकर्ता के बारे में कोई फ़ैसला नहीं है जिसने इसे सबमिट किया।"
+
+msgctxt "incompleteOne"
+msgid "review did not finish and contributed nothing to these totals."
+msgstr "समीक्षा पूरी नहीं हुई और इन कुल आँकड़ों में उसका कुछ भी नहीं जुड़ा।"
+
+msgctxt "incompleteMany"
+msgid "reviews did not finish and contributed nothing to these totals."
+msgstr "समीक्षाएँ पूरी नहीं हुईं और इन कुल आँकड़ों में उनका कुछ भी नहीं जुड़ा।"
+
+msgctxt "translateHeading"
+msgid "Translation"
+msgstr "अनुवाद"
+
+msgctxt "translateWeekly"
+msgid "Entries drafted, by week"
+msgstr "हर सप्ताह ड्राफ़्ट की गई प्रविष्टियाँ"
+
+msgctxt "runs"
+msgid "runs"
+msgstr "रन"
+
+msgctxt "drafted"
+msgid "entries drafted"
+msgstr "ड्राफ़्ट की गई प्रविष्टियाँ"
+
+msgctxt "leftFuzzy"
+msgid "left fuzzy"
+msgstr "फ़ज़ी रखी गईं"
+
+msgctxt "skippedEntries"
+msgid "skipped by the engine"
+msgstr "इंजन ने छोड़ दीं"
+
+msgctxt "engineHeading"
+msgid "By engine"
+msgstr "इंजन के अनुसार"
+
+msgctxt "colEngine"
+msgid "Engine"
+msgstr "इंजन"
+
+msgctxt "colRuns"
+msgid "Runs"
+msgstr "रन"
+
+msgctxt "colMedian"
+msgid "Median"
+msgstr "माध्यिका"
+
+msgctxt "translateCaveat"
+msgid "“Left fuzzy” counts drafts marked for a human to check before they ship. It is what the draft engine and its review were unsure about, not a count of mistakes."
+msgstr "“फ़ज़ी रखी गईं” में वे ड्राफ़्ट गिने जाते हैं जिन्हें जारी होने से पहले किसी व्यक्ति की जाँच के लिए चिह्नित किया गया है। यह दिखाता है कि ड्राफ़्ट इंजन और उसकी समीक्षा किन बातों को लेकर निश्चित नहीं थे, यह ग़लतियों की गिनती नहीं है।"
+
+msgctxt "durationSeconds"
+msgid "{n}s"
+msgstr "{n} सेकंड"
+
+msgctxt "durationMinutes"
+msgid "{n}m"
+msgstr "{n} मिनट"
+
+msgctxt "durationHours"
+msgid "{n}h"
+msgstr "{n} घंटे"
+
+msgctxt "theme"
+msgid "Theme"
+msgstr "थीम"
+
+msgctxt "themeAuto"
+msgid "Auto"
+msgstr "अपने आप"
+
+msgctxt "themeLight"
+msgid "Light"
+msgstr "हल्का"
+
+msgctxt "themeDark"
+msgid "Dark"
+msgstr "गहरा"
+
+msgctxt "navOverview"
+msgid "Overview"
+msgstr "अवलोकन"
+
+msgctxt "navReviews"
+msgid "Reviews"
+msgstr "समीक्षाएँ"
+
+msgctxt "navTranslation"
+msgid "Translation"
+msgstr "अनुवाद"
+
+msgctxt "navProjects"
+msgid "Projects"
+msgstr "प्रोजेक्ट"
+
+msgctxt "navMethod"
+msgid "Method"
+msgstr "तरीका"
+
+msgctxt "rangeLabel"
+msgid "Time range"
+msgstr "अवधि"
+
+msgctxt "range30d"
+msgid "30 days"
+msgstr "30 दिन"
+
+msgctxt "range90d"
+msgid "90 days"
+msgstr "90 दिन"
+
+msgctxt "range1y"
+msgid "1 year"
+msgstr "1 साल"
+
+msgctxt "rangeAll"
+msgid "All time"
+msgstr "शुरू से"
+
+msgctxt "language"
+msgid "Language"
+msgstr "भाषा"
+
+msgctxt "inLast30"
+msgid "{n} in the last 30 days"
+msgstr "पिछले 30 दिनों में {n}"
+
+msgctxt "runningOne"
+msgid "{n} review in progress, not counted until it finishes."
+msgstr "{n} समीक्षा चल रही है, पूरी होने तक इसकी गिनती नहीं होगी।"
+
+msgctxt "runningMany"
+msgid "{n} reviews in progress, not counted until they finish."
+msgstr "{n} समीक्षाएँ चल रही हैं, पूरी होने तक इनकी गिनती नहीं होगी।"
+
+msgctxt "busy"
+msgid "The job store is busy. Showing the last numbers and trying again."
+msgstr "जॉब स्टोर व्यस्त है। पिछले आँकड़े दिखाए जा रहे हैं और फिर से कोशिश की जा रही है।"
+
+msgctxt "activityHeading"
+msgid "Review activity, last 12 months"
+msgstr "समीक्षा गतिविधि, पिछले 12 महीने"
+
+msgctxt "activityLess"
+msgid "Less"
+msgstr "कम"
+
+msgctxt "activityMore"
+msgid "More"
+msgstr "ज़्यादा"
+
+msgctxt "flagsRule"
+msgid "Rule checks"
+msgstr "नियम जाँच"
+
+msgctxt "flagsAi"
+msgid "AI review"
+msgstr "AI समीक्षा"
+
+msgctxt "flagsProcess"
+msgid "Not reviewed"
+msgstr "समीक्षा नहीं हुई"
+
+msgctxt "flagsOther"
+msgid "Other"
+msgstr "अन्य"
+
+msgctxt "flagsShareNote"
+msgid "Shares of all flags. One entry can carry several flags, so these add up to more than the flagged count."
+msgstr "सभी फ़्लैग में हिस्सेदारी। एक प्रविष्टि पर कई फ़्लैग हो सकते हैं, इसलिए इनका जोड़ फ़्लैग की गई प्रविष्टियों की संख्या से ज़्यादा होता है।"
+
+msgctxt "flagShare"
+msgid "{n} of all flags"
+msgstr "सभी फ़्लैग का {n}"
+
+msgctxt "turnaroundHeading"
+msgid "How long reviews take"
+msgstr "समीक्षा में कितना समय लगता है"
+
+msgctxt "bucket0"
+msgid "under 1 min"
+msgstr "1 मिनट से कम"
+
+msgctxt "bucket1"
+msgid "1–5 min"
+msgstr "1–5 मिनट"
+
+msgctxt "bucket2"
+msgid "5–15 min"
+msgstr "5–15 मिनट"
+
+msgctxt "bucket3"
+msgid "15–60 min"
+msgstr "15–60 मिनट"
+
+msgctxt "bucket4"
+msgid "1–4 h"
+msgstr "1–4 घंटे"
+
+msgctxt "bucket5"
+msgid "over 4 h"
+msgstr "4 घंटे से ज़्यादा"
+
+msgctxt "showAll"
+msgid "Show all {n} projects"
+msgstr "सभी {n} प्रोजेक्ट दिखाएँ"
+
+msgctxt "filterProjects"
+msgid "Filter projects"
+msgstr "प्रोजेक्ट फ़िल्टर करें"
+
+msgctxt "noTranslate"
+msgid "No translate runs in this range."
+msgstr "इस अवधि में अनुवाद का कोई रन नहीं है।"
+
+msgctxt "shareImage"
+msgid "Download share image"
+msgstr "साझा करने के लिए चित्र डाउनलोड करें"
+
+msgctxt "shareTagline"
+msgid "WordPress translation review with polyglots"
+msgstr "वर्डप्रेस अनुवाद समीक्षा, polyglots के साथ"
+
+msgctxt "shareTop"
+msgid "Top projects"
+msgstr "शीर्ष प्रोजेक्ट"
+
+msgctxt "methodHeading"
+msgid "How these numbers are made"
+msgstr "ये आँकड़े कैसे बनते हैं"
+
+msgctxt "methodEntries"
+msgid "An entry is one translatable string. A submission is one review run over one .po file. Only reviews that finished are counted: a review stopped part way has no honest totals yet."
+msgstr "एक प्रविष्टि का मतलब है अनुवाद की जा सकने वाली एक स्ट्रिंग। एक सबमिशन का मतलब है एक .po फ़ाइल पर चली एक समीक्षा। केवल पूरी हुई समीक्षाएँ गिनी जाती हैं: बीच में रोकी गई समीक्षा के कुल आँकड़े अभी भरोसे लायक नहीं होते।"
+
+msgctxt "methodSplit"
+msgid "Rule checks are mechanical: a placeholder is either missing or it is not. AI findings are a model’s judgement about meaning, tone and fluency, and deserve a second look before anyone acts on them."
+msgstr "नियम जाँच यांत्रिक होती हैं: प्लेसहोल्डर या तो गायब है या नहीं है। AI के नतीजे अर्थ, लहजे और प्रवाह के बारे में एक मॉडल की राय हैं, और उन पर कोई कदम उठाने से पहले उन्हें दोबारा देख लेना चाहिए।"
+
+msgctxt "methodTurnaround"
+msgid "Turnaround runs from the start of a review to its end, including any time it was stopped and resumed. The median is shown because one overnight run would swamp an average."
+msgstr "लगने वाला समय समीक्षा शुरू होने से लेकर ख़त्म होने तक गिना जाता है, जिसमें वह समय भी शामिल है जब उसे रोका गया और फिर से शुरू किया गया। माध्यिका इसलिए दिखाई जाती है क्योंकि रात भर चला एक ही रन औसत को बिगाड़ देगा।"
+
+msgctxt "methodDays"
+msgid "Days on the activity map are in local time. Weeks start on Monday and are counted in UTC."
+msgstr "गतिविधि मैप पर दिन स्थानीय समय के अनुसार हैं। सप्ताह सोमवार से शुरू होते हैं और UTC में गिने जाते हैं।"
+
+msgctxt "methodNoRanking"
+msgid "This page never ranks contributors, and it never will."
+msgstr "यह पृष्ठ योगदानकर्ताओं की कभी रैंकिंग नहीं करता, और कभी करेगा भी नहीं।"
+
+msgctxt "rule:placeholder"
+msgid "Placeholder missing or added"
+msgstr "गायब या अतिरिक्त प्लेसहोल्डर"
+
+msgctxt "rule:placeholder:desc"
+msgid "A placeholder such as %s or {name} in the source is missing from the translation, or one was added."
+msgstr "सोर्स में मौजूद %s या {name} जैसा कोई प्लेसहोल्डर अनुवाद में नहीं है, या अनुवाद में नया प्लेसहोल्डर जोड़ा गया है।"
+
+msgctxt "rule:html"
+msgid "HTML tags differ"
+msgstr "HTML टैग अलग हैं"
+
+msgctxt "rule:html:desc"
+msgid "The translation has different HTML tags from the source."
+msgstr "अनुवाद में सोर्स से अलग HTML टैग हैं।"
+
+msgctxt "rule:plural-count"
+msgid "Wrong number of plural forms"
+msgstr "बहुवचन रूपों की ग़लत संख्या"
+
+msgctxt "rule:plural-count:desc"
+msgid "The translation fills a different number of plural forms than the language has."
+msgstr "अनुवाद में भरे गए बहुवचन रूपों की संख्या भाषा के बहुवचन रूपों की संख्या से अलग है।"
+
+msgctxt "rule:whitespace"
+msgid "Leading or trailing space"
+msgstr "शुरुआत या अंत में स्पेस"
+
+msgctxt "rule:whitespace:desc"
+msgid "Spaces or line breaks at the start or end differ from the source."
+msgstr "शुरुआत या अंत के स्पेस या लाइन ब्रेक सोर्स से अलग हैं।"
+
+msgctxt "rule:untranslated"
+msgid "Left in English"
+msgstr "अंग्रेज़ी में छोड़ा गया"
+
+msgctxt "rule:untranslated:desc"
+msgid "The translation is identical to the English source."
+msgstr "अनुवाद अंग्रेज़ी सोर्स जैसा ही है।"
+
+msgctxt "rule:escaping"
+msgid "Escaped quotes differ"
+msgstr "एस्केप किए गए उद्धरण चिह्न अलग हैं"
+
+msgctxt "rule:escaping:desc"
+msgid "The source and translation escape quotes differently, so a backslash may show on screen."
+msgstr "सोर्स और अनुवाद में उद्धरण चिह्न अलग तरह से एस्केप किए गए हैं, इसलिए स्क्रीन पर बैकस्लैश दिख सकता है।"
+
+msgctxt "rule:punctuation"
+msgid "Ending punctuation differs"
+msgstr "अंत का विराम चिह्न अलग है"
+
+msgctxt "rule:punctuation:desc"
+msgid "A colon, ellipsis or full stop that ends the source is missing from the translation, or was added."
+msgstr "सोर्स के अंत में आने वाला कोलन, तीन बिंदु या पूर्ण विराम अनुवाद में नहीं है, या अनुवाद में अलग से जोड़ा गया है।"
+
+msgctxt "rule:line-breaks"
+msgid "Line breaks differ"
+msgstr "लाइन ब्रेक अलग हैं"
+
+msgctxt "rule:line-breaks:desc"
+msgid "The translation has a different number of line breaks."
+msgstr "अनुवाद में लाइन ब्रेक की संख्या अलग है।"
+
+msgctxt "rule:ampersand"
+msgid "Ampersand written as a word"
+msgstr "& चिह्न की जगह शब्द"
+
+msgctxt "rule:ampersand:desc"
+msgid "The translation keeps “&” where the language writes the conjunction as a word."
+msgstr "अनुवाद में “&” रखा गया है, जबकि इस भाषा में इसकी जगह शब्द लिखा जाता है।"
+
+msgctxt "rule:number-format"
+msgid "Number or percent format"
+msgstr "संख्या या प्रतिशत का प्रारूप"
+
+msgctxt "rule:number-format:desc"
+msgid "A number or percent sign is written the English way rather than the language’s."
+msgstr "कोई संख्या या प्रतिशत चिह्न भाषा के तरीके से नहीं, बल्कि अंग्रेज़ी के तरीके से लिखा गया है।"
+
+msgctxt "rule:title-case"
+msgid "Title case"
+msgstr "टाइटल केस"
+
+msgctxt "rule:title-case:desc"
+msgid "Words are capitalised mid-sentence, usually copied from English headline style."
+msgstr "वाक्य के बीच में शब्दों का पहला अक्षर कैपिटल है, जो अक्सर अंग्रेज़ी शीर्षकों के स्टाइल की नकल होता है।"
+
+msgctxt "rule:glossary"
+msgid "Glossary term not used"
+msgstr "शब्दावली का शब्द इस्तेमाल नहीं हुआ"
+
+msgctxt "rule:glossary:desc"
+msgid "A term from the locale glossary is translated differently."
+msgstr "लोकेल शब्दावली के किसी शब्द का अनुवाद अलग तरह से किया गया है।"
+
+msgctxt "rule:apostrophe"
+msgid "Missing apostrophe before a suffix"
+msgstr "प्रत्यय से पहले एपॉस्ट्रॉफ़ी नहीं"
+
+msgctxt "rule:apostrophe:desc"
+msgid "A proper noun takes a suffix without the apostrophe the language requires."
+msgstr "किसी व्यक्तिवाचक संज्ञा के साथ प्रत्यय जुड़ा है, पर भाषा में ज़रूरी एपॉस्ट्रॉफ़ी नहीं है।"
+
+msgctxt "rule:inconsistent"
+msgid "Inconsistent within the file"
+msgstr "फ़ाइल में असंगत"
+
+msgctxt "rule:inconsistent:desc"
+msgid "The same English string is translated in different ways in one file."
+msgstr "एक ही फ़ाइल में एक ही अंग्रेज़ी स्ट्रिंग का अनुवाद अलग-अलग तरह से किया गया है।"
+
+msgctxt "rule:tm-conflict"
+msgid "Differs from approved translations"
+msgstr "स्वीकृत अनुवादों से अलग"
+
+msgctxt "rule:tm-conflict:desc"
+msgid "The translation memory holds a different approved translation of the same string."
+msgstr "अनुवाद मेमोरी में इसी स्ट्रिंग का एक अलग स्वीकृत अनुवाद है।"
+
+msgctxt "rule:control"
+msgid "Setting translated as text"
+msgstr "सेटिंग का अनुवाद टेक्स्ट की तरह किया गया"
+
+msgctxt "rule:control:desc"
+msgid "A value WordPress reads as a setting, such as “on” or “ltr”, was translated as if it were text."
+msgstr "वर्डप्रेस जिस मान को सेटिंग के रूप में पढ़ता है, जैसे “on” या “ltr”, उसका अनुवाद टेक्स्ट की तरह कर दिया गया है।"
+
+msgctxt "rule:date-format"
+msgid "Date or time format"
+msgstr "दिनांक या समय का प्रारूप"
+
+msgctxt "rule:date-format:desc"
+msgid "A PHP date format such as “F j, Y” is broken in the translation, or written the English way where the locale has its own."
+msgstr "अनुवाद में “F j, Y” जैसा कोई PHP दिनांक प्रारूप टूट गया है, या लोकेल का अपना प्रारूप होने पर भी अंग्रेज़ी तरीके से लिखा गया है।"
+
+msgctxt "rule:name-order"
+msgid "Name order"
+msgstr "नाम का क्रम"
+
+msgctxt "rule:name-order:desc"
+msgid "A full name such as “%1$s %2$s” keeps the English order where the locale writes the family name first."
+msgstr "“%1$s %2$s” जैसे पूरे नाम में अंग्रेज़ी वाला क्रम रखा गया है, जबकि लोकेल में उपनाम पहले लिखा जाता है।"
+
+msgctxt "rule:custom"
+msgid "Locale rule"
+msgstr "लोकेल नियम"
+
+msgctxt "rule:custom:desc"
+msgid "A mistake or pattern from the locale’s own rules file."
+msgstr "लोकेल की अपनी नियम फ़ाइल से कोई ग़लती या पैटर्न।"
+
+msgctxt "rule:repaired"
+msgid "Repaired automatically"
+msgstr "अपने आप ठीक किया गया"
+
+msgctxt "rule:repaired:desc"
+msgid "Whitespace or a locale fix pattern was corrected mechanically before review."
+msgstr "समीक्षा से पहले स्पेस या लोकेल के किसी सुधार पैटर्न को यांत्रिक रूप से ठीक किया गया।"
+
+msgctxt "rule:ai:meaning"
+msgid "Meaning (AI)"
+msgstr "अर्थ (AI)"
+
+msgctxt "rule:ai:meaning:desc"
+msgid "The model judged that the translation says something different from the source."
+msgstr "मॉडल के अनुसार अनुवाद सोर्स से कुछ अलग कहता है।"
+
+msgctxt "rule:ai:glossary"
+msgid "Glossary (AI)"
+msgstr "शब्दावली (AI)"
+
+msgctxt "rule:ai:glossary:desc"
+msgid "The model judged that a glossary term was not followed."
+msgstr "मॉडल के अनुसार शब्दावली के किसी शब्द का पालन नहीं किया गया।"
+
+msgctxt "rule:ai:title-case"
+msgid "Capitalisation (AI)"
+msgstr "कैपिटल अक्षर (AI)"
+
+msgctxt "rule:ai:title-case:desc"
+msgid "The model judged that words are capitalised where the language would not."
+msgstr "मॉडल के अनुसार शब्द वहाँ कैपिटल अक्षर से शुरू होते हैं जहाँ भाषा में ऐसा नहीं होता।"
+
+msgctxt "rule:ai:register"
+msgid "Tone and formality (AI)"
+msgstr "लहजा और औपचारिकता (AI)"
+
+msgctxt "rule:ai:register:desc"
+msgid "The model judged the tone too casual, too stiff, or inconsistent in how it addresses the reader."
+msgstr "मॉडल के अनुसार लहजा बहुत अनौपचारिक, बहुत औपचारिक, या पाठक को संबोधित करने में असंगत है।"
+
+msgctxt "rule:ai:fluency"
+msgid "Fluency (AI)"
+msgstr "प्रवाह (AI)"
+
+msgctxt "rule:ai:fluency:desc"
+msgid "The model judged the wording correct but unnatural, often a word-for-word calque."
+msgstr "मॉडल के अनुसार शब्द सही हैं पर भाषा स्वाभाविक नहीं है, अक्सर शब्दशः अनुवाद।"
+
+msgctxt "rule:ai:placeholder"
+msgid "Placeholder (AI)"
+msgstr "प्लेसहोल्डर (AI)"
+
+msgctxt "rule:ai:placeholder:desc"
+msgid "The model judged that a placeholder is misused or misplaced."
+msgstr "मॉडल के अनुसार किसी प्लेसहोल्डर का ग़लत इस्तेमाल हुआ है या वह ग़लत जगह पर है।"
+
+msgctxt "rule:ai:other"
+msgid "Other (AI)"
+msgstr "अन्य (AI)"
+
+msgctxt "rule:ai:other:desc"
+msgid "The model flagged a problem that fits none of the other categories."
+msgstr "मॉडल ने ऐसी समस्या फ़्लैग की जो किसी और श्रेणी में नहीं आती।"
+
+msgctxt "rule:fix-rejected"
+msgid "AI fix rejected"
+msgstr "AI सुधार अस्वीकार हुआ"
+
+msgctxt "rule:fix-rejected:desc"
+msgid "The model proposed a fix that failed the mechanical checks, so it was not applied."
+msgstr "मॉडल ने जो सुधार सुझाया वह यांत्रिक जाँच में पास नहीं हुआ, इसलिए उसे लागू नहीं किया गया।"
+
+msgctxt "rule:fix-suspect"
+msgid "AI fix needs a look"
+msgstr "AI सुधार की जाँच ज़रूरी"
+
+msgctxt "rule:fix-suspect:desc"
+msgid "The model’s fix was applied, but the checks found something in it the submitted text did not have."
+msgstr "मॉडल का सुधार लागू किया गया, लेकिन जाँच में उसमें कुछ ऐसा मिला जो सबमिट किए गए टेक्स्ट में नहीं था।"
+
+msgctxt "rule:unreviewed"
+msgid "Could not be reviewed"
+msgstr "समीक्षा नहीं हो सकी"
+
+msgctxt "rule:unreviewed:desc"
+msgid "The automated review failed for this entry, so it was set aside for a human."
+msgstr "इस प्रविष्टि की स्वचालित समीक्षा विफल रही, इसलिए इसे किसी व्यक्ति के देखने के लिए अलग रखा गया।"

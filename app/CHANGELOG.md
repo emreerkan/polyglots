@@ -10,6 +10,10 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+### Added
+
+- The stats page is available in Hindi.
+
 ### Fixed
 
 - Review's placeholder check no longer lets a form for a single number drop one of two identical unnumbered placeholders and keep the other unnumbered, as in `%d items and %d selected`.
