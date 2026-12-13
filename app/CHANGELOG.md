@@ -17,6 +17,7 @@ Entries say what changed. For why and how, read the commit.
 ### Changed
 
 - The review and translate prompts say that only ASCII letters are PHP date codes. Locales whose rules file has a `dateTime` section re-review and redraft once, as their cached verdicts and drafts are pruned.
+- `lint`'s `translators-comment` fix says to put the comment directly above the `__()` call, not above an outer `sprintf()` or before a ternary's `?` or `:`.
 
 ### Fixed
 

@@ -43,6 +43,11 @@ describe('translators-comment', () => {
     expect(fires('translators-comment', unit('100%% done'))).toBe(false)
     expect(fires('translators-comment', unit('Save changes'))).toBe(false)
   })
+  it('names the __() call and the two places make-pot does not look', () => {
+    const { fix } = RULES.find((r) => r.id === 'translators-comment')!
+    expect(fix).toMatch(/directly above the __\(\) call itself/)
+    expect(fix).toMatch(/above an outer sprintf\(\) or before a ternary's \? or :/)
+  })
 })
 
 describe('unordered-placeholders', () => {
