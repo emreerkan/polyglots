@@ -49,6 +49,7 @@ import { stillStale, type StaleGlossary } from '../glossary/freshness.js'
 import { syncGlossaryNote, type GlossaryNote } from './glossary-notes.js'
 import { autoSyncGlossaryNote } from './glossary-autosync.js'
 import { VERSION } from '../version.js'
+import { Hint } from './components/Hint.js'
 
 export type { GlossaryNote } from './glossary-notes.js'
 
@@ -905,7 +906,7 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
             <Text {...TOKENS.warn.ink}>
               Enlarge the terminal to at least {MIN_SIZE.columns}×{MIN_SIZE.rows} (now {size.columns}×{size.rows}).
             </Text>
-            <Text {...TOKENS.muted.ink}>ctrl+c quits</Text>
+            <Hint>ctrl+c quits</Hint>
           </Box>
         )}
         {layout.fits && overlay === 'help' && <HelpOverlay screen={screen} rows={bodyRows} onClose={() => setOverlay(undefined)} />}

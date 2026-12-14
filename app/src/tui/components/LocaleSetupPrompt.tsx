@@ -2,6 +2,7 @@ import { Box, Text } from 'ink'
 import { TOKENS } from '../../ui/tokens.js'
 import { useKeys } from '../hooks/useKeys.js'
 import type { SetupStep } from '../state.js'
+import { KeyName } from './Chrome.js'
 
 // Named as the person knows them from the wizard's titles, not by the short
 // header labels: "rules" alone reads as polyglots' own rules, which every
@@ -52,7 +53,7 @@ export function LocaleSetupPrompt({ locale, missing, onYes, onNo }: LocaleSetupP
       <Text>
         {missing.length === 1 ? 'Set it up now?' : 'Set them up now?'}
         {'  '}
-        <Text {...TOKENS.accent.ink}>y</Text> set up <Text {...TOKENS.muted.ink}>·</Text> <Text {...TOKENS.accent.ink}>n</Text> not now
+        <KeyName>y</KeyName> set up <Text {...TOKENS.muted.ink}>·</Text> <KeyName>n</KeyName> not now
       </Text>
     </Box>
   )

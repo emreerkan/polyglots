@@ -91,6 +91,14 @@ describe('Header key colours', () => {
     expect(header.rawLastFrame()).toContain(cyan('p'))
   })
 
+  // A key nested in the muted parentheses took their dim as well as its own
+  // colour, so (l) and (p) were fainter than the footer's keys.
+  it('does not dim the key inside the parentheses', () => {
+    const header = render(<Header wordmark provider="codex" locale="tr" status={status} providerKey />)
+    expect(header.rawLastFrame()).not.toMatch(/\u001b\[2m[^\u001b]*\(\u001b\[36m/)
+    expect(header.rawLastFrame()).toContain(`\u001b[2m(\u001b[22m${cyan('l')}`)
+  })
+
   it('colours (l) in the narrow layout and when no locale is set', () => {
     const narrow = render(<Header wordmark={false} provider="codex" locale="tr" status={status} providerKey />)
     expect(narrow.rawLastFrame()).toContain(cyan('l'))

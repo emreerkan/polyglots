@@ -141,9 +141,15 @@ function EditGlossaryInLocale({ onBack, locale }: { onBack: () => void; locale: 
           {opened === false && <Text {...TOKENS.warn.ink}>No browser to open here; copy the address above.</Text>}
         </>
       )}
-      {serving.state === 'stopped' && <Text>Stopped. s to start it again.</Text>}
-      {serving.state === 'closed' && <Text>The editor closed: the page was closed, or left idle. s to start it again.</Text>}
-      {serving.state === 'failed' && <Text {...TOKENS.error.ink}>Could not start the glossary editor: {serving.message} · s to try again</Text>}
+      {serving.state === 'stopped' && <Text>
+          Stopped. <Hint plain>s to start it again.</Hint>
+        </Text>}
+      {serving.state === 'closed' && <Text>
+          The editor closed: the page was closed, or left idle. <Hint plain>s to start it again.</Hint>
+        </Text>}
+      {serving.state === 'failed' && <Text {...TOKENS.error.ink}>
+          Could not start the glossary editor: {serving.message} · <Hint plain>s to try again</Hint>
+        </Text>}
       {serverError && <Text {...TOKENS.warn.ink}>The server reported: {serverError}</Text>}
       <Hint>{url ? 'o open in browser · x stop · esc back' : serving.state === 'starting' ? 'esc back' : 's start again · esc back'}</Hint>
     </Box>

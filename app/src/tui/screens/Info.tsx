@@ -10,6 +10,8 @@ import { GLOBAL_KEYS, SCREEN_KEYS } from '../keys.js'
 import { walk } from '../menu.js'
 import { tuiStateFile, type TuiState } from '../state.js'
 import { useGlyphs } from '../theme.js'
+import { KeyName } from '../components/Chrome.js'
+import { Hint } from '../components/Hint.js'
 
 // Help, About and App settings: the three screens that only show
 // or toggle something, gathered so each stays a few lines.
@@ -61,7 +63,7 @@ export function Help({ height, onBack }: { height: number; onBack: () => void })
         ) : l.kind === 'key' ? (
           <Text key={i} wrap="truncate-end">
             {'  '}
-            <Text {...TOKENS.accent.ink}>{(l.keys ?? '').padEnd(12)}</Text> {l.text}
+            <KeyName>{(l.keys ?? '').padEnd(12)}</KeyName> {l.text}
           </Text>
         ) : (
           <Text key={i} wrap="truncate-end">
@@ -69,9 +71,7 @@ export function Help({ height, onBack }: { height: number; onBack: () => void })
           </Text>
         ),
       )}
-      <Text {...TOKENS.muted.ink}>
-        ↑↓ scroll · space page · {top + 1}–{Math.min(lines.length, top + room)} of {lines.length} · esc back
-      </Text>
+      <Hint>{`↑↓ scroll · space page · ${top + 1}–${Math.min(lines.length, top + room)} of ${lines.length} · esc back`}</Hint>
     </Box>
   )
 }

@@ -21,11 +21,16 @@ export function KeyName({ children }: { children: string }) {
   return <Text {...TOKENS.accent.ink}>{children}</Text>
 }
 
-// A key hint in the header: muted parentheses round the key.
+// A key hint in the header: muted parentheses round the key. The key is a
+// sibling of the parentheses, never inside them, and a KeyHint is never put
+// inside a muted Text either: Ink applies a parent's dim to everything nested
+// in it, so a key there came out dim cyan, fainter than the footer's.
 function KeyHint({ k }: { k: string }) {
   return (
-    <Text {...TOKENS.muted.ink}>
-      (<KeyName>{k}</KeyName>)
+    <Text>
+      <Text {...TOKENS.muted.ink}>(</Text>
+      <KeyName>{k}</KeyName>
+      <Text {...TOKENS.muted.ink}>)</Text>
     </Text>
   )
 }
@@ -225,11 +230,9 @@ function LocaleLine({ locale, update }: { locale?: string | undefined; update?: 
       ) : null}
       <Box flexShrink={0}>
         <Text>
-          <Text {...TOKENS.muted.ink}>
-            {' '}
-            <KeyHint k="l" />
-            {' · '}
-          </Text>
+          {' '}
+          <KeyHint k="l" />
+          <Text {...TOKENS.muted.ink}>{' · '}</Text>
           <Version update={update} />
         </Text>
       </Box>

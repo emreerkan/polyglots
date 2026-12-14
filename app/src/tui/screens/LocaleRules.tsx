@@ -788,7 +788,9 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
           {notice && <Text {...TOKENS.success.ink}>{notice}</Text>}
           {error && <Text color="red">{error}</Text>}
           {stage === 'leave' ? (
-            <Text color="yellow">Unsaved changes. s save · d discard and leave · esc keep editing</Text>
+            <Text color="yellow">
+              Unsaved changes. <Hint plain>s save · d discard and leave · esc keep editing</Hint>
+            </Text>
           ) : (
             <Hint>
               {dirty

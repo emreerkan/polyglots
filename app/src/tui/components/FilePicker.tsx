@@ -6,6 +6,7 @@ import { useKeys } from '../hooks/useKeys.js'
 import { SelectInput } from '../input.js'
 import { useGlyphs } from '../theme.js'
 import { ScrollTarget } from './Viewport.js'
+import { Hint } from './Hint.js'
 
 /**
  * How the listing is ordered.
@@ -263,8 +264,9 @@ export function FilePicker({ dir, extensions, onPick, limit = 15, annotate, choo
         <Text dimColor>Browsing </Text>
         {cwd}
       </Text>
-      <Text dimColor>
-        Sorted by {SORT_LABEL[sort]} · s to change
+      <Text>
+        <Text dimColor>Sorted by {SORT_LABEL[sort]} · </Text>
+        <Hint>s to change</Hint>
       </Text>
       {listing.error && <Text color="red">Cannot read directory: {listing.error}</Text>}
       {!hasFiles && <Text dimColor>(no {extensions.join('/')} files here)</Text>}

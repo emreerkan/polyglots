@@ -213,7 +213,9 @@ function TemplateList({ locale, onBack }: { locale: Locale; onBack: () => void }
           />
         </Box>
         {notice && <Text {...TOKENS.muted.ink}>{notice}</Text>}
-        {stage === 'unsaved' && <Text {...TOKENS.warn.ink}>Save the changes to {current.name}? y save · n discard · esc keep editing</Text>}
+        {stage === 'unsaved' && <Text {...TOKENS.warn.ink}>
+            Save the changes to {current.name}? <Hint plain>y save · n discard · esc keep editing</Hint>
+          </Text>}
         {error && <Text {...TOKENS.error.ink}>{error}</Text>}
         <Hint>{stage === 'edit' ? 'enter new line · ctrl+x clear · ctrl+s save · ctrl+z undo · esc close' : 'y save · n discard · esc keep editing'}</Hint>
       </Box>
@@ -260,15 +262,20 @@ function TemplateList({ locale, onBack }: { locale: Locale; onBack: () => void }
       )}
       {stage === 'delete' && current && (
         <Box marginTop={1}>
-          <Text {...TOKENS.warn.ink}>Delete the {current.name} reply template? y delete · n keep</Text>
+          <Text {...TOKENS.warn.ink}>
+            Delete the {current.name} reply template? <Hint plain>y delete · n keep</Hint>
+          </Text>
         </Box>
       )}
       {notice && <Text {...TOKENS.success.ink}>{notice}</Text>}
       {error && <Text {...TOKENS.error.ink}>{error}</Text>}
       {preview !== undefined && current && (
         <Box flexDirection="column" marginTop={1}>
-          <Text {...TOKENS.muted.ink}>
-            Preview · {current.name} · {withProblems ? 'with problems' : 'clean'} · v for {withProblems ? 'clean' : 'with problems'}
+          <Text>
+            <Text {...TOKENS.muted.ink}>
+              Preview · {current.name} · {withProblems ? 'with problems' : 'clean'} ·{' '}
+            </Text>
+            <Hint>{`v for ${withProblems ? 'clean' : 'with problems'}`}</Hint>
           </Text>
           {/* Unwrapped by us and unstyled, as the reply is on the results
               screen: what shows here is what the review will produce. */}

@@ -18,6 +18,7 @@ import { TmFetch } from './ImportTm.js'
 import { LocaleRules } from './LocaleRules.js'
 import { LocalModels } from './LocalModels.js'
 import { SyncGlossary } from './SyncGlossary.js'
+import { Hint } from '../components/Hint.js'
 
 // The setup wizard: six steps, each skippable, resumable because where it
 // stands is derived from the same facts as the header's x/6 rather than from
@@ -466,7 +467,7 @@ export function Wizard({ start, steps, status, agents, onRecord, onAdvance, onDo
           </Text>
         </Text>
       )}
-      <Text {...TOKENS.muted.ink}>esc skips a step · the wizard stays under Configuration › Setup wizard</Text>
+      <Hint>esc skips a step · the wizard stays under Configuration › Setup wizard</Hint>
       {note && <Text {...TOKENS.warn.ink}>{note}</Text>}
       <Text> </Text>
       {body}

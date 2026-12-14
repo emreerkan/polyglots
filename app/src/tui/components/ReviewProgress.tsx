@@ -12,6 +12,7 @@ import { estimateRemainingMs, formatDuration, formatFinishTime } from '../../cli
 import { skippedRuleText } from '../../cli/summaries.js'
 import { useElapsed } from '../hooks/useElapsed.js'
 import { useKeys } from '../hooks/useKeys.js'
+import { Hint } from './Hint.js'
 
 export interface ReviewProgressState {
   started: boolean
@@ -404,7 +405,10 @@ export function ReviewProgress({ events, wporgUsername = '', templates = [], req
           {breakdown.length > 0 && <Text>{breakdown.join(' · ')}</Text>}
           {reply === undefined && report && (
             <Box flexDirection="column" marginTop={1}>
-              <Text dimColor>Message for the requester · c to copy</Text>
+              <Text>
+                <Text dimColor>Message for the requester · </Text>
+                <Hint>c to copy</Hint>
+              </Text>
               <Text>{report}</Text>
               {copied === 'yes' && <Text color="green">Copied to the clipboard.</Text>}
               {copied === 'no' && (
@@ -414,8 +418,11 @@ export function ReviewProgress({ events, wporgUsername = '', templates = [], req
           )}
           {reply !== undefined && template !== undefined && (
             <Box flexDirection="column" marginTop={1}>
-              <Text dimColor>
-                Reply · {template.name} template · c to copy{templates.length > 1 ? ' · t for the next template' : ''}
+              {/* The template's name is the person's own text, so it sits
+                  beside the Hint and is never read for keys. */}
+              <Text>
+                <Text dimColor>Reply · {template.name} template · </Text>
+                <Hint>{`c to copy${templates.length > 1 ? ' · t for the next template' : ''}`}</Hint>
               </Text>
               {replyCaution(summary) !== undefined && <Text color="yellow">{replyCaution(summary)}</Text>}
               {/* Unstyled, and copied exactly as filled: Ink may wrap it to
@@ -440,7 +447,7 @@ export function ReviewProgress({ events, wporgUsername = '', templates = [], req
           {summary.problemsFile ? (
             <>
               <Text>Wrote {summary.problemsFile}.</Text>
-              <Text dimColor>o to open it in your .po editor</Text>
+              <Hint>o to open it in your .po editor</Hint>
               {opened && <Text color="green">Opening it now.</Text>}
             </>
           ) : (

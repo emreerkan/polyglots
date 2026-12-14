@@ -4,6 +4,7 @@ import type { LocaleDataCounts } from '../../locale-data.js'
 import { TOKENS } from '../../ui/tokens.js'
 import { localeDisplayName } from '../../wporg/locales.js'
 import { useKeys } from '../hooks/useKeys.js'
+import { Hint } from './Hint.js'
 import { LocaleSearch } from './LocaleSearch.js'
 
 /**
@@ -72,7 +73,7 @@ function RemovalBox({ removal, recent, onYes, onNo }: { removal: LocaleRemoval; 
         <Text {...TOKENS.error.ink}>
           Deleted the data for {id}, but its file cleanup failed: {removal.error}
         </Text>
-        <Text {...TOKENS.muted.ink}>n close</Text>
+        <Hint>n close</Hint>
       </Box>
     )
   }
@@ -93,8 +94,8 @@ function RemovalBox({ removal, recent, onYes, onNo }: { removal: LocaleRemoval; 
       )}
       {phase === 'deleting' && <Text {...TOKENS.muted.ink}>Deleting…</Text>}
       {phase === 'failed' && <Text {...TOKENS.error.ink}>Could not delete {id}: {removal.error}</Text>}
-      {phase === 'ask' && <Text {...TOKENS.muted.ink}>{offersYes ? 'y delete · n keep' : 'n close'}</Text>}
-      {phase === 'failed' && <Text {...TOKENS.muted.ink}>n close</Text>}
+      {phase === 'ask' && <Hint>{offersYes ? 'y delete · n keep' : 'n close'}</Hint>}
+      {phase === 'failed' && <Hint>n close</Hint>}
     </Box>
   )
 }
@@ -139,7 +140,7 @@ export function LocalePicker({ current, recent, blocked, error, removed, removal
       {noMatch && !open && <Text {...TOKENS.warn.ink}>No locale matches to delete.</Text>}
       {blocked && <Text {...TOKENS.warn.ink}>{blocked}</Text>}
       {removed && !open && <Text {...TOKENS.muted.ink}>Deleted {removed}.</Text>}
-      <Text {...TOKENS.muted.ink}>type to search · ↑↓ choose · enter change · ctrl+d delete · esc close</Text>
+      <Hint>type to search · ↑↓ choose · enter change · ctrl+d delete · esc close</Hint>
     </Box>
   )
 }

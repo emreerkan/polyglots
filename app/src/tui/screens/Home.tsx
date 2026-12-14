@@ -15,6 +15,7 @@ import type { WhatsNew } from '../whats-new.js'
 import type { TokenStyle } from '../../ui/tokens.js'
 import { glossaryHomeLine } from '../../glossary/freshness.js'
 import type { GlossaryNote } from '../glossary-notes.js'
+import { KeyName } from '../components/Chrome.js'
 
 /**
  * The provider `p` moves to. Wraps, so one key reaches every candidate
@@ -286,7 +287,7 @@ export function Home(props: HomeProps) {
           {n.hint && (
             <Text>
               {'  '}
-              <Text {...TOKENS.accent.ink}>{n.hint.keys}</Text> <Text {...TOKENS.muted.ink}>{n.hint.does}</Text>
+              <KeyName>{n.hint.keys}</KeyName> <Text {...TOKENS.muted.ink}>{n.hint.does}</Text>
             </Text>
           )}
         </Text>

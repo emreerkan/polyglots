@@ -81,7 +81,8 @@ export function MarkingPicker({ marked, onMarked, onPick, onBatch, verb, ...pick
       {refused && <Text color="yellow">{refused}</Text>}
       {marked.size > 0 ? (
         <Text>
-          {plural(marked.size)} marked <Text dimColor>· enter to {verb} them · space unmarks · * toggles this folder</Text>
+          {plural(marked.size)} marked <Text dimColor>· </Text>
+          <Hint>{`enter to ${verb} them · space unmarks · * toggles this folder`}</Hint>
         </Text>
       ) : (
         <Hint>{`space marks files to ${verb} in one batch · * every file here`}</Hint>

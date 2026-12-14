@@ -115,7 +115,7 @@ export function StatsExport({ cwd, onBack }: StatsExportProps) {
         ))}
       {done && (
         <>
-          <Text dimColor>o to open it in a browser</Text>
+          <Hint>o to open it in a browser</Hint>
           {opened && <Text color="green">Opening it now.</Text>}
         </>
       )}
@@ -207,9 +207,13 @@ export function Stats({ cwd, onBack }: StatsProps) {
           {opened === false && <Text {...TOKENS.warn.ink}>No browser to open here; copy the address above.</Text>}
         </>
       )}
-      {serving.state === 'stopped' && <Text>Stopped. s to serve it again.</Text>}
+      {serving.state === 'stopped' && <Text>
+          Stopped. <Hint plain>s to serve it again.</Hint>
+        </Text>}
       {serving.state === 'failed' && (
-        <Text {...TOKENS.error.ink}>Could not start the stats server: {serving.message} · s to try again · w still writes a copy</Text>
+        <Text {...TOKENS.error.ink}>
+          Could not start the stats server: {serving.message} · <Hint plain>s to try again · w still writes a copy</Hint>
+        </Text>
       )}
       {serverError && <Text {...TOKENS.warn.ink}>The server reported: {serverError}</Text>}
       <Hint>{url ? 'o open in browser · w write a standalone copy · x stop serving · esc back' : 'w write a standalone copy · esc back'}</Hint>

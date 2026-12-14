@@ -4,6 +4,7 @@ import { TOKENS } from '../../ui/tokens.js'
 import { MAX_FRAME_COLUMNS } from '../size.js'
 import type { MenuNode } from '../menu.js'
 import { useGlyphs } from '../theme.js'
+import { KeyName } from './Chrome.js'
 
 export interface MenuGridProps {
   items: MenuNode[]
@@ -50,7 +51,7 @@ function Card({ node, focused, width, active }: { node: MenuNode; focused: boole
       </Box>
       <Box flexDirection="column" flexGrow={1}>
         <Text wrap="truncate-end">
-          <Text {...TOKENS.accent.ink}>{focused ? glyphs.next : ' '}</Text> <Text {...TOKENS.accent.ink}>{node.key}</Text>{' '}
+          <Text {...TOKENS.accent.ink}>{focused ? glyphs.next : ' '}</Text> <KeyName>{node.key}</KeyName>{' '}
           <Text bold={focused}>{node.label}</Text>
         </Text>
         <Text {...TOKENS.muted.ink} wrap="truncate-end">
@@ -66,7 +67,7 @@ function Row({ node, focused, active }: { node: MenuNode; focused: boolean; acti
   const glyphs = useGlyphs()
   return (
     <Text wrap="truncate-end">
-      <Text {...TOKENS.accent.ink}>{focused ? glyphs.next : ' '}</Text> <Text {...TOKENS.accent.ink}>{node.key}</Text>{' '}
+      <Text {...TOKENS.accent.ink}>{focused ? glyphs.next : ' '}</Text> <KeyName>{node.key}</KeyName>{' '}
       <Text bold={focused && active}>{node.label}</Text>
       {node.children ? <Text {...TOKENS.muted.ink}> {glyphs.next}</Text> : null}
     </Text>

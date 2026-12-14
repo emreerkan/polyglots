@@ -6,6 +6,8 @@ import { TextInput } from '../input.js'
 import { GLOBAL_KEYS, SCREEN_KEYS, type KeyHelp } from '../keys.js'
 import { findNode, HOME, walk, type ScreenId } from '../menu.js'
 import { useGlyphs } from '../theme.js'
+import { KeyName } from './Chrome.js'
+import { Hint } from './Hint.js'
 
 // What draws over a screen: contextual help, the palette and the quit prompt.
 // Each takes the body's place while the screen stays mounted, hidden, behind
@@ -18,7 +20,7 @@ function KeyTable({ rows }: { rows: KeyHelp[] }) {
       {rows.map((r, i) => (
         <Text key={i}>
           {'  '}
-          <Text {...TOKENS.accent.ink}>{r.keys.padEnd(width)}</Text>  {r.does}
+          <KeyName>{r.keys.padEnd(width)}</KeyName>  {r.does}
         </Text>
       ))}
     </Box>
@@ -63,9 +65,7 @@ export function HelpOverlay({ screen, rows, onClose }: { screen: ScreenId; rows:
           <KeyTable rows={globals} />
         </>
       )}
-      <Text {...TOKENS.muted.ink}>
-        esc or ? to close{trimmed ? ' · more keys on the help page, h on home' : ' · h on home for the full help page'}
-      </Text>
+      <Hint>{`esc or ? to close${trimmed ? ' · more keys on the help page, h on home' : ' · h on home for the full help page'}`}</Hint>
     </Box>
   )
 }
@@ -170,7 +170,7 @@ export function Palette({ onPick, onClose, blocked = false, withLocale = true }:
       ))}
       {matches.length === 0 && <Text {...TOKENS.muted.ink}>Nothing matches.</Text>}
       {blocked && <Text {...TOKENS.warn.ink}>A run is in progress on this screen. Leave it once the run has finished or been stopped.</Text>}
-      <Text {...TOKENS.muted.ink}>type to filter · ↑↓ choose · enter go · esc close</Text>
+      <Hint>type to filter · ↑↓ choose · enter go · esc close</Hint>
     </Box>
   )
 }
@@ -182,10 +182,7 @@ export function QuitPrompt({ onQuit, onCancel }: { onQuit: () => void; onCancel:
       <Text {...TOKENS.heading.ink}>A run is still going.</Text>
       <Text>Quitting now stops it part way. Work already finished is cached and a rerun picks up from there.</Text>
       <Text> </Text>
-      <Text>
-        <Text {...TOKENS.accent.ink}>y</Text> quit anyway · <Text {...TOKENS.accent.ink}>n</Text>/esc keep going ·{' '}
-        <Text {...TOKENS.accent.ink}>ctrl+c</Text> again to quit
-      </Text>
+      <Hint plain>y quit anyway · n/esc keep going · ctrl+c again to quit</Hint>
     </Box>
   )
 }

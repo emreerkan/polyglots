@@ -14,6 +14,7 @@ import type {
 import type { Token } from '../../ui/tokens.js'
 import { RecentEntries, recentEntries, RECENT_LIMIT, type PanelRow } from './RecentEntries.js'
 import { useKeys } from '../hooks/useKeys.js'
+import { Hint } from './Hint.js'
 
 export interface ProgressState {
   started: boolean
@@ -256,7 +257,7 @@ export function Progress({ events }: { events: TranslateEvent[] }) {
             </Text>
           ))}
           <Text>Open {state.summary.file} in your .po editor to review.</Text>
-          <Text dimColor>o to open it</Text>
+          <Hint>o to open it</Hint>
           {opened && <Text color="green">Opening it now.</Text>}
         </Box>
       )}

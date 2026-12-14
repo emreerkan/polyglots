@@ -677,12 +677,15 @@ export function BatchRun(props: BatchRunProps) {
           {current !== undefined && currentText !== undefined && (
             <ScrollTarget key={current.input} active>
               <Box flexDirection="column" marginTop={1}>
-                <Text dimColor>
-                  {currentTemplate ? 'Reply' : 'Message'} {responses.indexOf(current) + 1} of {responses.length} ·{' '}
-                  {current.input}
-                  {currentTemplate ? ` · ${currentTemplate.name} template` : ''} · c to copy
-                  {rows.length > 1 ? ' · ↑↓ move' : ''}
-                  {current.templates.length > 1 ? ' · t for the next template' : ''}
+                {/* The file and template names are the person's own text, so
+                    they sit beside the Hint and are never read for keys. */}
+                <Text>
+                  <Text dimColor>
+                    {currentTemplate ? 'Reply' : 'Message'} {responses.indexOf(current) + 1} of {responses.length} ·{' '}
+                    {current.input}
+                    {currentTemplate ? ` · ${currentTemplate.name} template` : ''} ·{' '}
+                  </Text>
+                  <Hint>{`c to copy${rows.length > 1 ? ' · ↑↓ move' : ''}${current.templates.length > 1 ? ' · t for the next template' : ''}`}</Hint>
                 </Text>
                 {currentTemplate && current.end.review && replyCaution({ needsReview: current.end.review.flagged, unreviewed: 0 }) && (
                   <Text color="yellow">{replyCaution({ needsReview: current.end.review.flagged, unreviewed: 0 })}</Text>
