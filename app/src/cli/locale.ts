@@ -19,7 +19,7 @@ const SET_IT = 'or set one for every run: polyglots config set defaultLocale <co
 /** The refusal for a command that needs a locale and was given none. */
 export function noLocaleMessage(way: LocaleWay): string {
   const pass = 'flag' in way ? 'Pass --locale <code>' : `Name one, as in ${way.argument} <code>`
-  return `No locale set. ${pass}, ${SET_IT}`
+  return `No locale set. ${pass}, ${SET_IT}. To set everything up for a locale: polyglots setup --locale <code>`
 }
 
 /**

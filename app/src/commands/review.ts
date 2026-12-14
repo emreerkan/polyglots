@@ -320,7 +320,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
   const glossary = readGlossary(opts.locale, opts.db)
   if (glossary.length === 0) {
     throw new Error(
-      `No cached glossary for locale "${opts.locale}"; run: polyglots glossary sync --locale ${opts.locale}`,
+      `No cached glossary for locale "${opts.locale}". Set the locale up with: polyglots setup --locale ${opts.locale} (or only the glossary: polyglots glossary sync --locale ${opts.locale})`,
     )
   }
 

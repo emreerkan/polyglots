@@ -98,7 +98,7 @@ function fakeReview() {
   return { fn, locales }
 }
 
-const NO_LOCALE = 'No locale set. Pass --locale <code>, or set one for every run: polyglots config set defaultLocale <code>'
+const NO_LOCALE = 'No locale set. Pass --locale <code>, or set one for every run: polyglots config set defaultLocale <code>. To set everything up for a locale: polyglots setup --locale <code>'
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'polyglots-cli-locale-'))
@@ -151,7 +151,7 @@ describe('no default locale', () => {
   it('tells the rules commands to name the locale, since they take it as an argument', async () => {
     expect(await run(['rules', 'path'])).toBe(2)
     expect(stderr.text).toContain(
-      'No locale set. Name one, as in polyglots rules path <code>, or set one for every run: polyglots config set defaultLocale <code>',
+      'No locale set. Name one, as in polyglots rules path <code>, or set one for every run: polyglots config set defaultLocale <code>. To set everything up for a locale: polyglots setup --locale <code>',
     )
   })
 
