@@ -125,11 +125,19 @@ export function missingLocaleSteps(f: {
 
 /** Whether config.json names a locale itself, rather than leaving the default. */
 export function localeConfigured(): boolean {
+  return configNames('defaultLocale')
+}
+
+/**
+ * Whether config.json sets the key itself, rather than leaving the default:
+ * the config as loaded cannot say, since it fills every gap from the defaults.
+ */
+export function configNames(key: string): boolean {
   try {
     const path = configFile()
     if (!existsSync(path)) return false
     const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    return parsed !== null && typeof parsed === 'object' && typeof (parsed as { defaultLocale?: unknown }).defaultLocale === 'string'
+    return parsed !== null && typeof parsed === 'object' && typeof (parsed as Record<string, unknown>)[key] === 'string'
   } catch {
     return false
   }

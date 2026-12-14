@@ -83,6 +83,7 @@ import { errorLine, header, hintLine, nextLine, okLine, warnLine } from './ui/me
 import { runSetup } from './setup/run.js'
 import { renderSetupText, setupJson } from './setup/render.js'
 import { loadTuiState, saveTuiState } from './tui/state.js'
+import { configNames } from './tui/setup.js'
 import { table } from './ui/layout.js'
 import { reviewSummary, statsServingSummary, statsSummary, translateSummary } from './cli/summaries.js'
 import { LOCAL_REVIEW_NOTICE, localReviewBatchSize } from './review/local.js'
@@ -1180,16 +1181,29 @@ async function runSetupCommand(cli: Cli, flags: { locale?: string; provider?: st
   // Progress and questions go to stderr in every mode, so that with --json
   // stdout carries the one object and nothing else.
   const progress = (line: string) => cli.err(hintLine(cli.ui.err, line))
+  // Once the input has closed nothing more is asked: a readline opened on a
+  // closed stdin never answers and never closes, so the next question would
+  // hold the command open for good.
+  let closed = false
   const report = await runSetup(
     { locale, ...(provider === undefined ? {} : { provider }), yes },
     {
       config: () => cli.config(),
       secrets: loadSecrets,
       saveConfig,
+      providerChosen: () => configNames('reviewProvider'),
       discoverAgents: (opts) => cli.discoverAgents(opts),
       syncGlossary: (opts) => cli.syncGlossary(opts),
       dataClient: cli.dataClient,
-      confirmMemory: async () => (yes ? true : interactive ? confirm(cli.streams, 'Download and import? [y/N] ') : undefined),
+      // A closed input (Ctrl-D) is no answer rather than a no, so it is not
+      // recorded as a decline that every later run, --yes included, would keep.
+      confirmMemory: async () => {
+        if (yes) return true
+        if (!interactive || closed) return undefined
+        const answer = await ask(cli.streams, 'Download and import? [y/N] ', false)
+        if (answer === undefined) closed = true
+        return answer === undefined ? undefined : /^y(es)?$/i.test(answer.trim())
+      },
       progress,
       loadTuiState,
       saveTuiState,
@@ -1197,9 +1211,10 @@ async function runSetupCommand(cli: Cli, flags: { locale?: string; provider?: st
   )
   // The wizard's last question, put only where someone can answer it and has
   // not already: unset means off, so a setup that never asks sends nothing.
-  if (!yes && interactive && cli.config().usageStats === undefined) {
+  if (!yes && interactive && !closed && cli.config().usageStats === undefined) {
     cli.err(hintLine(cli.ui.err, USAGE_QUESTION_NOTE))
-    saveConfig({ usageStats: await confirm(cli.streams, 'Send anonymous usage statistics? [y/N] ') })
+    const answer = await ask(cli.streams, 'Send anonymous usage statistics? [y/N] ', false)
+    if (answer !== undefined) saveConfig({ usageStats: /^y(es)?$/i.test(answer.trim()) })
   }
   if (flags.json === true) cli.out(JSON.stringify(setupJson(report), null, 2))
   else for (const line of renderSetupText(report, cli.ui.out)) cli.out(line)

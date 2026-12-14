@@ -139,6 +139,12 @@ describe('polyglots setup', () => {
     expect(client.download).not.toHaveBeenCalled()
   })
 
+  it('takes a closed input at the memory question as no answer, not a no', async () => {
+    const { stdout } = await run(['setup', '--locale', 'tr', '--json'], [])
+    const report = JSON.parse(stdout) as { steps: { step: string; state: string }[] }
+    expect(report.steps.find((s) => s.step === 'memory')!.state).toBe('missing')
+  })
+
   it('asks the usage question in a terminal without --yes', async () => {
     const { stderr } = await run(['setup', '--locale', 'tr'], ['n', 'y'])
     expect(stderr).toContain('usage-stats show')

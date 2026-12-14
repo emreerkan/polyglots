@@ -34,11 +34,14 @@ Work in this order.
    reviews (claude, antigravity or codex) without sending a prompt, downloads
    the glossary, and fetches the translation memory and the locale rules when
    polyglots-data has them. The memory can be tens of MiB. Running it again
-   does only what is still missing. Report every step whose `state` is
-   `missing`. If `ready` is false, stop and give the person each step's `fix`.
-3. **Review.** Tell the person how many entries the file has and about how
-   long the review takes (entries go 25 to a batch, about half a minute
-   each), then run `polyglots review <file> --locale <locale>`. The person
+   does only what is still missing. If `ready` is false, stop and give the
+   person the `fix` of each required step that is not `done`. A `missing` step
+   that is not required needs no action: mention it in one line (no key means
+   only `translate` is unavailable; no published rules means the built-in
+   checks run alone).
+3. **Review.** Count the entries in the file (each `msgid` after the empty
+   header entry), tell the person that number and about how long the review
+   takes (entries go 25 to a batch, about half a minute each), then run `polyglots review <file> --locale <locale>`. The person
    asked for the review, so it needs no question.
 
 If the person asks for no AI, `polyglots review <file> --no-ai` runs only the

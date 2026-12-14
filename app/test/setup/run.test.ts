@@ -18,15 +18,17 @@ import { runSetup, type SetupDeps, type SetupStepResult } from '../../src/setup/
 import { DEFAULT_TUI_STATE, type TuiState } from '../../src/tui/state.js'
 import type { PolyglotsConfig, ReviewProvider, Secrets } from '../../src/types.js'
 
-const agent = (provider: ReviewProvider, usable: boolean, reason?: string): AgentStatus =>
-  ({ provider, usable, ...(reason === undefined ? {} : { reason }) }) as AgentStatus
+// Installed unless a test says otherwise: an agent with no path is one the
+// probe could not find at all.
+const agent = (provider: ReviewProvider, usable: boolean, reason?: string, installed = true): AgentStatus =>
+  ({ provider, usable, ...(installed ? { path: `/bin/${provider}` } : {}), ...(reason === undefined ? {} : { reason }) }) as AgentStatus
 
 const emptyManifest = parseManifest({ schema: 1, generated: '2026-12-14T00:00:00Z', tm: [], rules: [] })
 
 // Fakes for every side effect. The glossary is reported as synced and the
 // manifest lists nothing, so the data steps settle without a download and
 // these tests read only the locale, provider and keys steps.
-function deps(over: { config?: Partial<PolyglotsConfig>; secrets?: Secrets; agents?: AgentStatus[] } = {}) {
+function deps(over: { config?: Partial<PolyglotsConfig>; secrets?: Secrets; agents?: AgentStatus[]; chosen?: boolean } = {}) {
   let config: PolyglotsConfig = { ...DEFAULT_CONFIG, ...over.config } as PolyglotsConfig
   let state: TuiState = DEFAULT_TUI_STATE
   const saved: Partial<PolyglotsConfig>[] = []
@@ -38,6 +40,7 @@ function deps(over: { config?: Partial<PolyglotsConfig>; secrets?: Secrets; agen
       config = { ...config, ...patch }
       return config
     }),
+    providerChosen: () => over.chosen ?? false,
     discoverAgents: vi.fn(async () => over.agents ?? [agent('claude', true)]),
     syncGlossary: vi.fn(async () => ({ entries: 10, kept: 0, removed: [] })),
     dataClient: { manifest: async () => emptyManifest, download: vi.fn() } as unknown as DataClient,
@@ -98,6 +101,21 @@ describe('runSetup: provider', () => {
     expect(detail).toContain('claude')
     expect(detail).toContain('antigravity')
     expect(step(report.steps, 'provider').state).toBe('done')
+  })
+
+  it('keeps a chosen agent that is installed but failed its probe', async () => {
+    const { d, saved } = deps({ chosen: true, config: { reviewProvider: 'codex' }, agents: [agent('claude', true), agent('codex', false, 'timed out')] })
+    const report = await runSetup({ locale: 'tr', yes: true }, d)
+    expect(saved.some((p) => 'reviewProvider' in p)).toBe(false)
+    const s = step(report.steps, 'provider')
+    expect(s).toMatchObject({ state: 'missing', fix: 'polyglots setup --provider claude' })
+    expect(s.detail).toContain('timed out')
+  })
+
+  it('replaces a chosen agent that is not installed', async () => {
+    const { d, saved } = deps({ chosen: true, config: { reviewProvider: 'codex' }, agents: [agent('claude', true), agent('codex', false, 'not installed', false)] })
+    await runSetup({ locale: 'tr', yes: true }, d)
+    expect(saved).toContainEqual({ reviewProvider: 'claude' })
   })
 
   it('reports no usable agent', async () => {
@@ -286,6 +304,14 @@ describe('runSetup: glossary, memory and rules', () => {
     expect(step(report.steps, 'rules').state).toBe('unknown')
     expect(step(report.steps, 'rules').detail).toContain('ENOTFOUND')
     expect(report.ready).toBe(true)
+  })
+
+  it('does not read the manifest when memory and rules are held', async () => {
+    const d = dataDeps()
+    await runSetup({ locale: 'tr', yes: true }, d)
+    d.client.manifest.mockClear()
+    await runSetup({ locale: 'tr', yes: true }, d)
+    expect(d.client.manifest).not.toHaveBeenCalled()
   })
 
   it('reads the manifest once', async () => {

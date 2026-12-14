@@ -47,6 +47,8 @@ export interface SetupDeps {
   config: () => PolyglotsConfig
   secrets: () => Secrets
   saveConfig: (patch: Partial<PolyglotsConfig>) => PolyglotsConfig
+  /** Whether config.json names a reviewProvider itself, rather than leaving the default. */
+  providerChosen: () => boolean
   discoverAgents: (opts: { refresh: true; account: true }) => Promise<AgentStatus[]>
   syncGlossary: (opts: { locale: Locale }) => Promise<SyncGlossaryResult>
   dataClient: DataClient
@@ -89,10 +91,18 @@ export async function runSetup(opts: SetupOptions, deps: SetupDeps): Promise<Set
 
   // One manifest read for both steps, handed to the fetch planners through a
   // client that answers from it, so a slow or failing data host costs one
-  // wait and one error rather than two.
-  const manifest = deps.dataClient.manifest()
-  manifest.catch(() => undefined)
-  const client: DataClient = { ...deps.dataClient, manifest: () => manifest }
+  // wait and one error rather than two. Started only when a step needs it:
+  // a request nobody awaits still holds the process open until it times out,
+  // which made a repeat run with everything held sit silent after its output.
+  let pending: Promise<Manifest> | undefined
+  const manifest = (): Promise<Manifest> => {
+    if (pending === undefined) {
+      pending = deps.dataClient.manifest()
+      pending.catch(() => undefined)
+    }
+    return pending
+  }
+  const client: DataClient = { ...deps.dataClient, manifest }
   const state = deps.loadTuiState()
   outcomes.memory = await memoryStep(locale, client, manifest, state, deps)
   outcomes.rules = await rulesStep(locale, client, manifest)
@@ -131,14 +141,21 @@ async function providerStep(opts: SetupOptions, deps: SetupDeps): Promise<Outcom
     return { state: 'done', detail: opts.provider }
   }
   if (usable.includes(configured as ReviewProvider)) return { state: 'done', detail: configured }
-  // A configured agent that cannot run is not a choice still in force: every
-  // review would stop on it. The first usable one replaces it, and the output
-  // names both so the change is never silent.
   const first = usable[0]
+  const status = agents.find((a) => a.provider === configured)
+  // An agent the person chose and that is installed stays chosen even when its
+  // probe fails: a slow cold start or a sign-in that lapsed is a reason to say
+  // so, not to switch reviewers for good, and the AI page has agents run setup
+  // at the start of every task, so one bad probe would otherwise decide it.
+  // The default, or a chosen agent that is not installed at all, is replaced
+  // by the first usable one, and the output names both so it is never silent.
+  if (deps.providerChosen() && status?.path !== undefined) {
+    const fix = first === undefined ? 'polyglots doctor' : `polyglots setup --provider ${first}`
+    return { state: 'missing', detail: `${configured}: ${status.reason ?? 'not usable'}`, fix }
+  }
   if (first === undefined) return { state: 'missing', detail: `no usable agent (${reasons.join('; ')})`, fix: 'polyglots doctor' }
   deps.saveConfig({ reviewProvider: first })
-  const was = agents.find((a) => a.provider === configured)?.reason
-  return { state: 'done', detail: `${first} (${configured} ${was ?? 'is not usable'}, so ${first} is used)` }
+  return { state: 'done', detail: `${first} (${configured} ${status?.reason ?? 'is not usable'}, so ${first} is used)` }
 }
 
 function keysStep(deps: SetupDeps): Outcome {
@@ -163,7 +180,7 @@ async function glossaryStep(locale: Locale, deps: SetupDeps): Promise<Outcome> {
   }
 }
 
-async function memoryStep(locale: Locale, client: DataClient, manifest: Promise<Manifest>, state: TuiState, deps: SetupDeps): Promise<Outcome> {
+async function memoryStep(locale: Locale, client: DataClient, manifest: () => Promise<Manifest>, state: TuiState, deps: SetupDeps): Promise<Outcome> {
   const rows = memoryCount(locale)
   if (rows !== undefined && rows > 0) return { state: 'done', detail: `${rows.toLocaleString('en-US')} strings held` }
   // A no in an earlier run, here or in the app's wizard, stands: asking again
@@ -173,7 +190,7 @@ async function memoryStep(locale: Locale, client: DataClient, manifest: Promise<
   }
   let listed: boolean
   try {
-    listed = tmListed(await manifest, locale)
+    listed = tmListed(await manifest(), locale)
   } catch (e) {
     return { state: 'unknown', detail: `polyglots-data could not be read: ${message(e)}` }
   }
@@ -195,13 +212,13 @@ async function memoryStep(locale: Locale, client: DataClient, manifest: Promise<
   }
 }
 
-async function rulesStep(locale: Locale, client: DataClient, manifest: Promise<Manifest>): Promise<Outcome> {
+async function rulesStep(locale: Locale, client: DataClient, manifest: () => Promise<Manifest>): Promise<Outcome> {
   // The person's own file, valid or not, is never replaced by setup: rules
   // fetch asks before it replaces one, and setup has nobody to ask.
   if (hasLocaleRules(locale)) return { state: 'done', detail: 'locale rules file in place' }
   let maintained: boolean
   try {
-    maintained = rulesMaintained(await manifest, locale)
+    maintained = rulesMaintained(await manifest(), locale)
   } catch (e) {
     return { state: 'unknown', detail: `polyglots-data could not be read: ${message(e)}` }
   }
