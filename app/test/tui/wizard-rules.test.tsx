@@ -108,6 +108,27 @@ describe('the wizard rules step after a write', () => {
     expect(view.onDone).not.toHaveBeenCalled()
   })
 
+  // An edit typed in the delay would be left unsaved, and the wizard would
+  // then leave without the unsaved-changes prompt: so no key but esc works.
+  it('ignores keys that would edit during the delay, and still advances once', async () => {
+    const view = mountWizard()
+    await waitForText(view.lastFrame, /Built-in rules/)
+    view.stdin.write('s')
+    await waitForText(view.lastFrame, 'Locale rules are set up.')
+    const before = flat(view.lastFrame())
+    // enter would open the highlighted Built-in rules list, space toggle a rule in it.
+    view.stdin.write(keys.enter)
+    await tick()
+    view.stdin.write(' ')
+    await tick()
+    view.stdin.write(keys.down)
+    await tick()
+    expect(flat(view.lastFrame())).toBe(before)
+    expect(view.onDone).not.toHaveBeenCalled()
+    await tick(RULES_WRITTEN_DELAY + 100)
+    expect(view.onDone).toHaveBeenCalledTimes(1)
+  })
+
   it('advances once when esc comes during the delay', async () => {
     const view = mountWizard()
     await waitForText(view.lastFrame, /Built-in rules/)

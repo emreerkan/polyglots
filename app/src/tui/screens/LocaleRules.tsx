@@ -282,6 +282,11 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
   const [value, setValue] = useState<RulesValue>({ mistakes: [], patterns: [] })
   const [error, setError] = useState<string>()
   const [notice, setNotice] = useState<string>()
+  // Set in the wizard once a write has landed and the step is about to move
+  // on. Every key but esc is then ignored: an edit typed in that window was
+  // left unsaved, and the wizard moved on without asking about it, because
+  // the unsaved-changes prompt belongs to esc and the move on is a timer.
+  const [leaving, setLeaving] = useState(false)
   // The highlighted section, not its index: the fetch row can move to the
   // front after the screen is drawn, and an index would then slide the
   // highlight onto a neighbour the person never chose. Undefined until they
@@ -389,6 +394,7 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
   // finished.
   const written = (text: string) => {
     setNotice(onWritten ? `${glyphs.ok} ${text} Locale rules are set up.` : text)
+    if (onWritten) setLeaving(true)
     onWritten?.()
   }
 
@@ -589,6 +595,7 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
     }
     setStage(next)
   }
+  useKeys({ back: { esc: onBack, q: undefined } }, { isActive: leaving })
   useKeys({
     back: {
       esc:
@@ -678,7 +685,7 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
             setNameOrder(NAME_ORDERS[key.upArrow ? Math.max(0, nameOrderIndex - 1) : Math.min(NAME_ORDERS.length - 1, nameOrderIndex + 1)]!.value)
         : undefined,
     },
-  })
+   }, { isActive: !leaving })
 
   const marker = (selected: boolean) => (selected ? '❯ ' : '  ')
   const sectionLabel = (section: Stage): string => {
