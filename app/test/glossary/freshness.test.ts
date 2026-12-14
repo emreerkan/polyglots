@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { dirname } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -70,6 +70,25 @@ describe('checkGlossaries', () => {
   it('reminds past the long fallback even when wp.org says nothing changed', async () => {
     reply.lastModified = new Date(SYNCED - DAY).toUTCString()
     expect(await checkGlossaries(opts(SYNCED + LONG_STALE_AFTER_MS + 1))).toEqual([{ locale: 'tr', syncedAt: SYNCED }])
+  })
+
+  // A process killed between the write and the rename leaves its pid-named
+  // temp behind for good; nothing else ever reuses that name.
+  it('removes glossary-check.json.<pid>.tmp files older than a day and keeps a newer one', async () => {
+    const dir = dirname(glossaryCheckFile())
+    mkdirSync(dir, { recursive: true })
+    const old = `${glossaryCheckFile()}.111.tmp`
+    const recent = `${glossaryCheckFile()}.222.tmp`
+    writeFileSync(old, '{}')
+    writeFileSync(recent, '{}')
+    const now = Date.now()
+    utimesSync(old, new Date(now - 2 * DAY), new Date(now - 2 * DAY))
+    utimesSync(recent, new Date(now - DAY / 2), new Date(now - DAY / 2))
+
+    await checkGlossaries({ ...opts(now), synced: () => [] })
+
+    expect(existsSync(old)).toBe(false)
+    expect(existsSync(recent)).toBe(true)
   })
 
   it('answers from the saved check for a day, then asks again', async () => {

@@ -1,7 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { dataDir, dbFile } from '../paths.js'
 import { glossarySyncTimes } from '../storage/glossary.js'
 import { readOnly } from '../storage/read-only.js'
@@ -105,6 +105,32 @@ function updateState(locale: string, change: (s: LocaleState) => LocaleState): v
   }
 }
 
+/**
+ * Removes the pid-named temp files updateState leaves when a process is
+ * killed between the write and the rename. Nothing reuses such a name, so
+ * they would pile up. A day old by mtime is long past any live write, so a
+ * file another process is writing now is never touched. Never throws: this
+ * runs ahead of the check, which never rejects.
+ */
+export function cleanStaleTemps(now: number = Date.now()): void {
+  try {
+    const file = glossaryCheckFile()
+    const dir = dirname(file)
+    const pattern = new RegExp(`^${basename(file).replace(/\./g, '\\.')}\\.\\d+\\.tmp$`)
+    for (const name of readdirSync(dir)) {
+      if (!pattern.test(name)) continue
+      try {
+        const path = join(dir, name)
+        if (now - statSync(path).mtimeMs > 86_400_000) rmSync(path, { force: true })
+      } catch {
+        // One file that cannot be read or removed must not stop the rest.
+      }
+    }
+  } catch {
+    // No data directory yet, or it cannot be listed: nothing to clean.
+  }
+}
+
 interface Answer {
   answered: boolean
   changedAt?: number
@@ -183,6 +209,7 @@ async function checkOne(locale: string, syncedAt: number, now: number, opts: Glo
 export async function checkGlossaries(opts: GlossaryCheckOptions = {}): Promise<StaleGlossary[]> {
   try {
     const now = (opts.now ?? Date.now)()
+    cleanStaleTemps(now)
     const synced = (opts.synced ?? defaultSynced)()
     const results = await Promise.all(
       synced.map(({ locale, syncedAt }) => checkOne(locale, syncedAt, now, opts).catch(() => undefined)),

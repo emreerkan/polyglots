@@ -20,29 +20,73 @@ export interface SyncGlossaryResult {
   removed: RemovedEdit[]
 }
 
-type Stored = Pick<SyncGlossaryResult, 'kept' | 'removed'>
-
-function write(db: Database.Database, locale: Locale, entries: GlossaryEntry[]): Stored {
-  const removed = replaceGlossary(db, locale, entries)
-  return { kept: countGlossaryEdits(db, locale), removed }
+/** What a sync would do, worked out without doing it. */
+export interface GlossaryPreview {
+  locale: Locale
+  entries: GlossaryEntry[]
+  /** The local edits the sync would remove. */
+  wouldRemove: RemovedEdit[]
 }
 
-function store(locale: Locale, entries: GlossaryEntry[], injected?: Database.Database): Stored {
-  if (injected) return write(injected, locale, entries)
+function withDb<T>(injected: Database.Database | undefined, run: (db: Database.Database) => T): T {
+  if (injected) return run(injected)
   const db = openDb()
   try {
-    return write(db, locale, entries)
+    return run(db)
   } finally {
     db.close()
   }
 }
 
-export async function syncGlossary(opts: SyncGlossaryOptions): Promise<SyncGlossaryResult> {
+async function fetchEntries(opts: SyncGlossaryOptions): Promise<GlossaryEntry[]> {
   const entries = await fetchGlossary(opts.locale, opts.fetch)
   if (entries.length === 0) {
     throw new Error(`No glossary entries found for locale "${opts.locale}"; existing cache left untouched`)
   }
-  return { entries: entries.length, ...store(opts.locale, entries, opts.db) }
+  return entries
+}
+
+function dryRun(db: Database.Database, locale: Locale, entries: GlossaryEntry[]): GlossaryPreview {
+  db.exec('SAVEPOINT preview')
+  try {
+    return { locale, entries, wouldRemove: replaceGlossary(db, locale, entries) }
+  } finally {
+    db.exec('ROLLBACK TO preview; RELEASE preview')
+  }
+}
+
+function write(db: Database.Database, preview: GlossaryPreview): SyncGlossaryResult {
+  const removed = replaceGlossary(db, preview.locale, preview.entries)
+  return { entries: preview.entries.length, kept: countGlossaryEdits(db, preview.locale), removed }
+}
+
+/**
+ * Fetches the locale's glossary and reports which local edits writing it
+ * would remove, without writing it. The answer comes from running the real
+ * replaceGlossary, reconcile included, inside a savepoint that is rolled back:
+ * a second implementation of "which edits survive" would drift from the one
+ * that decides it when the sync really runs. The rollback sits in a finally,
+ * so a throw part way leaves the rows and edits as they were too.
+ */
+export async function previewGlossarySync(opts: SyncGlossaryOptions): Promise<GlossaryPreview> {
+  const entries = await fetchEntries(opts)
+  return withDb(opts.db, (db) => dryRun(db, opts.locale, entries))
+}
+
+/** Writes what a preview fetched. The edits it removes are those the preview named, unless the edits changed in between. */
+export function applyGlossarySync(preview: GlossaryPreview, db?: Database.Database): SyncGlossaryResult {
+  return withDb(db, (d) => write(d, preview))
+}
+
+/**
+ * Fetch then write on one handle, so a sync that opens its own database opens
+ * it once, and only after the fetch: the network wait must not hold a handle
+ * open. It skips the dry run a preview does: replaceGlossary would run twice
+ * over every row for an answer the write itself returns.
+ */
+export async function syncGlossary(opts: SyncGlossaryOptions): Promise<SyncGlossaryResult> {
+  const entries = await fetchEntries(opts)
+  return withDb(opts.db, (db) => write(db, { locale: opts.locale, entries, wouldRemove: [] }))
 }
 
 /** The sync's one-line summary, shared by the CLI and the TUI so the two say the same thing. */

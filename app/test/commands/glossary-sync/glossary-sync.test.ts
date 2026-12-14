@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type Database from 'better-sqlite3'
-import { syncGlossary } from '../../../src/commands/glossary-sync.js'
+import { applyGlossarySync, previewGlossarySync, syncGlossary } from '../../../src/commands/glossary-sync.js'
 import { dataDir, dbFile } from '../../../src/paths.js'
-import { lookupGlossary, openDb, replaceGlossary } from '../../../src/storage/index.js'
+import { allGlossary, lookupGlossary, openDb, replaceGlossary } from '../../../src/storage/index.js'
 import { glossarySyncTimes } from '../../../src/storage/glossary.js'
-import { effectiveGlossary, glossaryStamp, saveGlossaryEdits } from '../../../src/storage/glossary-edits.js'
+import { countGlossaryEdits, effectiveGlossary, glossaryStamp, saveGlossaryEdits } from '../../../src/storage/glossary-edits.js'
 import { glossaryExportUrl, glossaryUrl } from '../../../src/wporg/glossary.js'
 
 type Storage = typeof import('../../../src/storage/index.js')
@@ -266,5 +266,63 @@ describe('syncGlossary', () => {
     await expect(syncGlossary({ locale: 'tr', db, fetch: fixtureFetch })).rejects.toThrow('disk full')
 
     expect(db.open).toBe(true)
+  })
+})
+
+describe('previewGlossarySync and applyGlossarySync', () => {
+  let home: string
+  let db: Database.Database
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'polyglots-glossary-preview-'))
+    db = openDb(join(home, 'test.db'))
+  })
+
+  afterEach(async () => {
+    db.close()
+    await rm(home, { recursive: true, force: true })
+  })
+
+  // A change made against a row the fetched copy does not have.
+  const seedDroppedBase = (): void => {
+    replaceGlossary(db, 'tr', [{ locale: 'tr', sourceTerm: 'keep-me', translation: 'sakla' }])
+    db.prepare(
+      `INSERT INTO glossary_edits (locale, kind, base_term, base_pos, base_translation, base_notes,
+         term, pos, translation, notes, created_at, updated_at)
+       VALUES ('tr', 'change', 'archive', 'noun', 'arşivler', '', 'archive', 'noun', 'arşivim', '', 'x', 'x')`,
+    ).run()
+  }
+
+  it('previewGlossarySync leaves the rows and edits as they were', async () => {
+    seedDroppedBase()
+    const rows = allGlossary(db, 'tr')
+
+    const preview = await previewGlossarySync({ locale: 'tr', db, fetch: fixtureFetch })
+
+    expect(allGlossary(db, 'tr')).toEqual(rows)
+    expect(countGlossaryEdits(db, 'tr')).toBe(1)
+    expect(preview.locale).toBe('tr')
+    expect(preview.entries.length).toBeGreaterThan(400)
+    expect(preview.wouldRemove).toHaveLength(1)
+    expect(preview.wouldRemove[0]).toMatchObject({ kind: 'change', term: 'archive' })
+  })
+
+  it('previewGlossarySync refuses an empty fetch like syncGlossary', async () => {
+    await expect(
+      previewGlossarySync({ locale: 'tr', db, fetch: async () => '<html><body><p>nothing</p></body></html>' }),
+    ).rejects.toThrow(/no glossary entries/i)
+  })
+
+  it('applyGlossarySync writes the preview and returns the same removed edits', async () => {
+    seedDroppedBase()
+    const preview = await previewGlossarySync({ locale: 'tr', db, fetch: fixtureFetch })
+
+    const result = applyGlossarySync(preview, db)
+
+    expect(result.removed).toEqual(preview.wouldRemove)
+    expect(result.entries).toBe(preview.entries.length)
+    expect(result.kept).toBe(0)
+    expect(allGlossary(db, 'tr')).toHaveLength(preview.entries.length)
+    expect(countGlossaryEdits(db, 'tr')).toBe(0)
   })
 })
