@@ -4,6 +4,7 @@ import { App } from '../../src/tui/App.js'
 import { saveConfig } from '../../src/config.js'
 import type { StaleGlossary } from '../../src/glossary/freshness.js'
 import { DEFAULT_TUI_STATE } from '../../src/tui/state.js'
+import { openDb, replaceGlossary } from '../../src/storage/index.js'
 import { cleanup, fakeCommands, flat, makeHome, memoryTuiState, render, tick, waitForText, type Home } from './helpers.js'
 
 let home: Home
@@ -61,9 +62,28 @@ describe('stale glossaries on home', () => {
     await waitForText(() => flat(lastFrame()), 'g sync')
     stdin.write('g')
     await waitForText(() => flat(lastFrame()), 'wp.org answered 503')
+    stdin.write('g')
     await tick()
     await tick()
     expect(flat(lastFrame())).toContain('glossary es changed on wp.org on 2026-12-10')
     expect(previewGlossarySync).toHaveBeenCalledTimes(1)
+  })
+
+  // The check answered nl and es, then nl was synced elsewhere (the Sync
+  // glossary screen, another terminal) before home drew: home hides nl and
+  // hints g beside es, so g must sync es and not run a second, unasked sync
+  // of the hidden nl.
+  it('g syncs the locale whose line home shows, not one synced since the check', async () => {
+    const db = openDb()
+    replaceGlossary(db, 'nl', [{ locale: 'nl', sourceTerm: 'plugin', translation: 'plugin' }])
+    db.close()
+    const NL: StaleGlossary = { locale: 'nl', syncedAt: Date.UTC(2026, 9, 1), changedAt: Date.UTC(2026, 11, 9) }
+    const { lastFrame, stdin, commands } = app([NL, ES])
+    await waitForText(() => flat(lastFrame()), 'g sync')
+    expect(flat(lastFrame())).not.toContain('glossary nl')
+    stdin.write('g')
+    await waitForText(() => flat(lastFrame()), 'next review and translate runs redo the cache for es')
+    expect(commands.previewGlossarySync).toHaveBeenCalledTimes(1)
+    expect(commands.previewGlossarySync).toHaveBeenCalledWith(expect.objectContaining({ locale: 'es' }))
   })
 })

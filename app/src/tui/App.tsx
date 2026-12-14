@@ -281,14 +281,28 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
   const [glossary, setGlossary] = useState<number | undefined>(countGlossary)
   const refreshGlossary = () => setGlossary(countGlossary())
 
+  // Re-read against polyglots.db whenever a screen is left (setupEpoch) or a
+  // note changes, not on every render: a sync from the Sync glossary screen,
+  // or from a second terminal, makes the check's answer out of date. Only the
+  // lines still asking for a sync are filtered; a finished one is meant to be
+  // read, and its locale is, by then, no longer stale by definition.
+  const shownNotes = useMemo(() => {
+    const waiting = glossaryNotes.filter((n) => n.state === 'stale' || n.state === 'failed')
+    const still = new Set(tryOr(() => stillStale(waiting.map((n) => n.stale)), waiting.map((n) => n.stale)).map((s) => s.locale))
+    return glossaryNotes.filter((n) => (n.state === 'stale' || n.state === 'failed' ? still.has(n.stale.locale) : true))
+  }, [glossaryNotes, setupEpoch])
+
   // Syncs the first glossary still marked stale, or the locale named. One
-  // routine, so the g key and an automatic sync move the same notes. A note
+  // routine, so the g key and an automatic sync move the same notes. Picked
+  // from the notes home draws, not from the check's answer: a locale synced
+  // since the check is hidden there, and g beside the next line must not
+  // start a second, unasked sync of the hidden one. A note
   // is replaced by locale rather than by index: the check's answer is the
   // only thing that adds notes, and it never reorders them, but a sync that
   // ends after another has started must still land on its own line.
   const syncingGlossary = useRef(new Set<string>())
   const syncGlossaryLine = async (locale?: string): Promise<void> => {
-    const note = glossaryNotes.find(
+    const note = shownNotes.find(
       (n) => n.state === 'stale' && !syncingGlossary.current.has(n.stale.locale) && (locale === undefined || n.stale.locale === locale),
     )
     if (note === undefined) return
@@ -571,17 +585,6 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
   const bodyRows = Math.max(1, size.rows - headerRows - 2)
   const model = agents?.find((a) => a.provider === provider)?.model
   const note = provider === 'antigravity' ? providerNote(accountChecks.antigravity, model) : undefined
-
-  // Re-read against polyglots.db whenever a screen is left (setupEpoch) or a
-  // note changes, not on every render: a sync from the Sync glossary screen,
-  // or from a second terminal, makes the check's answer out of date. Only the
-  // lines still asking for a sync are filtered; a finished one is meant to be
-  // read, and its locale is, by then, no longer stale by definition.
-  const shownNotes = useMemo(() => {
-    const waiting = glossaryNotes.filter((n) => n.state === 'stale' || n.state === 'failed')
-    const still = new Set(tryOr(() => stillStale(waiting.map((n) => n.stale)), waiting.map((n) => n.stale)).map((s) => s.locale))
-    return glossaryNotes.filter((n) => (n.state === 'stale' || n.state === 'failed' ? still.has(n.stale.locale) : true))
-  }, [glossaryNotes, setupEpoch])
 
   const menu = { layout: layout.menu, width: size.columns, onOpen: go }
   const view = (() => {
