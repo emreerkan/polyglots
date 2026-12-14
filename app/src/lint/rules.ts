@@ -105,11 +105,13 @@ const NOT_COUNTED = new Set([
 ])
 // Abbreviations do not change with the number in the languages that need
 // plural forms ("5 MB" in Russian and Polish too), so "%d px" is fine. Units,
-// and am and pm after an hour.
+// and am and pm after an hour. English writes some with an s for more than
+// one ("%d hrs", "%d mins"), but it is still an abbreviation, which those
+// languages leave as it is, so both spellings are here.
 const UNITS = new Set([
   'px', 'em', 'rem', 'pt', 'vw', 'vh', 'dpi', 'ppi', 'fps', 'b', 'kb', 'mb', 'gb', 'tb', 'kib', 'mib', 'gib', 'kbps', 'mbps',
-  'ms', 's', 'sec', 'min', 'h', 'hr', 'hz', 'khz', 'mhz', 'ghz', 'mm', 'cm', 'm', 'km', 'mg', 'g', 'kg', 'lb', 'oz', 'ft', 'k',
-  'am', 'pm',
+  'ms', 's', 'sec', 'secs', 'min', 'mins', 'h', 'hr', 'hrs', 'wk', 'wks', 'yr', 'yrs', 'pc', 'pcs', 'hz', 'khz', 'mhz', 'ghz',
+  'mm', 'cm', 'm', 'km', 'mg', 'g', 'kg', 'lb', 'lbs', 'oz', 'ft', 'k', 'am', 'pm',
 ])
 // A number after a noun names something by its number ("Comment %d does not
 // exist", "Step %d of %d"), and a list of such nouns would never end: any

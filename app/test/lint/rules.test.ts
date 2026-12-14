@@ -249,7 +249,7 @@ describe('count-without-plural', () => {
     expect(counts('5 items')).toBe(false)
   })
   it('passes percentages, unit abbreviations and years', () => {
-    for (const text of ['%d%%', '%d%% complete', '%d px', 'Width: %d px wide', '%d MB', 'Up to %d KB', 'Opens at %d am', '%d ms', 'Quoted %d min ago', '© %d', '© %d Acme Inc.', '&copy; %1$d %2$s', 'Copyright %d Acme']) {
+    for (const text of ['%d%%', '%d%% complete', '%d px', 'Width: %d px wide', '%d MB', 'Up to %d KB', 'Opens at %d am', '%d ms', 'Quoted %d min ago', 'Every %d hrs', '%d mins left', '%d secs', '%d yrs old', 'in %d wks', '%d pcs', '© %d', '© %d Acme Inc.', '&copy; %1$d %2$s', 'Copyright %d Acme']) {
       expect(counts(text), text).toBe(false)
     }
   })

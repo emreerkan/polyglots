@@ -236,7 +236,7 @@ Not found:
   items, and is found.
 - Percentages: `%d%%`.
 - Unit abbreviations, which do not change with the number: `%d px`,
-  `%d MB`, `%d ms` and the like.
+  `%d MB`, `%d ms`, `%d hrs` and the like.
 - Years: `© %d`, `Copyright %d`.
 - A number with no word after it: `Items found: %d`.
 
