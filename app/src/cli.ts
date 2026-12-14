@@ -61,7 +61,7 @@ import { loadPo } from './po/po-file.js'
 import { headerLocaleNotice, localeDefaultHelp, requireLocale, resolveFileLocale } from './cli/locale.js'
 import { parseParallel, printBatchEnd, runBatchJobs, startProviderCheck, type BatchCli } from './cli/batch.js'
 import { buildReport } from './review/message.js'
-import { agentBinOverride, agentEngineLabel, agentModel, batchAdvice, codexBelowMinimum, codexHint, MIN_CODEX_VERSION } from './agent/providers.js'
+import { agentBinOverride, agentEngineLabel, agentModel, batchAdvice, codexBelowMinimum, codexHint, isReviewProvider, MIN_CODEX_VERSION } from './agent/providers.js'
 import { defaultExec, discoverAgents, type AgentStatus } from './agent/discover.js'
 import { checkConfigured, ProviderRefusal, type ProviderCheck } from './agent/agy-check.js'
 import {
@@ -80,6 +80,9 @@ import {
 import { localModelId, resolveLocalTarget, type LocalTarget } from './draft/local-chat.js'
 import { createPainter, type Painter } from './ui/paint.js'
 import { errorLine, header, hintLine, nextLine, okLine, warnLine } from './ui/messages.js'
+import { runSetup } from './setup/run.js'
+import { renderSetupText, setupJson } from './setup/render.js'
+import { loadTuiState, saveTuiState } from './tui/state.js'
 import { table } from './ui/layout.js'
 import { reviewSummary, statsServingSummary, statsSummary, translateSummary } from './cli/summaries.js'
 import { LOCAL_REVIEW_NOTICE, localReviewBatchSize } from './review/local.js'
@@ -1161,6 +1164,54 @@ function liveText(live: AgentStatus['live']): string | undefined {
  * and a scheduled review gated on this must not fail over an agent it never
  * runs.
  */
+// The TUI wizard's work for anyone without a terminal, the agents the AI page
+// sends here first among them. The steps live in src/setup/run.ts; this wires
+// the real side effects, asks what a terminal can be asked, and prints.
+async function runSetupCommand(cli: Cli, flags: { locale?: string; provider?: string; yes?: boolean; json?: boolean }): Promise<number> {
+  const locale = requireLocale(flags.locale, cli.config())
+  // local and none are left to config set: they are a choice to review
+  // without an agent, and setup is the way in for someone who has one.
+  const provider = flags.provider
+  if (provider !== undefined && !isReviewProvider(provider)) {
+    throw new UsageError(`--provider takes claude, antigravity or codex; set local or none with: polyglots config set reviewProvider ${provider}`)
+  }
+  const yes = flags.yes === true
+  const interactive = cli.streams.stdin.isTTY === true && cli.streams.stderr.isTTY === true
+  // Progress and questions go to stderr in every mode, so that with --json
+  // stdout carries the one object and nothing else.
+  const progress = (line: string) => cli.err(hintLine(cli.ui.err, line))
+  const report = await runSetup(
+    { locale, ...(provider === undefined ? {} : { provider }), yes },
+    {
+      config: () => cli.config(),
+      secrets: loadSecrets,
+      saveConfig,
+      discoverAgents: (opts) => cli.discoverAgents(opts),
+      syncGlossary: (opts) => cli.syncGlossary(opts),
+      dataClient: cli.dataClient,
+      confirmMemory: async () => (yes ? true : interactive ? confirm(cli.streams, 'Download and import? [y/N] ') : undefined),
+      progress,
+      loadTuiState,
+      saveTuiState,
+    },
+  )
+  // The wizard's last question, put only where someone can answer it and has
+  // not already: unset means off, so a setup that never asks sends nothing.
+  if (!yes && interactive && cli.config().usageStats === undefined) {
+    cli.err(hintLine(cli.ui.err, USAGE_QUESTION_NOTE))
+    saveConfig({ usageStats: await confirm(cli.streams, 'Send anonymous usage statistics? [y/N] ') })
+  }
+  if (flags.json === true) cli.out(JSON.stringify(setupJson(report), null, 2))
+  else for (const line of renderSetupText(report, cli.ui.out)) cli.out(line)
+  return report.ready ? EXIT_OK : EXIT_ERROR
+}
+
+// The same facts the app's wizard gives beside its yes (USAGE_ANSWERS in
+// src/tui/screens/Wizard.tsx), restated rather than imported, since importing
+// the screen would load ink into every CLI command.
+const USAGE_QUESTION_NOTE =
+  'Usage statistics: counts only, at most once a week; never locale, project names, files, strings or your username. polyglots usage-stats show prints it.'
+
 async function runDoctor(cli: Cli, flags: { json?: boolean; live?: boolean }): Promise<number> {
   const configured = cli.config().reviewProvider
   // No reviewer is a mode, not a missing agent. Discovery is not run at all:
@@ -1781,6 +1832,18 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
         ...(replyText === undefined || replyTemplate === undefined ? {} : { reply: { name: replyTemplate, text: replyText } }),
       }
       for (const line of reviewSummary(cli.ui.out, summary, requesterMessage, summaryOpts)) cli.out(line)
+    })
+
+  program
+    .command('setup')
+    .description('Set polyglots up for a locale: locale, reviewer, glossary, memory and rules, doing only what is missing')
+    .option('--locale <locale>', `Locale to set up (${localeDefaultHelp(shown)})`)
+    .option('--provider <agent>', 'Review with this agent: claude, antigravity or codex')
+    .option('--yes', 'Download the translation memory without asking, and ask nothing else')
+    .option('--json', 'Print the result as one JSON object on stdout')
+    .addHelpText('after', '\nExits 0 when the locale, the reviewer and the glossary are ready, 1 when one of them is not, 2 on a usage error.')
+    .action(async (flags: { locale?: string; provider?: string; yes?: boolean; json?: boolean }) => {
+      setExitCode(await runSetupCommand(cli, flags))
     })
 
   program
