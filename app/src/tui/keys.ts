@@ -130,6 +130,7 @@ export const KEYS = {
   },
   home: {
     provider: { keys: 'p', does: 'switch review provider', match: char('p') },
+    syncGlossary: { keys: 'g', does: 'sync a glossary that changed on wp.org', match: char('g') },
   },
   homeTab: {
     setup: { keys: 'tab', does: 'setup status', match: tab },
@@ -449,7 +450,7 @@ const INSPECTED_REVIEW = [KEYS.reviewResult.open, KEYS.reviewResult.copy, KEYS.r
 
 export const SCREENS: Record<ScreenId, ScreenKeys> = {
   home: {
-    shown: [...MENU, KEYS.homeTab.setup, KEYS.home.provider],
+    shown: [...MENU, KEYS.homeTab.setup, KEYS.home.provider, KEYS.home.syncGlossary],
     more: [KEYS.setupStatus.move, KEYS.setupStatus.open, KEYS.setupStatus.leave],
   },
   tools: { shown: MENU },

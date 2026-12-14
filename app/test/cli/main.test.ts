@@ -8,6 +8,7 @@ import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { parse as parseYaml } from 'yaml'
 import { main, type CliDeps } from '../../src/cli.js'
+import type { RunTuiOptions } from '../../src/tui/index.js'
 import { displayWidth } from '../../src/ui/layout.js'
 import type { TranslateOptions, TranslateSummary } from '../../src/commands/translate.js'
 import type { AgentStatus, DiscoverOptions } from '../../src/agent/discover.js'
@@ -991,6 +992,20 @@ describe('no arguments', () => {
     expect(code).toBe(0)
     expect(calls).toBe(1)
     expect(h.stdout.text).toBe('')
+  })
+
+  it('main hands the glossary check to the TUI', async () => {
+    const h = harness()
+    const stale = { locale: 'es', syncedAt: Date.UTC(2026, 10, 1), changedAt: Date.UTC(2026, 11, 10) }
+    let handed: RunTuiOptions | undefined
+    await h.run([], {
+      tty: true,
+      sendUsage: () => undefined,
+      checkUpdate: async () => undefined,
+      checkGlossary: async () => [stale],
+      runTui: async (opts) => void (handed = opts),
+    })
+    expect(await handed?.glossary).toEqual([stale])
   })
 
   it('exits 1 with the message when runTui rejects', async () => {

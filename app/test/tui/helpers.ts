@@ -357,6 +357,8 @@ export function fakeCommands(overrides: Partial<TuiCommands> = {}): TuiCommands 
       return { files: files.length, entries: 3 * files.length, upserted: 2 * files.length }
     }),
     syncGlossary: vi.fn(async () => ({ entries: 42, kept: 0, removed: [] })),
+    previewGlossarySync: vi.fn(async (opts: { locale: string }) => ({ locale: opts.locale, entries: [], wouldRemove: [] })),
+    applyGlossarySync: vi.fn(() => ({ entries: 42, kept: 0, removed: [] })),
     splitPo: vi.fn(async (opts: SplitOptions) => ({
       file: opts.file,
       dir: opts.file.replace(/\.po$/, '-split'),

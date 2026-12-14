@@ -10,6 +10,10 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+### Added
+
+- The app's home lists each glossary that changed on translate.wordpress.org; `g` syncs it.
+
 ## [1.8.0] - 2026-12-13
 
 ### Added

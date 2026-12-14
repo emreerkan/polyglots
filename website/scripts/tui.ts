@@ -57,6 +57,8 @@ const COMMANDS = {
   importTmx: true,
   exportTm: true,
   syncGlossary: true,
+  previewGlossarySync: true,
+  applyGlossarySync: true,
   reviewFile: true,
   splitPo: true,
   writeStats: true,

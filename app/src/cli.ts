@@ -1975,10 +1975,10 @@ function startGlossaryCheck(cli: Cli, argv: string[], deps: CliDeps): GlossaryCh
   try {
     if (!startsUsageSend(argv) || cli.streams.stderr.isTTY !== true) return undefined
     if (!updateCheckEnabled(cli.config(), deps.env ?? process.env)) return undefined
-    const check: GlossaryCheck = {}
-    ;(deps.checkGlossary ?? checkGlossaries)().then(
+    const check: GlossaryCheck = { promise: (deps.checkGlossary ?? checkGlossaries)() }
+    check.promise = check.promise.then(
       (stale) => (check.stale = stale),
-      () => undefined,
+      () => [],
     )
     return check
   } catch {
@@ -1987,6 +1987,9 @@ function startGlossaryCheck(cli: Cli, argv: string[], deps: CliDeps): GlossaryCh
 }
 
 interface GlossaryCheck {
+  // Handed to the app, whose home lists the stale locales with a key to sync
+  // them. Never rejects: a failed check reads as nothing stale.
+  promise: Promise<StaleGlossary[]>
   // Set once the check has answered; read at the end without waiting.
   stale?: StaleGlossary[]
 }
@@ -2051,7 +2054,10 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<number> 
   await moveNamesOutOfConfig(cli)
   try {
     if (argv.length === 0) {
-      await cli.runTui(update === undefined ? {} : { update: update.promise })
+      await cli.runTui({
+        ...(update === undefined ? {} : { update: update.promise }),
+        ...(glossary === undefined ? {} : { glossary: glossary.promise }),
+      })
       sayUpdate(cli, update)
       sayGlossary(cli, glossary)
       return EXIT_OK

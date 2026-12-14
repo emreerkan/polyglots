@@ -235,6 +235,16 @@ export function stillStale(stale: StaleGlossary[], synced: () => Array<{ locale:
 
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
+/**
+ * The app's home line for one stale glossary. Shorter than the notice: home
+ * has one row per locale under the cards, and the key that syncs it is shown
+ * beside it, so the command line the notice spells out has no place here.
+ */
+export function glossaryHomeLine(stale: StaleGlossary, now: number = Date.now()): string {
+  if (stale.changedAt !== undefined) return `glossary ${stale.locale} changed on wp.org on ${day(stale.changedAt)}`
+  return `glossary ${stale.locale} synced ${Math.floor((now - stale.syncedAt) / 86_400_000)} days ago`
+}
+
 /** The line said at the end of a command for one stale glossary. */
 export function glossaryNotice(stale: StaleGlossary, now: number = Date.now()): string {
   const command = `polyglots glossary sync --locale ${stale.locale}`

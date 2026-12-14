@@ -7,6 +7,7 @@ import {
   STALE_AFTER_MS,
   checkGlossaries,
   glossaryCheckFile,
+  glossaryHomeLine,
   glossaryNotice,
   stillStale,
   type GlossaryCheckOptions,
@@ -202,5 +203,15 @@ describe('glossaryNotice', () => {
     expect(glossaryNotice({ locale: 'nl/formal', syncedAt: SYNCED }, SYNCED + 45 * DAY)).toBe(
       'Your nl/formal glossary was synced 45 days ago. Update with: polyglots glossary sync --locale nl/formal',
     )
+  })
+})
+
+describe('glossaryHomeLine', () => {
+  it('names the day wp.org changed it', () => {
+    expect(glossaryHomeLine({ locale: 'tr', syncedAt: SYNCED, changedAt: CHANGED })).toBe(`glossary tr changed on wp.org on ${new Date(CHANGED).toISOString().slice(0, 10)}`)
+  })
+
+  it('names the age when wp.org could not say', () => {
+    expect(glossaryHomeLine({ locale: 'nl/formal', syncedAt: SYNCED }, SYNCED + 45 * DAY)).toBe('glossary nl/formal synced 45 days ago')
   })
 })

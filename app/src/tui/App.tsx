@@ -44,7 +44,11 @@ import { Translate } from './screens/Translate.js'
 import { UsageStats } from './screens/UsageStats.js'
 import { Wizard } from './screens/Wizard.js'
 import { laterVersion, WHATS_NEW, whatsNewFor } from './whats-new.js'
+import { stillStale, type StaleGlossary } from '../glossary/freshness.js'
+import { syncGlossaryNote, type GlossaryNote } from './glossary-notes.js'
 import { VERSION } from '../version.js'
+
+export type { GlossaryNote } from './glossary-notes.js'
 
 export interface AppProps {
   commands?: TuiCommands
@@ -55,6 +59,9 @@ export interface AppProps {
   // The update check main() started; the header names a newer version once
   // it answers.
   update?: Promise<string | undefined>
+  // The glossary freshness check main() started; home lists each stale
+  // locale once it answers, with g to sync the first.
+  glossary?: Promise<StaleGlossary[]>
   // The running version and its "What's new" lines; tests pass their own.
   version?: string
   whatsNew?: Readonly<Record<string, readonly string[]>>
@@ -133,7 +140,7 @@ export function App(props: AppProps) {
   )
 }
 
-function Shell({ cwd = process.cwd(), onExit, update, version = VERSION, whatsNew = WHATS_NEW }: AppProps) {
+function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, version = VERSION, whatsNew = WHATS_NEW }: AppProps) {
   // The wrapped commands, so a run started from here is recorded for the
   // exit line: read through the context the App just provided, not the prop.
   const commands = useCommands()
@@ -152,6 +159,14 @@ function Shell({ cwd = process.cwd(), onExit, update, version = VERSION, whatsNe
       live = false
     }
   }, [update])
+  const [glossaryNotes, setGlossaryNotes] = useState<GlossaryNote[]>([])
+  useEffect(() => {
+    let live = true
+    glossaryCheck?.then((stale) => live && setGlossaryNotes(stale.map((s) => ({ stale: s, state: 'stale' as const }))), () => undefined)
+    return () => {
+      live = false
+    }
+  }, [glossaryCheck])
   const statsUrl = useStatsUrl()
   const statsError = useStatsError()
 
@@ -266,6 +281,28 @@ function Shell({ cwd = process.cwd(), onExit, update, version = VERSION, whatsNe
   const [glossary, setGlossary] = useState<number | undefined>(countGlossary)
   const refreshGlossary = () => setGlossary(countGlossary())
 
+  // Syncs the first glossary still marked stale, or the locale named. One
+  // routine, so the g key and an automatic sync move the same notes. A note
+  // is replaced by locale rather than by index: the check's answer is the
+  // only thing that adds notes, and it never reorders them, but a sync that
+  // ends after another has started must still land on its own line.
+  const syncingGlossary = useRef(new Set<string>())
+  const syncGlossaryLine = async (locale?: string): Promise<void> => {
+    const note = glossaryNotes.find(
+      (n) => n.state === 'stale' && !syncingGlossary.current.has(n.stale.locale) && (locale === undefined || n.stale.locale === locale),
+    )
+    if (note === undefined) return
+    // Held in a ref as well as in the note: two presses before the next
+    // render both read the note as stale, and would start two syncs of it.
+    syncingGlossary.current.add(note.stale.locale)
+    const put = (next: GlossaryNote) => setGlossaryNotes((notes) => notes.map((n) => (n.stale.locale === next.stale.locale ? next : n)))
+    put({ stale: note.stale, state: 'syncing' })
+    const done = await syncGlossaryNote(commands, note.stale)
+    syncingGlossary.current.delete(note.stale.locale)
+    put(done)
+    if (done.state === 'done') refreshGlossary()
+  }
+
   // The memory step, counted the same way: rows for the slug, read when the
   // glossary is. Rows answer it outright. Without them, whether polyglots-data
   // has a memory for the locale decides between nothing to offer (done) and
@@ -349,6 +386,9 @@ function Shell({ cwd = process.cwd(), onExit, update, version = VERSION, whatsNe
 
   const go = (next: ScreenId) => {
     if (screen === 'setup') syncLocale()
+    // A finished sync has said its piece once home is left; keeping it would
+    // spend home's rows on old news for the rest of the session.
+    if (screen === 'home') setGlossaryNotes((notes) => notes.filter((n) => n.state !== 'done'))
     // Left or entered again, setup is the whole of it from here on: a walk
     // over one locale's steps ends when it is left.
     if (screen === 'setup' || next === 'setup') setWizardSteps(undefined)
@@ -532,6 +572,17 @@ function Shell({ cwd = process.cwd(), onExit, update, version = VERSION, whatsNe
   const model = agents?.find((a) => a.provider === provider)?.model
   const note = provider === 'antigravity' ? providerNote(accountChecks.antigravity, model) : undefined
 
+  // Re-read against polyglots.db whenever a screen is left (setupEpoch) or a
+  // note changes, not on every render: a sync from the Sync glossary screen,
+  // or from a second terminal, makes the check's answer out of date. Only the
+  // lines still asking for a sync are filtered; a finished one is meant to be
+  // read, and its locale is, by then, no longer stale by definition.
+  const shownNotes = useMemo(() => {
+    const waiting = glossaryNotes.filter((n) => n.state === 'stale' || n.state === 'failed')
+    const still = new Set(tryOr(() => stillStale(waiting.map((n) => n.stale)), waiting.map((n) => n.stale)).map((s) => s.locale))
+    return glossaryNotes.filter((n) => (n.state === 'stale' || n.state === 'failed' ? still.has(n.stale.locale) : true))
+  }, [glossaryNotes, setupEpoch])
+
   const menu = { layout: layout.menu, width: size.columns, onOpen: go }
   const view = (() => {
     switch (screen) {
@@ -553,6 +604,8 @@ function Shell({ cwd = process.cwd(), onExit, update, version = VERSION, whatsNe
             rows={bodyRows}
             whatsNew={news}
             onWhatsNewSeen={recordNewsSeen}
+            glossaryNotes={shownNotes}
+            onSyncGlossary={() => void syncGlossaryLine()}
             onOpenStep={(step) => {
               setWizardSteps(undefined)
               setWizardReturn('home')

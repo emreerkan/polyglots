@@ -12,6 +12,9 @@ import type { MenuNode, ScreenId } from '../menu.js'
 import type { SetupStatus } from '../setup.js'
 import { SETUP_STEPS, type SetupStep } from '../state.js'
 import type { WhatsNew } from '../whats-new.js'
+import type { TokenStyle } from '../../ui/tokens.js'
+import { glossaryHomeLine } from '../../glossary/freshness.js'
+import type { GlossaryNote } from '../glossary-notes.js'
 
 /**
  * The provider `p` moves to. Wraps, so one key reaches every candidate
@@ -67,7 +70,7 @@ function useMenuKeys(
       // would turn a stray press, or one too many on the way out of a
       // submenu, into the end of the session.
       back: { esc: escLeaves ? onLeave : undefined, q: onLeave },
-      home: { provider: extra?.provider },
+      home: { provider: extra?.provider, syncGlossary: extra?.syncGlossary },
       menu: {
         open: () => onOpen(items[focus]!.id),
         move,
@@ -121,6 +124,40 @@ export interface HomeProps extends MenuScreenProps {
   // to draw; the caller records the version once. Not called while the block
   // is held back for want of room, so a short terminal does not spend it.
   onWhatsNewSeen: () => void
+  // The stale glossaries, already filtered by the app for any synced since.
+  glossaryNotes?: readonly GlossaryNote[]
+  // g: syncs the first note still stale. Absent, g does nothing here.
+  onSyncGlossary?: () => void
+}
+
+interface NoteLine {
+  token: TokenStyle
+  text: string
+  // The key that acts on this line, drawn after it as the footer draws keys.
+  hint?: { keys: string; does: string }
+}
+
+/**
+ * The rows the glossary notes take. The g hint goes beside the first line
+ * still waiting for a sync, which is the one g syncs, rather than in the
+ * footer: home's footer already fills 80 columns, and a hint truncated off
+ * its end would take q quit with it.
+ */
+export function glossaryLines(notes: readonly GlossaryNote[], now: number = Date.now()): NoteLine[] {
+  const first = notes.find((n) => n.state === 'stale')
+  return notes.flatMap((n): NoteLine[] => {
+    const line = glossaryHomeLine(n.stale, now)
+    switch (n.state) {
+      case 'stale':
+        return [{ token: TOKENS.warn, text: line, ...(n === first ? { hint: { keys: 'g', does: 'sync' } } : {}) }]
+      case 'syncing':
+        return [{ token: TOKENS.muted, text: `${line}; syncing…` }]
+      case 'failed':
+        return [{ token: TOKENS.warn, text: `${line}; could not sync: ${n.error ?? 'unknown error'}` }]
+      case 'done':
+        return (n.lines ?? []).map((text, i) => ({ token: i === 0 ? TOKENS.success : TOKENS.muted, text: i === 0 ? text : `  ${text}` }))
+    }
+  })
 }
 
 const MAX_WHATS_NEW = 3
@@ -145,7 +182,9 @@ export function whatsNewLines(news: readonly WhatsNew[], spare: number): { headi
 const menuRows = (count: number, layout: 'grid' | 'list'): number => (layout === 'grid' ? Math.ceil(count / 2) * 4 : count)
 
 export function Home(props: HomeProps) {
-  const { provider, onProvider, providerError, agents, checking, configured, status, statusFocus, onStatusFocus, onOpenStep, whatsNew, onWhatsNewSeen } = props
+  const { provider, onProvider, providerError, agents, checking, configured, status, statusFocus, onStatusFocus, onOpenStep, whatsNew, onWhatsNewSeen, onSyncGlossary } = props
+  const notes = glossaryLines(props.glossaryNotes ?? [])
+  const canSync = (props.glossaryNotes ?? []).some((n) => n.state === 'stale')
   const [notice, setNotice] = useState<string | undefined>(undefined)
   const usable = agents === undefined ? undefined : [...usableProviders(agents), ...(configured ? [configured] : [])]
   const unusable = (agents ?? []).filter((a) => !a.usable)
@@ -167,6 +206,9 @@ export function Home(props: HomeProps) {
         setNotice(undefined)
         onProvider(next)
       },
+      // Undefined when nothing waits, so g falls through to the card letters
+      // as it did before, and a future card on g is not shadowed for good.
+      syncGlossary: canSync ? onSyncGlossary : undefined,
     },
     false,
   )
@@ -213,7 +255,7 @@ export function Home(props: HomeProps) {
 
   // Below the notice line rather than above it, so a warning about the agent
   // stays beside the cards it is about.
-  const news = whatsNewLines(whatsNew, props.rows - menuRows(props.items.length, props.layout) - (line ? 1 : 0))
+  const news = whatsNewLines(whatsNew, props.rows - menuRows(props.items.length, props.layout) - (line ? 1 : 0) - notes.length)
   const seen = whatsNew.length === 0 || news !== undefined
   useEffect(() => {
     if (seen) onWhatsNewSeen()
@@ -227,6 +269,17 @@ export function Home(props: HomeProps) {
           {line.text}
         </Text>
       )}
+      {notes.map((n, i) => (
+        <Text key={`g${i}`} wrap="truncate-end">
+          <Text {...n.token.ink}>{n.text}</Text>
+          {n.hint && (
+            <Text>
+              {'  '}
+              <Text {...TOKENS.accent.ink}>{n.hint.keys}</Text> <Text {...TOKENS.muted.ink}>{n.hint.does}</Text>
+            </Text>
+          )}
+        </Text>
+      ))}
       {news && (
         <Box flexDirection="column" marginTop={1}>
           <Text {...TOKENS.heading.ink} wrap="truncate-end">

@@ -257,7 +257,7 @@ describe('dispatchKeys', () => {
     const calls: string[] = []
     dispatchKeys(
       {
-        home: { provider: () => false },
+        home: { provider: () => false, syncGlossary: undefined },
         menu: { open: undefined, move: undefined, hotkey: (input) => void calls.push(`hotkey ${input}`) },
       },
       'p',

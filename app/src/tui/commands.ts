@@ -3,7 +3,7 @@ import { defaultExec, discoverAgents } from '../agent/discover.js'
 import { checkConfigured, type ProviderCheck } from '../agent/agy-check.js'
 import { checkLocalModel, discoverModels } from '../draft/discover.js'
 import { fetchProjects, resolveProjects } from '../commands/fetch.js'
-import { syncGlossary } from '../commands/glossary-sync.js'
+import { applyGlossarySync, previewGlossarySync, syncGlossary } from '../commands/glossary-sync.js'
 import { exportTm } from '../commands/tm-export.js'
 import { importTmx } from '../commands/tm-import.js'
 import { reviewFile } from '../commands/review.js'
@@ -31,6 +31,10 @@ export interface TuiCommands {
   importTmx: typeof importTmx
   exportTm: typeof exportTm
   syncGlossary: typeof syncGlossary
+  // Home's sync of a stale glossary, in two steps so what it removes can be
+  // shown, and so an automatic sync can stop between them.
+  previewGlossarySync: typeof previewGlossarySync
+  applyGlossarySync: typeof applyGlossarySync
   reviewFile: typeof reviewFile
   splitPo: typeof splitPo
   writeStats: typeof writeStats
@@ -79,6 +83,8 @@ export const defaultCommands: TuiCommands = {
   importTmx,
   exportTm,
   syncGlossary,
+  previewGlossarySync,
+  applyGlossarySync,
   reviewFile,
   splitPo,
   writeStats,

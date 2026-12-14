@@ -4,6 +4,7 @@ import { defaultCommands, type TuiCommands } from './commands.js'
 import { createActivity, type Activity } from './hooks/activity.js'
 import { closeServices, createServices } from './services.js'
 import { stopOnSignal } from '../jobs/stop-on-signal.js'
+import type { StaleGlossary } from '../glossary/freshness.js'
 
 export const EXIT_INTERRUPTED = 130
 
@@ -29,6 +30,9 @@ export interface RunTuiOptions {
   // The update check main() started, for the header. Undefined when it is
   // off; resolves undefined when there is nothing newer.
   update?: Promise<string | undefined>
+  // The glossary freshness check main() started, for home's lines. Undefined
+  // when it is off; resolves empty when nothing is stale.
+  glossary?: Promise<StaleGlossary[]>
 }
 
 export async function runTui(opts: RunTuiOptions = {}): Promise<void> {
@@ -52,7 +56,7 @@ export async function runTui(opts: RunTuiOptions = {}): Promise<void> {
   const services = createServices()
   const stderr = opts.stderr ?? process.stderr
   const writeOut = (stream: NodeJS.WritableStream, text: string) => writeBounded(stream, text, opts.writeTimeoutMs)
-  const instance = render(<App commands={commands} cwd={cwd} activity={activity} services={services} {...(opts.update === undefined ? {} : { update: opts.update })} />, renderOptions)
+  const instance = render(<App commands={commands} cwd={cwd} activity={activity} services={services} {...(opts.update === undefined ? {} : { update: opts.update })} {...(opts.glossary === undefined ? {} : { glossary: opts.glossary })} />, renderOptions)
   // A signal never reaches the quit prompt or the exit code below, so a run
   // stopped by one is recorded as it happens; see stopOnSignal.
   const stopRuns = (commands ?? defaultCommands).stopOwnRuns
