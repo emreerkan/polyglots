@@ -461,8 +461,9 @@ const INSPECTED_REVIEW = [KEYS.reviewResult.open, KEYS.reviewResult.copy, KEYS.r
 
 export const SCREENS: Record<ScreenId, ScreenKeys> = {
   home: {
-    shown: [...MENU, KEYS.homeTab.setup, KEYS.home.provider, KEYS.home.syncGlossary],
-    more: [KEYS.setupStatus.move, KEYS.setupStatus.open, KEYS.setupStatus.leave],
+    shown: [...MENU, KEYS.homeTab.setup, KEYS.home.syncGlossary],
+    // p is in the header, as (p) after the provider, rather than the footer.
+    more: [KEYS.home.provider, KEYS.setupStatus.move, KEYS.setupStatus.open, KEYS.setupStatus.leave],
   },
   tools: { shown: MENU },
   config: { shown: MENU },
@@ -636,7 +637,6 @@ export function footerKeys(screen: ScreenId, serving = false, stage?: string): K
       { keys: '←↑↓→', does: 'move' },
       { keys: 'enter', does: 'open' },
       { keys: 'tab', does: 'setup' },
-      { keys: 'p', does: 'provider' },
       { keys: '?', does: 'help' },
       { keys: '^K', does: 'go to' },
       { keys: 'q', does: 'quit' },

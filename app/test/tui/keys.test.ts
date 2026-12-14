@@ -182,6 +182,14 @@ describe('the key table and the bindings cannot drift', () => {
     expect(GLOBAL_KEYS.map((k) => k.keys)).toEqual(['?', 'ctrl+k  :', 'l', 'esc', 'q', 'ctrl+c', 'x', 'pgup pgdn'])
   })
 
+  // The header shows (p) after the provider on home, so the footer has no
+  // need to spend a slot on it; the key stays bound and stays in help.
+  it("leaves p off home's footer and keeps it in home's help", () => {
+    expect(footerKeys('home').map((k) => k.keys)).not.toContain('p')
+    expect(SCREEN_KEYS.home.map((k) => k.keys)).toContain('p')
+    expect(SCREENS.home.shown).not.toContain(KEYS.home.provider)
+  })
+
   // The listings the table used to get wrong while it was only documentation.
   it('lists what export-tm and import-tm actually bind', () => {
     expect(footerKeys('export-tm').map((k) => `${k.keys} ${k.does}`)).toEqual([

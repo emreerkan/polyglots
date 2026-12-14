@@ -19,7 +19,7 @@ Entries say what changed. For why and how, read the commit.
 
 ### Changed
 
-- The app's header leads with the locale, its name and `(l)`, then the version; the provider row shows `(p)` on home.
+- The app's header leads with the locale, its name and `(l)`, then the version; the provider row shows `(p)` on home, in place of the footer's `p`.
 
 ## [1.8.0] - 2026-12-13
 
