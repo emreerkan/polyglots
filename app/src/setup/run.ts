@@ -5,7 +5,7 @@ import { formatBytes, planTmFetch, runTmFetch, type TmFetchPlan } from '../comma
 import type { DataClient } from '../data/download.js'
 import type { Manifest } from '../data/manifest.js'
 import { glossaryCount, hasLocaleRules, memoryCount, rulesMaintained, tmListed } from '../tui/setup.js'
-import { localeWizard, recordStep, SETUP_STEPS, type SetupStep, type TuiState } from '../tui/state.js'
+import { LOCALE_STEPS, localeWizard, recordStep, SETUP_STEPS, type SetupStep, type TuiState } from '../tui/state.js'
 import type { Locale, PolyglotsConfig, ReviewProvider, Secrets } from '../types.js'
 
 // The TUI wizard's work, for someone with no terminal: an agent following the
@@ -82,7 +82,7 @@ export async function runSetup(opts: SetupOptions, deps: SetupDeps): Promise<Set
     outcomes.locale = { state: 'done', detail: locale }
   } else {
     otherDefault = configured
-    outcomes.locale = { state: 'done', detail: `${locale} (defaultLocale stays ${configured}; pass --locale ${locale})` }
+    outcomes.locale = { state: 'done', detail: `${locale} (defaultLocale stays ${configured})` }
   }
 
   outcomes.provider = await providerStep(opts, deps)
@@ -171,9 +171,6 @@ async function glossaryStep(locale: Locale, deps: SetupDeps): Promise<Outcome> {
   if (held !== undefined && held > 0) return { state: 'done', detail: `${held.toLocaleString('en-US')} terms held` }
   try {
     const result = await deps.syncGlossary({ locale })
-    // An empty glossary is a sync that worked and still leaves review unable
-    // to start, so it counts as missing rather than done.
-    if (result.entries === 0) return { state: 'missing', detail: `translate.wordpress.org has no glossary terms for ${locale}` }
     return { state: 'done', detail: `${result.entries.toLocaleString('en-US')} terms synced` }
   } catch (e) {
     return { state: 'missing', detail: message(e), fix: `polyglots glossary sync --locale ${locale}` }
@@ -239,10 +236,15 @@ async function rulesStep(locale: Locale, client: DataClient, manifest: () => Pro
 // app does not reopen its wizard for work that is done. Written only when it
 // changes, so a run that found everything in place leaves the file alone.
 function record(locale: Locale, steps: SetupStepResult[], state: TuiState, deps: SetupDeps): void {
+  // recordStep moves a step to the end of its list, so recording one already
+  // in place would change only the order and still rewrite the file. Each is
+  // recorded only when it is not already where it belongs.
+  const has = (s: TuiState, kind: 'confirmed' | 'skipped', step: SetupStep) =>
+    ((LOCALE_STEPS as readonly SetupStep[]).includes(step) ? localeWizard(s, locale) : s.wizard)[kind].includes(step)
   let next = state
   for (const s of steps) {
-    if (s.state === 'done') next = recordStep(next, locale, 'confirmed', s.step)
-    else if (s.state === 'skipped' && s.step === 'memory') next = recordStep(next, locale, 'skipped', s.step)
+    const kind = s.state === 'done' ? 'confirmed' : s.state === 'skipped' && s.step === 'memory' ? 'skipped' : undefined
+    if (kind !== undefined && !has(next, kind, s.step)) next = recordStep(next, locale, kind, s.step)
   }
-  if (JSON.stringify(next) !== JSON.stringify(state)) deps.saveTuiState(next)
+  if (next !== state) deps.saveTuiState(next)
 }

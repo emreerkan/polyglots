@@ -73,7 +73,7 @@ describe('runSetup: locale', () => {
     expect(report.defaultLocale).toBe('de')
     expect(report.locale).toBe('tr')
     expect(step(report.steps, 'locale').state).toBe('done')
-    expect(step(report.steps, 'locale').detail).toContain('--locale tr')
+    expect(step(report.steps, 'locale').detail).toBe('tr (defaultLocale stays de)')
   })
 
   it('returns the steps in the wizard order', async () => {
@@ -346,6 +346,20 @@ describe('runSetup: glossary, memory and rules', () => {
     expect(s).toMatchObject({ state: 'missing', required: false })
     expect(s.fix).toBeUndefined()
     expect(s.detail).toContain('built-in checks still run')
+  })
+
+  it('does not rewrite tui.json when only the order of a list differs', async () => {
+    const d = dataDeps()
+    await runSetup({ locale: 'tr', yes: true }, d)
+    const state = d.loadTuiState()
+    const own = localeWizard(state, 'tr')
+    d.saveTuiState({
+      ...state,
+      wizard: { ...state.wizard, confirmed: [...state.wizard.confirmed].reverse(), locales: { ...state.wizard.locales, tr: { ...own, confirmed: [...own.confirmed].reverse() } } },
+    })
+    d.saveTuiState.mockClear()
+    await runSetup({ locale: 'tr', yes: true }, d)
+    expect(d.saveTuiState).not.toHaveBeenCalled()
   })
 
   it('records confirmed steps', async () => {

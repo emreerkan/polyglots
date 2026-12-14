@@ -119,6 +119,14 @@ describe('polyglots setup', () => {
     expect(stdout).toBe('')
   })
 
+  it('names --locale once when defaultLocale is another locale', async () => {
+    await run(['config', 'set', 'defaultLocale', 'de'])
+    const { code, stdout } = await run(['setup', '--locale', 'tr', '--yes'])
+    expect(code).toBe(0)
+    expect(stdout).toContain('defaultLocale is de')
+    expect(stdout.match(/pass --locale tr/g)).toHaveLength(1)
+  })
+
   it('refuses --provider local', async () => {
     const { code } = await run(['setup', '--locale', 'tr', '--provider', 'local'])
     expect(code).toBe(2)
