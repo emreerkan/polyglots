@@ -93,6 +93,22 @@ describe('the glossary notice', () => {
     expect(err).not.toContain('glossary')
   })
 
+  // The locale picker's ctrl+d deletes a locale's glossary inside the app;
+  // the check's answer, read when the app started, still names it.
+  it('is not printed for a locale deleted while the app ran', async () => {
+    const db = openDb()
+    replaceGlossary(db, 'tr', [{ locale: 'tr', sourceTerm: 'plugin', translation: 'eklenti' }])
+    replaceGlossary(db, 'de', [{ locale: 'de', sourceTerm: 'plugin', translation: 'Plugin' }])
+    db.close()
+    const remove = async () => {
+      const db = openDb()
+      db.prepare("DELETE FROM glossary WHERE locale = 'tr'").run()
+      db.close()
+    }
+    const { err } = await run([], { runTui: remove })
+    expect(err).not.toContain('glossary')
+  })
+
   it('is printed after the interactive app closes', async () => {
     const { err } = await run([], { runTui: async () => undefined })
     expect(err).toContain(NOTICE)

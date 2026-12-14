@@ -76,6 +76,9 @@ describe('stale glossaries on home', () => {
   it('g syncs the locale whose line home shows, not one synced since the check', async () => {
     const db = openDb()
     replaceGlossary(db, 'nl', [{ locale: 'nl', sourceTerm: 'plugin', translation: 'plugin' }])
+    // es is still stored as the check found it: a locale missing from a read
+    // that worked is one deleted since, and is hidden like a synced one.
+    db.prepare("INSERT INTO glossary (locale, source_term, translation, updated_at) VALUES ('es', 'plugin', 'plugin', '2026-11-01T00:00:00Z')").run()
     db.close()
     const NL: StaleGlossary = { locale: 'nl', syncedAt: Date.UTC(2026, 9, 1), changedAt: Date.UTC(2026, 11, 9) }
     const { lastFrame, stdin, commands } = app([NL, ES])

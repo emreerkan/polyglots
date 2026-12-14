@@ -180,9 +180,20 @@ describe('stillStale', () => {
     expect(stillStale([stale], () => [{ locale: 'tr', syncedAt: CHANGED + DAY }])).toEqual([])
   })
 
-  it('keeps one whose sync has not moved, or that is no longer found', () => {
+  it('keeps one whose sync has not moved', () => {
     expect(stillStale([stale], () => [{ locale: 'tr', syncedAt: SYNCED }])).toEqual([stale])
-    expect(stillStale([stale], () => [])).toEqual([stale])
+  })
+
+  // A locale deleted from the app's locale picker is no longer in the
+  // database, and naming it on the way out would ask for a sync of a locale
+  // the person has just thrown away.
+  it('drops one a successful read no longer finds', () => {
+    expect(stillStale([stale], () => [{ locale: 'de', syncedAt: SYNCED }])).toEqual([])
+    expect(stillStale([stale], () => [])).toEqual([])
+  })
+
+  it('keeps every one when the read failed', () => {
+    expect(stillStale([stale], () => undefined)).toEqual([stale])
   })
 
   it('reads nothing when nothing is stale', () => {

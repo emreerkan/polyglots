@@ -224,13 +224,26 @@ export async function checkGlossaries(opts: GlossaryCheckOptions = {}): Promise<
  * The stale glossaries not synced again since the check read their sync
  * times. The check reads them when a command starts and the notice is said
  * when it ends, so without this a glossary sync ended by asking for the sync
- * it had just done, and so did the app after a sync from its menu. A locale
- * no longer found keeps its notice: a read that failed is not a sync.
+ * it had just done, and so did the app after a sync from its menu.
+ *
+ * A locale a successful read no longer finds is dropped: the locale picker
+ * deletes a locale's glossary inside the app, and the notice at quit then
+ * asked for a sync of the locale just thrown away. A read that failed, which
+ * `synced` says by giving undefined, keeps every notice: a failed read is
+ * neither a sync nor a delete.
  */
-export function stillStale(stale: StaleGlossary[], synced: () => Array<{ locale: string; syncedAt: number }> = defaultSynced): StaleGlossary[] {
+export function stillStale(
+  stale: StaleGlossary[],
+  synced: () => Array<{ locale: string; syncedAt: number }> | undefined = () => readOnly<Array<{ locale: string; syncedAt: number }> | undefined>(dbFile(), glossarySyncTimes, undefined),
+): StaleGlossary[] {
   if (stale.length === 0) return []
-  const now = new Map(synced().map((s) => [s.locale, s.syncedAt]))
-  return stale.filter((s) => !((now.get(s.locale) ?? s.syncedAt) > s.syncedAt))
+  const read = synced()
+  if (read === undefined) return stale
+  const now = new Map(read.map((s) => [s.locale, s.syncedAt]))
+  return stale.filter((s) => {
+    const syncedAt = now.get(s.locale)
+    return syncedAt !== undefined && !(syncedAt > s.syncedAt)
+  })
 }
 
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
