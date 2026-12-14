@@ -53,4 +53,16 @@ describe('Header locale', () => {
     const { lastFrame } = render(<Header wordmark={false} provider="codex" locale="tr" status={status} providerKey />)
     expect(flat(lastFrame())).toContain('locale tr · Turkish (l) · review codex (p)')
   })
+
+  it('never wraps wide row 1: a long name is cut, the id, (l), version and update stay whole', () => {
+    const { lastFrame } = render(<Header wordmark provider="codex" locale="pt/ao90" status={status} update="9.9.9" />, {
+      columns: 80,
+      rows: 24,
+    })
+    const frame = lastFrame() ?? ''
+    // The header is four rows: the wordmark's height, which row 1 must not exceed.
+    expect(frame.split('\n').filter((l) => l.trim() !== '')).toHaveLength(4)
+    const row1 = frame.split('\n')[0] ?? ''
+    for (const part of ['locale pt/ao90', '(l)', 'polyglots', '9.9.9 available']) expect(row1).toContain(part)
+  })
 })

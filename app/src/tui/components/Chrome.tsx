@@ -174,14 +174,40 @@ function Version({ update }: { update?: string | undefined }) {
   )
 }
 
-// Wide row 1: the locale, then the version and the update notice.
+// Wide row 1: the locale, then the version and the update notice. The row
+// must stay one line, because App reserves a fixed four rows for the header
+// and a wrapped row would push the body down at the 24-row minimum. Only the
+// language name may give way (a long one such as "Portuguese (Portugal,
+// AO90)" plus an update notice does not fit beside the wordmark at 80
+// columns): the id is what a run acts on and the update notice is the one
+// part meant to be noticed, so both stay whole. The name sits in a shrinkable
+// box that truncates; if even an empty name leaves no room, it goes to zero
+// width and the row stays on one line.
 function LocaleLine({ locale, update }: { locale?: string | undefined; update?: string | undefined }) {
+  const name = locale === undefined ? locale : localeDisplayName(locale)
+  const showName = locale !== undefined && name !== locale
   return (
-    <Text>
-      <LocaleLabel locale={locale} />
-      <Text {...TOKENS.muted.ink}> · </Text>
-      <Version update={update} />
-    </Text>
+    <Box>
+      <Box flexShrink={0}>
+        <Text>
+          <Text {...TOKENS.muted.ink}>locale</Text> {locale === undefined ? <Text {...TOKENS.warn.ink}>none</Text> : locale}
+        </Text>
+      </Box>
+      {showName ? (
+        <Box flexShrink={1}>
+          <Text wrap="truncate-end" {...TOKENS.muted.ink}>
+            {' · '}
+            {name}
+          </Text>
+        </Box>
+      ) : null}
+      <Box flexShrink={0}>
+        <Text>
+          <Text {...TOKENS.muted.ink}> (l) · </Text>
+          <Version update={update} />
+        </Text>
+      </Box>
+    </Box>
   )
 }
 
