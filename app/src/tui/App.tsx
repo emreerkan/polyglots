@@ -360,16 +360,21 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
     // Held in the same ref as g, so a press while the preview downloads does
     // not start a second sync of the same locale.
     syncingGlossary.current.add(stale.locale)
-    void autoSyncGlossaryNote(commands, stale).then((done) => {
+    const put = (next: GlossaryNote) => setGlossaryNotes((notes) => notes.map((n) => (n.stale.locale === next.stale.locale ? next : n)))
+    // Shown as syncing while the preview downloads, as a sync from g is:
+    // the ref above makes g do nothing for this locale until it ends, and a
+    // "g sync" hint beside the line then would be a key that does nothing.
+    void autoSyncGlossaryNote(commands, stale, () => put({ stale, state: 'syncing' })).then((done) => {
       syncingGlossary.current.delete(stale.locale)
       if (done === undefined) {
-        // Asked rather than synced: the line stays as it was, so no note
-        // changes, and this turn is what runs the effect again for the next
-        // locale in line.
+        // Asked rather than synced: the line goes back to stale, with its g,
+        // and this turn is what runs the effect again for the next locale in
+        // line (when the line never left stale, the put changes nothing).
+        put({ stale, state: 'stale' })
         setAutoTurn((t) => t + 1)
         return
       }
-      setGlossaryNotes((notes) => notes.map((n) => (n.stale.locale === done.stale.locale ? done : n)))
+      put(done)
       if (done.state === 'done') refreshGlossary()
     })
   }, [shownNotes, busy, autoTurn])

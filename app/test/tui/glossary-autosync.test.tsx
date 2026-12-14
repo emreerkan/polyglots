@@ -91,6 +91,21 @@ describe('automatic glossary sync', () => {
     expect(commands.applyGlossarySync).toHaveBeenCalledTimes(1)
   })
 
+  // g does nothing while the automatic preview downloads (the locale is
+  // already being synced), so a "g sync" hint then would be a key that does
+  // not work. The line reads as syncing instead.
+  it('shows the line as syncing, without the g hint, while the automatic preview downloads', async () => {
+    let answer: (value: { locale: string; entries: never[]; wouldRemove: RemovedEdit[] }) => void = () => undefined
+    const previewGlossarySync = vi.fn(() => new Promise<{ locale: string; entries: never[]; wouldRemove: RemovedEdit[] }>((resolve) => (answer = resolve)))
+    const { lastFrame } = app(true, { liveRunCount: vi.fn(() => 0), previewGlossarySync })
+    await waitForText(() => flat(lastFrame()), 'syncing…')
+    expect(flat(lastFrame())).not.toContain('g sync')
+    // An edit at risk turns it back into a question: the line and its g return.
+    answer({ locale: 'es', entries: [], wouldRemove: [EDIT] })
+    await waitForText(() => flat(lastFrame()), 'g sync')
+    expect(flat(lastFrame())).not.toContain('syncing…')
+  })
+
   it('with the setting on and a live run in another process, the line is shown instead', async () => {
     const { lastFrame, commands } = app(true, { liveRunCount: vi.fn(() => 1) })
     await waitForText(() => flat(lastFrame()), 'glossary es changed on wp.org on 2026-12-10')

@@ -37,8 +37,13 @@ export function autoSyncDecision(stale: StaleGlossary, liveRuns: number | 'unkno
 export async function autoSyncGlossaryNote(
   commands: Pick<TuiCommands, 'previewGlossarySync' | 'applyGlossarySync' | 'liveRunCount'>,
   stale: StaleGlossary,
+  // Called once the download is about to start, and not when the first
+  // decision already says ask: home shows the line as syncing from then, as
+  // g does, since g on that locale does nothing until this ends.
+  onStart: () => void = () => undefined,
 ): Promise<GlossaryNote | undefined> {
   if (autoSyncDecision(stale, commands.liveRunCount(), []) === 'ask') return undefined
+  onStart()
   let preview
   try {
     preview = await commands.previewGlossarySync({ locale: stale.locale })
