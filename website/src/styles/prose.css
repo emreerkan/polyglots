@@ -16,3 +16,30 @@
 .prose th { font-weight: 600; color: var(--fg-2); }
 .prose td code { white-space: nowrap; }
 .prose strong { font-weight: 650; }
+
+/* The link each heading carries (lib/markdown.mjs, HeadingLinks.astro). It
+   stays in the layout and in the tab order, only transparent, so the keyboard
+   reaches it and nothing shifts when it appears. On a touch screen there is no
+   hover to reveal it, so it stays visible, dimmed. */
+.prose .anchor {
+  display: inline-flex; vertical-align: middle; position: relative;
+  margin-left: 0.4em; padding: 0.2em; border-radius: 4px;
+  color: var(--muted); opacity: 0; text-decoration: none;
+  transition: opacity 0.15s;
+}
+.prose :is(h2, h3, h4, h5, h6):hover .anchor,
+.prose .anchor:focus-visible,
+.prose .anchor[data-copied] { opacity: 1; }
+.prose .anchor:hover { color: var(--accent); }
+@media (hover: none) { .prose .anchor { opacity: 0.45; } }
+.prose .anchor .icon { width: 1rem; height: 1rem; }
+.prose .anchor .when-done { display: none; color: var(--accent); }
+.prose .anchor[data-copied] .when-idle { display: none; }
+.prose .anchor[data-copied] .when-done { display: block; }
+/* "Copied" beside the icon, for sighted users; the live region announces it. */
+.prose .anchor[data-copied]::after {
+  content: 'Copied'; position: absolute; left: 100%; top: 50%; transform: translateY(-50%);
+  margin-left: 0.4rem; padding: 0.15rem 0.5rem; border-radius: 5px;
+  background: var(--fg); color: var(--bg); font: 0.75rem/1.4 var(--font-sans); white-space: nowrap;
+  pointer-events: none;
+}

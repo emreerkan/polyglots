@@ -73,7 +73,13 @@
 *::before,
 *::after { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* The sticky header's height, read by the header, by scroll-padding-top (so an
+   #anchor lands below it) and by the docs sidebar's sticky offset. The header
+   wraps to more rows on a narrow screen, and how many depends on the font, so
+   Header.astro measures it and overwrites --header-h; the fallback is the
+   one-row height (min-height plus the border) for the moment before that. */
+:root { --header-h-min: 4rem; --header-h: calc(var(--header-h-min) + 1px); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: calc(var(--header-h) + 0.75rem); }
 body {
   margin: 0;
   background: var(--bg);

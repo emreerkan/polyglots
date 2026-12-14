@@ -1,5 +1,6 @@
 ---
 import Base from './Base.astro';
+import HeadingLinks from '../components/HeadingLinks.astro';
 import { allDocs } from '../lib/docs';
 
 interface Props {
@@ -36,6 +37,7 @@ const docs = await allDocs();
         </p>
       )}
     </article>
+    <HeadingLinks />
   </div>
 </Base>
 
@@ -43,7 +45,7 @@ const docs = await allDocs();
   .doc { display: grid; gap: 2rem; padding-top: 2.5rem; }
   @media (min-width: 900px) { .doc { grid-template-columns: 14rem minmax(0, 1fr); gap: 3.5rem; } }
   .side { font-size: 0.95rem; }
-  @media (min-width: 900px) { .side { position: sticky; top: 1.5rem; align-self: start; } }
+  @media (min-width: 900px) { .side { position: sticky; top: calc(var(--header-h) + 1.5rem); align-self: start; } }
   .side-title { font-family: var(--font-mono); font-size: 0.8rem; margin-bottom: 0.5rem; }
   .side-title a { color: var(--muted); text-decoration: none; }
   .side ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }

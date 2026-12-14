@@ -1,0 +1,37 @@
+---
+// The copy half of the heading links that lib/markdown.mjs adds. The links
+// work without this (they are plain #anchors); the script adds the clipboard
+// and the "Copied" feedback. The live region is in the markup rather than made
+// by the script, because a live region that appears together with its first
+// message is often not announced.
+---
+<div class="sr-only" role="status" aria-live="polite" data-heading-status></div>
+
+<script>
+  const status = document.querySelector('[data-heading-status]');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('.prose a.anchor')) {
+    link.addEventListener('click', async () => {
+      // No preventDefault: the browser still follows the link, so the address
+      // bar gets the hash and the heading scrolls into view, as it does
+      // without script.
+      const url = new URL(link.getAttribute('href') ?? '', location.href).href;
+      clearTimeout(timer);
+      try {
+        await navigator.clipboard.writeText(url);
+        link.dataset.copied = '';
+        if (status) status.textContent = 'Link copied';
+      } catch {
+        if (status) status.textContent = 'Could not copy the link; it is in the address bar';
+      }
+      timer = setTimeout(() => {
+        delete link.dataset.copied;
+        if (status) status.textContent = '';
+      }, 1600);
+    });
+    // A second click, or a click on another heading, restarts the timer above;
+    // the earlier heading keeps its mark until it ends, which is short enough.
+    link.addEventListener('blur', () => delete link.dataset.copied);
+  }
+</script>

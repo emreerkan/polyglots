@@ -26,8 +26,11 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 </header>
 
 <style>
-  .site { border-bottom: 1px solid var(--rule); }
-  .bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4rem; flex-wrap: wrap; padding-block: 0.5rem; }
+  /* Sticky, so it needs an opaque background of its own: --bg is the page's, so
+     it matches in both themes. --header-h (global.css) is its height, which
+     scroll-padding-top and the docs sidebar offset by as well. */
+  .site { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--rule); }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: calc(var(--header-h-min) - 1px); flex-wrap: wrap; padding-block: 0.5rem; }
   .brand { display: flex; align-items: baseline; gap: 0.6rem; }
   .home { color: var(--fg); text-decoration: none; }
   .version { font-family: var(--font-mono); font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; text-decoration: none; }
@@ -38,3 +41,14 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
   .gh { display: grid; place-items: center; }
   .gh :global(.icon) { width: 1.3rem; height: 1.3rem; }
 </style>
+
+<script>
+  // Without this the fallback in global.css holds the one-row height, and an
+  // #anchor on a phone, where the header wraps, would land under it.
+  const header = document.querySelector('header.site');
+  if (header && 'ResizeObserver' in window) {
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--header-h', `${header.getBoundingClientRect().height}px`);
+    }).observe(header);
+  }
+</script>

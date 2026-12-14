@@ -2,6 +2,7 @@
 import { getEntry, render } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import CopyButton from '../components/CopyButton.astro';
+import HeadingLinks from '../components/HeadingLinks.astro';
 import { AGENTS } from '../lib/docs';
 
 // The agent page, like pressship.org/ai: one URL an agent can be told to
@@ -36,6 +37,7 @@ const prompt = quoted[1]!.replace(/^> ?/gm, '').replace(/\s+/g, ' ').trim();
     <article class="prose">
       <Content />
     </article>
+    <HeadingLinks />
   </div>
 </Base>
 
