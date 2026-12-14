@@ -321,6 +321,11 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
   // ends after another has started must still land on its own line.
   const syncingGlossary = useRef(new Set<string>())
   const syncGlossaryLine = async (locale?: string): Promise<void> => {
+    // One sync from home at a time, g's or the automatic one. Home already
+    // withholds g while a line reads as syncing; the ref also catches a press
+    // that lands before that render, and the automatic sync's first moments,
+    // when it holds the ref but has not yet decided to show the line.
+    if (syncingGlossary.current.size > 0) return
     const note = shownNotes.find(
       (n) => n.state === 'stale' && !syncingGlossary.current.has(n.stale.locale) && (locale === undefined || n.stale.locale === locale),
     )

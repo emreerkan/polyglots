@@ -88,7 +88,9 @@ Once a day the app asks translate.wordpress.org whether each glossary you
 synced has changed since. Under the cards, home shows a line for each one that
 has, such as `glossary tr changed on wp.org on 2026-12-12`, or for a copy that
 is only old, how many days ago it was synced. `g` syncs the first of them, the
-line with `g sync` beside it. When the sync is done, the line says how many
+line with `g sync` beside it. One glossary syncs at a time: while a sync
+runs, including one the app started by itself, the line says `syncing…`, no
+line shows `g sync`, and `g` does nothing until it ends. When the sync is done, the line says how many
 entries it synced, names any local glossary edit the new copy replaced, and
 says that the next review and translate runs redo their cached verdicts and
 drafts for that locale.

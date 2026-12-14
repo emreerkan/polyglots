@@ -90,3 +90,31 @@ describe('stale glossaries on home', () => {
     expect(commands.previewGlossarySync).toHaveBeenCalledWith(expect.objectContaining({ locale: 'es' }))
   })
 })
+
+// While a sync from home is in flight, g is not offered for any line: the
+// hint goes from every line and g does nothing, until the sync ends.
+describe('g while a glossary sync runs', () => {
+  const DE: StaleGlossary = { locale: 'de', syncedAt: Date.UTC(2026, 10, 1), changedAt: Date.UTC(2026, 11, 11) }
+
+  it('a manual sync in flight hides g from every line, and g does nothing until it ends', async () => {
+    const answers: Array<(value: { locale: string; entries: never[]; wouldRemove: never[] }) => void> = []
+    const previewGlossarySync = vi.fn(
+      (opts: { locale: string }) => new Promise<{ locale: string; entries: never[]; wouldRemove: never[] }>((resolve) => answers.push(() => resolve({ locale: opts.locale, entries: [], wouldRemove: [] }))),
+    )
+    const { lastFrame, stdin } = app([ES, DE], { previewGlossarySync })
+    await waitForText(() => flat(lastFrame()), 'g sync')
+    stdin.write('g')
+    await waitForText(() => flat(lastFrame()), 'syncing…')
+    expect(flat(lastFrame())).toContain('glossary de changed on wp.org')
+    expect(flat(lastFrame())).not.toContain('g sync')
+    stdin.write('g')
+    await tick()
+    await tick()
+    expect(previewGlossarySync).toHaveBeenCalledTimes(1)
+    answers[0]!({ locale: 'es', entries: [], wouldRemove: [] })
+    await waitForText(() => flat(lastFrame()), 'g sync')
+    stdin.write('g')
+    await waitForText(() => String(previewGlossarySync.mock.calls.length), '2')
+    expect(previewGlossarySync.mock.calls[1]![0]).toEqual(expect.objectContaining({ locale: 'de' }))
+  })
+})

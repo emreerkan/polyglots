@@ -34,10 +34,10 @@ const settled = () => memoryTuiState({ ...DEFAULT_TUI_STATE, wizard: { ...DEFAUL
 
 // The setting is config.json's autoSyncGlossary, which the app reads from the
 // (temporary) config the way the CLI would.
-function app(autoSyncGlossary: boolean, overrides: Parameters<typeof fakeCommands>[0] = {}) {
+function app(autoSyncGlossary: boolean, overrides: Parameters<typeof fakeCommands>[0] = {}, stale: StaleGlossary[] = [ES]) {
   saveConfig({ autoSyncGlossary })
   const commands = fakeCommands({ ...settled(), ...overrides })
-  const view = render(<App commands={commands} glossary={Promise.resolve([ES])} />, { columns: 120, rows: 40 })
+  const view = render(<App commands={commands} glossary={Promise.resolve(stale)} />, { columns: 120, rows: 40 })
   return { ...view, commands }
 }
 
@@ -106,6 +106,25 @@ describe('automatic glossary sync', () => {
     answer({ locale: 'es', entries: [], wouldRemove: [EDIT] })
     await waitForText(() => flat(lastFrame()), 'g sync')
     expect(flat(lastFrame())).not.toContain('syncing…')
+  })
+
+  // Not only the locale being synced: g is not offered for any line while
+  // the automatic sync is in flight, and comes back when it ends.
+  it('hides g from every line and ignores it while the automatic sync runs', async () => {
+    const DE: StaleGlossary = { locale: 'de', syncedAt: Date.UTC(2026, 10, 1), changedAt: Date.UTC(2026, 11, 11) }
+    let answer: (value: { locale: string; entries: never[]; wouldRemove: RemovedEdit[] }) => void = () => undefined
+    const previewGlossarySync = vi.fn(() => new Promise<{ locale: string; entries: never[]; wouldRemove: RemovedEdit[] }>((resolve) => (answer = resolve)))
+    const { lastFrame, stdin } = app(true, { liveRunCount: vi.fn(() => 0), previewGlossarySync }, [ES, DE])
+    await waitForText(() => flat(lastFrame()), 'syncing…')
+    expect(flat(lastFrame())).toContain('glossary de changed on wp.org')
+    expect(flat(lastFrame())).not.toContain('g sync')
+    stdin.write('g')
+    await tick()
+    await tick()
+    expect(previewGlossarySync).toHaveBeenCalledTimes(1)
+    // Turned to ask: the automatic sync has ended, and g is back.
+    answer({ locale: 'es', entries: [], wouldRemove: [EDIT] })
+    await waitForText(() => flat(lastFrame()), 'g sync')
   })
 
   it('with the setting on and a live run in another process, the line is shown instead', async () => {

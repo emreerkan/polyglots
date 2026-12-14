@@ -138,13 +138,24 @@ interface NoteLine {
 }
 
 /**
+ * Whether g on home syncs anything: a line is waiting, and no sync from home,
+ * by g or by itself, is in flight. One at a time, because the two would
+ * otherwise race for the same database, and a second press during a sync
+ * reads as the first one not having taken; the line coming back with its
+ * hint once the sync ends is what says g works again.
+ */
+export function canSyncGlossary(notes: readonly GlossaryNote[]): boolean {
+  return notes.some((n) => n.state === 'stale') && !notes.some((n) => n.state === 'syncing')
+}
+
+/**
  * The rows the glossary notes take. The g hint goes beside the first line
  * still waiting for a sync, which is the one g syncs, rather than in the
  * footer: home's footer already fills 80 columns, and a hint truncated off
- * its end would take q quit with it.
+ * its end would take q quit with it. No line has it while a sync runs.
  */
 export function glossaryLines(notes: readonly GlossaryNote[], now: number = Date.now()): NoteLine[] {
-  const first = notes.find((n) => n.state === 'stale')
+  const first = canSyncGlossary(notes) ? notes.find((n) => n.state === 'stale') : undefined
   return notes.flatMap((n): NoteLine[] => {
     const line = glossaryHomeLine(n.stale, now)
     switch (n.state) {
@@ -184,7 +195,7 @@ const menuRows = (count: number, layout: 'grid' | 'list'): number => (layout ===
 export function Home(props: HomeProps) {
   const { provider, onProvider, providerError, agents, checking, configured, status, statusFocus, onStatusFocus, onOpenStep, whatsNew, onWhatsNewSeen, onSyncGlossary } = props
   const notes = glossaryLines(props.glossaryNotes ?? [])
-  const canSync = (props.glossaryNotes ?? []).some((n) => n.state === 'stale')
+  const canSync = canSyncGlossary(props.glossaryNotes ?? [])
   const [notice, setNotice] = useState<string | undefined>(undefined)
   const usable = agents === undefined ? undefined : [...usableProviders(agents), ...(configured ? [configured] : [])]
   const unusable = (agents ?? []).filter((a) => !a.usable)
