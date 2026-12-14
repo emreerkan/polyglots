@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import React from 'react'
 import { saveConfig } from '../../src/config.js'
 import type { StaleGlossary } from '../../src/glossary/freshness.js'
-import type { LocaleDataCounts } from '../../src/locale-data.js'
+import { LocaleDataRemovalError, type LocaleDataCounts } from '../../src/locale-data.js'
 import { App } from '../../src/tui/App.js'
 import { createActivity } from '../../src/tui/hooks/activity.js'
 import { DEFAULT_TUI_STATE, type TuiState } from '../../src/tui/state.js'
@@ -284,6 +284,58 @@ describe('deleting a locale from the picker', () => {
     await tick(ESC_DELAY)
     expect(text(view.lastFrame())).not.toContain('database is locked')
     expect(text(view.lastFrame())).toMatch(/de de_DE/)
+  })
+
+  // The databases are committed before the files are touched, so a failure
+  // there comes after the memory has gone. "Could not delete" would tell the
+  // person their data is still there.
+  it('a delete whose file cleanup fails says the data was deleted, and drops the locale from the list', async () => {
+    const { view } = app(['de', 'tr'], {
+      removeLocaleData: vi.fn(() => {
+        throw new LocaleDataRemovalError('EPERM: operation not permitted', true, undefined)
+      }),
+    })
+    await openPicker(view)
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'y delete')
+    view.stdin.write('y')
+    await waitForText(view.lastFrame, 'Deleted the data for de, but its file cleanup failed: EPERM: operation not permitted')
+    expect(text(view.lastFrame())).not.toContain('Could not delete')
+    view.stdin.write(keys.esc)
+    await tick(ESC_DELAY)
+    expect(text(view.lastFrame())).not.toMatch(/de de_DE/)
+  })
+
+  // Found by search, holding nothing and not in the recent list: there is
+  // nothing for y to do, so the box must not offer it.
+  it('a searched locale with nothing stored and not in recent says only that, and y does nothing', async () => {
+    const { view, commands } = app(['de', 'tr'])
+    await openPicker(view)
+    view.stdin.write('nl_NL')
+    await waitForText(view.lastFrame, 'nl_NL')
+    await tick()
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'Nothing is stored for nl.')
+    expect(text(view.lastFrame())).not.toContain('removes it from the list')
+    expect(text(view.lastFrame())).toContain('n close')
+    view.stdin.write('y')
+    await tick()
+    await tick()
+    expect(commands.removeLocaleData).not.toHaveBeenCalled()
+    view.stdin.write('n')
+    await tick()
+    expect(text(view.lastFrame())).not.toContain('Nothing is stored for nl.')
+  })
+
+  it('ctrl+d with no search match says there is nothing to delete', async () => {
+    const { view, commands } = app(['de', 'tr'])
+    await openPicker(view)
+    view.stdin.write('zzzzqq')
+    await tick()
+    await tick()
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'No locale matches to delete.')
+    expect(commands.localeDataCounts).not.toHaveBeenCalled()
   })
 
   it('after a delete, the glossary notes for that locale are dropped from home', async () => {

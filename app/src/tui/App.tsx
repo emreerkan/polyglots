@@ -8,6 +8,7 @@ import type { Locale, PolyglotsConfig, ReviewChoice, Secrets } from '../types.js
 import { TOKENS } from '../ui/tokens.js'
 import { Footer, Header } from './components/Chrome.js'
 import { LocalePicker, type LocaleRemoval } from './components/LocalePicker.js'
+import { LocaleDataRemovalError } from '../locale-data.js'
 import { LocaleSetupPrompt } from './components/LocaleSetupPrompt.js'
 import { HelpOverlay, Palette, QuitPrompt } from './components/Overlays.js'
 import { Viewport, type PageBy } from './components/Viewport.js'
@@ -613,13 +614,21 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
       removalTimer.current = undefined
       const late = latestRefusal.current(id)
       if (late !== undefined) return refuseRemoval(late)
+      let cleanupError: string | undefined
       try {
         commands.removeLocaleData(id)
       } catch (err) {
-        // removeLocaleData empties jobs.db before polyglots.db and throws
-        // before the second when the first fails, so a failure leaves the
-        // memory and the files as they were: nothing here moves either.
-        return setRemoval({ counts, phase: 'failed', error: errorMessage(err) })
+        // removeLocaleData commits both databases before it touches a file.
+        // A failure in the databases leaves the memory where it was (jobs.db
+        // goes first, and a throw there stops before polyglots.db), so the
+        // box says it could not delete and nothing here moves. A failure in
+        // the files comes after the memory has gone: saying "could not
+        // delete" then would be false, so the locale leaves the list as on
+        // success, and the box says what is left.
+        if (!(err instanceof LocaleDataRemovalError && err.databasesDone)) {
+          return setRemoval({ counts, phase: 'failed', error: errorMessage(err) })
+        }
+        cleanupError = errorMessage(err)
       }
       // removeLocaleData has taken the locale out of tui.json on disk, its
       // recent place and its wizard answers. Read back rather than patched
@@ -636,6 +645,7 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
       setSetupEpoch((e) => e + 1)
       refreshGlossary()
       refreshMemory()
+      if (cleanupError !== undefined) return setRemoval({ counts, phase: 'cleanup-failed', error: cleanupError })
       setRemoval(undefined)
       setLocaleNote({ removed: id })
     }, DELETE_PAINT_MS)

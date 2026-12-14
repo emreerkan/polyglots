@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Box, Text } from 'ink'
 import type { LocaleDataCounts } from '../../locale-data.js'
 import { TOKENS } from '../../ui/tokens.js'
@@ -8,11 +8,13 @@ import { LocaleSearch } from './LocaleSearch.js'
 
 /**
  * The delete box over the picker's list: asking with the counts read when it
- * opened, deleting, or failed with the reason.
+ * opened, deleting, or failed with the reason. cleanup-failed is a delete
+ * whose databases were emptied and whose file steps then failed: the data
+ * is gone, and the box must not say it could not be deleted.
  */
 export type LocaleRemoval =
   | { counts: LocaleDataCounts; phase: 'ask' | 'deleting' }
-  | { counts: LocaleDataCounts; phase: 'failed'; error: string }
+  | { counts: LocaleDataCounts; phase: 'failed' | 'cleanup-failed'; error: string }
 
 export interface LocalePickerProps {
   current?: string
@@ -49,19 +51,35 @@ export function removalLines(c: LocaleDataCounts): string[] {
   ]
 }
 
-function RemovalBox({ removal, onYes, onNo }: { removal: LocaleRemoval; onYes: () => void; onNo: () => void }) {
+function RemovalBox({ removal, recent, onYes, onNo }: { removal: LocaleRemoval; recent: readonly string[]; onYes: () => void; onNo: () => void }) {
   const { counts, phase } = removal
+  const lines = removalLines(counts)
+  const id = counts.locale
+  // With nothing stored, the one thing y does is take the locale out of the
+  // recent list. A locale found by search and not in that list has nothing
+  // for y to do, so the box offers only the way out rather than a y that
+  // would report a delete of nothing.
+  const empty = lines.length === 0
+  const offersYes = phase === 'ask' && !(empty && !recent.includes(id))
   // Nothing answers while the delete runs: it is one synchronous call, so a
   // key pressed meanwhile is read after it, and must not land on a box that
   // has since closed or a question already answered. After a failure only
   // the way out is left; asking again is ctrl+d again, with fresh counts.
-  useKeys({ localeDelete: { yes: phase === 'ask' ? onYes : undefined, no: phase === 'deleting' ? undefined : onNo } })
-  const lines = removalLines(counts)
-  const id = counts.locale
+  useKeys({ localeDelete: { yes: offersYes ? onYes : undefined, no: phase === 'deleting' ? undefined : onNo } })
+  if (phase === 'cleanup-failed') {
+    return (
+      <Box flexDirection="column" borderStyle="round" paddingX={1} marginTop={1}>
+        <Text {...TOKENS.error.ink}>
+          Deleted the data for {id}, but its file cleanup failed: {removal.error}
+        </Text>
+        <Text {...TOKENS.muted.ink}>n close</Text>
+      </Box>
+    )
+  }
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1} marginTop={1}>
-      {lines.length === 0 ? (
-        <Text>Nothing is stored for {id}; y removes it from the list.</Text>
+      {empty ? (
+        <Text>{recent.includes(id) ? `Nothing is stored for ${id}; y removes it from the list.` : `Nothing is stored for ${id}.`}</Text>
       ) : (
         <>
           <Text {...TOKENS.warn.ink}>
@@ -75,7 +93,7 @@ function RemovalBox({ removal, onYes, onNo }: { removal: LocaleRemoval; onYes: (
       )}
       {phase === 'deleting' && <Text {...TOKENS.muted.ink}>Deleting…</Text>}
       {phase === 'failed' && <Text {...TOKENS.error.ink}>Could not delete {id}: {removal.error}</Text>}
-      {phase === 'ask' && <Text {...TOKENS.muted.ink}>y delete · n keep</Text>}
+      {phase === 'ask' && <Text {...TOKENS.muted.ink}>{offersYes ? 'y delete · n keep' : 'n close'}</Text>}
       {phase === 'failed' && <Text {...TOKENS.muted.ink}>n close</Text>}
     </Box>
   )
@@ -86,11 +104,21 @@ export function LocalePicker({ current, recent, blocked, error, removed, removal
   // The id under the search's cursor as of the last render, which is what
   // the person saw when they pressed ctrl+d.
   const chosen = useRef<string | undefined>(undefined)
+  // ctrl+d with nothing under the cursor would otherwise do nothing at all,
+  // which reads as a key that does not work. Cleared when the search moves.
+  const [noMatch, setNoMatch] = useState(false)
   const open = removal !== undefined
   useKeys({
     // esc is the box's while it is up: it keeps the data, not closes the picker.
     palette: { close: open ? undefined : onClose, move: undefined },
-    localePicker: { remove: open ? undefined : () => chosen.current !== undefined && onRemove(chosen.current) },
+    localePicker: {
+      remove: open
+        ? undefined
+        : () => {
+            if (chosen.current === undefined) return setNoMatch(true)
+            onRemove(chosen.current)
+          },
+    },
   })
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1} flexShrink={0}>
@@ -101,12 +129,14 @@ export function LocalePicker({ current, recent, blocked, error, removed, removal
         active={!open}
         onChoose={(id) => {
           chosen.current = id
+          if (id !== undefined) setNoMatch(false)
         }}
         {...(current === undefined ? {} : { current })}
         {...(error === undefined ? {} : { error })}
         onPick={onPick}
       />
-      {removal && <RemovalBox removal={removal} onYes={onRemoveYes} onNo={onRemoveNo} />}
+      {removal && <RemovalBox removal={removal} recent={recent} onYes={onRemoveYes} onNo={onRemoveNo} />}
+      {noMatch && !open && <Text {...TOKENS.warn.ink}>No locale matches to delete.</Text>}
       {blocked && <Text {...TOKENS.warn.ink}>{blocked}</Text>}
       {removed && !open && <Text {...TOKENS.muted.ink}>Deleted {removed}.</Text>}
       <Text {...TOKENS.muted.ink}>type to search · ↑↓ choose · enter change · ctrl+d delete · esc close</Text>
