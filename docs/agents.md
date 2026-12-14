@@ -20,34 +20,32 @@ lookups query translate.wordpress.org.
 ## Give this to your agent
 
 > Fetch https://ada.tools/polyglots/ai and use polyglots to review this .po
-> file. Run the rules-only pass first and report what it found. Ask me before
-> running the AI review.
+> file.
 
 ## Start here
 
-Work in this order. Steps 1 to 5 spend nothing; step 6 is the first that does.
+Work in this order.
 
 1. **Check the install.** `polyglots --version`. It needs Node.js 24 or later.
    If it is missing, `npm install -g polyglots`.
-2. **Check the reviewer.** `polyglots doctor` reports whether the agent that
-   reviews (claude, antigravity or codex) is installed, signed in and set up. It
-   sends no prompt. Add `--json` to parse it.
-3. **Know the locale.** `polyglots config get defaultLocale` prints it, or an
-   empty line when none is set. polyglots has no default. If none is set, or
-   the file is for another locale, pass `--locale` on every command rather
-   than changing the setting. Ask the person which locale when the file name
-   or its `Language` header does not make it plain.
-4. **Make sure the glossary is there.** A review refuses to run without it.
-   `polyglots glossary sync --locale <locale>` downloads it; it is free.
-5. **Run the rules first.** `polyglots review <file> --no-ai` runs only the
-   deterministic checks. It costs nothing and sends nothing to a model.
-   Report the counts it prints.
-6. **Ask, then run the full review.** `polyglots review <file>`. Tell the
-   person how many entries will be reviewed before you start (the rules pass
-   printed it). Entries go 25 to a batch, about half a minute each.
+2. **Set it up.** `polyglots setup --locale <locale> --yes --json`. Ask the
+   person which locale when the file name or its `Language` header does not
+   make it plain. It saves the locale when none is set, checks the agent that
+   reviews (claude, antigravity or codex) without sending a prompt, downloads
+   the glossary, and fetches the translation memory and the locale rules when
+   polyglots-data has them. The memory can be tens of MiB. Running it again
+   does only what is still missing. Report every step whose `state` is
+   `missing`. If `ready` is false, stop and give the person each step's `fix`.
+3. **Review.** Tell the person how many entries the file has and about how
+   long the review takes (entries go 25 to a batch, about half a minute
+   each), then run `polyglots review <file> --locale <locale>`. The person
+   asked for the review, so it needs no question.
 
-For a translation there is no free first pass. Check the install and the
-reviewer, then ask before running `polyglots translate <file>`.
+If the person asks for no AI, `polyglots review <file> --no-ai` runs only the
+deterministic checks. It costs nothing and sends nothing to a model.
+
+For a translation there is no free first pass. Run `setup` as above, then ask
+before running `polyglots translate <file>`.
 `--dry-run` is not a preview: it skips only writing the file, and still sends
 every batch to DeepL or OpenAI and to the agent, at the full cost of a real
 run. Ask before a dry run exactly as before a real one. A dry run caches both
@@ -79,9 +77,10 @@ Details are in [Linting plugin and theme strings](lint.md).
 
 ## Ask the person before
 
-- **Any run that uses a model**: `review` without `--no-ai`, `translate`
-  (with or without `--dry-run`), `fetch`. They spend the person's agent quota, and `translate` also spends
-  DeepL or OpenAI credit. A large file is hours of it.
+- **Any run that uses a model and that the person did not ask for**: a
+  `review` of a file they did not name, `translate` (with or without
+  `--dry-run`), `fetch`. They spend the person's agent quota, and `translate`
+  also spends DeepL or OpenAI credit. A large file is hours of it.
 - **`translate` on a file with fuzzy entries.** Fuzzy entries are overwritten
   unconditionally. If a person marked one fuzzy on purpose, it is lost.
 - **`translate --all`**, which re-translates entries that are already done.
@@ -151,13 +150,14 @@ check.
 
 When you are done, tell the person:
 
-- which commands ran, and whether the rules-only pass ran first;
+- which commands ran, and what `setup` did: each step it completed, and each
+  one still missing with its fix;
 - the summary counts, and the path of every file written;
 - the requester message, if there was one, and the reply, if there was one;
 - anything that stopped the run early, with the exit code;
 - that nothing was uploaded to translate.wordpress.org, and that no setting,
-  key, memory, rules file or reply template was changed (or exactly what
-  was, if they asked for it).
+  key, memory, rules file or reply template was changed beyond what `setup`
+  reported (or exactly what was, if they asked for it).
 
 ## More
 

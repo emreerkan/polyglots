@@ -10,6 +10,15 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+### Added
+
+- `polyglots setup`: sets a locale up from the command line (locale, reviewer, glossary, memory, rules), with `--yes` and `--json`.
+
+### Changed
+
+- The AI page starts with `polyglots setup` and the full review instead of a rules-only pass.
+- Missing-locale and missing-glossary errors name `polyglots setup`.
+
 ## [1.9.0] - 2026-12-14
 
 ### Added

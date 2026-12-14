@@ -26,7 +26,20 @@ Then run `polyglots` with nothing after it. That opens the interactive app,
 which walks you through the setup below in a wizard and does everything else
 with the arrow keys and enter: see [The interactive app](interactive.md).
 
-The rest of this page does the same with commands, which suit scripts and
+From the command line, one command does the wizard's work:
+
+```
+polyglots setup --locale <code>
+```
+
+It saves the locale, checks the reviewer, syncs the glossary, and fetches the
+translation memory and the locale rules when polyglots-data has them. It asks
+before the memory download; `--yes` answers for you, and `--json` prints the
+result for a script or an AI agent to read (see [polyglots for AI
+agents](agents.md)). Run it again at any time: it does only what is still
+missing. It exits 0 when a review can start, 1 when it cannot.
+
+The rest of this page does each step on its own, which suits scripts and
 scheduled jobs. Every screen in the app has a command behind it, so anything
 you do there can also be scripted.
 
