@@ -55,12 +55,14 @@ wizard** for whenever you want it.
 
 The top of the screen shows:
 
-- the version, and beside it the newer one when npm has a newer release. The
+- `locale`, the locale you translate into and its name, then `(l)`, the key
+  that changes it: `locale tr · Turkish (l)`. With no locale set it reads
+  `locale none (l)`. The header shows it on every screen; see
+  [Changing the locale](#changing-the-locale),
+- beside it, the version, and the newer one when npm has a newer release. The
   same notice, with the command to update, is printed when you quit,
-- `locale` and the locale you translate into, or `none` when no locale is set
-  (the header shows it on every screen; see
-  [Changing the locale](#changing-the-locale)),
-- `review` and the agent that reviews (`p` on home switches it),
+- `review` and the agent that reviews, with `(p)` on home, where `p`
+  switches it,
 - `setup` and how many of the six steps are done, with a tick or a cross for
   each. Press `tab` to move onto them, arrows to choose one, and `enter` to
   open the wizard at that step.
@@ -81,6 +83,22 @@ and press `enter`.
 | `a` | About | The version, where polyglots keeps its files, and links. |
 
 `q` on home quits.
+
+Once a day the app asks translate.wordpress.org whether each glossary you
+synced has changed since. Under the cards, home shows a line for each one that
+has, such as `glossary tr changed on wp.org on 2026-12-12`, or for a copy that
+is only old, how many days ago it was synced. `g` syncs the first of them, the
+line with `g sync` beside it. When the sync is done, the line says how many
+entries it synced, names any local glossary edit the new copy replaced, and
+says that the next review and translate runs redo their cached verdicts and
+drafts for that locale.
+
+To have the app do this without the key, turn on **Sync a changed glossary by
+itself** under **Configuration › Interface settings**. It is off by default.
+Even when it is on, the app syncs a glossary by itself only when wp.org says
+the glossary changed, no review or translate is running, and the new copy
+would remove none of your local glossary edits. Otherwise it shows the line
+and waits for `g`.
 
 After an update, home lists what is new in that version under the cards, once:
 the next time you open the app it is gone. If you skipped versions, it lists
@@ -262,7 +280,7 @@ again once stopped.
 | `m` | Local models | Finds model servers on this machine, such as Ollama or LM Studio, and chooses the drafting model. See [Local models](local-models.md). |
 | `k` | Configure API keys | Stores your DeepL and OpenAI keys. A key set in your environment wins over a saved one. |
 | `w` | Setup wizard | The six setup steps, from wherever you left them. |
-| `i` | Interface settings | Settings for the app only, such as printing the last output path after you quit. |
+| `i` | Interface settings | Settings for the app only: printing the last output path after you quit, and syncing a changed glossary by itself (see [Home](#home)). |
 | `u` | Usage statistics | Shows exactly what would be shared for the website's totals, and turns it on or off. Below it, whether to offer [problem reports](usage-statistics.md#problem-reports). See [Usage statistics](usage-statistics.md). |
 
 Everything set here is the same configuration the commands read; see
