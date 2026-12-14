@@ -55,7 +55,12 @@ const DE: LocaleDataCounts = { ...zero('de'), glossary: 1342, glossaryEdits: 3, 
 
 // The fake delete edits the in-memory tui.json the way removeLocaleData edits
 // the real one, so the picker's list is what the app read back afterwards.
-function app(recent: string[], overrides: Parameters<typeof fakeCommands>[0] = {}, extra: { glossary?: Promise<StaleGlossary[]>; activity?: ReturnType<typeof createActivity> } = {}) {
+function app(
+  recent: string[],
+  overrides: Parameters<typeof fakeCommands>[0] = {},
+  extra: { glossary?: Promise<StaleGlossary[]>; activity?: ReturnType<typeof createActivity> } = {},
+  size?: { columns: number; rows: number },
+) {
   const tui = memoryTuiState(state(recent))
   const removeLocaleData = vi.fn((locale: string) => {
     const s = tui.loadTuiState()
@@ -68,7 +73,7 @@ function app(recent: string[], overrides: Parameters<typeof fakeCommands>[0] = {
     removeLocaleData,
     ...overrides,
   })
-  const view = render(<App commands={commands} cwd={cwd} {...extra} />)
+  const view = render(<App commands={commands} cwd={cwd} {...extra} />, size)
   return { view, commands, tui }
 }
 
@@ -474,5 +479,108 @@ describe('deleting a locale from the picker', () => {
     await tick(ESC_DELAY)
     expect(flat(view.lastFrame())).not.toContain('Change locale')
     expect(flat(view.lastFrame())).not.toContain('glossary es changed on wp.org')
+  })
+
+  // The box is a dialog over the picker: only its own keys show while it is
+  // up, it covers the list rather than pushing the picker taller, and it
+  // stays inside the picker's frame at the smallest sizes the app draws.
+  describe('drawn over the picker', () => {
+    const PICKER_FOOTER = 'type to search · ↑↓ choose · enter change · ctrl+d delete · esc close'
+
+    it('hides the picker footer while the box is open and brings it back after n and esc', async () => {
+      const { view } = app(['de', 'tr'])
+      await openPicker(view)
+      expect(text(view.lastFrame())).toContain(PICKER_FOOTER)
+      view.stdin.write(CTRL_D)
+      await waitForText(view.lastFrame, 'y/enter delete')
+      expect(text(view.lastFrame())).not.toContain('ctrl+d delete')
+      expect(text(view.lastFrame())).not.toContain('type to search')
+      view.stdin.write('n')
+      await tick()
+      expect(text(view.lastFrame())).toContain(PICKER_FOOTER)
+      view.stdin.write(CTRL_D)
+      await waitForText(view.lastFrame, 'y/enter delete')
+      expect(text(view.lastFrame())).not.toContain('ctrl+d delete')
+      view.stdin.write(keys.esc)
+      await tick(ESC_DELAY)
+      expect(text(view.lastFrame())).toContain(PICKER_FOOTER)
+    })
+
+    it('hides the picker footer in the failed and cleanup-failed boxes too', async () => {
+      for (const phase of ['deleting', 'failed', 'cleanup-failed'] as const) {
+        const view = render(
+          <LocalePicker
+            current="tr"
+            recent={['de', 'tr']}
+            removal={phase === 'deleting' ? { counts: DE, phase } : { counts: DE, phase, error: 'database is locked' }}
+            onPick={vi.fn()}
+            onClose={vi.fn()}
+            onRemove={vi.fn()}
+            onRemoveYes={vi.fn()}
+            onRemoveNo={vi.fn()}
+          />,
+        )
+        await tick()
+        expect(text(view.lastFrame())).toContain('Change locale')
+        expect(text(view.lastFrame())).not.toContain('ctrl+d delete')
+        cleanup()
+      }
+    })
+
+    it('covers the list instead of pushing the picker taller, and closing it leaves nothing behind', async () => {
+      const { view } = app(['de', 'tr', 'nl', 'fr', 'es', 'it', 'pt', 'ja'])
+      await openPicker(view)
+      const before = view.lastFrame()
+      // The picker's rows, from its top border to its bottom one.
+      const pickerRows = (frame: string) => {
+        const lines = frame.split('\n')
+        const top = lines.findIndex((l, i) => /^╭/.test(l) && /Change locale/.test(lines[i + 1] ?? ''))
+        return lines.findIndex((l, i) => i > top && /^╰/.test(l)) - top + 1
+      }
+      view.stdin.write(CTRL_D)
+      await waitForText(view.lastFrame, 'y/enter delete')
+      const open = view.lastFrame()
+      // The box sits where the list was: the rows it covers do not show
+      // through, and the search line above it stays.
+      expect(open).toContain('Search:')
+      expect(text(open)).not.toMatch(/nl nl_NL/)
+      expect(text(open)).not.toMatch(/fr fr_FR/)
+      // In flow the box would add its whole height, eleven rows and a gap.
+      // Over the list it adds only what it needs past the list's eight rows.
+      expect(pickerRows(before)).toBeGreaterThan(0)
+      expect(pickerRows(open) - pickerRows(before)).toBeLessThan(11)
+      view.stdin.write('n')
+      await tick()
+      expect(view.lastFrame()).toBe(before)
+    })
+
+    for (const size of [
+      { columns: 80, rows: 24 },
+      { columns: 60, rows: 20 },
+    ]) {
+      it(`fits inside the picker's frame at ${size.columns}x${size.rows}`, async () => {
+        const { view } = app(['de', 'tr'], {}, {}, size)
+        await openPicker(view)
+        view.stdin.write(CTRL_D)
+        await waitForText(view.lastFrame, 'y/enter delete')
+        const lines = view.lastFrame().split('\n')
+        for (const line of lines) expect([...line].length).toBeLessThanOrEqual(size.columns)
+        const box = text(view.lastFrame())
+        expect(box).toContain('Delete de · German?')
+        expect(box).toContain('Kept: run history, reply templates.')
+        expect(box).toContain('y/enter delete · n/esc keep')
+        // The box's own frame sits inside the picker's: indented past the
+        // picker's border, and closed before the picker's bottom border.
+        // The column between the two borders is the list's, showing at the
+        // side of the box, so it may hold the list's cursor.
+        const boxTop = lines.findIndex((l) => /^│.+╭/.test(l))
+        const boxBottom = lines.findIndex((l) => /^│.+╰/.test(l))
+        const pickerBottom = lines.findIndex((l, i) => i > boxBottom && /^\s*╰/.test(l))
+        expect(boxTop).toBeGreaterThan(-1)
+        expect(boxBottom).toBeGreaterThan(boxTop)
+        expect(pickerBottom).toBeGreaterThan(boxBottom)
+        expect(lines[boxTop + 1]).toMatch(/^│.+│ Delete de · German\?\s+│\s+│$/)
+      })
+    }
   })
 })

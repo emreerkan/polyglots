@@ -4,6 +4,7 @@ import type { LocaleDataCounts } from '../../locale-data.js'
 import { TOKENS } from '../../ui/tokens.js'
 import { localeDisplayName } from '../../wporg/locales.js'
 import { useKeys } from '../hooks/useKeys.js'
+import { useSize } from '../size.js'
 import { Hint } from './Hint.js'
 import { LocaleSearch } from './LocaleSearch.js'
 
@@ -34,6 +35,28 @@ export interface LocalePickerProps {
   onRemove: (id: string) => void
   onRemoveYes: () => void
   onRemoveNo: () => void
+}
+
+// Ink paints only the cells a box's text and border cover, so a box drawn
+// over the list would let the list show through every gap between its words
+// and its right border. backgroundColor would fill it, but the theme has no
+// background token, and any colour picked here would be wrong on a terminal
+// whose background is the other way round. A block of spaces is the
+// terminal's own background in every theme, with or without colour: it sits
+// first in the box, so the box's text is written over it, and it is clipped
+// to the box's inside. It is as large as the window rather than measured,
+// since the box's size is only known after layout and the clip makes the
+// excess free.
+function Opaque() {
+  const { columns, rows } = useSize()
+  const line = ' '.repeat(columns)
+  return (
+    <Box position="absolute" top={0} left={0} width="100%" height="100%" overflow="hidden">
+      <Box width={columns} flexShrink={0}>
+        <Text>{Array.from({ length: rows }, () => line).join('\n')}</Text>
+      </Box>
+    </Box>
+  )
 }
 
 const n = (v: number) => v.toLocaleString('en-US')
@@ -72,7 +95,8 @@ function RemovalBox({ removal, recent, onYes, onNo }: { removal: LocaleRemoval; 
   useKeys({ localeDelete: { yes: offersYes ? onYes : undefined, no: phase === 'deleting' ? undefined : onNo } })
   if (phase === 'cleanup-failed') {
     return (
-      <Box flexDirection="column" borderStyle="round" paddingX={1} marginTop={1}>
+      <Box flexDirection="column" borderStyle="round" paddingX={1} flexGrow={1}>
+        <Opaque />
         <Text {...TOKENS.error.ink}>
           Deleted the data for {id}, but its file cleanup failed: {removal.error}
         </Text>
@@ -81,7 +105,8 @@ function RemovalBox({ removal, recent, onYes, onNo }: { removal: LocaleRemoval; 
     )
   }
   return (
-    <Box flexDirection="column" borderStyle="round" paddingX={1} marginTop={1}>
+    <Box flexDirection="column" borderStyle="round" paddingX={1} flexGrow={1}>
+      <Opaque />
       {empty ? (
         <Text>{recent.includes(id) ? `Nothing is stored for ${id}; y removes it from the list.` : `Nothing is stored for ${id}.`}</Text>
       ) : (
@@ -127,23 +152,48 @@ export function LocalePicker({ current, recent, blocked, error, removed, removal
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1} flexShrink={0}>
       <Text {...TOKENS.heading.ink}>Change locale</Text>
-      <LocaleSearch
-        initial=""
-        recent={recent}
-        active={!open}
-        onChoose={(id) => {
-          chosen.current = id
-          if (id !== undefined) setNoMatch(false)
-        }}
-        {...(current === undefined ? {} : { current })}
-        {...(error === undefined ? {} : { error })}
-        onPick={onPick}
-      />
-      {removal && <RemovalBox removal={removal} recent={recent} onYes={onRemoveYes} onNo={onRemoveNo} />}
+      {/*
+        The delete box is drawn over the list rather than under it, so it
+        reads as a question put to the picker and not one more line of it.
+        Absolute positioning was the obvious way, but an absolute box takes
+        no room: with two recent locales the list is shorter than the box,
+        which would then run past the picker's bottom border and, at 80x24,
+        off the screen. So the two sit side by side in a row, each the row's
+        full width, and the box is shifted back over the list by its own
+        width. A relative offset moves where a box is drawn and not the room
+        it takes, so the row is as tall as the taller of the two: the picker
+        grows only by what the box needs past the end of the list, and never
+        by more than the box in flow would have cost. The margin keeps the
+        search line in sight above the box, and the padding leaves a column
+        of the list showing at each side so it is plain what the box is over.
+      */}
+      <Box flexDirection="row">
+        <Box width="100%" flexShrink={0} flexDirection="column">
+          <LocaleSearch
+            initial=""
+            recent={recent}
+            active={!open}
+            onChoose={(id) => {
+              chosen.current = id
+              if (id !== undefined) setNoMatch(false)
+            }}
+            {...(current === undefined ? {} : { current })}
+            {...(error === undefined ? {} : { error })}
+            onPick={onPick}
+          />
+        </Box>
+        {removal && (
+          <Box width="100%" flexShrink={0} position="relative" left="-100%" marginTop={1} paddingX={1}>
+            <RemovalBox removal={removal} recent={recent} onYes={onRemoveYes} onNo={onRemoveNo} />
+          </Box>
+        )}
+      </Box>
       {noMatch && !open && <Text {...TOKENS.warn.ink}>No locale matches to delete.</Text>}
       {blocked && <Text {...TOKENS.warn.ink}>{blocked}</Text>}
       {removed && !open && <Text {...TOKENS.muted.ink}>Deleted {removed}.</Text>}
-      <Hint>type to search · ↑↓ choose · enter change · ctrl+d delete · esc close</Hint>
+      {/* While the box is up its keys are the only ones that answer, so the
+          picker's own would name keys that do nothing. */}
+      {!open && <Hint>type to search · ↑↓ choose · enter change · ctrl+d delete · esc close</Hint>}
     </Box>
   )
 }

@@ -67,21 +67,25 @@ describe('key hints', () => {
     expect(rawLastFrame()).toContain('\u001b[36mesc\u001b[33m keep editing')
   })
 
+  // Two renders: the picker's footer is hidden while the delete box is up,
+  // so the box's keys are the only ones on screen then.
   it("colours the locale picker's footer and its delete box like the app footer", () => {
-    const { rawLastFrame } = render(
-      <LocalePicker
-        current="tr"
-        recent={['tr', 'de']}
-        removal={{ counts, phase: 'ask' }}
-        onPick={noop}
-        onClose={noop}
-        onRemove={noop}
-        onRemoveYes={noop}
-        onRemoveNo={noop}
-      />,
-    )
-    expect(rawLastFrame()).toContain(cyan('ctrl+d'))
-    expect(rawLastFrame()).toContain(cyan('y/enter'))
-    expect(rawLastFrame()).toContain(cyan('n/esc'))
+    const picker = (removal?: { counts: typeof counts; phase: 'ask' }) =>
+      render(
+        <LocalePicker
+          current="tr"
+          recent={['tr', 'de']}
+          {...(removal === undefined ? {} : { removal })}
+          onPick={noop}
+          onClose={noop}
+          onRemove={noop}
+          onRemoveYes={noop}
+          onRemoveNo={noop}
+        />,
+      ).rawLastFrame()
+    expect(picker()).toContain(cyan('ctrl+d'))
+    const box = picker({ counts, phase: 'ask' })
+    expect(box).toContain(cyan('y/enter'))
+    expect(box).toContain(cyan('n/esc'))
   })
 })
