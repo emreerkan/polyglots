@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import chalk from 'chalk'
 import React from 'react'
-import { Header } from '../../src/tui/components/Chrome.js'
+import { Footer, Header } from '../../src/tui/components/Chrome.js'
 import type { SetupStatus } from '../../src/tui/setup.js'
 import { cleanup, flat, render } from './helpers.js'
 
@@ -64,5 +65,38 @@ describe('Header locale', () => {
     expect(frame.split('\n').filter((l) => l.trim() !== '')).toHaveLength(4)
     const row1 = frame.split('\n')[0] ?? ''
     for (const part of ['locale pt/ao90', '(l)', 'polyglots', '9.9.9 available']) expect(row1).toContain(part)
+  })
+})
+
+// The header's key hints are keys like the footer's, so they wear the
+// footer's key colour: the letter in the accent, the parentheses muted.
+// Ink colours through chalk, which detects no colour support under vitest and
+// prints plain text, so these tests turn colour on for their own renders.
+describe('Header key colours', () => {
+  let level: typeof chalk.level
+  beforeAll(() => {
+    level = chalk.level
+    chalk.level = 1
+  })
+  afterAll(() => {
+    chalk.level = level
+  })
+  const cyan = (s: string) => `\u001b[36m${s}\u001b[39m`
+
+  it('colours (l) and (p) the way the footer colours a key', () => {
+    const header = render(<Header wordmark provider="codex" locale="tr" status={status} providerKey />)
+    const footer = render(<Footer keys={[{ keys: 'l', does: 'locale' }]} busy={false} />)
+    expect(footer.rawLastFrame()).toContain(cyan('l'))
+    expect(header.rawLastFrame()).toContain(cyan('l'))
+    expect(header.rawLastFrame()).toContain(cyan('p'))
+  })
+
+  it('colours (l) in the narrow layout and when no locale is set', () => {
+    const narrow = render(<Header wordmark={false} provider="codex" locale="tr" status={status} providerKey />)
+    expect(narrow.rawLastFrame()).toContain(cyan('l'))
+    expect(narrow.rawLastFrame()).toContain(cyan('p'))
+    cleanup()
+    const none = render(<Header wordmark provider="codex" status={status} />)
+    expect(none.rawLastFrame()).toContain(cyan('l'))
   })
 })

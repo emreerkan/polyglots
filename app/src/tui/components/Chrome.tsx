@@ -13,6 +13,23 @@ import { localeDisplayName } from '../../wporg/locales.js'
 // indicator below. Kept apart from the screens so every screen gets them
 // without drawing them itself.
 
+// A key as the frame names it: the footer's key column and the header's (l)
+// and (p) hints draw it through this one component, so a key reads as a key
+// wherever it is printed. Only the key takes the colour; the parentheses round
+// a header hint stay muted, as the footer's text beside a key is.
+export function KeyName({ children }: { children: string }) {
+  return <Text {...TOKENS.accent.ink}>{children}</Text>
+}
+
+// A key hint in the header: muted parentheses round the key.
+function KeyHint({ k }: { k: string }) {
+  return (
+    <Text {...TOKENS.muted.ink}>
+      (<KeyName>{k}</KeyName>)
+    </Text>
+  )
+}
+
 export interface HeaderProps {
   wordmark: boolean
   // The locale every run is for. Absent means none is configured, which the
@@ -54,7 +71,7 @@ function LocaleLabel({ locale }: { locale?: string | undefined }) {
   if (locale === undefined) {
     return (
       <Text>
-        <Text {...TOKENS.muted.ink}>locale</Text> <Text {...TOKENS.warn.ink}>none</Text> <Text {...TOKENS.muted.ink}>(l)</Text>
+        <Text {...TOKENS.muted.ink}>locale</Text> <Text {...TOKENS.warn.ink}>none</Text> <KeyHint k="l" />
       </Text>
     )
   }
@@ -62,7 +79,7 @@ function LocaleLabel({ locale }: { locale?: string | undefined }) {
   return (
     <Text>
       <Text {...TOKENS.muted.ink}>locale</Text> {locale}
-      {name === locale ? '' : <Text {...TOKENS.muted.ink}> · {name}</Text>} <Text {...TOKENS.muted.ink}>(l)</Text>
+      {name === locale ? '' : <Text {...TOKENS.muted.ink}> · {name}</Text>} <KeyHint k="l" />
     </Text>
   )
 }
@@ -85,7 +102,12 @@ function ProviderParts({
   return (
     <>
       <Text {...TOKENS.muted.ink}>review</Text> {provider}
-      {providerKey ? <Text {...TOKENS.muted.ink}> (p)</Text> : null}
+      {providerKey ? (
+        <Text>
+          {' '}
+          <KeyHint k="p" />
+        </Text>
+      ) : null}
       {shownModel ? <Text {...TOKENS.muted.ink}> · {shownModel}</Text> : null}
       {note ? (
         <Text {...TOKENS.muted.ink}>
@@ -203,7 +225,11 @@ function LocaleLine({ locale, update }: { locale?: string | undefined; update?: 
       ) : null}
       <Box flexShrink={0}>
         <Text>
-          <Text {...TOKENS.muted.ink}> (l) · </Text>
+          <Text {...TOKENS.muted.ink}>
+            {' '}
+            <KeyHint k="l" />
+            {' · '}
+          </Text>
           <Version update={update} />
         </Text>
       </Box>
@@ -263,7 +289,7 @@ export function Footer({ keys, busy }: FooterProps) {
         {keys.map((k, i) => (
           <Text key={i}>
             {i > 0 ? '  ' : ''}
-            <Text {...TOKENS.accent.ink}>{k.keys}</Text> <Text {...TOKENS.muted.ink}>{k.does}</Text>
+            <KeyName>{k.keys}</KeyName> <Text {...TOKENS.muted.ink}>{k.does}</Text>
           </Text>
         ))}
       </Text>

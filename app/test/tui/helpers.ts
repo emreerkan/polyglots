@@ -57,6 +57,8 @@ export function render(tree: ReactElement, size: { columns: number; rows: number
     rerender: instance.rerender,
     resize: (columns: number, rows: number) => stdout.resize(columns, rows),
     lastFrame: (): string => strip(stdout.rawLast()),
+    // The last frame with its colours, for the few tests about colour.
+    rawLastFrame: (): string => stdout.rawLast() ?? '',
     get frames(): string[] {
       return stdout.frames.map(strip)
     },
