@@ -341,7 +341,7 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
   // until something a person does changes it, and that person is at home
   // with g; a failure retried by itself would hammer wp.org from a screen
   // nobody is watching. The setting is read from the file, not from tuiState,
-  // because Interface settings writes it there and home is drawn again on
+  // because App settings writes it there and home is drawn again on
   // the way back, which is when a newly turned-on setting should take effect.
   //
   // Not started, and not counted as tried, while the app is busy or a sync
@@ -512,7 +512,7 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
   const requestQuit = () => (busy ? setOverlay('quit') : quit())
   const record = (patch: (state: TuiState) => TuiState) => {
     // Patched onto the file as it is now, not onto the copy read at launch:
-    // Interface settings writes the same file, and a stale copy here would
+    // App settings writes the same file, and a stale copy here would
     // put back a setting it had just turned off.
     // Migrated again too: when the launch save failed, the file still holds
     // the old global lists, and patching it as read would write them back

@@ -41,7 +41,7 @@ function setup(status: AgentStatus): string {
  */
 export function Agents({ agents, checking, error, onRecheck, onBack }: AgentsProps) {
   const commands = useCommands()
-  // Here rather than in Interface settings, which hold what only the app
+  // Here rather than in App settings, which hold what only the app
   // reads: the CLI reads this key too, and this is the screen about what the
   // agents do. Read fresh, so a config set debug typed since is what shows.
   const [debug, setDebug] = useState(() => {

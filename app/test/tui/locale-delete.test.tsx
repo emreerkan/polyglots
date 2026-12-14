@@ -232,14 +232,14 @@ describe('deleting a locale from the picker', () => {
     expect(commands.removeLocaleData).toHaveBeenCalledTimes(1)
   })
 
-  // Interface settings stays mounted under the picker, since a delete
+  // App settings stays mounted under the picker, since a delete
   // changes neither the screen nor the locale, and it used to save the
   // tui.json it read at mount, putting the deleted locale back.
   it('a setting toggled after a delete does not bring the locale back', async () => {
     const { view, tui } = app(['de', 'tr'])
     await waitForText(view.lastFrame, 'locale tr')
     await openFromHome(view.stdin, 'interface')
-    await waitForText(() => flat(view.lastFrame()), 'Interface settings')
+    await waitForText(() => flat(view.lastFrame()), 'App settings')
     view.stdin.write('l')
     await waitForText(view.lastFrame, 'Change locale')
     view.stdin.write(CTRL_D)

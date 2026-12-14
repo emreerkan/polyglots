@@ -13,12 +13,13 @@ Entries say what changed. For why and how, read the commit.
 ### Added
 
 - The app's home lists each glossary that changed on translate.wordpress.org; `g` syncs it.
-- An Interface setting syncs a changed glossary by itself when no run is going and no local edit would be removed.
+- An App setting syncs a changed glossary by itself when no run is going and no local edit would be removed.
 - `polyglots locale list` shows what is stored for each locale; `polyglots locale remove <locale>` deletes it.
 - In the app's locale picker, `ctrl+d` deletes what is stored for the selected locale, after a confirmation.
 
 ### Changed
 
+- Configuration's Interface settings is now App settings, on `s` in place of `i`.
 - The app's header leads with the locale, its name and `(l)`, then the version; the provider row shows `(p)` on home, in place of the footer's `p`.
 
 ## [1.8.0] - 2026-12-13

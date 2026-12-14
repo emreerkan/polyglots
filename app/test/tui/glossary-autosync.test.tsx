@@ -39,13 +39,13 @@ function app(autoSyncGlossary: boolean, overrides: Parameters<typeof fakeCommand
   return { ...view, commands }
 }
 
-// Leaves home for the Interface settings screen and comes back, which
+// Leaves home for the App settings screen and comes back, which
 // re-renders home with its notes re-read: the moment a second automatic
 // attempt would start if nothing remembered the first.
 async function leaveAndReturn(stdin: { write: (s: string) => void }, lastFrame: () => string | undefined) {
   await openFromHome(stdin, 'interface')
-  await waitForText(() => flat(lastFrame()), 'Interface settings')
-  // Interface settings sits under a submenu, so esc until home is back.
+  await waitForText(() => flat(lastFrame()), 'App settings')
+  // App settings sits under a submenu, so esc until home is back.
   for (let i = 0; i < 3 && !flat(lastFrame()).includes('glossary es'); i++) {
     stdin.write('\u001B')
     await tick(ESC_DELAY)

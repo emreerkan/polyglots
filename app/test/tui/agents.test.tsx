@@ -111,7 +111,7 @@ describe('Check AI agents', () => {
   })
 
   // The CLI reads the same key, so the setting lives in config rather than in
-  // Interface settings, which hold what only the app reads.
+  // App settings, which hold what only the app reads.
   it('turns debug mode on and off with d, saving it to config', async () => {
     let current: PolyglotsConfig = { ...DEFAULT_CONFIG, defaultLocale: 'tr' }
     const saved: Partial<PolyglotsConfig>[] = []

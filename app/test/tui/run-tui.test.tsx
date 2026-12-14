@@ -143,7 +143,7 @@ describe('runTui', () => {
     const state = memoryTuiState()
     const commands = fakeCommands({
       startStatsServer: vi.fn(async () => ({ url: 'http://127.0.0.1:9/x/', port: 9, close: () => new Promise<void>(() => {}) })),
-      // The shell reads it once at launch; Interface settings reads it again
+      // The shell reads it once at launch; App settings reads it again
       // on opening, which is where this crash is planted.
       loadTuiState: () => {
         calls++
@@ -158,8 +158,8 @@ describe('runTui', () => {
     stdin.write('q')
     await waitForText(lastFrame, 'Translate a .po file')
     stdin.write('c')
-    await waitForText(lastFrame, 'Interface settings')
-    stdin.write('i')
+    await waitForText(lastFrame, 'App settings')
+    stdin.write('s')
     await expect(done).rejects.toThrow('settings exploded')
     expect(exit).toHaveBeenCalledWith(1)
     expect(stdout.frames.join('')).toContain('settings exploded')

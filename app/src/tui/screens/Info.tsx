@@ -153,7 +153,7 @@ export function Interface({ onBack }: { onBack: () => void }) {
   })
   return (
     <Box flexDirection="column">
-      <Text {...TOKENS.heading.ink}>Interface settings</Text>
+      <Text {...TOKENS.heading.ink}>App settings</Text>
       <Text {...TOKENS.muted.ink}>Saved in {tuiStateFile()}, apart from the config the CLI reads.</Text>
       <Text> </Text>
       {SETTINGS.map((s, i) => (

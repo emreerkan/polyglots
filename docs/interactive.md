@@ -94,7 +94,7 @@ says that the next review and translate runs redo their cached verdicts and
 drafts for that locale.
 
 To have the app do this without the key, turn on **Sync a changed glossary by
-itself** under **Configuration › Interface settings**. It is off by default.
+itself** under **Configuration › App settings**. It is off by default.
 Even when it is on, the app syncs a glossary by itself only when wp.org says
 the glossary changed, no review or translate is running, and the new copy
 would remove none of your local glossary edits. Otherwise it shows the line
@@ -258,7 +258,7 @@ own when it has strings to get; `r` on the same step turns that off.
 While a run is going, the go-to list will not leave its screen, and quitting
 asks first. Once you quit, the path of the last file a run wrote is printed in
 your terminal, where it stays after the app has closed. Turn that off under
-**Configuration › Interface settings**.
+**Configuration › App settings**.
 
 ## Statistics
 
@@ -280,7 +280,7 @@ again once stopped.
 | `m` | Local models | Finds model servers on this machine, such as Ollama or LM Studio, and chooses the drafting model. See [Local models](local-models.md). |
 | `k` | Configure API keys | Stores your DeepL and OpenAI keys. A key set in your environment wins over a saved one. |
 | `w` | Setup wizard | The six setup steps, from wherever you left them. |
-| `i` | Interface settings | Settings for the app only: printing the last output path after you quit, and syncing a changed glossary by itself (see [Home](#home)). |
+| `s` | App settings | Settings for the app only: printing the last output path after you quit, and syncing a changed glossary by itself (see [Home](#home)). |
 | `u` | Usage statistics | Shows exactly what would be shared for the website's totals, and turns it on or off. Below it, whether to offer [problem reports](usage-statistics.md#problem-reports). See [Usage statistics](usage-statistics.md). |
 
 Everything set here is the same configuration the commands read; see

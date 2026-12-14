@@ -202,14 +202,14 @@ describe('setup facts', () => {
     await waitFor(() => glossaryCount.mock.calls.length > atLaunch)
   })
 
-  // Two screens write tui.json: Interface settings and the wizard. A stale
+  // Two screens write tui.json: App settings and the wizard. A stale
   // copy in one would put back what the other just changed.
   it('keeps an exit-summary toggle when the wizard records a step afterwards', async () => {
     const state = memoryTuiState({ ...DEFAULT_TUI_STATE, wizard: { ...DEFAULT_TUI_STATE.wizard, dismissed: true } })
     const view = render(<App commands={fakeCommands({ ...state })} cwd={cwd} />)
     await waitForText(view.lastFrame, 'Translate a .po file')
     await openFromHome(view.stdin, 'interface')
-    await waitForText(view.lastFrame, 'Interface settings')
+    await waitForText(view.lastFrame, 'App settings')
     view.stdin.write(keys.enter)
     await waitForText(view.lastFrame, '[ ]')
     view.stdin.write(keys.esc)

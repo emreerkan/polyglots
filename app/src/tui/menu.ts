@@ -150,8 +150,8 @@ export const CONFIGURATION: MenuNode[] = [
   },
   {
     id: 'interface',
-    key: 'i',
-    label: 'Interface settings',
+    key: 's',
+    label: 'App settings',
     description: 'How this app behaves',
     icon: '[~]',
     asciiIcon: '[*]',
@@ -224,7 +224,7 @@ export const HOME: MenuNode[] = [
     description: 'Glossary, rules, agents, keys',
     icon: '[≡]',
     asciiIcon: '[=]',
-    help: 'Glossary, locale rules, reply templates, agents, local models, API keys, setup, interface settings and usage statistics.',
+    help: 'Glossary, locale rules, reply templates, agents, local models, API keys, setup, app settings and usage statistics.',
     children: CONFIGURATION,
   },
   {
