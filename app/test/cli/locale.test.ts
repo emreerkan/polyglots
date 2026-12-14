@@ -392,6 +392,17 @@ describe('locale list and remove', () => {
     expect(glossaryRows('de')).toBe(1)
   })
 
+  // locale list prints the ids as stored, so a stray one (rows imported
+  // under tr_TR before ids were resolved) is listed as tr_TR, and removing
+  // what the list shows must remove those rows, not the real tr's.
+  it('removes rows stored under the exact id given before resolving it', async () => {
+    seedLocale('tr_TR', 1, 1)
+    seedLocale('tr', 2, 3)
+    expect(await run(['locale', 'remove', 'tr_TR', '--yes'])).toBe(0)
+    expect(glossaryRows('tr_TR')).toBe(0)
+    expect(glossaryRows('tr')).toBe(2)
+  })
+
   it('refuses without --yes when stdin is not a terminal', async () => {
     seedLocale('tr', 2, 3)
     expect(await run(['locale', 'remove', 'tr'])).toBe(2)

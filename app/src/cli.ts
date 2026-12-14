@@ -318,6 +318,24 @@ function localeDataLine(c: LocaleDataCounts, complete: boolean): string {
 const holdsLocaleData = (c: LocaleDataCounts): boolean =>
   c.rulesFile || c.glossary + c.glossaryEdits + c.tm + c.consistency + c.drafts + c.verdicts > 0
 
+/**
+ * The locale remove acts on. locale list prints ids exactly as stored, and
+ * a stray one (rows imported under tr_TR before ids were resolved) is listed
+ * as tr_TR; resolving that argument to tr would remove the real locale's
+ * data instead of the rows the list showed. So an argument under which rows
+ * are stored is taken as it is, and anything else is resolved as everywhere
+ * else. A count that throws is no answer, and falls through to the resolved
+ * id, whose own count then reports the failure.
+ */
+function storedOrParsedLocale(raw: string): Locale {
+  try {
+    if (holdsLocaleData(localeDataCounts(raw))) return raw
+  } catch {
+    // See above.
+  }
+  return parseLocaleArg(raw)
+}
+
 async function removeLocale(cli: Cli, locale: Locale, flags: { yes?: boolean }, setExitCode: (code: number) => void): Promise<void> {
   let counts: LocaleDataCounts
   try {
@@ -1486,7 +1504,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
     .command('remove <locale>')
     .description('Delete a locale\'s glossary, memory, rules file and caches (asks first; --yes skips the question)')
     .option('--yes', 'Delete without asking (required when stdin or stderr is not a terminal)')
-    .action((raw: string, flags: { yes?: boolean }) => removeLocale(cli, parseLocaleArg(raw), flags, setExitCode))
+    .action((raw: string, flags: { yes?: boolean }) => removeLocale(cli, storedOrParsedLocale(raw), flags, setExitCode))
 
   const tm = program.command('tm').description('Translation memory')
   tm.command('import <files...>')
