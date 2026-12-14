@@ -10,6 +10,7 @@ import { headerLanguageOtherThan } from '../../src/cli/locale.js'
 import { openJobsDb } from '../../src/jobs/db.js'
 import { openDb } from '../../src/storage/db.js'
 import { templateFile } from '../../src/reply/templates.js'
+import { localeRulesFile } from '../../src/rules/load.js'
 import type { ReviewSummary } from '../../src/types.js'
 
 // No locale is assumed any more. These pin down what a person without one is
@@ -481,6 +482,28 @@ describe('locale list and remove', () => {
     expect(await run(['locale', 'remove', 'tr', '--yes'])).toBe(1)
     expect(stderr.text).toContain('Could not check for a running review or translate')
     expect(glossaryRows('tr')).toBe(2)
+  })
+
+  it('fails, and does not say nothing is stored, when polyglots.db cannot be read', async () => {
+    seedLocale('tr', 2, 3)
+    await rm(join(home, 'data', 'polyglots.db-wal'), { force: true })
+    await rm(join(home, 'data', 'polyglots.db-shm'), { force: true })
+    await writeFile(join(home, 'data', 'polyglots.db'), 'not a database')
+    expect(await run(['locale', 'remove', 'tr', '--yes'])).toBe(1)
+    expect(stdout.text).not.toContain('Nothing is stored')
+    expect(stderr.text).toContain('Could not read what is stored for tr')
+  })
+
+  it('says the data was deleted when only the file cleanup fails, and still unsets the default', async () => {
+    await setConfig({ defaultLocale: 'tr' })
+    seedLocale('tr', 2, 3)
+    // The rules file made a folder with something in it, which rmSync refuses.
+    const rules = localeRulesFile('tr')
+    await mkdir(join(rules, 'x'), { recursive: true })
+    expect(await run(['locale', 'remove', 'tr', '--yes'])).toBe(1)
+    expect(stderr.text).toContain('Deleted the data for tr, but its file cleanup failed')
+    expect(glossaryRows('tr')).toBe(0)
+    expect(loadConfig().defaultLocale).toBeUndefined()
   })
 
   it('refuses a locale wp.org does not list', async () => {

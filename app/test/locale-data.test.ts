@@ -3,7 +3,7 @@ import { dirname } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { glossaryCheckFile } from '../src/glossary/freshness.js'
 import { openJobsDb } from '../src/jobs/db.js'
-import { listLocaleData, localeDataCounts, removeLocaleData } from '../src/locale-data.js'
+import { listLocaleData, LocaleDataRemovalError, localeDataCounts, removeLocaleData } from '../src/locale-data.js'
 import { dbFile, jobsDbFile } from '../src/paths.js'
 import { templateFile } from '../src/reply/templates.js'
 import { localeRulesFile } from '../src/rules/load.js'
@@ -207,6 +207,67 @@ describe('locale data', () => {
     expect(() => removeLocaleData('tr')).toThrow()
 
     expect(localeDataCounts('tr')).toMatchObject({ glossary: 2, glossaryEdits: 1, tm: 3, consistency: 4, rulesFile: true })
+  })
+
+  // A count that read as zeros here would open a box saying nothing is
+  // stored, and its y would then delete a memory nobody was shown.
+  it('localeDataCounts throws when polyglots.db is there but cannot be read', () => {
+    seed('tr')
+    rmSync(`${dbFile()}-wal`, { force: true })
+    rmSync(`${dbFile()}-shm`, { force: true })
+    writeFileSync(dbFile(), 'not a database, not even close to one'.repeat(100))
+    expect(() => localeDataCounts('tr')).toThrow()
+  })
+
+  // The databases are committed before the files are touched, so a failure
+  // there is not "nothing happened", and the error must say so.
+  it('says the databases were emptied when a file step fails after them', () => {
+    seed('tr')
+    // The rules file made a folder with something in it: rmSync of a folder
+    // throws, as a file held open or a read-only folder would.
+    const rules = localeRulesFile('tr')
+    rmSync(rules)
+    mkdirSync(rules)
+    writeFileSync(`${rules}/x`, 'x')
+
+    let error: unknown
+    try {
+      removeLocaleData('tr')
+    } catch (err) {
+      error = err
+    }
+    expect(error).toBeInstanceOf(LocaleDataRemovalError)
+    expect((error as LocaleDataRemovalError).databasesDone).toBe(true)
+    expect(count(dbFile(), 'SELECT count(*) AS n FROM tm WHERE locale = ?', 'tr')).toBe(0)
+  })
+
+  // One file step failing must not keep the others from running: the app
+  // drops the locale from its list after such a failure, and a tui.json
+  // still holding it would bring it back on the next launch.
+  it('still forgets the locale in tui.json when its rules file cannot be removed', () => {
+    seed('tr')
+    saveTuiState({ ...DEFAULT_TUI_STATE, recentLocales: ['tr', 'de'] })
+    const rules = localeRulesFile('tr')
+    rmSync(rules)
+    mkdirSync(rules)
+    writeFileSync(`${rules}/x`, 'x')
+    expect(() => removeLocaleData('tr')).toThrow(LocaleDataRemovalError)
+    expect(loadTuiState().recentLocales).toEqual(['de'])
+  })
+
+  it('says the databases were not done when the first one fails', () => {
+    seed('tr')
+    rmSync(`${jobsDbFile()}-wal`, { force: true })
+    rmSync(`${jobsDbFile()}-shm`, { force: true })
+    writeFileSync(jobsDbFile(), 'not a database, not even close to one'.repeat(100))
+    let error: unknown
+    try {
+      removeLocaleData('tr')
+    } catch (err) {
+      error = err
+    }
+    expect(error).toBeInstanceOf(LocaleDataRemovalError)
+    expect((error as LocaleDataRemovalError).databasesDone).toBe(false)
   })
 
   it('removes nothing from a database that does not exist, and does not create it', () => {

@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import BetterSqlite from 'better-sqlite3'
 import type Database from 'better-sqlite3'
 import { glossaryCheckFile } from './glossary/freshness.js'
 import { openJobsDb } from './jobs/db.js'
@@ -74,29 +75,38 @@ const hasTable = (db: Database.Database, name: string): boolean =>
 // Counts per locale for every table in the list, read-only. Read-only rather
 // than through openDb or openJobsDb because those migrate and create, and a
 // screen asking "what is there" must not write to polyglots.db, nor bring a
-// database into being that was not there. A missing or unreadable file gives
-// no rows, which reads as zeros.
-function groupedCounts(path: string, tables: Tables, locale?: Locale): Map<Locale, Partial<Record<CountField, number>>> {
-  return readOnly(
-    path,
-    (db) => {
-      const out = new Map<Locale, Partial<Record<CountField, number>>>()
-      for (const [table, field] of tables) {
-        if (!hasTable(db, table)) continue
-        const rows =
-          locale === undefined
-            ? (db.prepare(`SELECT locale, count(*) AS n FROM ${table} GROUP BY locale`).all() as Array<{ locale: string; n: number }>)
-            : (db.prepare(`SELECT ? AS locale, count(*) AS n FROM ${table} WHERE locale = ?`).all(locale, locale) as Array<{ locale: string; n: number }>)
-        for (const { locale: id, n } of rows) {
-          const entry = out.get(id) ?? {}
-          entry[field] = (entry[field] ?? 0) + n
-          out.set(id, entry)
-        }
+// database into being that was not there. A missing file gives no rows,
+// which reads as zeros.
+//
+// An unreadable one reads as zeros too unless `strict`, and the count that
+// opens a delete's confirmation is strict for polyglots.db: zeros there would
+// say "Nothing is stored", and the y that followed would delete a memory
+// nobody was shown. jobs.db stays lenient, since every caller refuses to
+// delete when it cannot read jobs.db for a running review anyway.
+function groupedCounts(path: string, tables: Tables, locale?: Locale, strict = false): Map<Locale, Partial<Record<CountField, number>>> {
+  const read = (db: Database.Database) => {
+    const out = new Map<Locale, Partial<Record<CountField, number>>>()
+    for (const [table, field] of tables) {
+      if (!hasTable(db, table)) continue
+      const rows =
+        locale === undefined
+          ? (db.prepare(`SELECT locale, count(*) AS n FROM ${table} GROUP BY locale`).all() as Array<{ locale: string; n: number }>)
+          : (db.prepare(`SELECT ? AS locale, count(*) AS n FROM ${table} WHERE locale = ?`).all(locale, locale) as Array<{ locale: string; n: number }>)
+      for (const { locale: id, n } of rows) {
+        const entry = out.get(id) ?? {}
+        entry[field] = (entry[field] ?? 0) + n
+        out.set(id, entry)
       }
-      return out
-    },
-    new Map(),
-  )
+    }
+    return out
+  }
+  if (!strict || !existsSync(path)) return readOnly(path, read, new Map())
+  const db = new BetterSqlite(path, { readonly: true, fileMustExist: true })
+  try {
+    return read(db)
+  } finally {
+    db.close()
+  }
 }
 
 function counts(locale: Locale, main: Partial<Record<CountField, number>> = {}, jobs: Partial<Record<CountField, number>> = {}): LocaleDataCounts {
@@ -109,8 +119,9 @@ function counts(locale: Locale, main: Partial<Record<CountField, number>> = {}, 
   }
 }
 
+/** One locale's counts. Throws when polyglots.db is there but cannot be read; see groupedCounts. */
 export function localeDataCounts(locale: Locale): LocaleDataCounts {
-  return counts(locale, groupedCounts(dbFile(), MAIN_TABLES, locale).get(locale), groupedCounts(jobsDbFile(), JOBS_TABLES, locale).get(locale))
+  return counts(locale, groupedCounts(dbFile(), MAIN_TABLES, locale, true).get(locale), groupedCounts(jobsDbFile(), JOBS_TABLES, locale).get(locale))
 }
 
 function rulesNames(): string[] {
@@ -257,6 +268,23 @@ function forgetTuiState(locale: Locale): void {
 }
 
 /**
+ * Thrown by removeLocaleData, saying how far it got. The databases are
+ * committed before the files are touched, so a throw from the files comes
+ * after the memory is already gone, and a caller saying "nothing was deleted"
+ * then would be false. databasesDone tells the two apart.
+ */
+export class LocaleDataRemovalError extends Error {
+  readonly databasesDone: boolean
+  constructor(message: string, databasesDone: boolean, cause: unknown) {
+    super(message, { cause })
+    this.name = 'LocaleDataRemovalError'
+    this.databasesDone = databasesDone
+  }
+}
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+/**
  * Deletes what polyglots keeps for one locale and returns what it deleted.
  *
  * Kept: run rows, which the stats page counts, and templates/<locale>, the
@@ -264,15 +292,43 @@ function forgetTuiState(locale: Locale): void {
  * editor or the person left beside it (tr_TR.yaml.bak-20261012) are theirs.
  * The translation memory goes with no copy taken; the person who asked for
  * this keeps their own backup, and the confirmation is the caller's.
+ *
+ * Throws a LocaleDataRemovalError on any failure.
  */
 export function removeLocaleData(locale: Locale): LocaleDataCounts {
   const templates = listTemplates(locale).length > 0
   // The cache first, the memory second, the files last: see deleteRows.
-  const jobs = deleteRows(jobsDbFile(), openJobsDb, JOBS_TABLES, locale)
-  const main = deleteRows(dbFile(), openDb, MAIN_TABLES, locale)
-  const rules = ownRulesFile(locale)
-  if (rules !== undefined) rmSync(rules)
-  forgetGlossaryCheck(locale)
-  forgetTuiState(locale)
+  let jobs: Partial<Record<CountField, number>>
+  let main: Partial<Record<CountField, number>>
+  try {
+    jobs = deleteRows(jobsDbFile(), openJobsDb, JOBS_TABLES, locale)
+    main = deleteRows(dbFile(), openDb, MAIN_TABLES, locale)
+  } catch (error) {
+    // jobs.db failing leaves both as they were; polyglots.db failing after
+    // it leaves only a cache emptied. Either way the memory is still there.
+    throw new LocaleDataRemovalError(messageOf(error), false, error)
+  }
+  // Each file step is tried whatever the one before did: they are
+  // independent, and the app takes the locale out of its list once the
+  // databases are done, so a tui.json left holding it because the rules file
+  // could not go would bring it back on the next launch. The first failure
+  // is the one reported.
+  let rules: string | undefined
+  let failure: { error: unknown } | undefined
+  const step = (run: () => void) => {
+    try {
+      run()
+    } catch (error) {
+      failure ??= { error }
+    }
+  }
+  step(() => {
+    const own = ownRulesFile(locale)
+    if (own !== undefined) rmSync(own)
+    rules = own
+  })
+  step(() => forgetGlossaryCheck(locale))
+  step(() => forgetTuiState(locale))
+  if (failure !== undefined) throw new LocaleDataRemovalError(messageOf(failure.error), true, failure.error)
   return { ...zero(locale), ...main, ...jobs, rulesFile: rules !== undefined, templates }
 }

@@ -41,7 +41,7 @@ import { stopOnSignal } from './jobs/stop-on-signal.js'
 import { openInBrowser, portInUseWarning } from './stats/server.js'
 import { rulesBuilderUrl } from './rules/builder-url.js'
 import { localeDisplayName, wpCodeOf } from './wporg/locales.js'
-import { listLocaleData, localeDataCounts, removeLocaleData, type LocaleDataCounts } from './locale-data.js'
+import { listLocaleData, LocaleDataRemovalError, localeDataCounts, removeLocaleData, type LocaleDataCounts } from './locale-data.js'
 import { CODEX_EFFORTS, DEFAULT_CONFIG, isHttpUrl, loadConfig, loadSecrets, maskSecret, saveConfig, saveSecret, unsetConfig } from './config.js'
 import {
   UsageError,
@@ -319,7 +319,16 @@ const holdsLocaleData = (c: LocaleDataCounts): boolean =>
   c.rulesFile || c.glossary + c.glossaryEdits + c.tm + c.consistency + c.drafts + c.verdicts > 0
 
 async function removeLocale(cli: Cli, locale: Locale, flags: { yes?: boolean }, setExitCode: (code: number) => void): Promise<void> {
-  const counts = localeDataCounts(locale)
+  let counts: LocaleDataCounts
+  try {
+    counts = localeDataCounts(locale)
+  } catch (error) {
+    // Not "Nothing is stored": a polyglots.db that cannot be read may hold
+    // the memory, and a person told it is empty has no reason to look.
+    cli.err(errorLine(cli.ui.err, `Could not read what is stored for ${locale}: ${errorMessage(error)}. Nothing was deleted.`))
+    setExitCode(EXIT_ERROR)
+    return
+  }
   // Said before the running-job check: with nothing to delete there is
   // nothing a running job could be hurt by, and a refusal would read as if
   // there were.
@@ -356,8 +365,18 @@ async function removeLocale(cli: Cli, locale: Locale, flags: { yes?: boolean }, 
       return
     }
   }
-  removeLocaleData(locale)
-  cli.out(okLine(cli.ui.out, `Deleted what polyglots kept for ${locale}.`))
+  try {
+    removeLocaleData(locale)
+    cli.out(okLine(cli.ui.out, `Deleted what polyglots kept for ${locale}.`))
+  } catch (error) {
+    // Both databases are committed before any file is touched, so a failure
+    // in the files comes after the memory has gone, and the bare error would
+    // read as if nothing had happened. The default goes too in that case:
+    // it would point at a locale whose glossary is no longer there.
+    if (!(error instanceof LocaleDataRemovalError && error.databasesDone)) throw error
+    cli.err(errorLine(cli.ui.err, `Deleted the data for ${locale}, but its file cleanup failed: ${errorMessage(error)}`))
+    setExitCode(EXIT_ERROR)
+  }
   // Unlike the picker, which refuses the current locale, the CLI allows it:
   // a person removing a locale here has said so by name. Leaving it set
   // would point every later command at a locale with no glossary, so it goes
