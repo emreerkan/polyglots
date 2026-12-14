@@ -161,7 +161,8 @@ up the translation memory first if you may want it again.
 The picker refuses a delete of the current locale ("Change to another locale
 first."), while a job runs in the app, while a review or translate runs in any
 terminal, while that locale's glossary is syncing, and with unsaved changes.
-`polyglots locale remove <locale>` does the same from a shell.
+`polyglots locale remove <locale>` does the same from a shell; see
+[Removing a locale's data](getting-started.md#removing-a-locales-data).
 
 ## Running a review or a translation
 
