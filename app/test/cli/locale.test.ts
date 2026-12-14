@@ -426,6 +426,16 @@ describe('locale list and remove', () => {
     expect(stdout.text).toContain('defaultLocale')
   })
 
+  // Nothing to delete is no reason to keep a default that names the locale
+  // the person has just asked to be rid of.
+  it('unsets the default locale even when nothing is stored for it', async () => {
+    await setConfig({ defaultLocale: 'fr' })
+    expect(await run(['locale', 'remove', 'fr'])).toBe(0)
+    expect(stdout.text).toContain('Nothing is stored for fr.')
+    expect(stdout.text).toContain('defaultLocale unset')
+    expect(loadConfig().defaultLocale).toBeUndefined()
+  })
+
   it('does nothing and asks nothing for a locale with nothing stored', async () => {
     expect(await run(['locale', 'remove', 'fr'])).toBe(0)
     expect(stdout.text.trim()).toBe('Nothing is stored for fr.')

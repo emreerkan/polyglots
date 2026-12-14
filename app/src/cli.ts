@@ -352,6 +352,10 @@ async function removeLocale(cli: Cli, locale: Locale, flags: { yes?: boolean }, 
   // there were.
   if (!holdsLocaleData(counts)) {
     cli.out(`Nothing is stored for ${locale}.`)
+    // Nothing to delete is no reason to keep a default naming the locale
+    // the person has just asked to be rid of, and the spec makes removing
+    // the default unset it either way. Nothing is deleted, so nothing asks.
+    unsetDefaultLocale(cli, locale)
     return
   }
   // removeLocaleData does not check this itself; its callers do. A running
@@ -395,14 +399,17 @@ async function removeLocale(cli: Cli, locale: Locale, flags: { yes?: boolean }, 
     cli.err(errorLine(cli.ui.err, `Deleted the data for ${locale}, but its file cleanup failed: ${errorMessage(error)}`))
     setExitCode(EXIT_ERROR)
   }
-  // Unlike the picker, which refuses the current locale, the CLI allows it:
-  // a person removing a locale here has said so by name. Leaving it set
-  // would point every later command at a locale with no glossary, so it goes
-  // too, the same as config set defaultLocale "".
-  if (cli.config().defaultLocale === locale) {
-    unsetConfig('defaultLocale')
-    cli.out(okLine(cli.ui.out, 'defaultLocale unset'))
-  }
+  unsetDefaultLocale(cli, locale)
+}
+
+// Unlike the picker, which refuses the current locale, the CLI allows it: a
+// person removing a locale here has said so by name. Leaving it set would
+// point every later command at a locale with no glossary, so it goes too,
+// the same as config set defaultLocale "".
+function unsetDefaultLocale(cli: Cli, locale: Locale): void {
+  if (cli.config().defaultLocale !== locale) return
+  unsetConfig('defaultLocale')
+  cli.out(okLine(cli.ui.out, 'defaultLocale unset'))
 }
 
 async function readSecretFromStdin(streams: CliStreams, name: string): Promise<string | undefined> {
