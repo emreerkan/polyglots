@@ -13,12 +13,13 @@ import { applyGlossaryNote, type GlossaryNote } from './glossary-notes.js'
  *   configHash, throwing the locale's cached verdicts away for nothing.
  * - A live run: configHash covers the glossary, so a sync under a running
  *   review or translate changes the key it is caching under part way through.
+ *   'unknown' (jobs.db there but unreadable) counts as one.
  * - An edit at risk: the sync would remove a local edit, which only the person
  *   who made it can decide to give up.
  */
-export function autoSyncDecision(stale: StaleGlossary, liveRuns: number, wouldRemove: RemovedEdit[]): 'sync' | 'ask' {
+export function autoSyncDecision(stale: StaleGlossary, liveRuns: number | 'unknown', wouldRemove: RemovedEdit[]): 'sync' | 'ask' {
   if (stale.changedAt === undefined) return 'ask'
-  if (liveRuns > 0) return 'ask'
+  if (liveRuns === 'unknown' || liveRuns > 0) return 'ask'
   if (wouldRemove.length > 0) return 'ask'
   return 'sync'
 }

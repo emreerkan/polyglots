@@ -383,7 +383,9 @@ describe('locale list and remove', () => {
     seedLocale('tr', 2, 3)
     seedLocale('de', 1, 0)
     expect(await run(['locale', 'remove', 'tr_TR', '--yes'])).toBe(0)
-    expect(stdout.text).toContain('tr  Turkish  glossary 2 · memory 3 · rules no · drafts 1 · verdicts 1')
+    expect(stdout.text).toContain(
+      'tr  Turkish  glossary 2 · local edits 0 · memory 3 · rules no · drafts 1 · verdicts 1 · consistency cache 0',
+    )
     expect(stdout.text).toContain('Kept: run history.')
     expect(glossaryRows('tr')).toBe(0)
     expect(glossaryRows('de')).toBe(1)
@@ -447,6 +449,38 @@ describe('locale list and remove', () => {
     expect(await run(['locale', 'remove', 'tr', '--yes'])).toBe(0)
     expect(stdout.text).toContain('Kept: run history, reply templates.')
     expect(await readFile(file, 'utf8')).toBe('Thanks')
+  })
+
+  function seedEditsAndConsistency(locale: string): void {
+    const db = openDb()
+    db.prepare("INSERT INTO glossary_edits (locale, kind, term, translation, created_at, updated_at) VALUES (?, 'add', 'x', 'y', ?, ?)").run(locale, NOW, NOW)
+    for (let i = 0; i < 2; i++)
+      db.prepare("INSERT INTO consistency_cache (source_text, locale, scope, results_json, fetched_at) VALUES (?, ?, 'core', '[]', ?)").run(`s ${i}`, locale, NOW)
+    db.close()
+  }
+
+  // Local edits are the person's own work, so the list names them when there
+  // are any; the consistency cache is wp.org's answers and stays out of it.
+  it('lists local edits when a locale has them', async () => {
+    seedEditsAndConsistency('tr')
+    expect(await run(['locale', 'list'])).toBe(0)
+    expect(stdout.text.trim()).toBe('tr  Turkish  glossary 0 · local edits 1 · memory 0 · rules no · drafts 0 · verdicts 0')
+  })
+
+  it('shows every count, edits and consistency cache included, before a remove', async () => {
+    seedEditsAndConsistency('tr')
+    expect(await run(['locale', 'remove', 'tr', '--yes'])).toBe(0)
+    expect(stdout.text).toContain(
+      'tr  Turkish  glossary 0 · local edits 1 · memory 0 · rules no · drafts 0 · verdicts 0 · consistency cache 2',
+    )
+  })
+
+  it('refuses when jobs.db is there but cannot be read', async () => {
+    seedLocale('tr', 2, 3)
+    await writeFile(join(home, 'data', 'jobs.db'), 'not a database')
+    expect(await run(['locale', 'remove', 'tr', '--yes'])).toBe(1)
+    expect(stderr.text).toContain('Could not check for a running review or translate')
+    expect(glossaryRows('tr')).toBe(2)
   })
 
   it('refuses a locale wp.org does not list', async () => {

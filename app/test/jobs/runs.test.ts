@@ -1,5 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it } from 'vitest'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
@@ -11,6 +12,7 @@ import {
   getRun,
   liveRuns,
   reapAbandonedRuns,
+  runningRunCount,
   recordBatchFailure,
   startRun,
   stopOwnRuns,
@@ -374,5 +376,26 @@ describe('batch failures', () => {
       { runId: 7, batch: 3, attempt: 1, size: 100, phase: 'review', reason: 'timed out', ms: 1_200_000, final: false, at: 10 },
       { runId: 7, batch: 3, attempt: 2, size: 100, phase: 'review', reason: 'exit code 1', ms: 4_000, final: true, at: 20 },
     ])
+  })
+})
+
+describe('runningRunCount', () => {
+  it('answers 0 for a missing file, and does not create it', () => {
+    const path = join(dir, 'absent.db')
+    expect(runningRunCount(path)).toBe(0)
+    expect(existsSync(path)).toBe(false)
+  })
+
+  it('counts the live runs of a database it can read', () => {
+    startRun(db, input)
+    expect(runningRunCount(join(dir, 'jobs.db'))).toBe(1)
+  })
+
+  // Not 0: a file that is there but cannot be read may well hold a run, and
+  // the callers are guarding a delete or a sync, where a wrong 0 costs data.
+  it('answers unknown for a file it cannot read', async () => {
+    const path = join(dir, 'corrupt.db')
+    await writeFile(path, 'not a database')
+    expect(runningRunCount(path)).toBe('unknown')
   })
 })

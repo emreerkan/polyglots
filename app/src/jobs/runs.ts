@@ -1,4 +1,6 @@
-import type Database from 'better-sqlite3'
+import { existsSync } from 'node:fs'
+import Database from 'better-sqlite3'
+import { jobsDbFile } from '../paths.js'
 import type { Locale } from '../types.js'
 import { parseTally, type Clock } from './json.js'
 
@@ -253,6 +255,33 @@ export function liveRuns(db: Database.Database): LiveRun[] {
   return rows
     .filter((r): r is typeof r & { pid: number } => r.pid !== null && alive(r.pid))
     .map((r) => ({ id: r.id, command: r.command, file: r.file, pid: r.pid, startedAt: r.started_at }))
+}
+
+/**
+ * How many runs are in flight in any process, read from the jobs database
+ * file, or 'unknown' when the file is there and cannot be read.
+ *
+ * For the callers guarding something a run would be hurt by: a locale delete,
+ * an automatic glossary sync. Only a missing file means no run, since no run
+ * has then ever been recorded. A file that is locked, damaged, or older than
+ * the pid column might hold a running row, and readOnly's fallback of 0 would
+ * call that "none" and let the delete through under it. So any other failure
+ * answers 'unknown', and each caller treats that as a run going.
+ *
+ * Read-only, never through openJobsDb: a look must not migrate the file under
+ * a run that is writing it, nor create one that was not there.
+ */
+export function runningRunCount(path: string = jobsDbFile()): number | 'unknown' {
+  if (!existsSync(path)) return 0
+  let db: Database.Database | undefined
+  try {
+    db = new Database(path, { readonly: true, fileMustExist: true })
+    return liveRuns(db).length
+  } catch {
+    return 'unknown'
+  } finally {
+    db?.close()
+  }
 }
 
 /**

@@ -36,14 +36,12 @@ import { importTmx } from './commands/tm-import.js'
 import { translateFile, type TranslateSummary } from './commands/translate.js'
 import { DEFAULT_STATS_FILE, serveStats, writeStats } from './commands/stats.js'
 import { openJobsDb } from './jobs/db.js'
-import { liveRuns, stopOwnRuns } from './jobs/runs.js'
+import { runningRunCount, stopOwnRuns } from './jobs/runs.js'
 import { stopOnSignal } from './jobs/stop-on-signal.js'
 import { openInBrowser, portInUseWarning } from './stats/server.js'
 import { rulesBuilderUrl } from './rules/builder-url.js'
 import { localeDisplayName, wpCodeOf } from './wporg/locales.js'
 import { listLocaleData, localeDataCounts, removeLocaleData, type LocaleDataCounts } from './locale-data.js'
-import { jobsDbFile } from './paths.js'
-import { readOnly } from './storage/read-only.js'
 import { CODEX_EFFORTS, DEFAULT_CONFIG, isHttpUrl, loadConfig, loadSecrets, maskSecret, saveConfig, saveSecret, unsetConfig } from './config.js'
 import {
   UsageError,
@@ -297,14 +295,24 @@ async function confirm(streams: CliStreams, question: string): Promise<boolean> 
   return answer !== undefined && /^y(es)?$/i.test(answer.trim())
 }
 
-// One locale's line in locale list, and the same line in locale remove's
-// confirmation, so what a person agreed to delete reads exactly as what the
-// list showed them. Edits and the consistency cache are left out of the line:
-// the first follow the glossary they amend, the second is a cache of wp.org
-// answers, and neither is something a person weighs before a delete.
-function localeDataLine(c: LocaleDataCounts): string {
+// One locale's line. The list is compact: local glossary edits appear only
+// when there are any, since they are the person's own work and cannot be
+// fetched again, and the consistency cache, a cache of wp.org's answers, not
+// at all. The line before a remove is complete, zeros included, because it is
+// what the person agrees to delete: a locale holding only edits or cache
+// rows must not read as all zeros and then ask to delete them.
+function localeDataLine(c: LocaleDataCounts, complete: boolean): string {
   const n = (v: number) => v.toLocaleString('en-US')
-  return `${c.locale}  ${localeDisplayName(c.locale)}  glossary ${n(c.glossary)} · memory ${n(c.tm)} · rules ${c.rulesFile ? 'yes' : 'no'} · drafts ${n(c.drafts)} · verdicts ${n(c.verdicts)}`
+  const parts = [
+    `glossary ${n(c.glossary)}`,
+    ...(complete || c.glossaryEdits > 0 ? [`local edits ${n(c.glossaryEdits)}`] : []),
+    `memory ${n(c.tm)}`,
+    `rules ${c.rulesFile ? 'yes' : 'no'}`,
+    `drafts ${n(c.drafts)}`,
+    `verdicts ${n(c.verdicts)}`,
+    ...(complete ? [`consistency cache ${n(c.consistency)}`] : []),
+  ]
+  return `${c.locale}  ${localeDisplayName(c.locale)}  ${parts.join(' · ')}`
 }
 
 const holdsLocaleData = (c: LocaleDataCounts): boolean =>
@@ -321,15 +329,21 @@ async function removeLocale(cli: Cli, locale: Locale, flags: { yes?: boolean }, 
   }
   // removeLocaleData does not check this itself; its callers do. A running
   // review reads drafts and verdicts and writes new ones under this locale,
-  // so a delete under it would be refilled within the batch, or worse, leave
-  // the run writing against a glossary that is no longer there. Read-only, so
-  // a home with no jobs.db is not given one: no database, no runs.
-  if (readOnly(jobsDbFile(), (db) => liveRuns(db).length, 0) > 0) {
+  // so a delete under it would be refilled within the batch, or leave the run
+  // writing against a glossary that is no longer there. A jobs.db that cannot
+  // be read is refused too: it may hold the run (see runningRunCount).
+  const running = runningRunCount()
+  if (running === 'unknown') {
+    cli.err(errorLine(cli.ui.err, 'Could not check for a running review or translate: jobs.db could not be read. Nothing was deleted.'))
+    setExitCode(EXIT_ERROR)
+    return
+  }
+  if (running > 0) {
     cli.err(errorLine(cli.ui.err, 'A review or translate is running; try again when it ends.'))
     setExitCode(EXIT_ERROR)
     return
   }
-  cli.out(localeDataLine(counts))
+  cli.out(localeDataLine(counts, true))
   cli.out(counts.templates ? 'Kept: run history, reply templates.' : 'Kept: run history.')
   if (flags.yes !== true) {
     // The question goes to stderr, so with either end redirected nobody
@@ -1447,7 +1461,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
     .action(() => {
       const all = listLocaleData()
       if (all.length === 0) cli.out('No locale data.')
-      for (const c of all) cli.out(localeDataLine(c))
+      for (const c of all) cli.out(localeDataLine(c, false))
     })
   localeCommand
     .command('remove <locale>')

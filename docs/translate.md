@@ -163,19 +163,20 @@ any copy older than three months gets it whatever wp.org says. The
 ## Removing a locale's data
 
 `polyglots locale list` shows each locale that holds something: its glossary
-entries, its translation memory, whether it has a rules file, and its cached
-drafts and verdicts.
+entries, your local glossary edits when there are any, its translation
+memory, whether it has a rules file, and its cached drafts and verdicts.
 
 ```
 polyglots locale remove de
 ```
 
-deletes all of that for one locale, after it shows the same line and asks.
+deletes all of that for one locale, and its consistency cache, after it
+shows every count and asks.
 Add `--yes` to skip the question; it is required when stdin or stderr is not
 a terminal. The memory is deleted with no copy taken, so back up
 `polyglots.db` first if you may want it again. Run history and reply templates
 stay. Removing your default locale unsets it. The command refuses while a
-review or translate is running.
+review or translate is running, and when it cannot read `jobs.db` to tell.
 
 ## Splitting a large file
 

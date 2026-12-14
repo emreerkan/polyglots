@@ -60,6 +60,9 @@ describe('autoSyncDecision', () => {
   it('asks while a run is going', () => {
     expect(autoSyncDecision(ES, 1, [])).toBe('ask')
   })
+  it('asks when it cannot tell whether a run is going', () => {
+    expect(autoSyncDecision(ES, 'unknown', [])).toBe('ask')
+  })
   it('asks when a local edit would be removed', () => {
     expect(autoSyncDecision(ES, 0, [EDIT])).toBe('ask')
   })
@@ -135,5 +138,17 @@ describe('liveRunCount', () => {
     const { existsSync } = await import('node:fs')
     expect(defaultCommands.liveRunCount()).toBe(0)
     expect(existsSync(jobsDbFile())).toBe(false)
+  })
+
+  // A jobs.db that is there but unreadable may hold a run; 0 would let the
+  // sync move the cache key under it.
+  it('answers unknown for a jobs database it cannot read', async () => {
+    const { defaultCommands } = await import('../../src/tui/commands.js')
+    const { jobsDbFile } = await import('../../src/paths.js')
+    const { mkdirSync, writeFileSync } = await import('node:fs')
+    const { dirname } = await import('node:path')
+    mkdirSync(dirname(jobsDbFile()), { recursive: true })
+    writeFileSync(jobsDbFile(), 'not a database')
+    expect(defaultCommands.liveRunCount()).toBe('unknown')
   })
 })
