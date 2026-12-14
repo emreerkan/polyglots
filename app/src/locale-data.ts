@@ -104,7 +104,7 @@ function counts(locale: Locale, main: Partial<Record<CountField, number>> = {}, 
     ...zero(locale),
     ...main,
     ...jobs,
-    rulesFile: existsSync(localeRulesFile(locale)),
+    rulesFile: ownRulesFile(locale) !== undefined,
     templates: listTemplates(locale).length > 0,
   }
 }
@@ -113,33 +113,56 @@ export function localeDataCounts(locale: Locale): LocaleDataCounts {
   return counts(locale, groupedCounts(dbFile(), MAIN_TABLES, locale).get(locale), groupedCounts(jobsDbFile(), JOBS_TABLES, locale).get(locale))
 }
 
+function rulesNames(): string[] {
+  try {
+    return readdirSync(join(configDir(), 'locales'))
+  } catch {
+    return []
+  }
+}
+
 /**
- * The locale ids whose rules files sit in the rules folder.
+ * The locale id a rules file name stands for, or undefined for a name that is
+ * no locale's rules file.
  *
  * A file is named by the WordPress code, or by the id with its slash made a
  * dash when the locale is not in the wp.org table (localeRulesFile), so the
  * name is read back both ways and kept only when localeRulesFile names the
- * same file for the id it gave. That one test drops backups (tr_TR.yaml.bak-x
- * does not end in .yaml) and anything else a person left in the folder, which
- * would otherwise list as a locale the picker could then try to delete.
+ * same file for the id it gave. That drops backups (tr_TR.yaml.bak-x does not
+ * end in .yaml) and anything else a person left in the folder. The code is
+ * tried first, so tr_TR.yaml is tr's even though the fallback would also
+ * produce that name for an id tr_TR.
  */
+function localeOfRulesName(name: string): Locale | undefined {
+  if (!name.endsWith('.yaml')) return undefined
+  const stem = name.slice(0, -'.yaml'.length)
+  const dash = stem.lastIndexOf('-')
+  const candidates = [localeOfWpCode(stem), stem, dash > 0 ? `${stem.slice(0, dash)}/${stem.slice(dash + 1)}` : undefined]
+  return candidates.find((c): c is Locale => c !== undefined && basename(localeRulesFile(c)) === name)
+}
+
+/**
+ * The locale's own rules file, or undefined when it has none.
+ *
+ * Not existsSync(localeRulesFile(locale)): that mapping is not one to one.
+ * An id outside the wp.org table falls back to itself as the name, so a
+ * stray stored id tr_TR names tr's file, and on a case-insensitive disk
+ * TR_tr opens it too. Listed by a picker fed from the tables' own ids, either
+ * would report, and a delete would take, a real locale's rules. So the file
+ * must be in the folder under exactly that name, compared as a string rather
+ * than asked of the disk, and must read back to this same id.
+ */
+function ownRulesFile(locale: Locale): string | undefined {
+  const path = localeRulesFile(locale)
+  const name = basename(path)
+  return rulesNames().includes(name) && localeOfRulesName(name) === locale ? path : undefined
+}
+
+// The locale ids whose rules files sit in the rules folder.
 function rulesLocales(): Locale[] {
-  let names: string[]
-  try {
-    names = readdirSync(join(configDir(), 'locales'))
-  } catch {
-    return []
-  }
-  const found: Locale[] = []
-  for (const name of names) {
-    if (!name.endsWith('.yaml')) continue
-    const stem = name.slice(0, -'.yaml'.length)
-    const dash = stem.lastIndexOf('-')
-    const candidates = [localeOfWpCode(stem), stem, dash > 0 ? `${stem.slice(0, dash)}/${stem.slice(dash + 1)}` : undefined]
-    const id = candidates.find((c): c is Locale => c !== undefined && basename(localeRulesFile(c)) === name)
-    if (id !== undefined) found.push(id)
-  }
-  return found
+  return rulesNames()
+    .map(localeOfRulesName)
+    .filter((id): id is Locale => id !== undefined)
 }
 
 /**
@@ -159,9 +182,15 @@ export function listLocaleData(): LocaleDataCounts[] {
 }
 
 // One transaction per database, so a failure part way through a database
-// leaves it as it was. The two cannot share one: they are separate files. The
-// main database goes first, and a failure in jobs.db after it leaves only
-// cache rows behind, which a later remove takes.
+// leaves it as it was. The two cannot share one: they are separate files, so
+// the order decides what a failure between them means. jobs.db goes first:
+// it is a cache, and when it fails the error reaches the person before
+// polyglots.db is touched, so "it failed" truthfully means the memory is
+// still there. The other way round, a jobs.db failure threw after months of
+// memory were already committed away, and the error said nothing of it. A
+// failure in polyglots.db after jobs.db leaves only a cache emptied, which a
+// review refills. The files come after both, so a database failure leaves
+// the rules file too.
 //
 // Opened with the normal openers, which migrate, because a delete is a write
 // anyway and must see the schema the rest of the app writes. Only when the
@@ -238,12 +267,12 @@ function forgetTuiState(locale: Locale): void {
  */
 export function removeLocaleData(locale: Locale): LocaleDataCounts {
   const templates = listTemplates(locale).length > 0
-  const main = deleteRows(dbFile(), openDb, MAIN_TABLES, locale)
+  // The cache first, the memory second, the files last: see deleteRows.
   const jobs = deleteRows(jobsDbFile(), openJobsDb, JOBS_TABLES, locale)
-  const rules = localeRulesFile(locale)
-  const rulesFile = existsSync(rules)
-  if (rulesFile) rmSync(rules)
+  const main = deleteRows(dbFile(), openDb, MAIN_TABLES, locale)
+  const rules = ownRulesFile(locale)
+  if (rules !== undefined) rmSync(rules)
   forgetGlossaryCheck(locale)
   forgetTuiState(locale)
-  return { ...zero(locale), ...main, ...jobs, rulesFile, templates }
+  return { ...zero(locale), ...main, ...jobs, rulesFile: rules !== undefined, templates }
 }

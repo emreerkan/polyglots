@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { glossaryCheckFile } from '../src/glossary/freshness.js'
@@ -173,6 +173,40 @@ describe('locale data', () => {
     } finally {
       db.close()
     }
+  })
+
+  it('a stored id that is not canonical does not reach a real locale\'s rules file', () => {
+    // tr_TR is not an id (tr is), but an older build, an import or a hand
+    // edit can leave one in a table. localeRulesFile falls back to the id for
+    // a locale not in the wp.org table, which names tr's own file, and on a
+    // case-insensitive disk TR_tr names it too.
+    seed('tr')
+    const db = openDb()
+    db.prepare("INSERT INTO glossary (locale, source_term, translation, updated_at) VALUES ('tr_TR', 'a', 'b', ?)").run(NOW)
+    db.close()
+    expect(localeDataCounts('tr_TR')).toMatchObject({ glossary: 1, rulesFile: false })
+    expect(localeDataCounts('TR_tr').rulesFile).toBe(false)
+
+    expect(removeLocaleData('tr_TR')).toMatchObject({ glossary: 1, rulesFile: false })
+    expect(removeLocaleData('TR_tr').rulesFile).toBe(false)
+
+    expect(existsSync(localeRulesFile('tr'))).toBe(true)
+    expect(localeDataCounts('tr')).toMatchObject({ glossary: 2, rulesFile: true })
+    expect(listLocaleData().map((l) => l.locale)).toEqual(['tr'])
+  })
+
+  it('leaves polyglots.db untouched when jobs.db cannot be changed', () => {
+    seed('tr')
+    // A jobs.db that is not a database: opening it throws, as a damaged or
+    // foreign file would. The cache goes first so that this failure comes
+    // before the memory is touched, and the error the person sees is true.
+    rmSync(`${jobsDbFile()}-wal`, { force: true })
+    rmSync(`${jobsDbFile()}-shm`, { force: true })
+    writeFileSync(jobsDbFile(), 'not a database, not even close to one'.repeat(100))
+
+    expect(() => removeLocaleData('tr')).toThrow()
+
+    expect(localeDataCounts('tr')).toMatchObject({ glossary: 2, glossaryEdits: 1, tm: 3, consistency: 4, rulesFile: true })
   })
 
   it('removes nothing from a database that does not exist, and does not create it', () => {
