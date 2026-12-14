@@ -160,6 +160,23 @@ wp.org cannot say, a copy older than a month gets the same reminder, and
 any copy older than three months gets it whatever wp.org says. The
 `updateCheck` setting turns this off together with the update check.
 
+## Removing a locale's data
+
+`polyglots locale list` shows each locale that holds something: its glossary
+entries, its translation memory, whether it has a rules file, and its cached
+drafts and verdicts.
+
+```
+polyglots locale remove de
+```
+
+deletes all of that for one locale, after it shows the same line and asks.
+Add `--yes` to skip the question; it is required when stdin or stderr is not
+a terminal. The memory is deleted with no copy taken, so back up
+`polyglots.db` first if you may want it again. Run history and reply templates
+stay. Removing your default locale unsets it. The command refuses while a
+review or translate is running.
+
 ## Splitting a large file
 
 A file of several thousand strings is easier to review, and to submit, in

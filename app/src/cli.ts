@@ -36,11 +36,14 @@ import { importTmx } from './commands/tm-import.js'
 import { translateFile, type TranslateSummary } from './commands/translate.js'
 import { DEFAULT_STATS_FILE, serveStats, writeStats } from './commands/stats.js'
 import { openJobsDb } from './jobs/db.js'
-import { stopOwnRuns } from './jobs/runs.js'
+import { liveRuns, stopOwnRuns } from './jobs/runs.js'
 import { stopOnSignal } from './jobs/stop-on-signal.js'
 import { openInBrowser, portInUseWarning } from './stats/server.js'
 import { rulesBuilderUrl } from './rules/builder-url.js'
-import { wpCodeOf } from './wporg/locales.js'
+import { localeDisplayName, wpCodeOf } from './wporg/locales.js'
+import { listLocaleData, localeDataCounts, removeLocaleData, type LocaleDataCounts } from './locale-data.js'
+import { jobsDbFile } from './paths.js'
+import { readOnly } from './storage/read-only.js'
 import { CODEX_EFFORTS, DEFAULT_CONFIG, isHttpUrl, loadConfig, loadSecrets, maskSecret, saveConfig, saveSecret, unsetConfig } from './config.js'
 import {
   UsageError,
@@ -292,6 +295,63 @@ function ask(streams: CliStreams, question: string, hidden: boolean): Promise<st
 async function confirm(streams: CliStreams, question: string): Promise<boolean> {
   const answer = await ask(streams, question, false)
   return answer !== undefined && /^y(es)?$/i.test(answer.trim())
+}
+
+// One locale's line in locale list, and the same line in locale remove's
+// confirmation, so what a person agreed to delete reads exactly as what the
+// list showed them. Edits and the consistency cache are left out of the line:
+// the first follow the glossary they amend, the second is a cache of wp.org
+// answers, and neither is something a person weighs before a delete.
+function localeDataLine(c: LocaleDataCounts): string {
+  const n = (v: number) => v.toLocaleString('en-US')
+  return `${c.locale}  ${localeDisplayName(c.locale)}  glossary ${n(c.glossary)} · memory ${n(c.tm)} · rules ${c.rulesFile ? 'yes' : 'no'} · drafts ${n(c.drafts)} · verdicts ${n(c.verdicts)}`
+}
+
+const holdsLocaleData = (c: LocaleDataCounts): boolean =>
+  c.rulesFile || c.glossary + c.glossaryEdits + c.tm + c.consistency + c.drafts + c.verdicts > 0
+
+async function removeLocale(cli: Cli, locale: Locale, flags: { yes?: boolean }, setExitCode: (code: number) => void): Promise<void> {
+  const counts = localeDataCounts(locale)
+  // Said before the running-job check: with nothing to delete there is
+  // nothing a running job could be hurt by, and a refusal would read as if
+  // there were.
+  if (!holdsLocaleData(counts)) {
+    cli.out(`Nothing is stored for ${locale}.`)
+    return
+  }
+  // removeLocaleData does not check this itself; its callers do. A running
+  // review reads drafts and verdicts and writes new ones under this locale,
+  // so a delete under it would be refilled within the batch, or worse, leave
+  // the run writing against a glossary that is no longer there. Read-only, so
+  // a home with no jobs.db is not given one: no database, no runs.
+  if (readOnly(jobsDbFile(), (db) => liveRuns(db).length, 0) > 0) {
+    cli.err(errorLine(cli.ui.err, 'A review or translate is running; try again when it ends.'))
+    setExitCode(EXIT_ERROR)
+    return
+  }
+  cli.out(localeDataLine(counts))
+  cli.out(counts.templates ? 'Kept: run history, reply templates.' : 'Kept: run history.')
+  if (flags.yes !== true) {
+    // The question goes to stderr, so with either end redirected nobody
+    // would see it; the same rule as template delete.
+    const interactive = cli.streams.stdin.isTTY === true && cli.streams.stderr.isTTY === true
+    if (!interactive) throw new UsageError('locale remove needs --yes when stdin or stderr is not a terminal')
+    if (!(await confirm(cli.streams, 'Delete all of this? [y/N] '))) {
+      cli.err(warnLine(cli.ui.err, 'Kept.'))
+      setExitCode(EXIT_ERROR)
+      return
+    }
+  }
+  removeLocaleData(locale)
+  cli.out(okLine(cli.ui.out, `Deleted what polyglots kept for ${locale}.`))
+  // Unlike the picker, which refuses the current locale, the CLI allows it:
+  // a person removing a locale here has said so by name. Leaving it set
+  // would point every later command at a locale with no glossary, so it goes
+  // too, the same as config set defaultLocale "".
+  if (cli.config().defaultLocale === locale) {
+    unsetConfig('defaultLocale')
+    cli.out(okLine(cli.ui.out, 'defaultLocale unset'))
+  }
 }
 
 async function readSecretFromStdin(streams: CliStreams, name: string): Promise<string | undefined> {
@@ -1379,6 +1439,21 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
       deleteTemplate(locale, name)
       cli.out(okLine(cli.ui.out, `Deleted the ${name} reply template for ${locale}.`))
     })
+
+  const localeCommand = program.command('locale').description('What polyglots keeps for each locale: list it, or remove one locale\'s data')
+  localeCommand
+    .command('list')
+    .description('List each locale with data: glossary, memory, rules file, drafts and verdicts')
+    .action(() => {
+      const all = listLocaleData()
+      if (all.length === 0) cli.out('No locale data.')
+      for (const c of all) cli.out(localeDataLine(c))
+    })
+  localeCommand
+    .command('remove <locale>')
+    .description('Delete a locale\'s glossary, memory, rules file and caches (asks first; --yes skips the question)')
+    .option('--yes', 'Delete without asking (required when stdin or stderr is not a terminal)')
+    .action((raw: string, flags: { yes?: boolean }) => removeLocale(cli, parseLocaleArg(raw), flags, setExitCode))
 
   const tm = program.command('tm').description('Translation memory')
   tm.command('import <files...>')

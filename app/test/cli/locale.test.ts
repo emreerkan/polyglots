@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import Database from 'better-sqlite3'
 import { main, type CliDeps } from '../../src/cli.js'
 import { loadConfig } from '../../src/config.js'
 import { headerLanguageOtherThan } from '../../src/cli/locale.js'
+import { openJobsDb } from '../../src/jobs/db.js'
+import { openDb } from '../../src/storage/db.js'
+import { templateFile } from '../../src/reply/templates.js'
 import type { ReviewSummary } from '../../src/types.js'
 
 // No locale is assumed any more. These pin down what a person without one is
@@ -321,5 +324,133 @@ describe('headerLanguageOtherThan', () => {
     expect(await headerLanguageOtherThan(await po(undefined), 'tr')).toBeUndefined()
     expect(await headerLanguageOtherThan(await po('xx_YY'), 'tr')).toBeUndefined()
     expect(await headerLanguageOtherThan(join(home, 'missing.po'), 'tr')).toBeUndefined()
+  })
+})
+
+// polyglots locale list and locale remove: the CLI side of deleting what a
+// locale keeps. Seeded through the app's own openers in the temporary home.
+describe('locale list and remove', () => {
+  const NOW = '2026-12-14T00:00:00Z'
+
+  function seedLocale(locale: string, glossary: number, tm: number): void {
+    const db = openDb()
+    for (let i = 0; i < glossary; i++)
+      db.prepare('INSERT INTO glossary (locale, source_term, translation, updated_at) VALUES (?, ?, ?, ?)').run(locale, `term ${i}`, 'x', NOW)
+    for (let i = 0; i < tm; i++)
+      db.prepare('INSERT INTO tm (source, target, locale, context, updated_at) VALUES (?, ?, ?, ?, ?)').run(`s ${i}`, 't', locale, '', NOW)
+    db.close()
+    const jobs = openJobsDb()
+    jobs.prepare("INSERT INTO draft (src_hash, config_hash, locale, engine, text, at) VALUES ('d', 'c', ?, 'e', 't', 1)").run(locale)
+    jobs
+      .prepare("INSERT INTO audit_verdict (src_hash, config_hash, locale, engine, problem, reason, categories, at) VALUES ('a', 'c', ?, 'e', 0, '', '[]', 1)")
+      .run(locale)
+    jobs.close()
+  }
+
+  const glossaryRows = (locale: string): number => {
+    const db = openDb()
+    try {
+      return (db.prepare('SELECT COUNT(*) AS n FROM glossary WHERE locale = ?').get(locale) as { n: number }).n
+    } finally {
+      db.close()
+    }
+  }
+
+  function runningRun(): void {
+    const jobs = openJobsDb()
+    jobs
+      .prepare("INSERT INTO run (file, command, locale, nplurals, batch_size, engine, state, started_at, pid) VALUES ('a.po', 'review', 'de', 2, 100, 'e', 'running', 1, ?)")
+      .run(process.pid)
+    jobs.close()
+  }
+
+  it('lists each locale with its counts', async () => {
+    seedLocale('tr', 2, 3)
+    seedLocale('de', 1, 0)
+    expect(await run(['locale', 'list'])).toBe(0)
+    expect(stdout.text.split('\n').filter(Boolean)).toEqual([
+      'de  German  glossary 1 · memory 0 · rules no · drafts 1 · verdicts 1',
+      'tr  Turkish  glossary 2 · memory 3 · rules no · drafts 1 · verdicts 1',
+    ])
+  })
+
+  it('says so when no locale holds anything', async () => {
+    expect(await run(['locale', 'list'])).toBe(0)
+    expect(stdout.text.trim()).toBe('No locale data.')
+  })
+
+  it('removes a locale given as its WordPress code with --yes', async () => {
+    seedLocale('tr', 2, 3)
+    seedLocale('de', 1, 0)
+    expect(await run(['locale', 'remove', 'tr_TR', '--yes'])).toBe(0)
+    expect(stdout.text).toContain('tr  Turkish  glossary 2 · memory 3 · rules no · drafts 1 · verdicts 1')
+    expect(stdout.text).toContain('Kept: run history.')
+    expect(glossaryRows('tr')).toBe(0)
+    expect(glossaryRows('de')).toBe(1)
+  })
+
+  it('refuses without --yes when stdin is not a terminal', async () => {
+    seedLocale('tr', 2, 3)
+    expect(await run(['locale', 'remove', 'tr'])).toBe(2)
+    expect(stderr.text).toContain('--yes')
+    expect(glossaryRows('tr')).toBe(2)
+  })
+
+  it('refuses while a review or translate is running', async () => {
+    seedLocale('tr', 2, 3)
+    runningRun()
+    expect(await run(['locale', 'remove', 'tr', '--yes'])).toBe(1)
+    expect(stderr.text).toContain('A review or translate is running; try again when it ends.')
+    expect(glossaryRows('tr')).toBe(2)
+  })
+
+  it('unsets the default locale when it removes it', async () => {
+    await setConfig({ defaultLocale: 'tr' })
+    seedLocale('tr', 2, 3)
+    expect(await run(['locale', 'remove', 'tr', '--yes'])).toBe(0)
+    expect(loadConfig().defaultLocale).toBeUndefined()
+    expect(stdout.text).toContain('defaultLocale')
+  })
+
+  it('does nothing and asks nothing for a locale with nothing stored', async () => {
+    expect(await run(['locale', 'remove', 'fr'])).toBe(0)
+    expect(stdout.text.trim()).toBe('Nothing is stored for fr.')
+  })
+
+  // A terminal on both ends, answering the confirmation with `answer`.
+  async function runInTerminal(argv: string[], answer: string): Promise<number> {
+    const input = new PassThrough() as PassThrough & { isTTY?: boolean }
+    input.isTTY = true
+    input.end(`${answer}\n`)
+    stderr.isTTY = true
+    return main(argv, { env: {}, streams: { stdin: input, stdout, stderr } })
+  }
+
+  it('asks in a terminal, and keeps everything on no', async () => {
+    seedLocale('tr', 2, 3)
+    expect(await runInTerminal(['locale', 'remove', 'tr'], 'n')).toBe(1)
+    expect(stderr.text).toContain('Delete all of this? [y/N]')
+    expect(glossaryRows('tr')).toBe(2)
+  })
+
+  it('asks in a terminal, and deletes on yes', async () => {
+    seedLocale('tr', 2, 3)
+    expect(await runInTerminal(['locale', 'remove', 'tr'], 'y')).toBe(0)
+    expect(glossaryRows('tr')).toBe(0)
+  })
+
+  it('says reply templates stay when the locale has them', async () => {
+    seedLocale('tr', 2, 3)
+    const file = templateFile('tr', 'approved')
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(file, 'Thanks')
+    expect(await run(['locale', 'remove', 'tr', '--yes'])).toBe(0)
+    expect(stdout.text).toContain('Kept: run history, reply templates.')
+    expect(await readFile(file, 'utf8')).toBe('Thanks')
+  })
+
+  it('refuses a locale wp.org does not list', async () => {
+    expect(await run(['locale', 'remove', 'xx_YY', '--yes'])).toBe(2)
+    expect(stderr.text).toContain('not listed on translate.wordpress.org')
   })
 })
