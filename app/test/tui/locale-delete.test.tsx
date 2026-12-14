@@ -8,7 +8,7 @@ import type { LocaleDataCounts } from '../../src/locale-data.js'
 import { App } from '../../src/tui/App.js'
 import { createActivity } from '../../src/tui/hooks/activity.js'
 import { DEFAULT_TUI_STATE, type TuiState } from '../../src/tui/state.js'
-import { cleanup, ESC_DELAY, fakeCommands, flat, keys, makeHome, memoryTuiState, render, tick, waitForText, type Home } from './helpers.js'
+import { cleanup, ESC_DELAY, fakeCommands, flat, keys, makeHome, memoryTuiState, openFromHome, render, tick, waitForText, type Home } from './helpers.js'
 
 // ctrl+d in the locale picker deletes what polyglots keeps for the locale
 // under the cursor, after a box that says what goes. The deletion itself is
@@ -201,6 +201,59 @@ describe('deleting a locale from the picker', () => {
     // esc closed the box, and the picker stays.
     expect(text(view.lastFrame())).toContain('Change locale')
     expect(commands.removeLocaleData).not.toHaveBeenCalled()
+  })
+
+  // y and n before the next render: the box still reads ask to both, and an
+  // explicit n must win over a delete that has not started yet.
+  // Written back to back, with no await between: a chunk 'yn' would arrive
+  // as one pasted input that matches neither key.
+  it('y then n before a render deletes nothing', async () => {
+    const { view, commands, tui } = app(['de', 'tr'])
+    await openPicker(view)
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'y delete')
+    view.stdin.write('y')
+    view.stdin.write('n')
+    await tick(250)
+    expect(commands.removeLocaleData).not.toHaveBeenCalled()
+    expect(text(view.lastFrame())).not.toContain('y delete')
+    expect(tui.loadTuiState().recentLocales).toEqual(['de', 'tr'])
+  })
+
+  it('y twice before a render deletes once', async () => {
+    const { view, commands } = app(['de', 'tr'])
+    await openPicker(view)
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'y delete')
+    view.stdin.write('y')
+    view.stdin.write('y')
+    await waitForText(view.lastFrame, 'Deleted de.')
+    await tick(250)
+    expect(commands.removeLocaleData).toHaveBeenCalledTimes(1)
+  })
+
+  // Interface settings stays mounted under the picker, since a delete
+  // changes neither the screen nor the locale, and it used to save the
+  // tui.json it read at mount, putting the deleted locale back.
+  it('a setting toggled after a delete does not bring the locale back', async () => {
+    const { view, tui } = app(['de', 'tr'])
+    await waitForText(view.lastFrame, 'locale tr')
+    await openFromHome(view.stdin, 'interface')
+    await waitForText(() => flat(view.lastFrame()), 'Interface settings')
+    view.stdin.write('l')
+    await waitForText(view.lastFrame, 'Change locale')
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'y delete')
+    view.stdin.write('y')
+    await waitForText(view.lastFrame, 'Deleted de.')
+    view.stdin.write(keys.esc)
+    await tick(ESC_DELAY)
+    expect(flat(view.lastFrame())).not.toContain('Change locale')
+    view.stdin.write(' ')
+    await tick(20)
+    const saved = tui.loadTuiState()
+    expect(saved.settings.exitSummary).toBe(!DEFAULT_TUI_STATE.settings.exitSummary)
+    expect(saved.recentLocales).toEqual(['tr'])
   })
 
   it('a locale only in the recent list shows the all-zero box and y removes it from the list', async () => {

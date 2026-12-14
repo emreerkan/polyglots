@@ -129,7 +129,18 @@ export function Interface({ onBack }: { onBack: () => void }) {
       move: (_input, key) => (key.upArrow ? setAt((a) => Math.max(0, a - 1)) : setAt((a) => Math.min(SETTINGS.length - 1, a + 1))),
       toggle: () => {
         const setting = SETTINGS[at]!
-        const next: TuiState = { ...state, settings: { ...state.settings, [setting.key]: !state.settings[setting.key] } }
+        // Patched onto the file as it is now, as App's record does, not onto
+        // the copy read at mount: this screen stays mounted while the app
+        // writes the same file (a locale change's recent list, the version
+        // seen, a locale deleted from the picker), and saving the old copy
+        // would put all of that back. The value flipped is the one on screen.
+        let fresh: TuiState
+        try {
+          fresh = commands.loadTuiState()
+        } catch {
+          fresh = state
+        }
+        const next: TuiState = { ...fresh, settings: { ...fresh.settings, [setting.key]: !state.settings[setting.key] } }
         try {
           commands.saveTuiState(next)
           setState(next)

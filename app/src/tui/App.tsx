@@ -452,6 +452,15 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
   // app goes, so a quit in that moment deletes nothing.
   const removalTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(removalTimer.current), [])
+  // Every way out of the box: n, esc, closing the picker. A delete still
+  // waiting for its frame is called off, since a y and an n can both be read
+  // before the render that would have stopped answering n, and the n is the
+  // later word.
+  const cancelRemoval = () => {
+    clearTimeout(removalTimer.current)
+    removalTimer.current = undefined
+    setRemoval(undefined)
+  }
   // The warning is about the run, so it goes when the run does, whether or
   // not the palette was closed in between.
   useEffect(() => {
@@ -517,12 +526,12 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
   // ctrl+c's prompt rather than esc, would speak about a pick not made yet.
   const openLocale = () => {
     setLocaleNote({})
-    setRemoval(undefined)
+    cancelRemoval()
     setOverlay('locale')
   }
   const closeLocale = () => {
     setLocaleNote({})
-    setRemoval(undefined)
+    cancelRemoval()
     setOverlay(undefined)
   }
   // The one way the locale changes outside setup. The screen on show is
@@ -590,6 +599,10 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
     }
   }
   const confirmRemoval = () => {
+    // The phase is this render's, and two y presses read before the next one
+    // both see ask: the pending timer is what says a delete is already on its
+    // way, and a second would run removeLocaleData twice.
+    if (removalTimer.current !== undefined) return
     if (removal === undefined || removal.phase !== 'ask') return
     const { counts } = removal
     const id = counts.locale
@@ -597,6 +610,7 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
     if (refused !== undefined) return refuseRemoval(refused)
     setRemoval({ counts, phase: 'deleting' })
     removalTimer.current = setTimeout(() => {
+      removalTimer.current = undefined
       const late = latestRefusal.current(id)
       if (late !== undefined) return refuseRemoval(late)
       try {
@@ -911,7 +925,7 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
             onClose={closeLocale}
             onRemove={askRemoval}
             onRemoveYes={confirmRemoval}
-            onRemoveNo={() => setRemoval(undefined)}
+            onRemoveNo={cancelRemoval}
           />
         )}
         {layout.fits && overlay === 'locale-setup' && locale !== undefined && (
