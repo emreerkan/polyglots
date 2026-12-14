@@ -127,6 +127,21 @@ rules), then returns you to the screen you were on. Offline, the memory step is
 passed without a lasting skip, so it is offered again later. The app does not
 ask again for that locale, whatever you answer.
 
+### Deleting a locale's data
+
+In the picker, `ctrl+d` deletes what polyglots keeps for the locale under the
+cursor. A box lists what goes, one line for each thing there is: glossary
+entries, local glossary edits, translation memory rows, the rules file, drafts,
+verdicts and consistency cache rows. Run history and reply templates are kept.
+`y` deletes, `n` or `esc` keeps. A locale that only sits in the list, with
+nothing stored, says so, and `y` takes it off the list. No copy is made: back
+up the translation memory first if you may want it again.
+
+The picker refuses a delete of the current locale ("Change to another locale
+first."), while a job runs in the app, while a review or translate runs in any
+terminal, while that locale's glossary is syncing, and with unsaved changes.
+`polyglots locale remove <locale>` does the same from a shell.
+
 ## Running a review or a translation
 
 Review and Translate work the same way, in four stages.

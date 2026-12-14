@@ -7,7 +7,7 @@ import { DEFAULT_PROVIDER } from '../agent/providers.js'
 import type { Locale, PolyglotsConfig, ReviewChoice, Secrets } from '../types.js'
 import { TOKENS } from '../ui/tokens.js'
 import { Footer, Header } from './components/Chrome.js'
-import { LocalePicker } from './components/LocalePicker.js'
+import { LocalePicker, type LocaleRemoval } from './components/LocalePicker.js'
 import { LocaleSetupPrompt } from './components/LocaleSetupPrompt.js'
 import { HelpOverlay, Palette, QuitPrompt } from './components/Overlays.js'
 import { Viewport, type PageBy } from './components/Viewport.js'
@@ -75,6 +75,23 @@ type Overlay = 'help' | 'palette' | 'quit' | 'locale' | 'locale-setup'
 // "run": a glossary sync, a memory import or a rules fetch holds it too.
 const LOCALE_BUSY = 'The locale changes after the current job ends.'
 const LOCALE_UNSAVED = 'Save or discard the changes first.'
+// Why ctrl+d in the picker refuses. The current locale is every screen's, and
+// a delete under it would leave the header, the screen and the next run
+// pointed at a locale with nothing in it, so it is changed away from first.
+// A job in this app, a run in any process and a glossary sync of the locale
+// all write the rows a delete takes, and would put some of them back or work
+// on half of them.
+const DELETE_CURRENT = 'Change to another locale first.'
+const DELETE_BUSY = 'A job is running; delete after it ends.'
+const DELETE_RUNNING = 'A review or translate is running; delete after it ends.'
+const DELETE_UNKNOWN = 'Could not check for a running review or translate: jobs.db could not be read.'
+// How long the box shows Deleting… before the delete starts. removeLocaleData
+// is one synchronous call, seconds long over a large memory, and holds the
+// event loop for all of it, so the frame saying so has to be written first.
+// Ink writes a frame up to two throttle periods (about 34ms each) after the
+// render that made it; a timer of 0 would run the delete before then and the
+// person would look at a box still asking y or n.
+const DELETE_PAINT_MS = 100
 
 function tryOr<T>(read: () => T, fallback: T): T {
   try {
@@ -429,12 +446,17 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
   const [overlay, setOverlay] = useState<Overlay | undefined>(undefined)
 
   const [paletteBlocked, setPaletteBlocked] = useState(false)
-  const [localeNote, setLocaleNote] = useState<{ blocked?: string; error?: string }>({})
+  const [localeNote, setLocaleNote] = useState<{ blocked?: string; error?: string; removed?: string }>({})
+  const [removal, setRemoval] = useState<LocaleRemoval | undefined>(undefined)
+  // The delete waiting for its Deleting… frame to be written. Cleared when the
+  // app goes, so a quit in that moment deletes nothing.
+  const removalTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(removalTimer.current), [])
   // The warning is about the run, so it goes when the run does, whether or
   // not the palette was closed in between.
   useEffect(() => {
     if (!busy) setPaletteBlocked(false)
-    if (!busy) setLocaleNote((note) => (note.blocked === LOCALE_BUSY ? {} : note))
+    if (!busy) setLocaleNote((note) => (note.blocked === LOCALE_BUSY || note.blocked === DELETE_BUSY ? {} : note))
   }, [busy])
 
   const go = (next: ScreenId) => {
@@ -495,10 +517,12 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
   // ctrl+c's prompt rather than esc, would speak about a pick not made yet.
   const openLocale = () => {
     setLocaleNote({})
+    setRemoval(undefined)
     setOverlay('locale')
   }
   const closeLocale = () => {
     setLocaleNote({})
+    setRemoval(undefined)
     setOverlay(undefined)
   }
   // The one way the locale changes outside setup. The screen on show is
@@ -528,6 +552,79 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
     refreshMemory()
     closeLocale()
     offerSetup(id)
+  }
+
+  // Why a delete of this locale's data is refused now, or undefined when it
+  // may go ahead. Asked on ctrl+d, again on y, since the box can stand open
+  // while a run starts in another terminal, and once more just before the
+  // delete, since a sync can start while Deleting… is being drawn.
+  const removalRefusal = (id: string): string | undefined => {
+    if (id === locale) return DELETE_CURRENT
+    if (busy) return DELETE_BUSY
+    if (unsaved.current) return LOCALE_UNSAVED
+    if (syncingGlossary.current.has(id)) return `The glossary for ${id} is syncing; delete after it ends.`
+    // A throw is no answer, and a wrong "none" is the costly one.
+    const running = tryOr(() => commands.liveRunCount(), 'unknown' as const)
+    if (running === 'unknown') return DELETE_UNKNOWN
+    if (running > 0) return DELETE_RUNNING
+    return undefined
+  }
+  // The timer below runs after the render that set it, and a job may have
+  // begun in between; it asks through this, which always holds this render's.
+  const latestRefusal = useRef(removalRefusal)
+  latestRefusal.current = removalRefusal
+  const refuseRemoval = (reason: string) => {
+    setRemoval(undefined)
+    setLocaleNote({ blocked: reason })
+  }
+  const askRemoval = (id: string) => {
+    const refused = removalRefusal(id)
+    if (refused !== undefined) return refuseRemoval(refused)
+    try {
+      // Read when the box opens rather than with the list: one locale is
+      // cheap, and listing every locale's counts would scan the whole memory.
+      setRemoval({ counts: commands.localeDataCounts(id), phase: 'ask' })
+      setLocaleNote({})
+    } catch (err) {
+      refuseRemoval(`Could not read what is stored for ${id}: ${errorMessage(err)}`)
+    }
+  }
+  const confirmRemoval = () => {
+    if (removal === undefined || removal.phase !== 'ask') return
+    const { counts } = removal
+    const id = counts.locale
+    const refused = removalRefusal(id)
+    if (refused !== undefined) return refuseRemoval(refused)
+    setRemoval({ counts, phase: 'deleting' })
+    removalTimer.current = setTimeout(() => {
+      const late = latestRefusal.current(id)
+      if (late !== undefined) return refuseRemoval(late)
+      try {
+        commands.removeLocaleData(id)
+      } catch (err) {
+        // removeLocaleData empties jobs.db before polyglots.db and throws
+        // before the second when the first fails, so a failure leaves the
+        // memory and the files as they were: nothing here moves either.
+        return setRemoval({ counts, phase: 'failed', error: errorMessage(err) })
+      }
+      // removeLocaleData has taken the locale out of tui.json on disk, its
+      // recent place and its wizard answers. Read back rather than patched
+      // through record, which would write this render's copy, still holding
+      // the locale, over the file. Filtered in memory as well, for when the
+      // read fails: the file is right either way, and the list must be too.
+      const fresh = migrateTuiState(tryOr(() => commands.loadTuiState(), tuiState), locale)
+      setTuiState({
+        ...fresh,
+        wizard: { ...fresh.wizard, locales: Object.fromEntries(Object.entries(fresh.wizard.locales).filter(([key]) => key !== id)) },
+        recentLocales: fresh.recentLocales.filter((r) => r !== id),
+      })
+      setGlossaryNotes((notes) => notes.filter((n) => n.stale.locale !== id))
+      setSetupEpoch((e) => e + 1)
+      refreshGlossary()
+      refreshMemory()
+      setRemoval(undefined)
+      setLocaleNote({ removed: id })
+    }, DELETE_PAINT_MS)
   }
 
   // Once per locale, on the first change to it: a locale without a glossary or
@@ -808,8 +905,13 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
             recent={tuiState.recentLocales}
             {...(localeNote.blocked === undefined ? {} : { blocked: localeNote.blocked })}
             {...(localeNote.error === undefined ? {} : { error: localeNote.error })}
+            {...(localeNote.removed === undefined ? {} : { removed: localeNote.removed })}
+            {...(removal === undefined ? {} : { removal })}
             onPick={changeLocale}
             onClose={closeLocale}
+            onRemove={askRemoval}
+            onRemoveYes={confirmRemoval}
+            onRemoveNo={() => setRemoval(undefined)}
           />
         )}
         {layout.fits && overlay === 'locale-setup' && locale !== undefined && (

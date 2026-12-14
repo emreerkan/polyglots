@@ -362,6 +362,17 @@ export const KEYS = {
   localeSearch: {
     move: { keys: '↑↓', does: 'choose a locale', match: vertical },
   },
+  // The locale picker's own. A chord, because the picker's search field takes
+  // every letter.
+  localePicker: {
+    remove: { keys: 'ctrl+d', does: "delete the selected locale's data", match: (input, key) => key.ctrl && input === 'd' },
+  },
+  // Asked before a locale's data is deleted from the picker. Its own group, so
+  // y and n mean only this while the box is up, and never reach the search.
+  localeDelete: {
+    yes: { keys: 'y', does: "delete the locale's data", match: char('y') },
+    no: { keys: 'n  esc', does: 'keep it', match: any(char('n'), esc) },
+  },
   quitPrompt: {
     quit: { keys: 'y', does: 'quit anyway', match: (input) => input === 'y' || input === 'Y' },
     stay: { keys: 'n  esc', does: 'keep going', match: (input, key) => input === 'n' || input === 'N' || key.escape },

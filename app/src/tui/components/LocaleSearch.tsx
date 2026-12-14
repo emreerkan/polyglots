@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Box, Text } from 'ink'
 import { TOKENS } from '../../ui/tokens.js'
 import { WPORG_LOCALES, localeId } from '../../wporg/locales.js'
@@ -27,6 +27,12 @@ export interface LocaleSearchProps {
   current?: string
   onPick: (id: string) => void
   error?: string
+  // False while something drawn over the list answers the keys, as the
+  // picker's delete box does: the field and the arrows then take nothing.
+  active?: boolean
+  // Told the id under the cursor whenever it changes, for a key the caller
+  // binds that acts on it (the picker's ctrl+d). Undefined with no list.
+  onChoose?: (id: string | undefined) => void
 }
 
 /**
@@ -34,7 +40,7 @@ export interface LocaleSearchProps {
  * and the locale picker so the two cannot come to match differently. Enter is
  * the field's own submit; the arrows move the list.
  */
-export function LocaleSearch({ initial, recent = [], current, onPick, error }: LocaleSearchProps) {
+export function LocaleSearch({ initial, recent = [], current, onPick, error, active = true, onChoose }: LocaleSearchProps) {
   const glyphs = useGlyphs()
   const [query, setQuery] = useState(initial)
   const [at, setAt] = useState(0)
@@ -47,16 +53,24 @@ export function LocaleSearch({ initial, recent = [], current, onPick, error }: L
   const listed = current === undefined || recent.includes(current) ? recent : [current, ...recent]
   const matches = empty ? listed.map((id) => ({ id, wp: wpOf(id) })) : matchLocales(query)
   const chosen = Math.min(at, Math.max(0, matches.length - 1))
-  useKeys({
-    localeSearch: {
-      move: (_input, key) => (key.upArrow ? setAt(Math.max(0, chosen - 1)) : setAt(Math.min(matches.length - 1, chosen + 1))),
+  const chosenId = matches[chosen]?.id
+  useEffect(() => {
+    onChoose?.(chosenId)
+  }, [chosenId])
+  useKeys(
+    {
+      localeSearch: {
+        move: (_input, key) => (key.upArrow ? setAt(Math.max(0, chosen - 1)) : setAt(Math.min(matches.length - 1, chosen + 1))),
+      },
     },
-  })
+    { isActive: active },
+  )
   return (
     <Box flexDirection="column">
       <Box>
         <Text>Search: </Text>
         <TextInput
+          focus={active}
           value={query}
           onChange={(v) => {
             setQuery(v)

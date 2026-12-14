@@ -147,6 +147,25 @@ async function type(stdin: { write(data: string): void }, text: string) {
   }
 }
 
+describe('TextInput', () => {
+  // ink-text-input types the letter of any ctrl chord it does not know, so
+  // ctrl+d in the locale picker's search put a d in the query.
+  it('types nothing for a ctrl chord, and the next letter still lands at the end', async () => {
+    const { stdin, lastFrame } = render(<Field />)
+    await tick()
+    stdin.write('a')
+    await tick()
+    stdin.write('\u0004')
+    await tick()
+    expect(lastFrame()).toContain('[a]')
+    stdin.write('b')
+    await tick()
+    stdin.write('c')
+    await tick()
+    expect(lastFrame()).toContain('[abc]')
+  })
+})
+
 describe('TextArea', () => {
   it('starts a new line on enter rather than submitting', async () => {
     const { stdin, lastFrame } = render(<Area />)

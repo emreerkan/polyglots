@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useInput as useInkInput, type Key } from 'ink'
 import InkTextInput, { type Props as TextInputProps } from 'ink-text-input'
 import InkSelectInput from 'ink-select-input'
@@ -100,11 +100,46 @@ export function useTypingWhile(active: boolean): void {
   useEffect(() => (focused ? typing.enter() : undefined), [focused, typing])
 }
 
+// Notes whether the key being handled is a ctrl chord. Rendered before the
+// field it guards, so its listener is added first and Ink, which calls
+// listeners in the order they were added, runs it before the field's: by the
+// time the field calls onChange, the flag describes the same key.
+function ChordWatch({ chord, active }: { chord: { current: boolean }; active: boolean }) {
+  useInkInput(
+    (input, key) => {
+      chord.current = key.ctrl && input.length === 1 && !key.backspace && !key.delete
+    },
+    { isActive: active },
+  )
+  return null
+}
+
 export function TextInput(props: TextInputProps) {
   const open = useContext(GateContext)
   const focused = (props.focus ?? true) && open
   useTypingWhile(focused)
-  return <InkTextInput {...props} focus={focused} />
+  // ink-text-input types the letter of every ctrl chord it does not handle
+  // itself, so ctrl+d in the locale picker's search, or ctrl+k opening the
+  // palette over a field, left a d or a k behind. A chord is never text: the
+  // change is dropped. The widget has already moved its own cursor one past
+  // the end by then, and clamps it on the next key in a way that puts that
+  // key's letter before the cursor, so the field is mounted again, which
+  // starts its cursor at the end of the value.
+  const chord = useRef(false)
+  const [epoch, setEpoch] = useState(0)
+  const onChange = (value: string) => {
+    if (chord.current) {
+      setEpoch((e) => e + 1)
+      return
+    }
+    props.onChange(value)
+  }
+  return (
+    <>
+      <ChordWatch chord={chord} active={focused} />
+      <InkTextInput key={epoch} {...props} onChange={onChange} focus={focused} />
+    </>
+  )
 }
 
 type SelectProps<V> = Parameters<typeof InkSelectInput<V>>[0]

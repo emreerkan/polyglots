@@ -15,6 +15,7 @@ import { writeStats } from '../commands/stats.js'
 import { startGlossaryEditor } from '../glossary/editor/server.js'
 import { translateFile } from '../commands/translate.js'
 import { openJobsDb } from '../jobs/db.js'
+import { localeDataCounts, removeLocaleData } from '../locale-data.js'
 import { runningRunCount, stopOwnRuns } from '../jobs/runs.js'
 import { sendReport, type SendResult } from '../report/send.js'
 import { DEFAULT_CONFIG, loadConfig, saveConfig, loadSecrets, saveSecret } from '../config.js'
@@ -74,6 +75,11 @@ export interface TuiCommands {
   // 'unknown' when jobs.db is there and cannot be read; callers treat it as
   // a run going, since a wrong "none" is the costly answer.
   liveRunCount: () => number | 'unknown'
+  // What polyglots keeps for one locale, and the delete of it, for ctrl+d in
+  // the locale picker. Handed in so no test, and no website demo, counts or
+  // deletes in the real databases. The refusals are the picker's.
+  localeDataCounts: typeof localeDataCounts
+  removeLocaleData: typeof removeLocaleData
   // Asks the configured provider whether it can take a batch: antigravity's
   // sign-in and quota, codex's sign-in and model. The app calls it only while
   // one of the two is the provider, and reads the config fresh each time,
@@ -127,6 +133,8 @@ export const defaultCommands: TuiCommands = {
   },
   // runningRunCount says why only a missing jobs.db reads as no run.
   liveRunCount: () => runningRunCount(),
+  localeDataCounts,
+  removeLocaleData,
   checkProvider: () => checkConfigured(defaultExec),
   sendReport: (body) => sendReport(fetch, body),
 }

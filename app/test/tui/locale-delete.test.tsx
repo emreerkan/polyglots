@@ -1,0 +1,250 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import React from 'react'
+import { saveConfig } from '../../src/config.js'
+import type { StaleGlossary } from '../../src/glossary/freshness.js'
+import type { LocaleDataCounts } from '../../src/locale-data.js'
+import { App } from '../../src/tui/App.js'
+import { createActivity } from '../../src/tui/hooks/activity.js'
+import { DEFAULT_TUI_STATE, type TuiState } from '../../src/tui/state.js'
+import { cleanup, ESC_DELAY, fakeCommands, flat, keys, makeHome, memoryTuiState, render, tick, waitForText, type Home } from './helpers.js'
+
+// ctrl+d in the locale picker deletes what polyglots keeps for the locale
+// under the cursor, after a box that says what goes. The deletion itself is
+// removeLocaleData's and tested beside it; these hold the picker to asking
+// first, refusing when it must, and showing the list as the file now has it.
+
+const CTRL_D = '\u0004'
+
+let home: Home
+let cwd: string
+
+beforeEach(async () => {
+  home = await makeHome()
+  saveConfig({ defaultLocale: 'tr', reviewProvider: 'none' })
+  cwd = join(home.path, 'work')
+  await mkdir(cwd)
+})
+
+afterEach(async () => {
+  cleanup()
+  await home.cleanup()
+})
+
+const state = (recentLocales: string[]): TuiState => ({
+  ...DEFAULT_TUI_STATE,
+  wizard: { ...DEFAULT_TUI_STATE.wizard, dismissed: true },
+  recentLocales,
+})
+
+const zero = (locale: string): LocaleDataCounts => ({
+  locale,
+  glossary: 0,
+  glossaryEdits: 0,
+  tm: 0,
+  consistency: 0,
+  drafts: 0,
+  verdicts: 0,
+  rulesFile: false,
+  templates: false,
+})
+
+const DE: LocaleDataCounts = { ...zero('de'), glossary: 1342, glossaryEdits: 3, tm: 48210, drafts: 12, verdicts: 40, rulesFile: true, templates: true }
+
+// The fake delete edits the in-memory tui.json the way removeLocaleData edits
+// the real one, so the picker's list is what the app read back afterwards.
+function app(recent: string[], overrides: Parameters<typeof fakeCommands>[0] = {}, extra: { glossary?: Promise<StaleGlossary[]>; activity?: ReturnType<typeof createActivity> } = {}) {
+  const tui = memoryTuiState(state(recent))
+  const removeLocaleData = vi.fn((locale: string) => {
+    const s = tui.loadTuiState()
+    tui.saveTuiState({ ...s, recentLocales: s.recentLocales.filter((id) => id !== locale) })
+    return zero(locale)
+  })
+  const commands = fakeCommands({
+    ...tui,
+    localeDataCounts: vi.fn((locale: string) => (locale === 'de' ? DE : zero(locale))),
+    removeLocaleData,
+    ...overrides,
+  })
+  const view = render(<App commands={commands} cwd={cwd} {...extra} />)
+  return { view, commands, tui }
+}
+
+async function openPicker(view: ReturnType<typeof render>) {
+  await waitForText(view.lastFrame, 'locale tr')
+  view.stdin.write('l')
+  await waitForText(view.lastFrame, 'Change locale')
+}
+
+// The box's text, with the border Ink draws at each wrap taken out.
+const text = (frame: string | undefined) => flat(frame).replace(/(\s*│\s*)+/g, ' ')
+
+describe('deleting a locale from the picker', () => {
+  it('ctrl+d on another locale opens the box with its counts; y deletes and the picker list loses it', async () => {
+    const { view, commands, tui } = app(['de', 'tr'])
+    await openPicker(view)
+    expect(text(view.lastFrame())).toContain('ctrl+d delete')
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'Delete de')
+    const box = text(view.lastFrame())
+    expect(box).toContain('Delete de · German?')
+    expect(box).toContain('1,342 glossary entries')
+    expect(box).toContain('3 local glossary edits')
+    expect(box).toContain('48,210 translation memory rows')
+    expect(box).toContain('the rules file')
+    expect(box).toContain('12 drafts')
+    expect(box).toContain('40 verdicts')
+    // Zero counts are not listed.
+    expect(box).not.toContain('consistency cache')
+    expect(box).toContain('Kept: run history, reply templates.')
+    expect(box).toContain('y delete · n keep')
+    // The search took nothing from the chord.
+    expect(box).toMatch(/Search: (?!d)/)
+    view.stdin.write('y')
+    await waitForText(view.lastFrame, 'Deleted de.')
+    expect(commands.removeLocaleData).toHaveBeenCalledWith('de')
+    expect(text(view.lastFrame())).not.toMatch(/de de_DE/)
+    expect(text(view.lastFrame())).toMatch(/tr tr_TR current/)
+    expect(text(view.lastFrame())).toContain('Change locale')
+    expect(tui.loadTuiState().recentLocales).toEqual(['tr'])
+  })
+
+  it('shows Deleting… while the delete runs', async () => {
+    const { view } = app(['de', 'tr'])
+    await openPicker(view)
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'Delete de')
+    view.stdin.write('y')
+    await waitForText(view.lastFrame, 'Deleted de.')
+    expect(view.frames.some((f) => f.includes('Deleting…'))).toBe(true)
+  })
+
+  it('ctrl+d on the current locale refuses: change to another locale first', async () => {
+    const { view, commands } = app(['de', 'tr'])
+    await openPicker(view)
+    view.stdin.write(keys.down)
+    await tick()
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'Change to another locale first.')
+    expect(text(view.lastFrame())).not.toContain('y delete')
+    expect(commands.localeDataCounts).not.toHaveBeenCalled()
+  })
+
+  it('ctrl+d while a run is going in another process refuses', async () => {
+    const { view, commands } = app(['de', 'tr'], { liveRunCount: vi.fn(() => 1) })
+    await openPicker(view)
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'A review or translate is running; delete after it ends.')
+    expect(text(view.lastFrame())).not.toContain('y delete')
+  })
+
+  it('ctrl+d when runs cannot be checked refuses as if one were going', async () => {
+    const { view } = app(['de', 'tr'], { liveRunCount: vi.fn(() => 'unknown' as const) })
+    await openPicker(view)
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'Could not check for a running review or translate')
+    expect(text(view.lastFrame())).not.toContain('y delete')
+  })
+
+  it('ctrl+d while a job is going in this app refuses', async () => {
+    const activity = createActivity()
+    const { view, commands } = app(['de', 'tr'], {}, { activity })
+    activity.begin()
+    await openPicker(view)
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'A job is running; delete after it ends.')
+    expect(commands.localeDataCounts).not.toHaveBeenCalled()
+  })
+
+  it('a run that starts while the box is open refuses the y', async () => {
+    let running = 0
+    const { view, commands } = app(['de', 'tr'], { liveRunCount: vi.fn(() => running) })
+    await openPicker(view)
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'y delete')
+    running = 1
+    view.stdin.write('y')
+    await waitForText(view.lastFrame, 'A review or translate is running; delete after it ends.')
+    expect(commands.removeLocaleData).not.toHaveBeenCalled()
+  })
+
+  it('ctrl+d on a locale whose glossary is syncing refuses', async () => {
+    const ES: StaleGlossary = { locale: 'es', syncedAt: Date.UTC(2026, 10, 1), changedAt: Date.UTC(2026, 11, 10) }
+    // A sync that never ends, so it is in flight when the picker opens.
+    const previewGlossarySync = vi.fn(() => new Promise<never>(() => {}))
+    const { view, commands } = app(['es', 'tr'], { previewGlossarySync }, { glossary: Promise.resolve([ES]) })
+    await waitForText(() => flat(view.lastFrame()), 'g sync')
+    view.stdin.write('g')
+    await tick(20)
+    await openPicker(view)
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'The glossary for es is syncing; delete after it ends.')
+    expect(commands.localeDataCounts).not.toHaveBeenCalled()
+  })
+
+  it('n and esc close the box and delete nothing', async () => {
+    const { view, commands } = app(['de', 'tr'])
+    await openPicker(view)
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'y delete')
+    view.stdin.write('n')
+    await tick()
+    expect(text(view.lastFrame())).not.toContain('y delete')
+    // n was the box's, not the search's.
+    expect(text(view.lastFrame())).toMatch(/de de_DE/)
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'y delete')
+    view.stdin.write(keys.esc)
+    await tick(ESC_DELAY)
+    expect(text(view.lastFrame())).not.toContain('y delete')
+    // esc closed the box, and the picker stays.
+    expect(text(view.lastFrame())).toContain('Change locale')
+    expect(commands.removeLocaleData).not.toHaveBeenCalled()
+  })
+
+  it('a locale only in the recent list shows the all-zero box and y removes it from the list', async () => {
+    const { view, commands, tui } = app(['nl', 'tr'])
+    await openPicker(view)
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'Nothing is stored for nl; y removes it from the list.')
+    expect(text(view.lastFrame())).not.toContain('Kept:')
+    view.stdin.write('y')
+    await waitForText(view.lastFrame, 'Deleted nl.')
+    expect(commands.removeLocaleData).toHaveBeenCalledWith('nl')
+    expect(text(view.lastFrame())).not.toMatch(/nl nl_NL/)
+    expect(tui.loadTuiState().recentLocales).toEqual(['tr'])
+  })
+
+  it('a failed delete shows the error in the box and changes nothing else', async () => {
+    const { view } = app(['de', 'tr'], {
+      removeLocaleData: vi.fn(() => {
+        throw new Error('database is locked')
+      }),
+    })
+    await openPicker(view)
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'y delete')
+    view.stdin.write('y')
+    await waitForText(view.lastFrame, 'Could not delete de: database is locked')
+    view.stdin.write(keys.esc)
+    await tick(ESC_DELAY)
+    expect(text(view.lastFrame())).not.toContain('database is locked')
+    expect(text(view.lastFrame())).toMatch(/de de_DE/)
+  })
+
+  it('after a delete, the glossary notes for that locale are dropped from home', async () => {
+    const ES: StaleGlossary = { locale: 'es', syncedAt: Date.UTC(2026, 10, 1), changedAt: Date.UTC(2026, 11, 10) }
+    const { view } = app(['es', 'tr'], {}, { glossary: Promise.resolve([ES]) })
+    await waitForText(() => flat(view.lastFrame()), 'glossary es changed on wp.org')
+    await openPicker(view)
+    view.stdin.write(CTRL_D)
+    await waitForText(view.lastFrame, 'y delete')
+    view.stdin.write('y')
+    await waitForText(view.lastFrame, 'Deleted es.')
+    view.stdin.write(keys.esc)
+    await tick(ESC_DELAY)
+    expect(flat(view.lastFrame())).not.toContain('Change locale')
+    expect(flat(view.lastFrame())).not.toContain('glossary es changed on wp.org')
+  })
+})

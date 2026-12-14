@@ -435,6 +435,30 @@ export function fakeCommands(overrides: Partial<TuiCommands> = {}): TuiCommands 
     }),
     stopOwnRuns: vi.fn(() => 0),
     liveRunCount: vi.fn(() => 0),
+    // Never polyglots.db or jobs.db: nothing stored, and a delete that
+    // deletes nothing. A test of the picker's delete passes its own.
+    localeDataCounts: vi.fn((locale: string) => ({
+      locale,
+      glossary: 0,
+      glossaryEdits: 0,
+      tm: 0,
+      consistency: 0,
+      drafts: 0,
+      verdicts: 0,
+      rulesFile: false,
+      templates: false,
+    })),
+    removeLocaleData: vi.fn((locale: string) => ({
+      locale,
+      glossary: 0,
+      glossaryEdits: 0,
+      tm: 0,
+      consistency: 0,
+      drafts: 0,
+      verdicts: 0,
+      rulesFile: false,
+      templates: false,
+    })),
     openInBrowser: vi.fn(async () => true),
     // Never the real agy: unknown, which changes nothing on screen and never
     // stops a run, so a test that does not care sees the app as before.

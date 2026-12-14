@@ -87,6 +87,8 @@ const COMMANDS = {
   openInBrowser: true,
   stopOwnRuns: true,
   liveRunCount: true,
+  localeDataCounts: true,
+  removeLocaleData: true,
   checkProvider: true,
   sendReport: true,
 } satisfies Record<keyof TuiCommands, true>
