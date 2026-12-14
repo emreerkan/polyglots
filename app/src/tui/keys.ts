@@ -369,8 +369,12 @@ export const KEYS = {
   },
   // Asked before a locale's data is deleted from the picker. Its own group, so
   // y and n mean only this while the box is up, and never reach the search.
+  // enter is y's alias and esc n's, as the box is a yes-or-no question and
+  // those are the keys a person reaches for. Bound as one entry each, so
+  // enter goes through the very handler y does, with every refusal and the
+  // pending-delete guard that handler holds, and is withheld whenever y is.
   localeDelete: {
-    yes: { keys: 'y', does: "delete the locale's data", match: char('y') },
+    yes: { keys: 'y  enter', does: "delete the locale's data", match: any(char('y'), enter) },
     no: { keys: 'n  esc', does: 'keep it', match: any(char('n'), esc) },
   },
   quitPrompt: {

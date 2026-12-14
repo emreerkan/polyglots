@@ -66,6 +66,9 @@ function RemovalBox({ removal, recent, onYes, onNo }: { removal: LocaleRemoval; 
   // key pressed meanwhile is read after it, and must not land on a box that
   // has since closed or a question already answered. After a failure only
   // the way out is left; asking again is ctrl+d again, with fresh counts.
+  // enter is bound with y, so it is withheld exactly when y is: in a box
+  // with nothing for y to do it does nothing, rather than falling through to
+  // the search under the box and changing the locale.
   useKeys({ localeDelete: { yes: offersYes ? onYes : undefined, no: phase === 'deleting' ? undefined : onNo } })
   if (phase === 'cleanup-failed') {
     return (
@@ -73,7 +76,7 @@ function RemovalBox({ removal, recent, onYes, onNo }: { removal: LocaleRemoval; 
         <Text {...TOKENS.error.ink}>
           Deleted the data for {id}, but its file cleanup failed: {removal.error}
         </Text>
-        <Hint>n close</Hint>
+        <Hint>n/esc close</Hint>
       </Box>
     )
   }
@@ -94,8 +97,8 @@ function RemovalBox({ removal, recent, onYes, onNo }: { removal: LocaleRemoval; 
       )}
       {phase === 'deleting' && <Text {...TOKENS.muted.ink}>Deleting…</Text>}
       {phase === 'failed' && <Text {...TOKENS.error.ink}>Could not delete {id}: {removal.error}</Text>}
-      {phase === 'ask' && <Hint>{offersYes ? 'y delete · n keep' : 'n close'}</Hint>}
-      {phase === 'failed' && <Hint>n close</Hint>}
+      {phase === 'ask' && <Hint>{offersYes ? 'y/enter delete · n/esc keep' : 'n/esc close'}</Hint>}
+      {phase === 'failed' && <Hint>n/esc close</Hint>}
     </Box>
   )
 }

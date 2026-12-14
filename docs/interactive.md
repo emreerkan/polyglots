@@ -156,8 +156,8 @@ In the picker, `ctrl+d` deletes what polyglots keeps for the locale under the
 cursor. A box lists what goes, one line for each thing there is: glossary
 entries, local glossary edits, translation memory rows, the rules file, drafts,
 verdicts and consistency cache rows. Run history and reply templates are kept.
-`y` deletes, `n` or `esc` keeps. A locale that only sits in the list, with
-nothing stored, says so, and `y` takes it off the list. No copy is made: back
+`y` or `enter` deletes, `n` or `esc` keeps. A locale that only sits in the
+list, with nothing stored, says so, and `y` or `enter` takes it off the list. No copy is made: back
 up the translation memory first if you may want it again.
 
 The picker refuses a delete of the current locale ("Change to another locale

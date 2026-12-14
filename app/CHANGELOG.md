@@ -15,7 +15,7 @@ Entries say what changed. For why and how, read the commit.
 - The app's home lists each glossary that changed on translate.wordpress.org; `g` syncs it.
 - The `autoSyncGlossary` setting has the app sync a changed glossary by itself when no run is going and no local edit would be removed.
 - `polyglots locale list` shows what is stored for each locale; `polyglots locale remove <locale>` deletes it.
-- In the app's locale picker, `ctrl+d` deletes what is stored for the selected locale, after a confirmation.
+- In the app's locale picker, `ctrl+d` deletes what is stored for the selected locale, after a confirmation (`y` or `enter`; `n` or `esc` keeps it).
 
 ### Changed
 

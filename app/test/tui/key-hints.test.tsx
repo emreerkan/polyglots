@@ -81,6 +81,7 @@ describe('key hints', () => {
       />,
     )
     expect(rawLastFrame()).toContain(cyan('ctrl+d'))
-    expect(rawLastFrame()).toContain(cyan('y'))
+    expect(rawLastFrame()).toContain(cyan('y/enter'))
+    expect(rawLastFrame()).toContain(cyan('n/esc'))
   })
 })
