@@ -10,6 +10,8 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-14
+
 ### Added
 
 - `polyglots setup`: sets a locale up from the command line (locale, reviewer, glossary, memory, rules), with `--yes` and `--json`.
