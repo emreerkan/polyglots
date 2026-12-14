@@ -783,7 +783,11 @@ function resolveBatchSize(config: PolyglotsConfig, flag: string | undefined): nu
 // usageStats likewise: absent means never asked, so it has no default either.
 // updateCheck too: absent means on, so it is not written into every config.
 // debug likewise, absent meaning off, and problemReports, absent meaning ask.
-const CONFIG_KEYS = ['defaultLocale', ...Object.keys(DEFAULT_CONFIG), 'usageStats', 'updateCheck', 'debug', 'problemReports'] as Array<keyof PolyglotsConfig>
+// autoSyncGlossary, absent meaning off, is the app's alone, but kept here so
+// it is set and listed the way every other on/off key is.
+const CONFIG_KEYS = ['defaultLocale', ...Object.keys(DEFAULT_CONFIG), 'usageStats', 'updateCheck', 'debug', 'problemReports', 'autoSyncGlossary'] as Array<
+  keyof PolyglotsConfig
+>
 // The parts of the two local server settings, settable on their own. Dotted
 // rather than a nested `config set ollama '{...}'`, because nobody should have
 // to type JSON to change a model name.
@@ -887,7 +891,8 @@ function coerceConfigValue(key: keyof PolyglotsConfig, raw: string): PolyglotsCo
     // since that is what config.json holds and what someone will type.
     case 'usageStats':
     case 'updateCheck':
-    case 'debug': {
+    case 'debug':
+    case 'autoSyncGlossary': {
       const value = raw.trim().toLowerCase()
       if (value === 'on' || value === 'true') return true
       if (value === 'off' || value === 'false') return false
@@ -932,7 +937,7 @@ function formatConfigValue(key: keyof PolyglotsConfig, value: PolyglotsConfig[ke
   if (key === 'defaultLocale' && value === undefined) return '(not set)'
   if (key === 'usageStats') return value === true ? 'on' : value === false ? 'off' : '(not asked; off)'
   if (key === 'updateCheck') return value === false ? 'off' : 'on'
-  if (key === 'debug') return value === true ? 'on' : 'off'
+  if (key === 'debug' || key === 'autoSyncGlossary') return value === true ? 'on' : 'off'
   if (key === 'problemReports') return value === 'never' ? 'never' : 'ask'
   return String(value)
 }

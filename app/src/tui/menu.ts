@@ -155,7 +155,7 @@ export const CONFIGURATION: MenuNode[] = [
     description: 'How this app behaves',
     icon: '[~]',
     asciiIcon: '[*]',
-    help: 'Settings that belong to the interactive app only, kept apart from the config the CLI reads.',
+    help: 'Settings for what only the interactive app does: printing the last output path after quitting, and syncing a changed glossary by itself.',
   },
   {
     id: 'usage-stats',

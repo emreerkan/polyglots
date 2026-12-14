@@ -307,6 +307,12 @@ export interface PolyglotsConfig {
   // Absent means ask. Whether a run with a problem offers to send a report to
   // the maintainer (src/report/send.ts); `never` stops the offer, not the logs.
   problemReports?: 'ask' | 'never'
+  // Absent means off. Whether the app syncs a glossary wp.org says has
+  // changed without asking, when nothing would be lost
+  // (src/tui/glossary-autosync.ts). Only the app reads it; a CLI command never
+  // syncs by itself. Not part of any hash: it decides when a sync runs, and
+  // the sync itself is what moves configHash.
+  autoSyncGlossary?: boolean
   // Absent means codex decides (its own config.toml). Overrides for the codex
   // review provider only; neither field is ever defaulted.
   codex?: { model?: string; effort?: CodexEffort }

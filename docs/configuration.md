@@ -35,6 +35,7 @@ polyglots config set batchSize 50
 | `usageStats` | off | Whether to share anonymous weekly totals for the website: `on` or `off`. See [usage statistics](usage-statistics.md). |
 | `debug` | off | Whether every review and translate run saves its prompts and the agent's output beside the run log: `on` or `off`. See [debug mode](review.md#debug-mode). |
 | `problemReports` | `ask` | Whether a run that had a problem offers to send a report to the maintainer: `ask` or `never`. See [problem reports](usage-statistics.md#problem-reports). |
+| `autoSyncGlossary` | off | The app only: whether it syncs a glossary that changed on translate.wordpress.org by itself, when no run is going and no local edit would be removed: `on` or `off`. Commands never sync by themselves. Also under **Configuration › App settings** in the app; see [Home](interactive.md#home). |
 | `updateCheck` | on | Whether to ask npm once a day for a newer version, and say so at the end of a command and in the app's header: `on` or `off`. Also asks translate.wordpress.org once a day whether a glossary you synced has changed since. |
 
 The two context lengths are cleared with an empty value:

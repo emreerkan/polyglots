@@ -30,11 +30,13 @@ const EDIT: RemovedEdit = {
   wporg: [{ term: 'post', pos: 'noun', translation: 'yazı', notes: '' }],
 }
 
-const settled = (autoSyncGlossary: boolean) =>
-  memoryTuiState({ ...DEFAULT_TUI_STATE, wizard: { ...DEFAULT_TUI_STATE.wizard, dismissed: true }, settings: { ...DEFAULT_TUI_STATE.settings, autoSyncGlossary } })
+const settled = () => memoryTuiState({ ...DEFAULT_TUI_STATE, wizard: { ...DEFAULT_TUI_STATE.wizard, dismissed: true } })
 
+// The setting is config.json's autoSyncGlossary, which the app reads from the
+// (temporary) config the way the CLI would.
 function app(autoSyncGlossary: boolean, overrides: Parameters<typeof fakeCommands>[0] = {}) {
-  const commands = fakeCommands({ ...settled(autoSyncGlossary), ...overrides })
+  saveConfig({ autoSyncGlossary })
+  const commands = fakeCommands({ ...settled(), ...overrides })
   const view = render(<App commands={commands} glossary={Promise.resolve([ES])} />, { columns: 120, rows: 40 })
   return { ...view, commands }
 }

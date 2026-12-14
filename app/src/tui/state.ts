@@ -42,11 +42,6 @@ export interface TuiState {
     // The alternate screen is discarded on exit, so without this a finished
     // review's "Wrote x-problems.po" is gone the moment the app closes.
     exitSummary: boolean
-    // Sync a glossary wp.org says has changed without asking, when nothing
-    // would be lost (src/tui/glossary-autosync.ts). Off by default: a sync
-    // moves configHash and so throws away the locale's cached verdicts, which
-    // is a cost someone should choose to pay rather than find on their bill.
-    autoSyncGlossary: boolean
   }
   whatsNew: {
     // The newest version whose "What's new" the home screen has shown. Absent
@@ -69,7 +64,7 @@ export function pushRecent(list: readonly string[], id: string): string[] {
 
 export const DEFAULT_TUI_STATE: TuiState = {
   wizard: { dismissed: false, skipped: [], confirmed: [], locales: {} },
-  settings: { exitSummary: true, autoSyncGlossary: false },
+  settings: { exitSummary: true },
   // No file at all is someone opening the app here for the first time, to
   // whom nothing is new. A damaged file lands here too, which costs at most
   // one release's lines.
@@ -118,7 +113,6 @@ export function parseTuiState(raw: string): TuiState {
     },
     settings: {
       exitSummary: typeof settings.exitSummary === 'boolean' ? settings.exitSummary : DEFAULT_TUI_STATE.settings.exitSummary,
-      autoSyncGlossary: typeof settings.autoSyncGlossary === 'boolean' ? settings.autoSyncGlossary : DEFAULT_TUI_STATE.settings.autoSyncGlossary,
     },
     // Not the default's version: a file without one predates the feature.
     whatsNew: typeof whatsNew.seen === 'string' ? { seen: whatsNew.seen } : {},

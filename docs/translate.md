@@ -156,9 +156,9 @@ check accepts a translation that uses any one.
 Once a day polyglots asks translate.wordpress.org when each glossary you
 synced last changed. If it changed after your copy, the end of the next
 command says so and names the `polyglots glossary sync` command to run. In
-the app, home shows a line for that glossary and `g` syncs it; an App
-setting, off by default, lets the app sync it by itself (see
-[Home](interactive.md#home)). When
+the app, home shows a line for that glossary and `g` syncs it; the
+`autoSyncGlossary` setting, off by default, lets the app sync it by itself
+(see [Home](interactive.md#home)). Commands never sync by themselves. When
 wp.org cannot say, a copy older than a month gets the same reminder, and
 any copy older than three months gets it whatever wp.org says. The
 `updateCheck` setting turns this off together with the update check.

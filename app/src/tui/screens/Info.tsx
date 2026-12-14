@@ -3,7 +3,7 @@ import { Box, Text } from 'ink'
 import { configDir, dataDir } from '../../paths.js'
 import { TOKENS } from '../../ui/tokens.js'
 import { VERSION } from '../../version.js'
-import { useCommands } from '../commands.js'
+import { errorMessage, useCommands } from '../commands.js'
 import { useBackKeys } from '../hooks/useBackKeys.js'
 import { useKeys } from '../hooks/useKeys.js'
 import { GLOBAL_KEYS, SCREEN_KEYS } from '../keys.js'
@@ -98,22 +98,26 @@ export function About({ onBack }: { onBack: () => void }) {
   )
 }
 
-interface Setting {
-  key: keyof TuiState['settings']
-  label: string
-  note: string
-}
+// Where a setting is kept. Most live in tui.json, which only the app reads.
+// The automatic glossary sync is a config key instead (autoSyncGlossary in
+// config.json), so that it is set and listed with polyglots config like every
+// other on/off key, though only the app acts on it.
+type Setting =
+  | { in: 'app'; key: keyof TuiState['settings']; label: string; note: string }
+  | { in: 'config'; key: 'autoSyncGlossary'; label: string; note: string }
 
 const SETTINGS: Setting[] = [
   {
+    in: 'app',
     key: 'exitSummary',
     label: 'Print the last output path after quitting',
     note: 'The app draws on its own screen, which the terminal throws away on exit. This leaves one line behind naming the file the last run wrote.',
   },
   {
+    in: 'config',
     key: 'autoSyncGlossary',
     label: 'Sync a changed glossary by itself',
-    note: 'Only when wp.org says it changed, no run is going, and no local edit would be removed. Otherwise home asks.',
+    note: 'Only when wp.org says it changed, no run is going, and no local edit would be removed. Otherwise home asks. Kept in the config as autoSyncGlossary.',
   },
 ]
 
@@ -121,14 +125,35 @@ export function Interface({ onBack }: { onBack: () => void }) {
   const commands = useCommands()
   const glyphs = useGlyphs()
   const [state, setState] = useState<TuiState>(() => commands.loadTuiState())
+  // Read fresh on opening, as the agents screen reads debug, so a config set
+  // typed in another terminal since is what shows.
+  const [autoSync, setAutoSync] = useState(() => {
+    try {
+      return commands.loadConfig().autoSyncGlossary === true
+    } catch {
+      return false
+    }
+  })
   const [at, setAt] = useState(0)
   const [error, setError] = useState<string>()
+  const isOn = (setting: Setting): boolean => (setting.in === 'config' ? autoSync : state.settings[setting.key])
   useBackKeys(onBack)
   useKeys({
     interface: {
       move: (_input, key) => (key.upArrow ? setAt((a) => Math.max(0, a - 1)) : setAt((a) => Math.min(SETTINGS.length - 1, a + 1))),
       toggle: () => {
         const setting = SETTINGS[at]!
+        if (setting.in === 'config') {
+          // saveConfig merges the patch onto the file as it is now, so this
+          // flips the one key and keeps whatever else was set since.
+          try {
+            setAutoSync(commands.saveConfig({ autoSyncGlossary: !autoSync }).autoSyncGlossary === true)
+            setError(undefined)
+          } catch (err) {
+            setError(errorMessage(err))
+          }
+          return
+        }
         // Patched onto the file as it is now, as App's record does, not onto
         // the copy read at mount: this screen stays mounted while the app
         // writes the same file (a locale change's recent list, the version
@@ -146,7 +171,7 @@ export function Interface({ onBack }: { onBack: () => void }) {
           setState(next)
           setError(undefined)
         } catch (err) {
-          setError(err instanceof Error ? err.message : String(err))
+          setError(errorMessage(err))
         }
       },
     },
@@ -154,12 +179,12 @@ export function Interface({ onBack }: { onBack: () => void }) {
   return (
     <Box flexDirection="column">
       <Text {...TOKENS.heading.ink}>App settings</Text>
-      <Text {...TOKENS.muted.ink}>Saved in {tuiStateFile()}, apart from the config the CLI reads.</Text>
+      <Text {...TOKENS.muted.ink}>What only the app does. Saved in {tuiStateFile()} unless a setting says otherwise.</Text>
       <Text> </Text>
       {SETTINGS.map((s, i) => (
         <Box key={s.key} flexDirection="column">
           <Text>
-            <Text {...TOKENS.accent.ink}>{i === at ? glyphs.next : ' '}</Text> [{state.settings[s.key] ? 'x' : ' '}] {s.label}
+            <Text {...TOKENS.accent.ink}>{i === at ? glyphs.next : ' '}</Text> [{isOn(s) ? 'x' : ' '}] {s.label}
           </Text>
           <Text {...TOKENS.muted.ink} wrap="wrap">
             {'      '}

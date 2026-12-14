@@ -93,11 +93,11 @@ describe('recent locales', () => {
   })
 })
 
+// The automatic glossary sync is a config key (autoSyncGlossary in
+// config.json), not an app setting: tui.json no longer carries it.
 describe('autoSyncGlossary', () => {
-  it('defaults to false and reads a stored true', () => {
-    expect(DEFAULT_TUI_STATE.settings.autoSyncGlossary).toBe(false)
-    expect(parseTuiState(JSON.stringify({})).settings.autoSyncGlossary).toBe(false)
-    expect(parseTuiState(JSON.stringify({ settings: { autoSyncGlossary: 'yes' } })).settings.autoSyncGlossary).toBe(false)
-    expect(parseTuiState(JSON.stringify({ settings: { autoSyncGlossary: true } })).settings.autoSyncGlossary).toBe(true)
+  it('is not an app setting', () => {
+    expect(Object.keys(DEFAULT_TUI_STATE.settings)).toEqual(['exitSummary'])
+    expect(Object.keys(parseTuiState(JSON.stringify({ settings: { autoSyncGlossary: true } })).settings)).toEqual(['exitSummary'])
   })
 })

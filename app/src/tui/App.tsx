@@ -340,9 +340,10 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
   // locale per session, a refusal and a failure included: a refusal stands
   // until something a person does changes it, and that person is at home
   // with g; a failure retried by itself would hammer wp.org from a screen
-  // nobody is watching. The setting is read from the file, not from tuiState,
-  // because App settings writes it there and home is drawn again on
-  // the way back, which is when a newly turned-on setting should take effect.
+  // nobody is watching. The setting (autoSyncGlossary) is read from
+  // config.json on every pass, not held from launch, because App settings
+  // and config set both write it there and home is drawn again on the way
+  // back, which is when a newly turned-on setting should take effect.
   //
   // Not started, and not counted as tried, while the app is busy or a sync
   // from g is in flight: both end with a render that runs this again. The
@@ -352,7 +353,7 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
   const [autoTurn, setAutoTurn] = useState(0)
   useEffect(() => {
     if (busy || syncingGlossary.current.size > 0) return
-    if (!tryOr(() => commands.loadTuiState().settings.autoSyncGlossary, false)) return
+    if (!tryOr(() => commands.loadConfig().autoSyncGlossary === true, false)) return
     const note = shownNotes.find((n) => n.state === 'stale' && !autoTried.current.has(n.stale.locale))
     if (note === undefined) return
     const { stale } = note

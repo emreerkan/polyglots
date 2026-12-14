@@ -141,6 +141,10 @@ const configSchema = z.object({
   // Optional and absent means ask: a report leaves the machine only when the
   // person says so at the offer, and `never` stops the offer itself.
   problemReports: z.enum(['ask', 'never']).optional(),
+  // Optional and absent means off: a sync moves configHash and so throws away
+  // the locale's cached verdicts, a cost someone should choose to pay rather
+  // than find on their bill.
+  autoSyncGlossary: z.boolean().optional(),
 })
 
 // Exported for the problem report, which redacts these whatever their length.
