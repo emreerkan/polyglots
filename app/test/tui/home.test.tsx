@@ -241,7 +241,7 @@ describe('the header', () => {
     await waitForText(lastFrame, 'Flash')
     const frame = flat(lastFrame())
     expect(frame).toMatch(/polyglots \d+\.\d+\.\d+/)
-    expect(frame).toContain('review antigravity · Gemini 3.8 Flash (Low)')
+    expect(frame).toContain('review antigravity (p) · Gemini 3.8 Flash (Low)')
     // locale is not configured by the file, keys and glossary are missing;
     // the provider, the rules and the memory (the fake manifest lists none
     // for tr, so there is nothing to fetch) are done.

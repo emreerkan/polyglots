@@ -7,6 +7,7 @@ import type { KeyHelp } from '../keys.js'
 import { STEP_LABELS, type SetupStatus } from '../setup.js'
 import { SETUP_STEPS, type SetupStep } from '../state.js'
 import { useGlyphs } from '../theme.js'
+import { localeDisplayName } from '../../wporg/locales.js'
 
 // The frame's top and bottom: wordmark and status above, keys and the run
 // indicator below. Kept apart from the screens so every screen gets them
@@ -18,6 +19,8 @@ export interface HeaderProps {
   // header says outright rather than leaving the slot empty.
   locale?: string
   provider: string
+  // Show the (p) hint after the provider: true only where p works (home).
+  providerKey?: boolean
   model?: string
   // What the provider check adds: the model's quota, or, signed out, what to
   // do about it in place of the model.
@@ -44,26 +47,45 @@ function StepMark({ step, status, focused }: { step: SetupStep; status: SetupSta
   )
 }
 
-// The locale leads the line and the model and note trail it, because
-// truncate-end cuts from the right: on a narrow terminal the locale must be
-// the last thing to go, since it is what a run acts on.
-function ProviderLine({
-  locale,
+// The locale part: id, name and the key that changes it. An unknown locale's
+// name is its id, which is not printed twice. Row 1 of the wide header, and
+// the front of the right side of the narrow one.
+function LocaleLabel({ locale }: { locale?: string | undefined }) {
+  if (locale === undefined) {
+    return (
+      <Text>
+        <Text {...TOKENS.muted.ink}>locale</Text> <Text {...TOKENS.warn.ink}>none</Text> <Text {...TOKENS.muted.ink}>(l)</Text>
+      </Text>
+    )
+  }
+  const name = localeDisplayName(locale)
+  return (
+    <Text>
+      <Text {...TOKENS.muted.ink}>locale</Text> {locale}
+      {name === locale ? '' : <Text {...TOKENS.muted.ink}> · {name}</Text>} <Text {...TOKENS.muted.ink}>(l)</Text>
+    </Text>
+  )
+}
+
+// The provider part, with the model and note trailing: truncate-end cuts from
+// the right, so in the narrow layout, where the locale label precedes this,
+// the model and quota go before the locale does.
+function ProviderParts({
   provider,
+  providerKey,
   model,
   note,
 }: {
-  locale?: string | undefined
   provider: string
+  providerKey?: boolean | undefined
   model?: string | undefined
   note?: HeaderProps['providerNote']
 }) {
   const shownModel = note?.replacesModel ? undefined : model
   return (
-    <Text wrap="truncate-end">
-      <Text {...TOKENS.muted.ink}>locale</Text> {locale === undefined ? <Text {...TOKENS.warn.ink}>none</Text> : locale}
-      <Text {...TOKENS.muted.ink}> · </Text>
+    <>
       <Text {...TOKENS.muted.ink}>review</Text> {provider}
+      {providerKey ? <Text {...TOKENS.muted.ink}> (p)</Text> : null}
       {shownModel ? <Text {...TOKENS.muted.ink}> · {shownModel}</Text> : null}
       {note ? (
         <Text {...TOKENS.muted.ink}>
@@ -71,6 +93,26 @@ function ProviderLine({
           <Text {...(note.warn ? TOKENS.warn.ink : TOKENS.muted.ink)}>{note.text}</Text>
         </Text>
       ) : null}
+    </>
+  )
+}
+
+function ProviderLine(props: Parameters<typeof ProviderParts>[0]) {
+  return (
+    <Text wrap="truncate-end">
+      <ProviderParts {...props} />
+    </Text>
+  )
+}
+
+// Narrow row 1, right side: locale first so truncate-end drops the model and
+// quota before it.
+function NarrowLocaleProviderLine({ locale, ...rest }: Parameters<typeof ProviderParts>[0] & { locale?: string | undefined }) {
+  return (
+    <Text wrap="truncate-end">
+      <LocaleLabel locale={locale} />
+      <Text {...TOKENS.muted.ink}> · </Text>
+      <ProviderParts {...rest} />
     </Text>
   )
 }
@@ -132,7 +174,18 @@ function Version({ update }: { update?: string | undefined }) {
   )
 }
 
-export function Header({ wordmark, locale, provider, model, providerNote, status, focusedStep, statsUrl, statsError, update }: HeaderProps) {
+// Wide row 1: the locale, then the version and the update notice.
+function LocaleLine({ locale, update }: { locale?: string | undefined; update?: string | undefined }) {
+  return (
+    <Text>
+      <LocaleLabel locale={locale} />
+      <Text {...TOKENS.muted.ink}> · </Text>
+      <Version update={update} />
+    </Text>
+  )
+}
+
+export function Header({ wordmark, locale, provider, providerKey, model, providerNote, status, focusedStep, statsUrl, statsError, update }: HeaderProps) {
   const glyphs = useGlyphs()
   // Narrow terminals stack the status under the name: side by side, the
   // setup line alone is wider than the space beside the wordmark.
@@ -143,7 +196,7 @@ export function Header({ wordmark, locale, provider, model, providerNote, status
           <Box flexShrink={0} marginRight={1}>
             <Version update={update} />
           </Box>
-          <ProviderLine locale={locale} provider={provider} model={model} note={providerNote} />
+          <NarrowLocaleProviderLine locale={locale} provider={provider} providerKey={providerKey} model={model} note={providerNote} />
         </Box>
         <Box justifyContent="space-between">
           <SetupLine status={status} focusedStep={focusedStep} />
@@ -162,8 +215,8 @@ export function Header({ wordmark, locale, provider, model, providerNote, status
         ))}
       </Box>
       <Box flexDirection="column" alignItems="flex-end">
-        <Version update={update} />
-        <ProviderLine locale={locale} provider={provider} model={model} note={providerNote} />
+        <LocaleLine locale={locale} update={update} />
+        <ProviderLine provider={provider} providerKey={providerKey} model={model} note={providerNote} />
         <SetupLine status={status} focusedStep={focusedStep} />
         <StatsLine url={statsUrl} error={statsError} />
       </Box>

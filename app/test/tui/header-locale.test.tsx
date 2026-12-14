@@ -16,18 +16,41 @@ const status: SetupStatus = {
 } as unknown as SetupStatus
 
 describe('Header locale', () => {
-  it('shows the locale before the provider', () => {
-    const { lastFrame } = render(<Header wordmark provider="codex" locale="nl" status={status} />)
-    expect(flat(lastFrame())).toContain('locale nl · review codex')
+  const rows = (frame: string | undefined) => (frame ?? '').split('\n').map((l) => l.replace(/^.*?[█╗╔║╝╚═╔╣╠╩╦░▀▄ ]{6,}/, '').trim())
+
+  it('puts the locale, its name, (l) and the version on wide row 1', () => {
+    const { lastFrame } = render(<Header wordmark provider="codex" locale="tr" status={status} />)
+    expect(flat(lastFrame())).toContain('locale tr · Turkish (l) · polyglots')
   })
 
-  it('shows locale none when none is configured', () => {
+  it('does not print the name twice for an unknown locale', () => {
+    const { lastFrame } = render(<Header wordmark provider="codex" locale="xx" status={status} />)
+    expect(flat(lastFrame())).toContain('locale xx (l) · polyglots')
+  })
+
+  it('shows (p) after the provider when providerKey is set, and not otherwise', () => {
+    const on = render(<Header wordmark provider="codex" locale="tr" status={status} providerKey />)
+    expect(flat(on.lastFrame())).toContain('review codex (p)')
+    cleanup()
+    const off = render(<Header wordmark provider="codex" locale="tr" status={status} />)
+    expect(flat(off.lastFrame())).toContain('review codex')
+    expect(flat(off.lastFrame())).not.toContain('(p)')
+    expect(flat(off.lastFrame())).not.toContain('review codex ·')
+  })
+
+  it('keeps the locale off the provider row', () => {
+    const { lastFrame } = render(<Header wordmark provider="codex" locale="tr" status={status} />)
+    expect(flat(lastFrame())).not.toContain('(l) · review')
+    expect(rows(lastFrame()).some((r) => r.startsWith('review codex'))).toBe(true)
+  })
+
+  it('says locale none (l) when none is configured', () => {
     const { lastFrame } = render(<Header wordmark provider="codex" status={status} />)
-    expect(flat(lastFrame())).toContain('locale none · review codex')
+    expect(flat(lastFrame())).toContain('locale none (l)')
   })
 
-  it('shows it in the narrow layout too', () => {
-    const { lastFrame } = render(<Header wordmark={false} provider="codex" locale="nl" status={status} />)
-    expect(flat(lastFrame())).toContain('locale nl · review codex')
+  it('keeps the locale before the provider in the narrow layout', () => {
+    const { lastFrame } = render(<Header wordmark={false} provider="codex" locale="tr" status={status} providerKey />)
+    expect(flat(lastFrame())).toContain('locale tr · Turkish (l) · review codex (p)')
   })
 })

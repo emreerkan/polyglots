@@ -740,6 +740,7 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
           wordmark={layout.wordmark}
           {...(locale === undefined ? {} : { locale })}
           provider={providerLabel(provider)}
+          providerKey={screen === 'home'}
           {...(model === undefined ? {} : { model })}
           {...(note === undefined ? {} : { providerNote: note })}
           status={status}

@@ -70,11 +70,11 @@ describe('the provider check in the app', () => {
     const { lastFrame } = render(
       <App commands={fakeCommands({ checkProvider, discoverAgents: vi.fn(async () => [agentStatus('claude'), argon]) })} cwd={cwd} />,
     )
-    await waitForText(lastFrame, 'review antigravity · Gemini 4 Argon')
+    await waitForText(lastFrame, 'review antigravity (p) · Gemini 4 Argon')
     expect(lastFrame()).toContain('Review a submitted .po')
     expect(lastFrame()).not.toContain('% weekly')
     answer.resolve(quota(90))
-    await waitForText(lastFrame, 'review antigravity · Gemini 4 Argon · 90% weekly')
+    await waitForText(lastFrame, 'review antigravity (p) · Gemini 4 Argon · 90% weekly')
   })
 
   it('says how to sign in when antigravity is signed out', async () => {
@@ -82,7 +82,7 @@ describe('the provider check in the app', () => {
     const { lastFrame } = render(
       <App commands={fakeCommands({ checkProvider, discoverAgents: vi.fn(async () => [agentStatus('claude'), argon]) })} cwd={cwd} />,
     )
-    await waitForText(lastFrame, 'review antigravity · signed out: run agy once to sign in')
+    await waitForText(lastFrame, 'review antigravity (p) · signed out: run agy once to sign in')
   })
 
   it('never asks when another provider reviews', async () => {

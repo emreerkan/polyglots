@@ -15,6 +15,10 @@ Entries say what changed. For why and how, read the commit.
 - The app's home lists each glossary that changed on translate.wordpress.org; `g` syncs it.
 - An Interface setting syncs a changed glossary by itself when no run is going and no local edit would be removed.
 
+### Changed
+
+- The app's header leads with the locale, its name and `(l)`, then the version; the provider row shows `(p)` on home.
+
 ## [1.8.0] - 2026-12-13
 
 ### Added
