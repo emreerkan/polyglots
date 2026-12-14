@@ -21,6 +21,7 @@ Entries say what changed. For why and how, read the commit.
 
 - Configuration's Interface settings is now App settings, on `s` in place of `i`.
 - The app's header leads with the locale, its name and `(l)`, then the version; the provider row shows `(p)` on home, in place of the footer's `p`.
+- The setup wizard's rules step says it is done after a save or fetch, and moves on.
 
 ## [1.8.0] - 2026-12-13
 

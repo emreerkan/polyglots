@@ -21,6 +21,8 @@ import { glossaryRows, rulesMaintained } from '../setup.js'
 import { configuredLocale } from '../../config.js'
 import type { GlossaryEntry } from '../../types.js'
 import { useKeys } from '../hooks/useKeys.js'
+import { useGlyphs } from '../theme.js'
+import { TOKENS } from '../../ui/tokens.js'
 import { useTask, type TaskState } from '../hooks/useTask.js'
 import { useSize } from '../size.js'
 import { TextInput } from '../input.js'
@@ -29,6 +31,11 @@ import { ScrollTarget } from '../components/Viewport.js'
 
 export interface LocaleRulesProps {
   onBack: () => void
+  // Called once after a save or a fetched file is written, never after a
+  // failed one. The setup wizard passes it: there a write is the step done,
+  // and the screen says so instead of waiting for esc to be pressed. From
+  // the menu it is left out, and the screen stays where it is.
+  onWritten?: () => void
 }
 
 type Stage =
@@ -259,8 +266,9 @@ const round = (n: number) => Math.round(n * 100) / 100
  * with unsaved edits asks first. Saving says what it costs: the rules feed
  * configHash, so the next review of every file in the locale starts over.
  */
-export function LocaleRules({ onBack }: LocaleRulesProps) {
+export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
   const commands = useCommands()
+  const glyphs = useGlyphs()
   const size = useSize()
   const { config } = useConfig()
   const [stage, setStage] = useState<Stage>('pick')
@@ -375,6 +383,15 @@ export function LocaleRules({ onBack }: LocaleRulesProps) {
     // Once per mounted locale: App remounts the screen when the locale changes.
   }, [])
 
+  // The notice a write leaves. In the wizard it is also the step's ending,
+  // so it carries the tick and says the step is done: a bare "Saved" under a
+  // header still counting the step as missing read as if nothing had
+  // finished.
+  const written = (text: string) => {
+    setNotice(onWritten ? `${glyphs.ok} ${text} Locale rules are set up.` : text)
+    onWritten?.()
+  }
+
   const save = async () => {
     if (!draft) return
     try {
@@ -382,7 +399,7 @@ export function LocaleRules({ onBack }: LocaleRulesProps) {
       setDraft(next)
       setValue(next.value)
       setError(undefined)
-      setNotice(`Saved ${basename(next.path)}.`)
+      written(`Saved ${basename(next.path)}.`)
     } catch (err) {
       setNotice(undefined)
       setError(errorText(err))
@@ -537,8 +554,8 @@ export function LocaleRules({ onBack }: LocaleRulesProps) {
       // overview it stays on the fetch it came from.
       setSection('fetch')
       setError(undefined)
-      setNotice(`Wrote ${basename(plan.path)}.`)
       setStage('overview')
+      written(`Wrote ${basename(plan.path)}.`)
     } catch (err) {
       // The file changed while the summary was on screen. The summary is
       // about a file that is gone, and y left bound to it refused again on
@@ -761,7 +778,7 @@ export function LocaleRules({ onBack }: LocaleRulesProps) {
               Saving changes the rules for {id}: the next review of every {id} file starts over.
             </Text>
           )}
-          {notice && <Text color="green">{notice}</Text>}
+          {notice && <Text {...TOKENS.success.ink}>{notice}</Text>}
           {error && <Text color="red">{error}</Text>}
           {stage === 'leave' ? (
             <Text color="yellow">Unsaved changes. s save · d discard and leave · esc keep editing</Text>

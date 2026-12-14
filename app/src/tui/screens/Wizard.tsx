@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Box, Text } from 'ink'
 import type { AgentStatus } from '../../agent/discover.js'
 import type { ModelServer } from '../../draft/discover.js'
@@ -241,6 +241,14 @@ function MemoryWait({ onSkip }: { onSkip: () => void }) {
   return <Text {...TOKENS.muted.ink}>Checking polyglots-data…</Text>
 }
 
+// How long the rules step's success line stays before the wizard moves on
+// by itself. A write is the step done, but leaving the instant it lands
+// would take the line away before it could be read, and making the person
+// press esc to leave a finished step is what left the header at five of six
+// with no sign that setup had ended. Long enough to read one line, short
+// enough not to feel like waiting.
+export const RULES_WRITTEN_DELAY = 750
+
 export function Wizard({ start, steps, status, agents, onRecord, onAdvance, onDone }: WizardProps) {
   const commands = useCommands()
   const [step, setStep] = useState<WizardStep>(start)
@@ -264,7 +272,14 @@ export function Wizard({ start, steps, status, agents, onRecord, onAdvance, onDo
     }
   }
 
+  // The pending move on after a rules write. Cleared by any advance, so esc
+  // pressed during the delay moves on once rather than twice, and on
+  // unmount, so a wizard closed under it does not call into a gone screen.
+  const written = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(written.current), [])
   const advance = () => {
+    clearTimeout(written.current)
+    written.current = undefined
     onAdvance?.()
     setEngine(undefined)
     setError(undefined)
@@ -419,7 +434,19 @@ export function Wizard({ start, steps, status, agents, onRecord, onAdvance, onDo
       />
     )
   } else {
-    body = <LocaleRules onBack={advance} />
+    body = (
+      <LocaleRules
+        onBack={advance}
+        onWritten={() => {
+          // The header's count is refreshed now, so it reads the step as done
+          // while the success line is up; the advance after the delay
+          // refreshes it again, which only recounts.
+          onAdvance?.()
+          clearTimeout(written.current)
+          written.current = setTimeout(advance, RULES_WRITTEN_DELAY)
+        }}
+      />
+    )
   }
 
   return (
