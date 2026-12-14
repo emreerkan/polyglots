@@ -15,7 +15,9 @@ import { writeStats } from '../commands/stats.js'
 import { startGlossaryEditor } from '../glossary/editor/server.js'
 import { translateFile } from '../commands/translate.js'
 import { openJobsDb } from '../jobs/db.js'
-import { stopOwnRuns } from '../jobs/runs.js'
+import { liveRuns, stopOwnRuns } from '../jobs/runs.js'
+import { jobsDbFile } from '../paths.js'
+import { readOnly } from '../storage/read-only.js'
 import { sendReport, type SendResult } from '../report/send.js'
 import { DEFAULT_CONFIG, loadConfig, saveConfig, loadSecrets, saveSecret } from '../config.js'
 import type { Locale, PolyglotsConfig, ReviewEvent, ReviewSummary } from '../types.js'
@@ -68,6 +70,10 @@ export interface TuiCommands {
   openInBrowser: typeof openInBrowser
   // Ends this process's in-flight runs as stopped; returns how many.
   stopOwnRuns: () => number
+  // Runs in flight in any process, this one's included: the automatic
+  // glossary sync holds off while one is going, since the sync moves the
+  // verdict cache's key under a run that is reading it.
+  liveRunCount: () => number
   // Asks the configured provider whether it can take a batch: antigravity's
   // sign-in and quota, codex's sign-in and model. The app calls it only while
   // one of the two is the provider, and reads the config fresh each time,
@@ -119,6 +125,9 @@ export const defaultCommands: TuiCommands = {
       db.close()
     }
   },
+  // Read-only, so a look from home never migrates or locks jobs.db beside a
+  // run that is writing it. No database means no run has ever been recorded.
+  liveRunCount: () => readOnly(jobsDbFile(), (db) => liveRuns(db).length, 0),
   checkProvider: () => checkConfigured(defaultExec),
   sendReport: (body) => sendReport(fetch, body),
 }

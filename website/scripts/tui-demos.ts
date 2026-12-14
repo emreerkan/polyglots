@@ -102,7 +102,7 @@ const AGENTS: AgentStatus[] = [
 // ticks that says nothing.
 const SET_UP: TuiState = {
   wizard: { dismissed: true, skipped: ['keys'], confirmed: ['locale'], locales: {} },
-  settings: { exitSummary: true },
+  settings: { exitSummary: true, autoSyncGlossary: false },
   // Seen already, so the home demo shows the cards and not this release's news.
   whatsNew: { seen: VERSION },
   recentLocales: [],

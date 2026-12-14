@@ -249,7 +249,7 @@ describe('tui.json', () => {
   it('round-trips through the file beside config.json', () => {
     const state = {
       wizard: { dismissed: true, skipped: ['keys' as const], confirmed: ['locale' as const], locales: { tr: { skipped: ['memory' as const], confirmed: [], asked: true as const } } },
-      settings: { exitSummary: false },
+      settings: { exitSummary: false, autoSyncGlossary: false },
       whatsNew: { seen: '0.31.0' },
       recentLocales: ['tr', 'nl/formal'],
     }
@@ -262,7 +262,7 @@ describe('tui.json', () => {
     expect(parseTuiState('{not json')).toEqual(DEFAULT_TUI_STATE)
     expect(parseTuiState(JSON.stringify({ wizard: { skipped: ['keys', 'nonsense'] }, settings: { exitSummary: 'yes' } }))).toEqual({
       wizard: { dismissed: false, skipped: ['keys'], confirmed: [], locales: {} },
-      settings: { exitSummary: true },
+      settings: { exitSummary: true, autoSyncGlossary: false },
       whatsNew: {},
       recentLocales: [],
     })

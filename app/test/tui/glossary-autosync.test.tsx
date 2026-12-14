@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import React from 'react'
+import { App } from '../../src/tui/App.js'
+import { saveConfig } from '../../src/config.js'
+import type { StaleGlossary } from '../../src/glossary/freshness.js'
+import type { RemovedEdit } from '../../src/commands/glossary-sync.js'
+import { autoSyncDecision } from '../../src/tui/glossary-autosync.js'
+import { DEFAULT_TUI_STATE } from '../../src/tui/state.js'
+import { cleanup, ESC_DELAY, fakeCommands, flat, makeHome, memoryTuiState, openFromHome, render, tick, waitForText, type Home } from './helpers.js'
+
+let home: Home
+
+beforeEach(async () => {
+  home = await makeHome()
+  saveConfig({ defaultLocale: 'tr', reviewProvider: 'none' })
+})
+
+afterEach(async () => {
+  cleanup()
+  await home.cleanup()
+})
+
+const ES: StaleGlossary = { locale: 'es', syncedAt: Date.UTC(2026, 10, 1), changedAt: Date.UTC(2026, 11, 10) }
+const AGED: StaleGlossary = { locale: 'es', syncedAt: Date.UTC(2026, 10, 1) }
+const EDIT: RemovedEdit = {
+  kind: 'change',
+  term: 'post',
+  pos: 'noun',
+  local: { term: 'post', pos: 'noun', translation: 'gönderi', notes: '' },
+  wporg: [{ term: 'post', pos: 'noun', translation: 'yazı', notes: '' }],
+}
+
+const settled = (autoSyncGlossary: boolean) =>
+  memoryTuiState({ ...DEFAULT_TUI_STATE, wizard: { ...DEFAULT_TUI_STATE.wizard, dismissed: true }, settings: { ...DEFAULT_TUI_STATE.settings, autoSyncGlossary } })
+
+function app(autoSyncGlossary: boolean, overrides: Parameters<typeof fakeCommands>[0] = {}) {
+  const commands = fakeCommands({ ...settled(autoSyncGlossary), ...overrides })
+  const view = render(<App commands={commands} glossary={Promise.resolve([ES])} />, { columns: 120, rows: 40 })
+  return { ...view, commands }
+}
+
+// Leaves home for the Interface settings screen and comes back, which
+// re-renders home with its notes re-read: the moment a second automatic
+// attempt would start if nothing remembered the first.
+async function leaveAndReturn(stdin: { write: (s: string) => void }, lastFrame: () => string | undefined) {
+  await openFromHome(stdin, 'interface')
+  await waitForText(() => flat(lastFrame()), 'Interface settings')
+  // Interface settings sits under a submenu, so esc until home is back.
+  for (let i = 0; i < 3 && !flat(lastFrame()).includes('glossary es'); i++) {
+    stdin.write('\u001B')
+    await tick(ESC_DELAY)
+  }
+  await waitForText(() => flat(lastFrame()), 'glossary es')
+}
+
+describe('autoSyncDecision', () => {
+  it('asks when wp.org could not say when the glossary changed', () => {
+    expect(autoSyncDecision(AGED, 0, [])).toBe('ask')
+  })
+  it('asks while a run is going', () => {
+    expect(autoSyncDecision(ES, 1, [])).toBe('ask')
+  })
+  it('asks when a local edit would be removed', () => {
+    expect(autoSyncDecision(ES, 0, [EDIT])).toBe('ask')
+  })
+  it('syncs otherwise', () => {
+    expect(autoSyncDecision(ES, 0, [])).toBe('sync')
+  })
+})
+
+describe('automatic glossary sync', () => {
+  it('with the setting off, nothing syncs by itself', async () => {
+    const { lastFrame, commands } = app(false, { liveRunCount: vi.fn(() => 0) })
+    await waitForText(() => flat(lastFrame()), 'glossary es changed on wp.org on 2026-12-10')
+    await tick()
+    await tick()
+    expect(commands.previewGlossarySync).not.toHaveBeenCalled()
+    expect(commands.applyGlossarySync).not.toHaveBeenCalled()
+  })
+
+  it('with the setting on, a changed glossary with no edits at risk syncs once and says so', async () => {
+    const { lastFrame, commands } = app(true, { liveRunCount: vi.fn(() => 0) })
+    await waitForText(() => flat(lastFrame()), 'next review and translate runs redo the cache for es')
+    expect(flat(lastFrame())).toContain('Synced 42 glossary entries for es')
+    await tick()
+    await tick()
+    expect(commands.previewGlossarySync).toHaveBeenCalledTimes(1)
+    expect(commands.applyGlossarySync).toHaveBeenCalledTimes(1)
+  })
+
+  it('with the setting on and a live run in another process, the line is shown instead', async () => {
+    const { lastFrame, commands } = app(true, { liveRunCount: vi.fn(() => 1) })
+    await waitForText(() => flat(lastFrame()), 'glossary es changed on wp.org on 2026-12-10')
+    await tick()
+    await tick()
+    expect(flat(lastFrame())).toContain('g sync')
+    expect(commands.applyGlossarySync).not.toHaveBeenCalled()
+  })
+
+  it('with the setting on and a local edit at risk, the line is shown and g still syncs', async () => {
+    const previewGlossarySync = vi.fn(async (opts: { locale: string }) => ({ locale: opts.locale, entries: [], wouldRemove: [EDIT] }))
+    const { lastFrame, stdin, commands } = app(true, { liveRunCount: vi.fn(() => 0), previewGlossarySync })
+    await waitForText(() => flat(lastFrame()), 'glossary es changed on wp.org on 2026-12-10')
+    await waitForText(() => String(previewGlossarySync.mock.calls.length), '1')
+    await tick()
+    expect(commands.applyGlossarySync).not.toHaveBeenCalled()
+    expect(flat(lastFrame())).toContain('g sync')
+    await leaveAndReturn(stdin, lastFrame)
+    await tick()
+    expect(previewGlossarySync).toHaveBeenCalledTimes(1)
+    stdin.write('g')
+    await waitForText(() => flat(lastFrame()), 'next review and translate runs redo the cache for es')
+    expect(commands.applyGlossarySync).toHaveBeenCalledTimes(1)
+  })
+
+  it('the automatic sync runs at most once per locale per session, also after a failure', async () => {
+    const previewGlossarySync = vi.fn(async () => {
+      throw new Error('wp.org answered 503')
+    })
+    const { lastFrame, stdin } = app(true, { liveRunCount: vi.fn(() => 0), previewGlossarySync })
+    await waitForText(() => flat(lastFrame()), 'wp.org answered 503')
+    await leaveAndReturn(stdin, lastFrame)
+    await tick()
+    await tick()
+    expect(previewGlossarySync).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('liveRunCount', () => {
+  // The real one, over the temporary home: no jobs.db is no run, and the read
+  // must not create the file, which openJobsDb would.
+  it('answers 0 without a jobs database, and does not create one', async () => {
+    const { defaultCommands } = await import('../../src/tui/commands.js')
+    const { jobsDbFile } = await import('../../src/paths.js')
+    const { existsSync } = await import('node:fs')
+    expect(defaultCommands.liveRunCount()).toBe(0)
+    expect(existsSync(jobsDbFile())).toBe(false)
+  })
+})

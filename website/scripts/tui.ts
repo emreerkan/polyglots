@@ -86,6 +86,7 @@ const COMMANDS = {
   startGlossaryEditor: true,
   openInBrowser: true,
   stopOwnRuns: true,
+  liveRunCount: true,
   checkProvider: true,
   sendReport: true,
 } satisfies Record<keyof TuiCommands, true>

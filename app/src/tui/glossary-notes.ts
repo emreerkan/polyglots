@@ -1,4 +1,4 @@
-import { removedEditLine, syncedLine } from '../commands/glossary-sync.js'
+import { removedEditLine, syncedLine, type GlossaryPreview } from '../commands/glossary-sync.js'
 import type { StaleGlossary } from '../glossary/freshness.js'
 import { errorMessage, type TuiCommands } from './commands.js'
 
@@ -27,7 +27,20 @@ export interface GlossaryNote {
  */
 export async function syncGlossaryNote(commands: Pick<TuiCommands, 'previewGlossarySync' | 'applyGlossarySync'>, stale: StaleGlossary): Promise<GlossaryNote> {
   try {
-    const preview = await commands.previewGlossarySync({ locale: stale.locale })
+    return applyGlossaryNote(commands, stale, await commands.previewGlossarySync({ locale: stale.locale }))
+  } catch (err) {
+    return { stale, state: 'failed', error: errorMessage(err) }
+  }
+}
+
+/**
+ * Writes a preview already taken and answers with the note that says so. The
+ * automatic sync's second half: it has looked at the preview to decide, and a
+ * second fetch to write would be a second answer from wp.org, which could
+ * remove an edit the first one did not name. Never rejects, as above.
+ */
+export function applyGlossaryNote(commands: Pick<TuiCommands, 'applyGlossarySync'>, stale: StaleGlossary, preview: GlossaryPreview): GlossaryNote {
+  try {
     const result = commands.applyGlossarySync(preview)
     return {
       stale,

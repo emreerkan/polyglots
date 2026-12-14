@@ -13,6 +13,7 @@ Entries say what changed. For why and how, read the commit.
 ### Added
 
 - The app's home lists each glossary that changed on translate.wordpress.org; `g` syncs it.
+- An Interface setting syncs a changed glossary by itself when no run is going and no local edit would be removed.
 
 ## [1.8.0] - 2026-12-13
 

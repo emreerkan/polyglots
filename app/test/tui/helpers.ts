@@ -434,6 +434,7 @@ export function fakeCommands(overrides: Partial<TuiCommands> = {}): TuiCommands 
       return { url: 'http://127.0.0.1:4555/g10ss/', port: 4555, done, close: vi.fn(async () => finish()) }
     }),
     stopOwnRuns: vi.fn(() => 0),
+    liveRunCount: vi.fn(() => 0),
     openInBrowser: vi.fn(async () => true),
     // Never the real agy: unknown, which changes nothing on screen and never
     // stops a run, so a test that does not care sees the app as before.

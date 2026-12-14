@@ -46,6 +46,7 @@ import { Wizard } from './screens/Wizard.js'
 import { laterVersion, WHATS_NEW, whatsNewFor } from './whats-new.js'
 import { stillStale, type StaleGlossary } from '../glossary/freshness.js'
 import { syncGlossaryNote, type GlossaryNote } from './glossary-notes.js'
+import { autoSyncGlossaryNote } from './glossary-autosync.js'
 import { VERSION } from '../version.js'
 
 export type { GlossaryNote } from './glossary-notes.js'
@@ -316,6 +317,44 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
     put(done)
     if (done.state === 'done') refreshGlossary()
   }
+
+  // The automatic sync, with Sync a changed glossary by itself on. One try per
+  // locale per session, a refusal and a failure included: a refusal stands
+  // until something a person does changes it, and that person is at home
+  // with g; a failure retried by itself would hammer wp.org from a screen
+  // nobody is watching. The setting is read from the file, not from tuiState,
+  // because Interface settings writes it there and home is drawn again on
+  // the way back, which is when a newly turned-on setting should take effect.
+  //
+  // Not started, and not counted as tried, while the app is busy or a sync
+  // from g is in flight: both end with a render that runs this again. The
+  // busy check covers what jobs.db cannot see, such as the Sync glossary
+  // screen's own sync or a memory import.
+  const autoTried = useRef(new Set<string>())
+  const [autoTurn, setAutoTurn] = useState(0)
+  useEffect(() => {
+    if (busy || syncingGlossary.current.size > 0) return
+    if (!tryOr(() => commands.loadTuiState().settings.autoSyncGlossary, false)) return
+    const note = shownNotes.find((n) => n.state === 'stale' && !autoTried.current.has(n.stale.locale))
+    if (note === undefined) return
+    const { stale } = note
+    autoTried.current.add(stale.locale)
+    // Held in the same ref as g, so a press while the preview downloads does
+    // not start a second sync of the same locale.
+    syncingGlossary.current.add(stale.locale)
+    void autoSyncGlossaryNote(commands, stale).then((done) => {
+      syncingGlossary.current.delete(stale.locale)
+      if (done === undefined) {
+        // Asked rather than synced: the line stays as it was, so no note
+        // changes, and this turn is what runs the effect again for the next
+        // locale in line.
+        setAutoTurn((t) => t + 1)
+        return
+      }
+      setGlossaryNotes((notes) => notes.map((n) => (n.stale.locale === done.stale.locale ? done : n)))
+      if (done.state === 'done') refreshGlossary()
+    })
+  }, [shownNotes, busy, autoTurn])
 
   // The memory step, counted the same way: rows for the slug, read when the
   // glossary is. Rows answer it outright. Without them, whether polyglots-data

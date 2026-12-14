@@ -110,6 +110,11 @@ const SETTINGS: Setting[] = [
     label: 'Print the last output path after quitting',
     note: 'The app draws on its own screen, which the terminal throws away on exit. This leaves one line behind naming the file the last run wrote.',
   },
+  {
+    key: 'autoSyncGlossary',
+    label: 'Sync a changed glossary by itself',
+    note: 'Only when wp.org says it changed, no run is going, and no local edit would be removed. Otherwise home asks.',
+  },
 ]
 
 export function Interface({ onBack }: { onBack: () => void }) {

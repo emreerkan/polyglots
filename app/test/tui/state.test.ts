@@ -92,3 +92,12 @@ describe('recent locales', () => {
     expect(parseTuiState('{}').recentLocales).toEqual([])
   })
 })
+
+describe('autoSyncGlossary', () => {
+  it('defaults to false and reads a stored true', () => {
+    expect(DEFAULT_TUI_STATE.settings.autoSyncGlossary).toBe(false)
+    expect(parseTuiState(JSON.stringify({})).settings.autoSyncGlossary).toBe(false)
+    expect(parseTuiState(JSON.stringify({ settings: { autoSyncGlossary: 'yes' } })).settings.autoSyncGlossary).toBe(false)
+    expect(parseTuiState(JSON.stringify({ settings: { autoSyncGlossary: true } })).settings.autoSyncGlossary).toBe(true)
+  })
+})

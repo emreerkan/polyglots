@@ -208,7 +208,7 @@ describe('runTui', () => {
 
   it('names the last output after quitting, unless that is switched off', async () => {
     const run = async (exitSummary: boolean) => {
-      const commands = fakeCommands({ ...memoryTuiState({ ...DEFAULT_TUI_STATE, wizard: { ...DEFAULT_TUI_STATE.wizard, dismissed: true }, settings: { exitSummary } }) })
+      const commands = fakeCommands({ ...memoryTuiState({ ...DEFAULT_TUI_STATE, wizard: { ...DEFAULT_TUI_STATE.wizard, dismissed: true }, settings: { ...DEFAULT_TUI_STATE.settings, exitSummary } }) })
       const { stdin, stdout, done, lastFrame } = start(commands)
       await openTranslateAndStart(stdin, lastFrame)
       await waitForText(lastFrame, /Done\./)
