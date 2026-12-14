@@ -1,9 +1,11 @@
 import { usableProviders, type AgentStatus } from '../agent/discover.js'
 import type { SyncGlossaryResult } from '../commands/glossary-sync.js'
-import type { TmFetchPlan } from '../commands/tm-fetch.js'
+import { planRulesFetch, writeRulesFetch } from '../commands/rules-fetch.js'
+import { formatBytes, planTmFetch, runTmFetch, type TmFetchPlan } from '../commands/tm-fetch.js'
 import type { DataClient } from '../data/download.js'
-import { glossaryCount } from '../tui/setup.js'
-import { SETUP_STEPS, type SetupStep, type TuiState } from '../tui/state.js'
+import type { Manifest } from '../data/manifest.js'
+import { glossaryCount, hasLocaleRules, memoryCount, rulesMaintained, tmListed } from '../tui/setup.js'
+import { localeWizard, recordStep, SETUP_STEPS, type SetupStep, type TuiState } from '../tui/state.js'
 import type { Locale, PolyglotsConfig, ReviewProvider, Secrets } from '../types.js'
 
 // The TUI wizard's work, for someone with no terminal: an agent following the
@@ -84,10 +86,19 @@ export async function runSetup(opts: SetupOptions, deps: SetupDeps): Promise<Set
   outcomes.provider = await providerStep(opts, deps)
   outcomes.keys = keysStep(deps)
   outcomes.glossary = await glossaryStep(locale, deps)
-  outcomes.memory = { state: 'unknown', detail: '' }
-  outcomes.rules = { state: 'unknown', detail: '' }
+
+  // One manifest read for both steps, handed to the fetch planners through a
+  // client that answers from it, so a slow or failing data host costs one
+  // wait and one error rather than two.
+  const manifest = deps.dataClient.manifest()
+  manifest.catch(() => undefined)
+  const client: DataClient = { ...deps.dataClient, manifest: () => manifest }
+  const state = deps.loadTuiState()
+  outcomes.memory = await memoryStep(locale, client, manifest, state, deps)
+  outcomes.rules = await rulesStep(locale, client, manifest)
 
   const steps = SETUP_STEPS.map((step) => ({ step, required: REQUIRED.includes(step), ...outcomes[step] }))
+  record(locale, steps, state, deps)
   return {
     locale,
     ...(otherDefault === undefined ? {} : { defaultLocale: otherDefault }),
@@ -150,4 +161,71 @@ async function glossaryStep(locale: Locale, deps: SetupDeps): Promise<Outcome> {
   } catch (e) {
     return { state: 'missing', detail: message(e), fix: `polyglots glossary sync --locale ${locale}` }
   }
+}
+
+async function memoryStep(locale: Locale, client: DataClient, manifest: Promise<Manifest>, state: TuiState, deps: SetupDeps): Promise<Outcome> {
+  const rows = memoryCount(locale)
+  if (rows !== undefined && rows > 0) return { state: 'done', detail: `${rows.toLocaleString('en-US')} strings held` }
+  // A no in an earlier run, here or in the app's wizard, stands: asking again
+  // at every run would make the question the price of running setup at all.
+  if (localeWizard(state, locale).skipped.includes('memory')) {
+    return { state: 'skipped', detail: 'declined earlier', fix: `polyglots tm fetch ${locale}` }
+  }
+  let listed: boolean
+  try {
+    listed = tmListed(await manifest, locale)
+  } catch (e) {
+    return { state: 'unknown', detail: `polyglots-data could not be read: ${message(e)}` }
+  }
+  if (!listed) return { state: 'done', detail: `polyglots-data has no memory for ${locale}` }
+  const fix = `polyglots tm fetch ${locale} --yes`
+  try {
+    const plan = await planTmFetch(locale, client)
+    for (const line of plan.summary) deps.progress(line)
+    const answer = await deps.confirmMemory(plan)
+    if (answer === false) return { state: 'skipped', detail: 'declined', fix: `polyglots tm fetch ${locale}` }
+    if (answer === undefined) return { state: 'missing', detail: `${formatBytes(plan.entry.bytes)} to download; pass --yes to fetch it`, fix }
+    const result = await runTmFetch(plan, client, {
+      onProgress: (e) =>
+        deps.progress(e.phase === 'downloading' ? `Downloading ${formatBytes(plan.entry.bytes)}` : `Imported ${e.done.toLocaleString('en-US')} of ${e.total.toLocaleString('en-US')}`),
+    })
+    return { state: 'done', detail: `${result.added.toLocaleString('en-US')} strings imported (${formatBytes(plan.entry.bytes)})` }
+  } catch (e) {
+    return { state: 'missing', detail: message(e), fix }
+  }
+}
+
+async function rulesStep(locale: Locale, client: DataClient, manifest: Promise<Manifest>): Promise<Outcome> {
+  // The person's own file, valid or not, is never replaced by setup: rules
+  // fetch asks before it replaces one, and setup has nobody to ask.
+  if (hasLocaleRules(locale)) return { state: 'done', detail: 'locale rules file in place' }
+  let maintained: boolean
+  try {
+    maintained = rulesMaintained(await manifest, locale)
+  } catch (e) {
+    return { state: 'unknown', detail: `polyglots-data could not be read: ${message(e)}` }
+  }
+  if (!maintained) return { state: 'missing', detail: `no maintained rules for ${locale}; the built-in checks still run` }
+  try {
+    const plan = await planRulesFetch(locale, client)
+    // Anything but new means a file appeared since the check above; it is
+    // kept, for the same reason.
+    if (plan.state !== 'new') return { state: 'done', detail: 'locale rules file in place' }
+    await writeRulesFetch(plan)
+    return { state: 'done', detail: `wrote ${plan.path}` }
+  } catch (e) {
+    return { state: 'missing', detail: message(e), fix: `polyglots rules fetch ${locale}` }
+  }
+}
+
+// What setup settled goes into tui.json as the wizard would record it, so the
+// app does not reopen its wizard for work that is done. Written only when it
+// changes, so a run that found everything in place leaves the file alone.
+function record(locale: Locale, steps: SetupStepResult[], state: TuiState, deps: SetupDeps): void {
+  let next = state
+  for (const s of steps) {
+    if (s.state === 'done') next = recordStep(next, locale, 'confirmed', s.step)
+    else if (s.state === 'skipped' && s.step === 'memory') next = recordStep(next, locale, 'skipped', s.step)
+  }
+  if (JSON.stringify(next) !== JSON.stringify(state)) deps.saveTuiState(next)
 }

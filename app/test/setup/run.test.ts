@@ -1,4 +1,15 @@
-import { describe, expect, it, vi } from 'vitest'
+import { createHash } from 'node:crypto'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { download } from '../../src/data/download.js'
+import { dbFile } from '../../src/paths.js'
+import { localeRulesFile } from '../../src/rules/load.js'
+import { openDb } from '../../src/storage/db.js'
+import { memoryCount } from '../../src/tui/setup.js'
+import { localeWizard } from '../../src/tui/state.js'
+import { bytes, serve, type TestServer } from '../data/server.js'
 import { DEFAULT_CONFIG } from '../../src/config.js'
 import { parseManifest } from '../../src/data/manifest.js'
 import type { AgentStatus } from '../../src/agent/discover.js'
@@ -152,5 +163,185 @@ describe('runSetup: keys', () => {
     expect(s).toMatchObject({ state: 'missing', required: false, fix: 'polyglots config set-key DEEPL_API_KEY' })
     expect(s.detail).toContain('translate')
     expect(report.ready).toBe(true)
+  })
+})
+
+// The data steps against a local server and the real download, as the
+// tm fetch and rules fetch tests do, so a test can say both what landed and
+// that nothing was fetched when nothing should have been.
+describe('runSetup: glossary, memory and rules', () => {
+  const fixtures = fileURLToPath(new URL('../fixtures/', import.meta.url))
+  let server: TestServer
+  let rulesText: Buffer
+  let manifestJson: { schema: number; generated: string; tm: Record<string, unknown>[]; rules: Record<string, unknown>[] }
+
+  beforeEach(async () => {
+    const gz = await readFile(join(fixtures, 'data', 'tr_TR.tmx.gz'))
+    rulesText = await readFile(join(fixtures, 'locale', 'tr_TR.yaml'))
+    server = await serve({ '/tr_TR.tmx.gz': bytes(gz), '/tr.yaml': bytes(rulesText) })
+    manifestJson = JSON.parse(await readFile(join(fixtures, 'data', 'index.json'), 'utf8'))
+    manifestJson.tm[0]!.url = server.url('/tr_TR.tmx.gz')
+    manifestJson.rules = [
+      {
+        locale: 'tr_TR',
+        slug: 'tr',
+        url: server.url('/tr.yaml'),
+        sha512: createHash('sha512').update(rulesText).digest('hex'),
+        schema: 2,
+        minPolyglots: '0.1.0',
+        status: 'maintained',
+        maintainers: ['emreerkan'],
+      },
+    ]
+  })
+
+  afterEach(async () => {
+    await server.close()
+  })
+
+  function dataDeps(over: { confirm?: boolean | undefined; manifest?: () => Promise<unknown>; sync?: () => Promise<unknown> } = {}) {
+    const { d } = deps({ config: { defaultLocale: 'tr' } })
+    const client = {
+      manifest: vi.fn(over.manifest ?? (async () => parseManifest(manifestJson))),
+      download: vi.fn(download),
+    }
+    return {
+      ...d,
+      dataClient: client as unknown as DataClient,
+      confirmMemory: vi.fn(async () => ('confirm' in over ? over.confirm : true)),
+      // The default sync writes a row, as the real one does, so a second run
+      // finds the glossary held.
+      syncGlossary: vi.fn(
+        over.sync ??
+          (async () => {
+            seedGlossary()
+            return { entries: 1, kept: 0, removed: [] }
+          }),
+      ) as unknown as SetupDeps['syncGlossary'] & ReturnType<typeof vi.fn>,
+      client,
+    }
+  }
+
+  const seedGlossary = () => {
+    const db = openDb(dbFile())
+    try {
+      db.prepare("INSERT INTO glossary (locale, source_term, translation, updated_at) VALUES ('tr', 'post', 'yazı', '2026-12-14')").run()
+    } finally {
+      db.close()
+    }
+  }
+
+  it('glossary held: no sync', async () => {
+    seedGlossary()
+    const d = dataDeps()
+    const report = await runSetup({ locale: 'tr', yes: true }, d)
+    expect(d.syncGlossary).not.toHaveBeenCalled()
+    expect(step(report.steps, 'glossary').state).toBe('done')
+  })
+
+  it('glossary sync fails', async () => {
+    const d = dataDeps({ sync: async () => Promise.reject(new Error('offline')) })
+    const report = await runSetup({ locale: 'tr', yes: true }, d)
+    expect(step(report.steps, 'glossary')).toMatchObject({ state: 'missing', required: true, detail: 'offline', fix: 'polyglots glossary sync --locale tr' })
+    expect(report.ready).toBe(false)
+  })
+
+  it('memory fetched when confirmed', async () => {
+    const d = dataDeps({ confirm: true })
+    const report = await runSetup({ locale: 'tr', yes: true }, d)
+    expect(step(report.steps, 'memory').state).toBe('done')
+    expect(memoryCount('tr')).toBeGreaterThan(0)
+    expect(d.progress).toHaveBeenCalled()
+  })
+
+  it('memory declined is skipped and recorded', async () => {
+    const d = dataDeps({ confirm: false })
+    const report = await runSetup({ locale: 'tr', yes: false }, d)
+    expect(step(report.steps, 'memory').state).toBe('skipped')
+    expect(localeWizard(d.loadTuiState(), 'tr').skipped).toContain('memory')
+    expect(memoryCount('tr') ?? 0).toBe(0)
+  })
+
+  it('memory cannot ask: missing with the fix', async () => {
+    const d = dataDeps({ confirm: undefined })
+    const report = await runSetup({ locale: 'tr', yes: false }, d)
+    expect(step(report.steps, 'memory')).toMatchObject({ state: 'missing', required: false, fix: 'polyglots tm fetch tr --yes' })
+    expect(d.client.download).not.toHaveBeenCalledWith(expect.stringContaining('tmx'), expect.anything())
+  })
+
+  it('memory skipped earlier is not asked again', async () => {
+    const d = dataDeps({ confirm: false })
+    await runSetup({ locale: 'tr', yes: false }, d)
+    d.confirmMemory.mockClear()
+    const report = await runSetup({ locale: 'tr', yes: false }, d)
+    expect(d.confirmMemory).not.toHaveBeenCalled()
+    expect(step(report.steps, 'memory').state).toBe('skipped')
+  })
+
+  it('offline manifest leaves memory and rules unknown and still ready', async () => {
+    seedGlossary()
+    const d = dataDeps({ manifest: async () => Promise.reject(new Error('getaddrinfo ENOTFOUND')) })
+    const report = await runSetup({ locale: 'tr', yes: true }, d)
+    expect(step(report.steps, 'memory').state).toBe('unknown')
+    expect(step(report.steps, 'rules').state).toBe('unknown')
+    expect(step(report.steps, 'rules').detail).toContain('ENOTFOUND')
+    expect(report.ready).toBe(true)
+  })
+
+  it('reads the manifest once', async () => {
+    const d = dataDeps()
+    await runSetup({ locale: 'tr', yes: true }, d)
+    expect(d.client.manifest).toHaveBeenCalledTimes(1)
+  })
+
+  it('rules written when maintained', async () => {
+    const d = dataDeps()
+    const report = await runSetup({ locale: 'tr', yes: true }, d)
+    expect(step(report.steps, 'rules').state).toBe('done')
+    expect(await readFile(localeRulesFile('tr'))).toEqual(rulesText)
+  })
+
+  it('rules file kept', async () => {
+    const path = localeRulesFile('tr')
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, 'mine: true\n')
+    const d = dataDeps()
+    const report = await runSetup({ locale: 'tr', yes: true }, d)
+    expect(step(report.steps, 'rules').state).toBe('done')
+    expect(await readFile(path, 'utf8')).toBe('mine: true\n')
+    expect(d.client.download).not.toHaveBeenCalledWith(expect.stringContaining('tr.yaml'), expect.anything())
+  })
+
+  it('no maintained rules: missing, optional, no fix', async () => {
+    manifestJson.rules = []
+    const d = dataDeps()
+    const report = await runSetup({ locale: 'tr', yes: true }, d)
+    const s = step(report.steps, 'rules')
+    expect(s).toMatchObject({ state: 'missing', required: false })
+    expect(s.fix).toBeUndefined()
+    expect(s.detail).toContain('built-in checks still run')
+  })
+
+  it('records confirmed steps', async () => {
+    const d = dataDeps()
+    await runSetup({ locale: 'tr', yes: true }, d)
+    expect(localeWizard(d.loadTuiState(), 'tr').confirmed).toEqual(expect.arrayContaining(['glossary', 'memory', 'rules']))
+  })
+
+  it('second run does nothing', async () => {
+    const d = dataDeps()
+    await runSetup({ locale: 'tr', yes: true }, d)
+    d.syncGlossary.mockClear()
+    d.confirmMemory.mockClear()
+    d.client.download.mockClear()
+    d.saveTuiState.mockClear()
+    d.saveConfig.mockClear()
+    const report = await runSetup({ locale: 'tr', yes: true }, d)
+    expect(d.syncGlossary).not.toHaveBeenCalled()
+    expect(d.confirmMemory).not.toHaveBeenCalled()
+    expect(d.client.download).not.toHaveBeenCalled()
+    expect(d.saveTuiState).not.toHaveBeenCalled()
+    expect(d.saveConfig).not.toHaveBeenCalled()
+    expect(report.steps.every((s) => s.state === 'done' || s.step === 'keys')).toBe(true)
   })
 })
