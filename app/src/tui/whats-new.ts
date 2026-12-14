@@ -14,9 +14,9 @@ import { isNewer } from '../update/index.js'
 // there and noise here.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
   unreleased: [
-    'g syncs a changed glossary; auto in Interface',
+    'g on home syncs a glossary changed on wp.org',
     'The header names the locale: l to change',
-    'ctrl+d in the locale picker deletes a locale',
+    "Locale picker: ctrl+d deletes a locale's data",
   ],
   '1.7.0': ['Saved .po files keep long lines unwrapped'],
   '1.6.3': ['Fetch also gets fuzzy strings to review'],
