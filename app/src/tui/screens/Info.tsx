@@ -11,7 +11,7 @@ import { walk } from '../menu.js'
 import { tuiStateFile, type TuiState } from '../state.js'
 import { useGlyphs } from '../theme.js'
 
-// Help, About and the interface settings: the three screens that only show
+// Help, About and App settings: the three screens that only show
 // or toggle something, gathered so each stays a few lines.
 
 export const DOCS_HOME = 'https://ada.tools/polyglots/docs/'

@@ -78,7 +78,7 @@ and press `enter`.
 | `f` | Fetch from translate.wordpress.org | Downloads the waiting or untranslated strings for a list of projects, and can review or translate each file as it arrives. |
 | `s` | Review statistics | Serves your statistics page from this machine while the app runs, and can write a copy to keep. |
 | `o` | Tools | Split a large `.po` into parts, import translation memory from a file or fetch your locale's from polyglots-data, export it. |
-| `c` | Configuration | Glossary, locale rules, agents, local models, API keys, the setup wizard and interface settings. |
+| `c` | Configuration | Glossary, locale rules, agents, local models, API keys, the setup wizard and App settings. |
 | `h` | Help | Every screen and every key, on one page. |
 | `a` | About | The version, where polyglots keeps its files, and links. |
 
