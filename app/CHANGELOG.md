@@ -10,6 +10,8 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-15
+
 ### Fixed
 
 - `count-without-plural` no longer reports plural unit abbreviations such as `%d hrs` and `%d mins`.
