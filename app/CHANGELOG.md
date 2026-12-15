@@ -10,6 +10,10 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+### Security
+
+- The glossary check's cleanup of stale temporary files compares file names as text instead of a partly escaped pattern.
+
 ## [1.10.1] - 2026-12-15
 
 ### Fixed
