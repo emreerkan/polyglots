@@ -30,6 +30,11 @@ header, or name the domain:
 polyglots lint . --domain my-plugin
 ```
 
+WordPress core is the exception. Its strings carry no text domain, so a
+folder with `wp-includes/version.php` in it is linted whole: every string
+with no domain, without `wp-content`, whose plugins and themes are not core.
+`--domain` is not used there.
+
 Strings make-pot takes from the header itself (the name, description and
 URIs) are not checked: you cannot give them a context or a placeholder.
 

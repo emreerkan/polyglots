@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { findOnPath } from '../agent/discover.js'
@@ -183,6 +184,24 @@ export async function findWp(io: MakePotIo, notice: (line: string) => void, pin:
   return { cmd: php, args: [phar] }
 }
 
+// WordPress core, found the way core finds itself: wp-includes/version.php.
+// Core calls __() with no text domain, so make-pot's --domain cannot select
+// its strings: --domain=default kept 373 of the 8,027 in wp-includes, and with
+// no --domain make-pot takes the folder's name as the domain and kept 54.
+// Either way a lint of core checked a few hundred strings and read as a pass.
+// --ignore-domain takes them all, and wp-content is left out because the
+// plugins and themes in it are not core and carry domains of their own.
+// make-pot's own exclusions (vendor, node_modules, minified files) still apply.
+function isCore(dir: string): boolean {
+  return existsSync(join(dir, 'wp-includes', 'version.php'))
+}
+
+function coreArgs(opts: MakePotOptions): string[] {
+  const ignored = opts.domain === undefined ? '' : `; --domain ${opts.domain} is not used, since core's strings carry no domain`
+  opts.notice(`WordPress core: checking every string with no text domain, without wp-content${ignored}.`)
+  return ['--ignore-domain', '--exclude=wp-content']
+}
+
 // --skip-audit: make-pot's own audit warns about missing translators comments
 // and unordered placeholders, which the rules report too, in other words.
 export async function makePot(opts: MakePotOptions, io: MakePotIo = defaultIo(), pin: WpCliPin = WP_CLI): Promise<void> {
@@ -196,7 +215,7 @@ export async function makePot(opts: MakePotOptions, io: MakePotIo = defaultIo(),
     // stops at the first one it finds and would otherwise go on up into
     // os.tmpdir(), which on Linux is /tmp and anyone can write to.
     await writeFile(join(dirname(opts.out), 'wp-cli.yml'), '{}\n')
-    const domain = opts.domain === undefined ? [] : [`--domain=${opts.domain}`]
+    const domain = isCore(opts.dir) ? coreArgs(opts) : opts.domain === undefined ? [] : [`--domain=${opts.domain}`]
     result = await io.run(wp.cmd, [...wp.args, 'i18n', 'make-pot', opts.dir, opts.out, '--skip-audit', ...domain], {
       cwd: dirname(opts.out),
       source: opts.dir,

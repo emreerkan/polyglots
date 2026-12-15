@@ -14,6 +14,7 @@ Entries say what changed. For why and how, read the commit.
 
 - `count-without-plural` no longer reports plural unit abbreviations such as `%d hrs` and `%d mins`.
 - `count-without-plural` finds a count separated from its words by `&nbsp;` or HTML tags, as in `<strong>%d</strong> items`.
+- `lint` on a WordPress core folder checks all of core's strings, which carry no text domain, instead of a few hundred.
 
 ## [1.10.0] - 2026-12-14
 

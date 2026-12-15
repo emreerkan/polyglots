@@ -207,6 +207,30 @@ describe('the source folder and the text domain', () => {
     await makePot({ ...opts, domain: 'acme' }, fake, PIN)
     expect(fake.runs[0]![1]).toEqual([...MAKE_POT_ARGS(opts), '--domain=acme'])
   })
+
+  // Core calls __() with no domain, so --domain=default kept 373 of 8,027
+  // strings in wp-includes, and the folder name as the domain kept 54: a lint
+  // of core checked a few hundred strings and read as a pass.
+  describe('WordPress core', () => {
+    beforeEach(async () => {
+      await mkdir(join(opts.dir, 'wp-includes'), { recursive: true })
+      await writeFile(join(opts.dir, 'wp-includes', 'version.php'), "<?php\n$wp_version = '7.1.1';\n")
+    })
+
+    it('reads every string with no domain and leaves out wp-content', async () => {
+      const fake = io(withWp)
+      await makePot(opts, fake, PIN)
+      expect(fake.runs[0]![1]).toEqual([...MAKE_POT_ARGS(opts), '--ignore-domain', '--exclude=wp-content'])
+      expect(opts.notices.join('\n')).toContain('WordPress core')
+    })
+
+    it('does the same when a domain is given, and says it is not used', async () => {
+      const fake = io(withWp)
+      await makePot({ ...opts, domain: 'default' }, fake, PIN)
+      expect(fake.runs[0]![1]).toEqual([...MAKE_POT_ARGS(opts), '--ignore-domain', '--exclude=wp-content'])
+      expect(opts.notices.join('\n')).toContain('--domain')
+    })
+  })
 })
 
 // m4: a stalled download must not hang a CI job.
