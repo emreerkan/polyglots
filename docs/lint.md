@@ -225,8 +225,10 @@ forms where they need three or more.
 Found: `%d`, `%u` or `%1$d` followed by a word, at the start of the string,
 after punctuation, or after a word that leads into a count, such as `of`,
 `than`, `have` or a verb ending in -ed or -ing (`Removed %d files`,
-`Displaying %d themes`). A `%s` is not read as a number, even when it holds
-one, because most `%s` are names.
+`Displaying %d themes`). A `&nbsp;` or HTML tags between the number and its
+words count as a space, so `%d&nbsp;items` and `<strong>%d</strong> items`
+are found. A `%s` is not read as a number, even when it holds one, because
+most `%s` are names.
 
 Not found:
 

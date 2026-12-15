@@ -233,7 +233,7 @@ describe('count-without-plural', () => {
   const counts = (msgid: string, extra: Partial<TranslationUnit> = {}): boolean =>
     fires('count-without-plural', unit(msgid, { comments: noted, ...extra }))
   it('fires on a number followed by the words it counts', () => {
-    for (const text of ['%d items selected', '%d selected', '%d error', '%d Search Results Found', '%d WordPress Update', '(%d payments)', '%1$d / %2$d points']) {
+    for (const text of ['%d items selected', '%d selected', '%d error', '%d Search Results Found', '%d WordPress Update', '(%d payments)', '%1$d / %2$d points', '%d&nbsp;items', '%d&#160;items', '<strong>%d</strong> items', '<span class="count">%d</span> comments', 'Displaying <b>%d</b> themes']) {
       expect(counts(text), text).toBe(true)
     }
   })
@@ -254,12 +254,12 @@ describe('count-without-plural', () => {
     }
   })
   it('passes ids', () => {
-    for (const text of ['#%d', '#%d (no title)', 'Email #%1$d to user #%2$d triggered by %3$s', 'ID %d does not exist', 'Comment %d does not exist', 'Customer %d created successfully', 'No. %d selected']) {
+    for (const text of ['#%d', '#%d (no title)', 'Email #%1$d to user #%2$d triggered by %3$s', 'ID %d does not exist', 'Comment %d does not exist', 'Customer %d created successfully', 'No. %d selected', 'Comment <code>%d</code> was not found', 'ID&nbsp;%d not found', '#<strong>%d</strong>']) {
       expect(counts(text), text).toBe(false)
     }
   })
   it('passes positions and ranges', () => {
-    for (const text of ['Step %d settings', 'Page %1$d of %2$d', '%1$d of %2$d', 'Item %1$d of %2$d', '%1$d out of 5', 'Use %1$d to %2$d', '%1$d x %2$d', 'Must be %d or more.']) {
+    for (const text of ['Step %d settings', 'Page %1$d of %2$d', '%1$d of %2$d', 'Item %1$d of %2$d', '%1$d out of 5', 'Use %1$d to %2$d', '%1$d x %2$d', 'Must be %d or more.', 'Step <strong>%d</strong> settings', 'Page&nbsp;%1$d of %2$d', '<b>%d</b>']) {
       expect(counts(text), text).toBe(false)
     }
   })

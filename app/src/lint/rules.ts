@@ -126,6 +126,18 @@ const LEADS_INTO_COUNT = new Set([
   'has', 'had', 'is', 'are', 'was', 'were', 'be', 'been', 'now', 'show', 'hide', 'select', 'remove', 'delete', 'sync',
 ])
 
+// What can stand between a number and its words without changing which word
+// is counted: whitespace, a non-breaking space written as an entity (WordPress
+// strings use it to keep a number on the line of its noun), and markup, as in
+// "<strong>%d</strong> items". Skipped on both sides of the number, since
+// skipping it only after would lose the word before: "Step <b>%d</b> settings"
+// would read as a count at the start of a string and be reported, where
+// "Step %d settings" is not.
+const HTML_TAG = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/i
+const GAP = String.raw`(?:\s|&nbsp;|&#160;|${HTML_TAG.source})`
+const COUNTED_AFTER = new RegExp(String.raw`^${GAP}+(\p{L}+)`, 'iu')
+const GAP_BEFORE = new RegExp(String.raw`${GAP}+$`, 'iu')
+
 function countsWithoutPlural(text: string): boolean {
   // %% first, so "%d%%" is a percentage and "%%d" is not a placeholder.
   const masked = text.replaceAll('%%', '\0\0')
@@ -135,9 +147,9 @@ function countsWithoutPlural(text: string): boolean {
     // would flag "%s settings" where %s is a plugin's name, and most %s are
     // names.
     if (!/[du]$/.test(m[0])) continue
-    const counted = /^\s+(\p{L}+)/u.exec(masked.slice(m.index + m[0].length))?.[1]?.toLowerCase()
+    const counted = COUNTED_AFTER.exec(masked.slice(m.index + m[0].length))?.[1]?.toLowerCase()
     if (counted === undefined || NOT_COUNTED.has(counted) || UNITS.has(counted)) continue
-    const before = masked.slice(0, m.index).trimEnd()
+    const before = masked.slice(0, m.index).replace(GAP_BEFORE, '')
     // An id ("#%d", "No. %d") or a year ("© %d", "Copyright %d").
     if (/(?:#|№|\bno\.|©|&copy;|\bcopyright)$/i.test(before)) continue
     // A placeholder before the number ("%1$s %2$d") is not a word.
@@ -149,7 +161,6 @@ function countsWithoutPlural(text: string): boolean {
 
 const referenceFile = (ref: string): string => ref.replace(/:\d+$/, '')
 
-const HTML_TAG = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/i
 const URL = /https?:\/\//i
 // A string that is only a URL is translated on purpose, so a locale can link
 // to its own site, and it has no markup around it for a translation to break.

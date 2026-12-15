@@ -13,6 +13,7 @@ Entries say what changed. For why and how, read the commit.
 ### Fixed
 
 - `count-without-plural` no longer reports plural unit abbreviations such as `%d hrs` and `%d mins`.
+- `count-without-plural` finds a count separated from its words by `&nbsp;` or HTML tags, as in `<strong>%d</strong> items`.
 
 ## [1.10.0] - 2026-12-14
 
