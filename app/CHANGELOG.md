@@ -10,6 +10,10 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+### Added
+
+- The `control` rule also checks a token whose translator comment lists the values it may take, such as core's `dmy` date order.
+
 ### Security
 
 - The glossary check's cleanup of stale temporary files compares file names as text instead of a partly escaped pattern.

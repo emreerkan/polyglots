@@ -37,6 +37,7 @@ const SUBSET = unit(
   "translators: To add an additional Open Sans character subset specific to your language, translate this to 'greek', 'cyrillic' or 'vietnamese'. Do not translate into your own language.",
 )
 const DIRECTION = unit('ltr', 'text direction', "translators: 'rtl' or 'ltr'. This sets the text direction for WordPress.")
+const DATE_ORDER = unit('dmy', 'date order', "translators: Order of day, month, and year. Available formats are 'dmy', 'mdy', and 'ymd'.")
 const LANG = unit(
   'html_lang_attribute',
   undefined,
@@ -56,6 +57,9 @@ describe('controlSpec', () => {
     ['word count type', WORD_COUNT, ['words', 'characters_excluding_spaces', 'characters_including_spaces']],
     ['font subset', SUBSET, ['no-subset', 'greek', 'cyrillic', 'vietnamese']],
     ['text direction', DIRECTION, ['ltr', 'rtl']],
+    // No "do not translate" anywhere: the comment listing the values, beside a
+    // context, is what says the code reads it.
+    ['date order', DATE_ORDER, ['dmy', 'mdy', 'ymd']],
   ])('reads %s as a switch with its allowed values', (_, u, allowed) => {
     expect(controlSpec(u)?.allowed).toEqual(allowed)
   })
@@ -82,6 +86,24 @@ describe('controlSpec', () => {
     ).toBeUndefined()
   })
 
+  // A keyword is a word to translate, and core gives it a context but no list.
+  it('leaves a token with a context but no listed values alone', () => {
+    expect(controlSpec(unit('rocket', 'emoji reaction'))).toBeUndefined()
+    expect(controlSpec(unit('random', 'random content permalink base', "translators: Default base for random content URLs, such as example.com/random/."))).toBeUndefined()
+  })
+
+  // One quoted value is an example, not a choice between values.
+  it('wants the source and another value quoted before it reads a list', () => {
+    expect(controlSpec(unit('archive', 'block keyword', "translators: As in 'archive' of posts."))).toBeUndefined()
+    expect(controlSpec(unit('dmy', 'date order', "translators: Use 'mdy' or 'ymd' here."))).toBeUndefined()
+  })
+
+  // Without a context nothing says the string is one of a kind, and a comment
+  // quoting alternatives can belong to ordinary text.
+  it('does not read a listed comment as a setting without a context', () => {
+    expect(controlSpec(unit('dmy', undefined, "translators: Available formats are 'dmy', 'mdy', and 'ymd'."))).toBeUndefined()
+  })
+
   it('leaves an ordinary string alone', () => {
     expect(controlSpec(unit('Settings', undefined))).toBeUndefined()
   })
@@ -103,6 +125,13 @@ describe('the control rule', () => {
   it('accepts an allowed value and silences every other rule', () => {
     expect(runRules({ ...OPEN_SANS, msgstr: ['on'], fuzzy: false }, ctxFor(OPEN_SANS))).toEqual([])
     expect(runRules({ ...DIRECTION, msgstr: ['ltr'], fuzzy: false }, ctxFor(DIRECTION))).toEqual([])
+  })
+
+  // The tr_TR case the 2026-12-15 Make/Polyglots proposal reported.
+  it('condemns a date order translated as a word', () => {
+    const f = runRules({ ...DATE_ORDER, msgstr: ['gay'], fuzzy: false }, ctxFor(DATE_ORDER))
+    expect(f).toEqual([{ rule: 'control', severity: 'error', message: expect.stringMatching(/"dmy", "mdy" or "ymd"/) }])
+    expect(runRules({ ...DATE_ORDER, msgstr: ['dmy'], fuzzy: false }, ctxFor(DATE_ORDER))).toEqual([])
   })
 
   it('does not judge the value of a free-form setting', () => {

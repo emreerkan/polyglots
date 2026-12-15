@@ -84,7 +84,7 @@ Entries with no translation are skipped and counted as "not submitted".
 | `glossary` | a glossary term the translation does not use, in any of the wordings its row lists |
 | `inconsistent` | one source translated several ways in the same file |
 | `tm-conflict` | a wording that differs from the one your memory approved |
-| `control` | a setting the code reads, such as `on` or `ltr`, that was translated |
+| `control` | a setting the code reads, such as `on`, `ltr` or the date order `dmy`, that was translated. Also any token with a context whose translator comment lists the values it may take |
 | `date-format` | a PHP date format such as `F j, Y` that prints a wrong date: a letter PHP does not know (`J` for `Y`), a lost year, month, day, hour or minute, 12-hour time without am/pm, or a space after a time colon. A lost second or weekday is a hint. With a [`dateTime`](locale-rules.md) in the rules file, it also points out 12-hour time, the wrong date order and copied English formats |
 | `name-order` | a full name such as `%1$s %2$s` kept in the English order where the rules file's [`names`](locale-rules.md) says the language writes the family name first. Only when a translator comment or the context says which placeholder is which name. A hint |
 | `fix-suspect` | a finding in the model's own fix that the submitted text did not have |
