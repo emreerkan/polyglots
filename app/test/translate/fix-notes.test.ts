@@ -83,3 +83,14 @@ describe('the notes of the fixes a draft checker made', () => {
     expect(again.notes).toBeUndefined()
   })
 })
+
+// A model draft or a memory suggestion can carry what a contributor's text did.
+describe('invisible characters in a draft', () => {
+  it('removes them before the draft is written, without a note', () => {
+    const u = unit('Resize from top-right corner')
+    const out = checkerFor(u).finalize(u, { key: u.key, text: ['Sağ üst köşeden yeniden boyutlandır\u2060'], fuzzy: false, reason: '' })
+    expect(out.text).toEqual(['Sağ üst köşeden yeniden boyutlandır'])
+    expect(out.fuzzy).toBe(false)
+    expect(out.notes).toBeUndefined()
+  })
+})

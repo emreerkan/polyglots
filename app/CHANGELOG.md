@@ -12,7 +12,12 @@ Entries say what changed. For why and how, read the commit.
 
 ### Added
 
+- Reviews and translate drafts remove invisible characters the source does not have, such as U+200E, U+2060, U+200B and U+FEFF, and keep the ones the locale's script uses. The new `invisible` rule reports any that remain.
 - The `control` rule also checks a token whose translator comment lists the values it may take, such as core's `dmy` date order.
+
+### Changed
+
+- Every locale is re-reviewed once: the new universal rule moves the review configuration hash.
 
 ### Security
 

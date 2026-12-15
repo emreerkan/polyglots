@@ -74,7 +74,7 @@ describe('a screen taller than the body', () => {
 
   it('scrolls to keep the row in focus visible, and back', async () => {
     const { lastFrame, stdin } = await openRuleList()
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 16; i++) {
       stdin.write(keys.down)
       await tick()
     }
@@ -82,7 +82,7 @@ describe('a screen taller than the body', () => {
     expect(lines(lastFrame()).length).toBeLessThanOrEqual(24)
     expect(flat(lastFrame())).toMatch(/↑ \d+ more/)
     expect(flat(lastFrame())).toContain('? help')
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 16; i++) {
       stdin.write(keys.up)
       await tick()
     }
@@ -98,7 +98,7 @@ describe('a screen taller than the body', () => {
 
   it('starts the next screen at its top', async () => {
     const { lastFrame, stdin } = await openRuleList()
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 16; i++) {
       stdin.write(keys.down)
       await tick()
     }
@@ -114,7 +114,7 @@ describe('a screen taller than the body', () => {
   // the offset must survive that, or the row in focus comes back out of view.
   it('keeps the row in focus in view across the help overlay and a resize below the minimum', async () => {
     const view = await openRuleList()
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 16; i++) {
       view.stdin.write(keys.down)
       await tick()
     }

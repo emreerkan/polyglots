@@ -16,7 +16,7 @@ import { runRules, type RuleContext } from './rules/index.js'
 //
 // This list is part of the resume fingerprint, so adding to it correctly
 // refuses to resume a review that ran under the old set.
-export const REPAIRABLE_RULES = ['whitespace', 'escaping'] as const
+export const REPAIRABLE_RULES = ['whitespace', 'escaping', 'invisible'] as const
 
 const LEAD = /^\s*/
 const TRAIL = /\s*$/

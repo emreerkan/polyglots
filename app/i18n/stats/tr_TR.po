@@ -374,6 +374,14 @@ msgctxt "rule:whitespace:desc"
 msgid "Spaces or line breaks at the start or end differ from the source."
 msgstr "Baştaki ya da sondaki boşluklar veya satır sonları kaynaktan farklı."
 
+msgctxt "rule:invisible"
+msgid "Invisible character"
+msgstr "Görünmez karakter"
+
+msgctxt "rule:invisible:desc"
+msgid "The translation has an invisible character, such as a left-to-right mark, that the source does not have and the language does not use."
+msgstr "Çeviride, kaynakta olmayan ve dilin kullanmadığı, soldan sağa işareti gibi görünmez bir karakter var."
+
 msgctxt "rule:untranslated"
 msgid "Left in English"
 msgstr "İngilizce bırakılmış"

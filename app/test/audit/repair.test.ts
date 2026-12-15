@@ -57,7 +57,7 @@ describe('repairMechanically', () => {
   // Only rules whose correct output is computable qualify. punctuation is a
   // suspect the model is supposed to judge, so it is deliberately not here.
   it('names only the rules it can actually invert', () => {
-    expect([...REPAIRABLE_RULES]).toEqual(['whitespace', 'escaping'])
+    expect([...REPAIRABLE_RULES]).toEqual(['whitespace', 'escaping', 'invisible'])
   })
 })
 

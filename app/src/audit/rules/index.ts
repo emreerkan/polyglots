@@ -1,5 +1,6 @@
 import type { AuditEntry, Finding, GlossaryEntry, GlossaryMatchRow, Locale } from '../../types.js'
 import { controlFindings, controlSpec } from '../control.js'
+import { invisibleFindings } from '../invisible.js'
 import { localeDisplayName } from '../../wporg/locales.js'
 import { customFindings, skipFinding } from '../../rules/custom.js'
 import { loadLocaleRules } from '../../rules/load.js'
@@ -1185,6 +1186,7 @@ const RULES: Array<{ name: string; run: Rule }> = [
   { name: 'html', run: html },
   { name: 'plural-count', run: pluralCount },
   { name: 'whitespace', run: whitespace },
+  { name: 'invisible', run: (entry, ctx) => invisibleFindings(entry.msgid, entry.msgstr, ctx.locale, entry.msgidPlural) },
   { name: 'untranslated', run: untranslated },
   { name: 'escaping', run: escaping },
   { name: 'punctuation', run: punctuation },

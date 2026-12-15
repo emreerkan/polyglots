@@ -13,7 +13,10 @@ import { isNewer } from '../update/index.js'
 // flags, and a patch like "the entry table is no longer written" is right
 // there and noise here.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
-  unreleased: ['A translated “dmy” date order is an error now'],
+  unreleased: [
+    'Reviews remove invisible marks such as U+200E',
+    'A translated “dmy” date order is an error now',
+  ],
   '1.9.0': [
     'g on home syncs a glossary changed on wp.org',
     'The header names the locale: l to change',

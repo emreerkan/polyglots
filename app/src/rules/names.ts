@@ -10,6 +10,7 @@ export const BUILT_IN_RULES = [
   'html',
   'plural-count',
   'whitespace',
+  'invisible',
   'untranslated',
   'escaping',
   'punctuation',
@@ -36,6 +37,9 @@ export const UNIVERSAL_RULES: readonly string[] = [
   'html',
   'plural-count',
   'whitespace',
+  // Which invisible characters a script uses is a fact about the script, and
+  // the rule already knows it per locale, so it runs for every language.
+  'invisible',
   'untranslated',
   // How a .po line spells its string, which no language's orthography touches.
   'escaping',
@@ -98,6 +102,10 @@ const RULE_LABELS: Record<BuiltInRule | typeof CUSTOM_RULE | 'repaired', Label> 
   whitespace: {
     name: 'Leading or trailing space',
     description: 'Spaces or line breaks at the start or end differ from the source.',
+  },
+  invisible: {
+    name: 'Invisible character',
+    description: 'The translation has an invisible character, such as a left-to-right mark, that the source does not have and the language does not use.',
   },
   untranslated: { name: 'Left in English', description: 'The translation is identical to the English source.' },
   escaping: {

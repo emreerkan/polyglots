@@ -400,6 +400,16 @@ msgctxt "rule:whitespace:desc"
 msgid "Spaces or line breaks at the start or end differ from the source."
 msgstr ""
 
+#. The name of a check ("invisible") in the legend of "What gets flagged". Sentence case.
+msgctxt "rule:invisible"
+msgid "Invisible character"
+msgstr ""
+
+#. One line explaining the check "invisible", shown in a tooltip.
+msgctxt "rule:invisible:desc"
+msgid "The translation has an invisible character, such as a left-to-right mark, that the source does not have and the language does not use."
+msgstr ""
+
 #. The name of a check ("untranslated") in the legend of "What gets flagged". Sentence case.
 msgctxt "rule:untranslated"
 msgid "Left in English"

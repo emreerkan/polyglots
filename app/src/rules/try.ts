@@ -1,4 +1,5 @@
 import { stringify } from 'yaml'
+import { removeInvisible } from '../audit/invisible.js'
 import { repairMechanically } from '../audit/repair.js'
 import { buildRuleContext, runRules, type RuleContext } from '../audit/rules/index.js'
 import { builtInProfileFor, mergeProfile } from '../audit/rules/profiles.js'
@@ -41,7 +42,9 @@ export function tryRules(draft: RulesDraft, value: RulesValue, sample: TrySample
     properNouns: { always: nouns.always.map((n) => lower(n, locale)), dateOnly: nouns.dateOnly.map((n) => lower(n, locale)) },
     ...(rules.patterns.length > 0 ? { customPatterns: rules.patterns } : {}),
   }
-  const restored = repairMechanically(entry) ?? entry.msgstr
+  // The same order as a review, so the preview agrees with the run it previews.
+  const visible = removeInvisible(entry.msgid, entry.msgstr, locale)?.forms ?? entry.msgstr
+  const restored = repairMechanically({ ...entry, msgstr: visible }) ?? visible
   const fixed = applyFixPatterns({ msgid: entry.msgid, msgstr: restored }, rules.patterns, locale)?.forms ?? restored
   const findings = runRules({ ...entry, msgstr: fixed }, ctx)
   return fixed[0] !== sample.translation ? { findings, fixed: fixed[0]! } : { findings }

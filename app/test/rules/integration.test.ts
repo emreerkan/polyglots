@@ -75,13 +75,16 @@ const hashTr = () => configHash({ locale: 'tr', glossary: [], properNouns: [] })
 // model to pick the row whose part of speech fits. trGloss moved for a second
 // reason in the same change: the glossary fingerprint now hashes each row's
 // note, so a note edited locally prunes like any other glossary edit.
+// The four review hashes moved again when invisible joined the universal
+// rules. The translate hashes did not: the repair runs on drafts, but no
+// prompt changes.
 const BEFORE = {
-  trEmpty: '327a8dccb3c95b85',
-  trGloss: 'af4c8d36cf4c828b',
-  de: '1bfd5666d65c7c98',
+  trEmpty: '52121199e3d2efa7',
+  trGloss: '20d909f3aad4e266',
+  de: '97415d87b877a32a',
   deTranslate: '6f38d4d67fefd3ef',
   trTranslate: '54abd674cbadab17',
-  sv: '9a8e99334d67d787',
+  sv: 'cc11b20697e64fbf',
   svTranslate: 'c83d7df31412884b',
 }
 

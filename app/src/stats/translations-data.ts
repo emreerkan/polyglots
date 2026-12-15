@@ -246,6 +246,8 @@ export const STATS_TRANSLATIONS: readonly StatsLanguage[] = [
       "rule:plural-count:desc": "Çeviri, dilin sahip olduğundan farklı sayıda çoğul biçim dolduruyor.",
       "rule:whitespace": "Baştaki ya da sondaki boşluk",
       "rule:whitespace:desc": "Baştaki ya da sondaki boşluklar veya satır sonları kaynaktan farklı.",
+      "rule:invisible": "Görünmez karakter",
+      "rule:invisible:desc": "Çeviride, kaynakta olmayan ve dilin kullanmadığı, soldan sağa işareti gibi görünmez bir karakter var.",
       "rule:untranslated": "İngilizce bırakılmış",
       "rule:untranslated:desc": "Çeviri, İngilizce kaynakla aynı.",
       "rule:escaping": "Kaçışlı tırnaklar farklı",

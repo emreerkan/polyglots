@@ -32,6 +32,15 @@ describe('tryRules', () => {
     expect(r.findings).toContainEqual(expect.objectContaining({ rule: 'custom', message: '"önizleme" -> "ön izleme"' }))
   })
 
+  // The preview makes the same repairs as a review, so it shows what a run
+  // would leave rather than a finding the run would never report.
+  it('removes an invisible character, as a review does', () => {
+    const draft = openRulesDraft('tr')
+    const r = tryRules(draft, draft.value, { source: 'Settings', translation: 'Ayarlar\u2060' })
+    expect(r.fixed).toBe('Ayarlar')
+    expect(r.findings.map((f) => f.rule)).not.toContain('invisible')
+  })
+
   it('runs the built-in rules as switched in the editor', () => {
     const draft = openRulesDraft('tr')
     const on = tryRules(

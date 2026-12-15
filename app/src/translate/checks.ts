@@ -1,3 +1,4 @@
+import { removeInvisible } from '../audit/invisible.js'
 import { repairMechanically } from '../audit/repair.js'
 import { buildRuleContext, glossaryMatches, runRules, type GlossaryMatch, type RuleContext } from '../audit/rules/index.js'
 import { automatedChecks } from '../audit/prompt.js'
@@ -14,6 +15,7 @@ const DRAFT_RULES = new Set([
   'html',
   'plural-count',
   'whitespace',
+  'invisible',
   'escaping',
   'untranslated',
   'punctuation',
@@ -94,7 +96,13 @@ export function createDraftChecker(opts: DraftCheckerOptions): DraftChecker {
   }
 
   const fix = (unit: TranslationUnit, forms: string[]): { forms: string[]; notes: string[] } => {
-    const restored = repairMechanically(asEntry(unit, forms)) ?? forms
+    // First, so a model draft or a memory suggestion cannot carry an invisible
+    // character into the file; then whitespace, which would otherwise take a
+    // byte order mark at either end for a space. Neither leaves a note: the
+    // draft is polyglots' own text, and the notes are for locale rules, which
+    // their prefix names.
+    const visible = removeInvisible(unit.msgid, forms, ctx.locale, unit.msgidPlural)?.forms ?? forms
+    const restored = repairMechanically(asEntry(unit, visible)) ?? visible
     const fixed = applyFixPatterns({ msgid: unit.msgid, msgstr: restored }, ctx.customPatterns ?? [], ctx.locale)
     return { forms: fixed?.forms ?? restored, notes: fixed?.notes ?? [] }
   }

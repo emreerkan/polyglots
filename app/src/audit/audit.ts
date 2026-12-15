@@ -7,6 +7,7 @@ import type { CachedVerdict, VerdictKey } from '../jobs/verdicts.js'
 import type { AuditEntry, Finding, GlossaryEntry, Locale } from '../types.js'
 import type { PluralDistribution } from '../po/plural-forms.js'
 import { automatedChecks, buildAuditPrompt, type AuditCandidate } from './prompt.js'
+import { removeInvisible } from './invisible.js'
 import { judgeFix, repairMechanically } from './repair.js'
 import { applyFixPatterns, isSkipFinding } from '../rules/custom.js'
 import { auditBatchJsonSchema, mapAuditResults, type AuditResult } from './schema.js'
@@ -193,13 +194,18 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
     // Repair what needs no judgment first, then let the rules judge the result.
     // An entry whose only fault was whitespace comes out clean here and takes
     // the ordinary path, rather than being condemned to a file nobody can fix.
-    const restored = repairMechanically(original)
+    // Invisible characters go first: a byte order mark at either end is
+    // whitespace to the whitespace repair, which would report it as such.
+    const cleaned = removeInvisible(original.msgid, original.msgstr, opts.locale, original.msgidPlural)
+    const visible = cleaned ? { ...original, msgstr: cleaned.forms } : original
+    const restored = repairMechanically(visible)
     // Then the locale file's fix patterns, on the restored text: both are
     // mechanical, and the rules should judge what the two produced together.
-    const fixed = applyFixPatterns({ msgid: original.msgid, msgstr: restored ?? original.msgstr }, ctx.customPatterns ?? [], ctx.locale)
-    const repaired = fixed?.forms ?? restored
+    const fixed = applyFixPatterns({ msgid: original.msgid, msgstr: restored ?? visible.msgstr }, ctx.customPatterns ?? [], ctx.locale)
+    const repaired = fixed?.forms ?? restored ?? cleaned?.forms
     const entry = repaired ? { ...original, msgstr: repaired } : original
     const mechanical: Finding[] = [
+      ...(cleaned ? [{ rule: 'repaired', severity: 'suspect' as const, message: cleaned.note }] : []),
       ...(restored ? [{ rule: 'repaired', severity: 'suspect' as const, message: 'whitespace restored to match the source' }] : []),
       ...(fixed ? [{ rule: 'repaired', severity: 'suspect' as const, message: `locale rule: ${fixed.notes.join('; ')}` }] : []),
     ]

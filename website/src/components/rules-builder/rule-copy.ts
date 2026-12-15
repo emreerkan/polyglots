@@ -10,6 +10,7 @@ export const RULE_EXAMPLES: Record<BuiltInRule, string> = {
   html: '“Read the <a href="…">guide</a>” translated with the link gone.',
   'plural-count': 'A language with three plural forms, and only two of them filled.',
   whitespace: '“Name: ” translated as “Nombre:”, losing the trailing space. Repaired automatically.',
+  invisible: '“Settings” as “Ayarlar” with an invisible left-to-right mark after it, which nobody can see to delete. Repaired automatically.',
   untranslated: '“Settings” left as “Settings”.',
   escaping: 'The source writes \\"Save\\" and the translation writes "Save", or the reverse.',
   punctuation: '“Loading…” translated as “Cargando”, without the ellipsis.',
