@@ -112,13 +112,15 @@ function updateState(locale: string, change: (s: LocaleState) => LocaleState): v
  * file another process is writing now is never touched. Never throws: this
  * runs ahead of the check, which never rejects.
  */
-export function cleanStaleTemps(now: number = Date.now()): void {
+export function cleanStaleTemps(now: number = Date.now(), file: string = glossaryCheckFile()): void {
   try {
-    const file = glossaryCheckFile()
     const dir = dirname(file)
-    const pattern = new RegExp(`^${basename(file).replace(/\./g, '\\.')}\\.\\d+\\.tmp$`)
+    // The name is compared as text, not built into a RegExp: escaping only
+    // its dots left every other special character live, so a name with one
+    // would match other files and miss its own.
+    const prefix = `${basename(file)}.`
     for (const name of readdirSync(dir)) {
-      if (!pattern.test(name)) continue
+      if (!name.startsWith(prefix) || !/^\d+\.tmp$/.test(name.slice(prefix.length))) continue
       try {
         const path = join(dir, name)
         if (now - statSync(path).mtimeMs > 86_400_000) rmSync(path, { force: true })

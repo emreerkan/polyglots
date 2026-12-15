@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   LONG_STALE_AFTER_MS,
   STALE_AFTER_MS,
   checkGlossaries,
+  cleanStaleTemps,
   glossaryCheckFile,
   glossaryHomeLine,
   glossaryNotice,
@@ -90,6 +91,26 @@ describe('checkGlossaries', () => {
 
     expect(existsSync(old)).toBe(false)
     expect(existsSync(recent)).toBe(true)
+  })
+
+  // The name was put into a RegExp with only its dots escaped, so any other
+  // character special to a RegExp would match the wrong files.
+  it('matches the temp files of its own name exactly, whatever the name holds', () => {
+    const dir = join(dirname(glossaryCheckFile()), 'names')
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, 'a+b.json')
+    const own = `${file}.111.tmp`
+    const other = join(dir, 'aab.json.111.tmp')
+    const now = Date.now()
+    for (const path of [own, other]) {
+      writeFileSync(path, '{}')
+      utimesSync(path, new Date(now - 2 * DAY), new Date(now - 2 * DAY))
+    }
+
+    cleanStaleTemps(now, file)
+
+    expect(existsSync(own)).toBe(false)
+    expect(existsSync(other)).toBe(true)
   })
 
   it('answers from the saved check for a day, then asks again', async () => {
