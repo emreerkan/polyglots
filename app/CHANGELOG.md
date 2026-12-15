@@ -10,6 +10,8 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-15
+
 ### Added
 
 - Reviews and translate drafts remove invisible characters the source does not have, such as U+200E, U+2060, U+200B and U+FEFF, and keep the ones the locale's script uses. The new `invisible` rule reports any that remain.
