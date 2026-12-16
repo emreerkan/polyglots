@@ -8,6 +8,7 @@ import { checksFor, literalSource, patternProblem, type RegexJob } from '../src/
 import { probeProblem } from '../src/components/rules-builder/probe.js'
 import { emptyShare, sendRules, shareBlocker, type ShareFields } from '../src/components/rules-builder/share.js'
 import { fetchPublished } from '../src/components/rules-builder/published.js'
+import { nounPlaceholders } from '../src/components/rules-builder/placeholders.js'
 import { applyAskedLocale, inviteNotice, inviteStart, readRef, restoreSaved } from '../src/components/rules-builder/store.js'
 
 const contact = (patch: Partial<ShareFields> = {}): ShareFields => ({ ...emptyShare(), slack: 'emre', consent: true, ...patch })
@@ -443,4 +444,23 @@ test('invite: the welcome names the locale and says where to send the file', () 
   assert.equal(notice.title, 'The draft rules for German (de_DE)')
   assert.match(notice.body, /Check each step, then send it from Review and share\./)
   assert.match(notice.body, /comments in the published file are not carried over/)
+})
+
+test('placeholders: the proper-noun examples are in the picked language', () => {
+  assert.deepEqual(nounPlaceholders('tr_TR', 'tr'), { always: 'Türkiye', dateOnly: 'Pazartesi' })
+  assert.deepEqual(nounPlaceholders('de_DE_formal', 'de'), { always: 'Deutschland', dateOnly: 'Montag' })
+  assert.deepEqual(nounPlaceholders('fr_FR', 'fr'), { always: 'France', dateOnly: 'lundi' })
+})
+
+test('placeholders: a locale code without a country takes the language’s likely one', () => {
+  assert.deepEqual(nounPlaceholders('ja', 'ja'), { always: '日本', dateOnly: '月曜日' })
+})
+
+test('placeholders: a language the browser cannot write falls back to English, not to the browser’s own', () => {
+  assert.deepEqual(nounPlaceholders('ary', 'ary'), { always: 'Morocco', dateOnly: 'Monday' })
+  assert.deepEqual(nounPlaceholders('', undefined), { always: 'Canada', dateOnly: 'Monday' })
+})
+
+test('placeholders: a region that is not a country is not used', () => {
+  assert.equal(nounPlaceholders('eo', 'eo').always, new Intl.DisplayNames(['eo'], { type: 'region' }).of('CA'))
 })

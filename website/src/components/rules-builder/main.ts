@@ -6,6 +6,7 @@ import { intlTag, localeDisplayName, resolveLocale } from '../../../../app/src/w
 import { agentPrompt } from './agent-prompt.js';
 import { debounce } from './debounce.js';
 import { checksFor, compiles, formatProblem, patternProblem, type Check } from './match.js';
+import { nounPlaceholders } from './placeholders.js';
 import { probeProblem } from './probe.js';
 import { RULE_EXAMPLES } from './rule-copy.js';
 import { stateFromPasted } from './paste.js';
@@ -113,6 +114,9 @@ export function start(): void {
         ? 'Any WordPress locale code from translate.wordpress.org.'
         : `“${localeInput.value.trim()}” is not a locale on translate.wordpress.org.`;
     showAgentPrompt();
+    const names = nounPlaceholders(state.locale, row ? intlTag(row.id) : undefined);
+    $<HTMLInputElement>(root, '#rb-always').placeholder = names.always;
+    $<HTMLInputElement>(root, '#rb-dateonly').placeholder = names.dateOnly;
   };
   localeInput.value = state.locale;
   localeInput.addEventListener('input', () => {
