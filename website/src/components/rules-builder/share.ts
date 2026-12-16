@@ -57,7 +57,7 @@ function later(retryAfter: string | null): string {
 /** Posts the file. Never throws: every failure comes back as one line to show. */
 export async function sendRules(
   fetchFn: typeof fetch,
-  input: { locale: string; yaml: string; fields: ShareFields },
+  input: { locale: string; yaml: string; fields: ShareFields; ref?: string | undefined },
 ): Promise<ShareResult> {
   const { fields } = input;
   const optional = (key: 'wporg' | 'slack' | 'github' | 'email') => {
@@ -73,6 +73,8 @@ export async function sendRules(
     ...optional('email'),
     consent: true,
     website: fields.website,
+    // The address's ref, so the maintainer sees a submission came from an invite.
+    ...(input.ref === undefined ? {} : { ref: input.ref }),
   };
   let response: Response;
   try {

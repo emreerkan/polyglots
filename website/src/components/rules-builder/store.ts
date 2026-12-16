@@ -125,3 +125,42 @@ export function applyAskedLocale(saved: BuilderState, asked: string | undefined)
   if (saved.locale !== '' && hasContent(saved)) return { state: saved, conflict: { saved: saved.locale, asked } };
   return { state: { ...saved, locale: asked } };
 }
+
+// A short token, as polyglots-admin accepts it. Anything else in the address
+// is ignored rather than sent, so a link cannot put arbitrary text in a
+// submission.
+const REF = /^[a-z0-9-]{1,32}$/;
+
+/** The `ref` of the address, when it is a token the page may pass on. */
+export function readRef(search: string): string | undefined {
+  const ref = new URLSearchParams(search).get('ref');
+  return ref !== null && REF.test(ref) ? ref : undefined;
+}
+
+/**
+ * What an invite link does when the page opens. The maintainer sends GTEs
+ * ?locale=de_DE&ref=invite to review a draft, so the draft loads by itself
+ * when there is nothing to lose. Saved work for that locale is never replaced
+ * without a click (offer), and work for another locale keeps its conflict
+ * notice (none). A plain ?locale= link, the one the app opens, loads nothing:
+ * its user may want to start empty.
+ */
+export function inviteStart(request: LocaleRequest, ref: string | undefined): 'load' | 'offer' | 'none' {
+  if (ref !== 'invite' || request.conflict || request.state.locale === '') return 'none';
+  return hasContent(request.state) ? 'offer' : 'load';
+}
+
+/**
+ * The welcome an invited GTE sees once the draft is loaded. A dialog rather
+ * than a timer that moves on by itself: a page that changes while someone
+ * reads it loses a slow reader, and many of the people invited read English
+ * as a second language. They move on with one press, when they are ready.
+ */
+export function inviteNotice(wp: string, name: string): { title: string; body: string } {
+  return {
+    title: `The draft rules for ${name} (${wp})`,
+    body:
+      'The maintainer invited you to review them. Check each step, then send it from Review and share. ' +
+      'Change anything your team writes differently. The comments in the published file are not carried over.',
+  };
+}

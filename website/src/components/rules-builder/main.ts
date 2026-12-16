@@ -1,4 +1,4 @@
-import { emitRulesYaml, emptyBuilderState, stateFromRules, type BuilderState } from '../../../../app/src/rules/emit.js';
+import { emitRulesYaml, emptyBuilderState, type BuilderState } from '../../../../app/src/rules/emit.js';
 import { BUILT_IN_RULES, UNIVERSAL_RULES, findingLabel } from '../../../../app/src/rules/names.js';
 import { RulesFileError, parseRulesText } from '../../../../app/src/rules/parse.js';
 import type { LocaleRules } from '../../../../app/src/rules/schema.js';
@@ -9,8 +9,9 @@ import { checksFor, compiles, formatProblem, patternProblem, type Check } from '
 import { probeProblem } from './probe.js';
 import { RULE_EXAMPLES } from './rule-copy.js';
 import { stateFromPasted } from './paste.js';
+import { fetchPublished } from './published.js';
 import { emptyShare, sendRules, shareBlocker, type ShareFields } from './share.js';
-import { applyAskedLocale, hasContent, loadSaved, save, STEPS } from './store.js';
+import { applyAskedLocale, hasContent, inviteNotice, inviteStart, loadSaved, readRef, save, STEPS } from './store.js';
 import { PATTERN_BUDGET_MS, RegexRunner } from './tester.js';
 
 // The page's behaviour. Plain DOM: the site has no client framework, and the
@@ -20,7 +21,6 @@ import { PATTERN_BUDGET_MS, RegexRunner } from './tester.js';
 
 // raw.githubusercontent.com answers with CORS headers; release assets are
 // not reliably CORS-enabled, so the published file is read from main.
-const PUBLISHED = 'https://raw.githubusercontent.com/emreerkan/polyglots-data/main/locales/';
 
 type ListName = 'mistakes' | 'patterns' | 'answers' | 'formats';
 
@@ -78,6 +78,7 @@ export function start(): void {
   // offers to start over for the asked locale (see applyAskedLocale).
   const asked = new URLSearchParams(location.search).get('locale');
   const request = applyAskedLocale(saved.state, asked === null ? undefined : resolveLocale(asked)?.wp);
+  const ref = readRef(location.search);
   let state = request.state;
   let step = saved.step;
   const share: ShareFields = emptyShare();
@@ -130,40 +131,35 @@ export function start(): void {
     else delete node.dataset.tone;
   };
 
-  $(root, '[data-fetch]').addEventListener('click', async () => {
+  // Reads the published rules for the current locale and loads them, asking
+  // first when that would replace what the person entered. The button and an
+  // invite link both come here; `ask` is false only when the caller already
+  // knows there is nothing to replace.
+  const loadPublished = async (ask: boolean): Promise<boolean> => {
     const wp = state.locale;
     if (wp === '') {
       say(fetchStatus, 'Pick a locale first.', 'warn');
-      return;
+      return false;
     }
     say(fetchStatus, `Reading the published rules for ${wp}…`);
-    let text: string;
-    try {
-      const response = await fetch(`${PUBLISHED}${encodeURIComponent(wp)}/rules.yaml`, { cache: 'no-cache' });
-      if (response.status === 404) {
-        say(fetchStatus, `${wp} has no published rules yet, so you start from an empty file.`);
-        return;
-      }
-      if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-      text = await response.text();
-    } catch (err) {
-      say(fetchStatus, `Could not read polyglots-data: ${errorText(err)}.`, 'warn');
-      return;
+    const result = await fetchPublished(fetch.bind(window), wp);
+    if (result.kind === 'missing') {
+      say(fetchStatus, `${wp} has no published rules yet, so you start from an empty file.`);
+      return false;
     }
-    let next: BuilderState;
-    try {
-      next = stateFromRules(parseRulesText(text, `locales/${wp}/rules.yaml`), wp);
-    } catch (err) {
-      say(fetchStatus, `The published file cannot be read here: ${errorText(err)}`, 'warn');
-      return;
+    if (result.kind === 'error') {
+      say(fetchStatus, result.message, 'warn');
+      return false;
     }
-    if (hasContent(state) && !confirm('Replace what you have entered with the published rules?')) {
+    if (ask && hasContent(state) && !confirm('Replace what you have entered with the published rules?')) {
       say(fetchStatus, 'Kept what you had.');
-      return;
+      return false;
     }
-    load(next);
+    load(result.state);
     say(fetchStatus, `Loaded the published rules for ${wp}. The comments in that file are not carried over.`, 'ok');
-  });
+    return true;
+  };
+  $(root, '[data-fetch]').addEventListener('click', () => void loadPublished(true));
 
   // ---- Pasting a file: an agent's answer, or a file from elsewhere -------------
   const pastePanel = $(root, '[data-paste]');
@@ -697,7 +693,7 @@ export function start(): void {
     sending = true;
     showShare();
     say(shareStatus, 'Sending…');
-    const result = await sendRules(fetch.bind(window), { locale: state.locale, yaml, fields: share });
+    const result = await sendRules(fetch.bind(window), { locale: state.locale, yaml, fields: share, ref });
     sending = false;
     // The result stays on screen until the person changes a field.
     shareStatus.dataset.sticky = '1';
@@ -763,6 +759,8 @@ export function start(): void {
       if (hasContent(state) && !confirm(`Clear your ${kept} work and start over for ${wanted}?`)) return;
       load(emptyBuilderState(wanted));
       say(fetchStatus, `Started over for ${wanted}.`);
+      // An invite is for the draft, so starting over for its locale loads it.
+      if (ref === 'invite') void loadPublished(false);
     });
     say(fetchStatus, `The link asked for ${wanted}, but your saved work is for ${kept}, so it stays ${kept}. `, 'warn');
     fetchStatus.append(restart);
@@ -770,7 +768,35 @@ export function start(): void {
     // saved step, where it would go unseen.
     step = 0;
   }
+  const invite = inviteStart(request, ref);
+  if (invite !== 'none') step = 0;
   show(step);
   refreshFile();
   void runTester();
+  if (invite === 'load') {
+    void loadPublished(false).then((loaded) => {
+      // Only a draft that is there gets the welcome; a locale without one
+      // stays on step 1 with the status line, as the button leaves it.
+      if (!loaded) return;
+      const dialog = $<HTMLDialogElement>(root, '[data-invite-dialog]');
+      const row = resolveLocale(state.locale);
+      const notice = inviteNotice(state.locale, row ? localeDisplayName(row.id) : state.locale);
+      $(dialog, '[data-invite-title]').textContent = notice.title;
+      $(dialog, '[data-invite-body]').textContent = notice.body;
+      $(dialog, '[data-invite-stay]').addEventListener('click', () => dialog.close());
+      $(dialog, '[data-invite-go]').addEventListener('click', () => {
+        dialog.close();
+        show(1, true);
+      });
+      dialog.showModal();
+    });
+  }
+  if (invite === 'offer') {
+    // Saved work for the invited locale is the person's own: offer the draft,
+    // never put it over their work by itself.
+    const replace = el('button', { type: 'button', class: 'btn quiet', text: 'Load the draft instead' });
+    replace.addEventListener('click', () => void loadPublished(true));
+    say(fetchStatus, `You have saved work for ${state.locale}, so the page kept it. `, 'warn');
+    fetchStatus.append(replace);
+  }
 }

@@ -61,6 +61,15 @@ const initialPrompt = agentPrompt({ wp: '', language: '', ...agentUrls });
       </div>
     </dialog>
 
+    <dialog class="invite-dialog" data-invite-dialog aria-labelledby="rb-invite-title" aria-describedby="rb-invite-body">
+      <h2 id="rb-invite-title" data-invite-title>The draft rules</h2>
+      <p id="rb-invite-body" data-invite-body></p>
+      <div class="invite-foot">
+        <button type="button" class="btn quiet" data-invite-stay>Stay on this step</button>
+        <button type="button" class="btn primary" data-invite-go autofocus>Review the draft →</button>
+      </div>
+    </dialog>
+
     <noscript><p class="note warn">The rules builder runs in your browser and needs JavaScript.</p></noscript>
 
     <nav class="steps" aria-label="Steps">
@@ -351,6 +360,13 @@ const initialPrompt = agentPrompt({ wp: '', language: '', ...agentUrls });
   .rb .agent-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0.9rem; }
   .rb .agent-dialog::backdrop { background: rgb(0 0 0 / 0.55); }
   .rb .agent-full { overflow: auto; font-size: 0.875rem; }
+  .rb .invite-dialog {
+    width: min(32rem, calc(100vw - 2rem)); padding: 1.5rem; color: var(--fg);
+    background: var(--bg); border: 1px solid var(--rule); border-radius: var(--radius);
+  }
+  .rb .invite-dialog::backdrop { background: rgb(0 0 0 / 0.55); }
+  .rb .invite-dialog h2 { margin-top: 0; font-size: 1.25rem; }
+  .rb .invite-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.6rem; margin-top: 1.25rem; }
   .rb .paste { margin-top: 0.5rem; }
   .rb .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .rb label.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }

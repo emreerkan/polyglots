@@ -7,7 +7,8 @@ import { debounce } from '../src/components/rules-builder/debounce.js'
 import { checksFor, literalSource, patternProblem, type RegexJob } from '../src/components/rules-builder/match.js'
 import { probeProblem } from '../src/components/rules-builder/probe.js'
 import { emptyShare, sendRules, shareBlocker, type ShareFields } from '../src/components/rules-builder/share.js'
-import { applyAskedLocale, restoreSaved } from '../src/components/rules-builder/store.js'
+import { fetchPublished } from '../src/components/rules-builder/published.js'
+import { applyAskedLocale, inviteNotice, inviteStart, readRef, restoreSaved } from '../src/components/rules-builder/store.js'
 
 const contact = (patch: Partial<ShareFields> = {}): ShareFields => ({ ...emptyShare(), slack: 'emre', consent: true, ...patch })
 
@@ -370,4 +371,76 @@ test('formats: a row is checked as the schema checks it', async () => {
   // Half-typed rows say nothing until both sides are there.
   assert.equal(formatProblem({ source: '', target: '' }, {}), '')
   assert.equal(formatProblem({ source: 'F j, Y', target: '' }, {}), '')
+})
+
+// ---- Invite links: ?locale=de_DE&ref=invite loads the draft by itself ---------
+
+test('invite: only a short token is read as the ref', () => {
+  assert.equal(readRef('?locale=de_DE&ref=invite'), 'invite')
+  assert.equal(readRef('?locale=de_DE'), undefined)
+  assert.equal(readRef('?ref=Invite'), undefined)
+  assert.equal(readRef('?ref=' + 'a'.repeat(33)), undefined)
+  assert.equal(readRef('?ref=<script>'), undefined)
+})
+
+test('invite: an invite loads the draft into an empty or contentless state', () => {
+  const asked = applyAskedLocale(emptyBuilderState(''), 'de_DE')
+  assert.equal(inviteStart(asked, 'invite'), 'load')
+  assert.equal(inviteStart(applyAskedLocale(emptyBuilderState('de_DE'), 'de_DE'), 'invite'), 'load')
+})
+
+test('invite: saved work for the same locale is offered a replacement, never overwritten', () => {
+  const asked = applyAskedLocale({ ...emptyBuilderState('de_DE'), guidance: 'Sie' }, 'de_DE')
+  assert.equal(inviteStart(asked, 'invite'), 'offer')
+})
+
+test('invite: work for another locale keeps the conflict notice, and nothing loads', () => {
+  const asked = applyAskedLocale({ ...emptyBuilderState('tr_TR'), guidance: 'siz' }, 'de_DE')
+  assert.equal(inviteStart(asked, 'invite'), 'none')
+})
+
+test('invite: a plain locale link, the app\'s, loads nothing', () => {
+  assert.equal(inviteStart(applyAskedLocale(emptyBuilderState(''), 'de_DE'), undefined), 'none')
+  assert.equal(inviteStart(applyAskedLocale(emptyBuilderState(''), 'de_DE'), 'newsletter'), 'none')
+  assert.equal(inviteStart(applyAskedLocale(emptyBuilderState(''), undefined), 'invite'), 'none')
+})
+
+const rawAnswer = (status: number, body: string) => answering(status, body).fetchFn
+
+test('published: a file is parsed into the builder state for its locale', async () => {
+  const result = await fetchPublished(rawAnswer(200, 'schema: 2\nguidance: Sie, nicht du.\n'), 'de_DE')
+  assert.equal(result.kind, 'loaded')
+  if (result.kind === 'loaded') {
+    assert.equal(result.state.locale, 'de_DE')
+    assert.equal(result.state.guidance, 'Sie, nicht du.')
+  }
+})
+
+test('published: a 404 is no file yet, not an error', async () => {
+  assert.deepEqual(await fetchPublished(rawAnswer(404, 'Not Found'), 'xx_XX'), { kind: 'missing' })
+})
+
+test('published: a failure or an unreadable file is a warning with the reason', async () => {
+  const down = await fetchPublished(rawAnswer(500, 'oops'), 'de_DE')
+  assert.deepEqual(down, { kind: 'error', message: 'Could not read polyglots-data: GitHub answered 500.' })
+  const bad = await fetchPublished(rawAnswer(200, 'schema: 2\nrules: [\n'), 'de_DE')
+  assert.equal(bad.kind, 'error')
+  if (bad.kind === 'error') assert.match(bad.message, /^The published file cannot be read here: /)
+  const offline = await fetchPublished((async () => { throw new Error('offline') }) as unknown as typeof fetch, 'de_DE')
+  assert.deepEqual(offline, { kind: 'error', message: 'Could not read polyglots-data: offline.' })
+})
+
+test('share: an invite is named in what is sent, and nothing else is', async () => {
+  const { fetchFn, calls } = answering(200, '{"ok":true}', { 'content-type': 'application/json' })
+  await sendRules(fetchFn, { locale: 'de_DE', yaml: 'schema: 2\n', fields: contact(), ref: 'invite' })
+  assert.equal(JSON.parse(String(calls[0]!.init.body)).ref, 'invite')
+  await sendRules(fetchFn, { locale: 'de_DE', yaml: 'schema: 2\n', fields: contact() })
+  assert.equal('ref' in JSON.parse(String(calls[1]!.init.body)), false)
+})
+
+test('invite: the welcome names the locale and says where to send the file', () => {
+  const notice = inviteNotice('de_DE', 'German')
+  assert.equal(notice.title, 'The draft rules for German (de_DE)')
+  assert.match(notice.body, /Check each step, then send it from Review and share\./)
+  assert.match(notice.body, /comments in the published file are not carried over/)
 })
