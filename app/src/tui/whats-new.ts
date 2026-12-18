@@ -13,7 +13,7 @@ import { isNewer } from '../update/index.js'
 // flags, and a patch like "the entry table is no longer written" is right
 // there and noise here.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
-  unreleased: ['One reply for a plugin and its readme'],
+  '1.12.0': ['One reply for a plugin and its readme'],
   '1.11.0': [
     'Reviews remove invisible marks such as U+200E',
     'A translated “dmy” date order is an error now',
