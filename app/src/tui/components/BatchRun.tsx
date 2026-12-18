@@ -3,7 +3,7 @@ import { Box, Text } from 'ink'
 import { agentBinOverride, isReviewProvider, providerSpec } from '../../agent/providers.js'
 import { debugEnabled } from '../../logs/debug.js'
 import { MAX_PARALLEL, runFileBatch, type BatchItem } from '../../commands/batch.js'
-import { tallyLine, tallyOf, type ProjectEnd } from '../../commands/fetch-report.js'
+import { replyUnits, tallyLine, tallyOf, type ProjectEnd, type ReplyUnit } from '../../commands/fetch-report.js'
 import { resolveFileLocale } from '../../cli/locale.js'
 import { fillBatchReply, listTemplateLocales, listTemplates, loadTemplates, normaliseRequester, replyCaution, type Template } from '../../reply/templates.js'
 import { createRunControl, type RunControl } from '../../run-control.js'
@@ -103,11 +103,13 @@ function safely<T>(read: () => T[]): T[] {
   }
 }
 
-// One thing to post back, for one line of the batch.
+// One thing to post back: for one line of the batch, or for a plugin's code
+// and readme together, which answer one request (replyUnits).
 interface Response {
+  // The unit's first line, which keys its template choice and scroll target.
   input: string
-  end: ProjectEnd
-  // The line's locale's templates, approved first; empty means the message.
+  unit: ReplyUnit
+  // The locale's templates, approved first; empty means the message.
   templates: Template[]
 }
 
@@ -250,12 +252,12 @@ export function BatchRun(props: BatchRunProps) {
       if (!byLocale.has(locale)) byLocale.set(locale, safely(() => loadTemplates(locale)))
       return byLocale.get(locale)!
     }
-    return finished.inputs.flatMap((input, i) => {
-      const end = finished.ends[i]!
-      const templates = end.review === undefined ? [] : templatesOf(end.review.locale)
-      return templates.length > 0 || end.message ? [{ input, end, templates }] : []
+    const rows = finished.inputs.map((input, i) => ({ input, end: finished.ends[i]! }))
+    return replyUnits(rows, config.wporgUsername ?? '').flatMap((unit) => {
+      const templates = unit.review === undefined ? [] : templatesOf(unit.review.locale)
+      return templates.length > 0 || unit.message ? [{ input: unit.inputs[0]!, unit, templates }] : []
     })
-  }, [finished])
+  }, [finished, config.wporgUsername])
   // Which template each line's reply uses, by input; the first when unset.
   const [templateOf, setTemplateOf] = useState<Map<string, number>>(new Map())
   const [copied, setCopied] = useState<'yes' | 'no' | undefined>(undefined)
@@ -265,7 +267,8 @@ export function BatchRun(props: BatchRunProps) {
   const rows = shown === 'done' ? (finished?.inputs ?? []) : tracks.map((t) => t.input)
   const at = cursor !== undefined && rows.includes(cursor) ? cursor : shown === 'done' ? (responses[0]?.input ?? rows[0]) : rows[0]
   const atIndex = at === undefined ? -1 : rows.indexOf(at)
-  const current = responses.find((r) => r.input === at)
+  // Either line of a pair shows the pair's one reply.
+  const current = at === undefined ? undefined : responses.find((r) => r.unit.inputs.includes(at))
   const currentTemplate = current && current.templates.length > 0
     ? current.templates[(templateOf.get(current.input) ?? 0) % current.templates.length]!
     : undefined
@@ -273,9 +276,9 @@ export function BatchRun(props: BatchRunProps) {
   const currentText =
     current === undefined
       ? undefined
-      : currentTemplate !== undefined && current.end.review !== undefined
-        ? fillBatchReply(currentTemplate.text, { review: current.end.review, ...(current.end.message ? { message: current.end.message } : {}) }, requesterName)
-        : current.end.message
+      : currentTemplate !== undefined && current.unit.review !== undefined
+        ? fillBatchReply(currentTemplate.text, { review: current.unit.review, ...(current.unit.message ? { message: current.unit.message } : {}) }, requesterName)
+        : current.unit.message
   const replied = current !== undefined && currentText !== undefined
   // A copy confirmation belongs to the text it copied, so moving clears it.
   const move = (step: number) => {
@@ -682,13 +685,13 @@ export function BatchRun(props: BatchRunProps) {
                 <Text>
                   <Text dimColor>
                     {currentTemplate ? 'Reply' : 'Message'} {responses.indexOf(current) + 1} of {responses.length} ·{' '}
-                    {current.input}
+                    {current.unit.inputs.join(' + ')}
                     {currentTemplate ? ` · ${currentTemplate.name} template` : ''} ·{' '}
                   </Text>
                   <Hint>{`c to copy${rows.length > 1 ? ' · ↑↓ move' : ''}${current.templates.length > 1 ? ' · t for the next template' : ''}`}</Hint>
                 </Text>
-                {currentTemplate && current.end.review && replyCaution({ needsReview: current.end.review.flagged, unreviewed: 0 }) && (
-                  <Text color="yellow">{replyCaution({ needsReview: current.end.review.flagged, unreviewed: 0 })}</Text>
+                {currentTemplate && current.unit.review && replyCaution({ needsReview: current.unit.review.flagged, unreviewed: 0 }) && (
+                  <Text color="yellow">{replyCaution({ needsReview: current.unit.review.flagged, unreviewed: 0 })}</Text>
                 )}
                 {/* Unstyled, and copied exactly as filled, as for one file. */}
                 <Text>{currentText}</Text>

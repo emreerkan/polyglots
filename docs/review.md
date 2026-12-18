@@ -22,7 +22,10 @@ finishes a batch: the file, the batch, the file's time, and how many files are
 done, running and queued, with the estimate and any failed batches beneath it
 when they change. Then it prints a table of how each one ended, the message for
 each file's contributor, and a tally. With a reply template, each file's reply
-is printed instead of its message. `--template` and `--requester` apply to every
+is printed instead of its message. A plugin's code and its readme, named the
+way translate.wordpress.org exports them, get one message or reply for both:
+the sentence gives each project's count beside a link to its page, and the
+reply is filled from the two reviews together. `--template` and `--requester` apply to every
 file. One file failing does not stop the others. `p` pauses, `r` resumes and `q`
 stops after the batches in flight, as for one file.
 

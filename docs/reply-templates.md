@@ -95,6 +95,8 @@ and change it if they all turned out fine.
 
 In a batch of several files, every file gets its own reply, filled with the
 one requester given for the batch, or with `{username}` left in when none was.
+A plugin's code and its readme share one reply, since they answer one request:
+`{results}` names both pages, and the `{zero|some}` choice reads both reviews.
 The app shows one reply at a time: `↑↓` moves between them and `c` copies the
 one shown.
 

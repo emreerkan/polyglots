@@ -10,6 +10,10 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+### Changed
+
+- A batch review of a plugin and its readme gives one requester message and one reply for both.
+
 ## [1.11.0] - 2026-12-15
 
 ### Added

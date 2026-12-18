@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdir, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import React from 'react'
 import { saveConfig } from '../../src/config.js'
@@ -203,5 +203,45 @@ describe('batch replies', () => {
     await tick(60)
     expect(flat(view.lastFrame())).toContain('2 done, 0 failed')
     expect(flat(view.lastFrame())).not.toContain('another file')
+  })
+})
+
+// A plugin request is its code and its readme, from one requester: one reply.
+describe('a plugin and its readme in one batch', () => {
+  const code = 'wp-plugins-hello-dolly-stable-tr.po'
+  const readme = 'wp-plugins-hello-dolly-stable-readme-tr.po'
+
+  beforeEach(async () => {
+    await rm(join(cwd, 'a.po'))
+    await rm(join(cwd, 'b.po'))
+    await writeFile(join(cwd, code), PO)
+    await writeFile(join(cwd, readme), PO)
+    await utimes(join(cwd, code), 5000, 5000)
+    await utimes(join(cwd, readme), 4000, 4000)
+  })
+
+  // The readme was clean on its own, so a reply of its own said no problems.
+  const pairReview = vi.fn(async (opts: ReviewFileOptions) =>
+    opts.file.endsWith(code)
+      ? reviewSummaryOf(opts.file, { repaired: 2, problems: 2, written: 2, byGroup: { glossary: 2 } })
+      : reviewSummaryOf(opts.file, { repaired: 0, problems: 0, written: 0, byRule: {}, byGroup: {}, problemsFile: undefined }),
+  )
+
+  it('shows the same one reply on both lines', async () => {
+    await template('approved', APPROVED)
+    const view = mount({ reviewFile: pairReview })
+    await waitForText(view.lastFrame, code)
+    await press(view, '*', keys.down, keys.enter)
+    await waitForText(view.lastFrame, /Parallel/)
+    await press(view, 'a', 'y', 's', 'e', keys.down, keys.down, keys.down, keys.down, keys.down, keys.enter)
+    await waitForText(view.lastFrame, /2 done, 0 failed/)
+    const first = flat(view.lastFrame())
+    expect(first).toContain(`Reply 1 of 1 · ${code} + ${readme} · approved template`)
+    expect(first).toContain('I fixed a few.')
+    expect(first).not.toContain('No problems.')
+    await press(view, keys.down)
+    const second = flat(view.lastFrame())
+    expect(second).toContain(`Reply 1 of 1 · ${code} + ${readme} · approved template`)
+    expect(second).toContain('I fixed a few.')
   })
 })
