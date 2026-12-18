@@ -1,4 +1,4 @@
-import { buildReport } from '../review/message.js'
+import { buildPairReport, buildReport, pluginPart } from '../review/message.js'
 import type { Locale, ReviewSummary } from '../types.js'
 import { STATUS_WORDS, type FetchStatus } from '../wporg/projects.js'
 import type { ProjectOutcome } from './batch.js'
@@ -30,6 +30,10 @@ export interface ReviewedEnd {
   repaired: number
   // needsReview plus unreviewed: what the run left for the reviewer.
   flagged: number
+  // The reviewed file and its repairs by report group, kept so a plugin's
+  // code and readme can be written up together after the batch (replyUnits).
+  file: string
+  byGroup: Record<string, number>
 }
 
 export type Tally = Record<ProjectEnd['tally'], number>
@@ -93,7 +97,7 @@ export function endOfJob(outcome: ProjectOutcome<BatchSummary>, wporgUsername: s
       tally: 'done',
       detail: `${counts}${written}`,
       ...(message ? { message } : {}),
-      review: { locale: s.locale, repaired: s.repaired, flagged: s.needsReview + s.unreviewed },
+      review: { locale: s.locale, repaired: s.repaired, flagged: s.needsReview + s.unreviewed, file: s.file, byGroup: s.byGroup },
     }
   }
   const fixed = s.fixedByRules === undefined ? '' : `, ${s.fixedByRules} fixed by locale rules`
@@ -121,4 +125,70 @@ export function tallyLine(t: Tally): string {
     `${t.done} done, ${t.failed} failed, ${t.skipped} skipped` +
     (t.stopped > 0 ? `, ${t.stopped} stopped. Run the same list again to carry on.` : '.')
   )
+}
+
+/**
+ * What a batch has to post back: one unit per finished review, except that a
+ * plugin's code and its readme reviewed in the same batch make one unit. They
+ * answer one request from one requester, who should get one reply rather
+ * than two the reviewer has to merge by hand.
+ *
+ * A pair is exactly one code file and exactly one readme of the same slug in
+ * the same locale. Two code files (dev and stable) make it unclear which one
+ * the readme belongs with, so none of them pair and each keeps its own
+ * message. Only finished reviews carry `review`, so a stopped or failed half
+ * never pairs, as it never gets a reply of its own either.
+ *
+ * In table order, a pair at the place of its first row, with its inputs in
+ * table order.
+ */
+export interface ReplyUnit {
+  inputs: string[]
+  message?: string
+  review?: ReviewedEnd
+}
+
+export function replyUnits(rows: Array<{ input: string; end: ProjectEnd }>, wporgUsername: string): ReplyUnit[] {
+  const keyOf = (r: ReviewedEnd) => {
+    const part = pluginPart(r.file, r.locale)
+    return part === undefined ? undefined : { key: `${part.slug}\0${r.locale}`, part: part.part }
+  }
+  const halves = new Map<string, { code: number[]; readme: number[] }>()
+  rows.forEach(({ end }, i) => {
+    const at = end.review === undefined ? undefined : keyOf(end.review)
+    if (at === undefined) return
+    const entry = halves.get(at.key) ?? { code: [], readme: [] }
+    entry[at.part].push(i)
+    halves.set(at.key, entry)
+  })
+  const partnerOf = new Map<number, number>()
+  for (const { code, readme } of halves.values()) {
+    if (code.length !== 1 || readme.length !== 1) continue
+    partnerOf.set(code[0]!, readme[0]!)
+    partnerOf.set(readme[0]!, code[0]!)
+  }
+
+  const units: ReplyUnit[] = []
+  rows.forEach(({ input, end }, i) => {
+    const partner = partnerOf.get(i)
+    if (partner === undefined) {
+      if (end.review !== undefined || end.message) {
+        units.push({ inputs: [input], ...(end.message ? { message: end.message } : {}), ...(end.review ? { review: end.review } : {}) })
+      }
+      return
+    }
+    // The pair is written once, at whichever of its rows comes first.
+    if (partner < i) return
+    const a = end.review!
+    const b = rows[partner]!.end.review!
+    const message = buildPairReport(a, b, wporgUsername)
+    const byGroup: Record<string, number> = { ...a.byGroup }
+    for (const [key, n] of Object.entries(b.byGroup)) byGroup[key] = (byGroup[key] ?? 0) + n
+    units.push({
+      inputs: [input, rows[partner]!.input],
+      ...(message ? { message } : {}),
+      review: { locale: a.locale, file: keyOf(a)!.part === 'code' ? a.file : b.file, repaired: a.repaired + b.repaired, flagged: a.flagged + b.flagged, byGroup },
+    })
+  })
+  return units
 }
