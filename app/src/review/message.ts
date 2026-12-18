@@ -127,6 +127,36 @@ const CORE_PROJECTS: Record<string, string> = {
   'patterns-core': 'patterns/core',
 }
 
+// A plugin export's name after the locale: the slug, then the sub-project.
+const PLUGIN_EXPORT = /^wp-plugins-(.+)-(dev-readme|stable-readme|dev|stable)$/
+
+/**
+ * The export's name with this tool's own suffixes and the locale taken off,
+ * or undefined when the name does not end in the run's locale and so has not
+ * been understood. Shared by translationsUrl and pluginPart, so the link and
+ * the pairing of a plugin with its readme read a name the same way.
+ */
+function projectBody(file: string, locale: string): string | undefined {
+  const name = basename(file).replace(/\.po$/i, '').replace(OWN_SUFFIX, '')
+  // A file name cannot hold the slash of nl/formal, so it is written nl-formal.
+  const suffix = `-${localeFileTag(locale)}`
+  if (!name.toLowerCase().endsWith(suffix.toLowerCase())) return undefined
+  return name.slice(0, -suffix.length)
+}
+
+/**
+ * Which plugin a reviewed export belongs to, and whether it is the code or
+ * the readme. A batch uses it to find the two halves of one plugin request,
+ * which go back to one requester in one reply. Themes and core have no
+ * readme sub-project, so they are undefined, as is a name this cannot read.
+ */
+export function pluginPart(file: string, locale: string): { slug: string; part: 'code' | 'readme' } | undefined {
+  const body = projectBody(file, locale)
+  const plugin = body === undefined ? null : PLUGIN_EXPORT.exec(body)
+  if (!plugin) return undefined
+  return { slug: plugin[1]!, part: plugin[2]!.endsWith('-readme') ? 'readme' : 'code' }
+}
+
 /**
  * The translations page the message should link to, or undefined.
  *
@@ -146,15 +176,12 @@ const CORE_PROJECTS: Record<string, string> = {
  */
 export function translationsUrl(file: string, locale: string, username: string): string | undefined {
   if (!username) return undefined
-  const name = basename(file).replace(/\.po$/i, '').replace(OWN_SUFFIX, '')
-  // A file name cannot hold the slash of nl/formal, so it is written nl-formal.
-  const suffix = `-${localeFileTag(locale)}`
-  if (!name.toLowerCase().endsWith(suffix.toLowerCase())) return undefined
-  const body = name.slice(0, -suffix.length)
+  const body = projectBody(file, locale)
+  if (body === undefined) return undefined
   const { slug, set } = splitLocale(locale)
   const at = `${slug}/${set}`
 
-  const plugin = /^wp-plugins-(.+)-(dev-readme|stable-readme|dev|stable)$/.exec(body)
+  const plugin = PLUGIN_EXPORT.exec(body)
   if (plugin) return `${WPORG_BASE}/wp-plugins/${plugin[1]!}/${plugin[2]!}/${at}/?${FILTERS}${username}`
 
   const theme = /^wp-themes-(.+)$/.exec(body)
@@ -195,17 +222,51 @@ export function buildReport(input: ReportInput, username = ''): string | undefin
       : translationsUrl(input.file, input.locale, username)
   const opening = `I fixed ${repaired} ${repaired === 1 ? 'entry' : 'entries'}, which you can see <a href="${href ?? ''}">here</a>.`
 
+  return opening + breakdown(byGroup, repaired)
+}
+
+// The sentence after the opening, or nothing when no group was counted.
+// `cap` is the total the opening claimed, for roundCount.
+function breakdown(byGroup: Record<string, number>, cap: number): string {
   const named: string[] = []
   for (const group of REPORT_GROUPS) {
     const n = byGroup[group.key] ?? 0
     if (n <= 0) continue
-    named.push(`${roundCount(n, repaired)} ${n === 1 ? group.singular : group.plural}`)
+    named.push(`${roundCount(n, cap)} ${n === 1 ? group.singular : group.plural}`)
   }
   const other = byGroup[OTHER_GROUP] ?? 0
 
-  if (named.length === 0) {
-    return other > 0 ? `${opening} They were a mix of smaller issues.` : opening
-  }
+  if (named.length === 0) return other > 0 ? ' They were a mix of smaller issues.' : ''
   const tail = other > 0 ? ', plus a few smaller ones' : ''
-  return `${opening} They included ${series(named)}${tail}.`
+  return ` They included ${series(named)}${tail}.`
+}
+
+/**
+ * The message for a plugin's code and its readme reviewed in one batch, which
+ * answer one request and so get one reply.
+ *
+ * One count per project rather than a total: the requester opens each link
+ * and finds that many of the reviewer's entries there, so a total would match
+ * neither page. The groups are summed from the exact counts and rounded once,
+ * against the summed total. Adding two already rounded counts is how a hand
+ * merge printed "~19", a figure that is neither exact nor a multiple of five.
+ *
+ * When one side fixed nothing there is nothing to say about its page, so the
+ * message is the other side's own, as a review of that file alone wrote it.
+ */
+export function buildPairReport(a: ReportInput, b: ReportInput, username = ''): string | undefined {
+  const isReadme = (r: ReportInput) =>
+    r.file !== undefined && r.locale !== undefined && pluginPart(r.file, r.locale)?.part === 'readme'
+  const [code, readme] = isReadme(a) ? [b, a] : [a, b]
+  if (code.repaired <= 0) return buildReport(readme, username)
+  if (readme.repaired <= 0) return buildReport(code, username)
+
+  const href = (r: ReportInput) =>
+    (r.file === undefined || r.locale === undefined ? undefined : translationsUrl(r.file, r.locale, username)) ?? ''
+  const opening =
+    `I fixed ${code.repaired} ${code.repaired === 1 ? 'entry' : 'entries'} in <a href="${href(code)}">plugin</a>` +
+    ` and another ${readme.repaired} in <a href="${href(readme)}">readme</a>.`
+  const summed: Record<string, number> = { ...code.byGroup }
+  for (const [key, n] of Object.entries(readme.byGroup)) summed[key] = (summed[key] ?? 0) + n
+  return opening + breakdown(summed, code.repaired + readme.repaired)
 }

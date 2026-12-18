@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildReport, groupFor, OTHER_GROUP, REPORT_GROUPS, roundCount, translationsUrl } from '../../src/review/message.js'
+import { buildPairReport, buildReport, groupFor, OTHER_GROUP, pluginPart, REPORT_GROUPS, roundCount, translationsUrl } from '../../src/review/message.js'
 
 describe('groupFor', () => {
   it('folds a rule and the model category that means the same thing together', () => {
@@ -207,5 +207,67 @@ describe('buildReport with a link it can build', () => {
   it('leaves the href empty when it cannot be built', () => {
     expect(buildReport({ ...summary, file: 'mystery.po' }, 'emre')).toContain('<a href="">here</a>')
     expect(buildReport(summary, '')).toContain('<a href="">here</a>')
+  })
+})
+
+describe('pluginPart', () => {
+  it('names the plugin and whether the file is its code or its readme', () => {
+    expect(pluginPart('wp-plugins-hakan-favorites-button-for-google-stable-readme-tr.po', 'tr')).toEqual({
+      slug: 'hakan-favorites-button-for-google',
+      part: 'readme',
+    })
+    expect(pluginPart('wp-plugins-hakan-favorites-button-for-google-stable-tr.po', 'tr')).toEqual({
+      slug: 'hakan-favorites-button-for-google',
+      part: 'code',
+    })
+    expect(pluginPart('/x/wp-plugins-akismet-dev-readme-tr-repaired.po', 'tr')).toEqual({ slug: 'akismet', part: 'readme' })
+  })
+
+  it('has nothing to say about a theme, core or a name it cannot read', () => {
+    expect(pluginPart('wp-themes-twentytwentyfour-tr.po', 'tr')).toBeUndefined()
+    expect(pluginPart('patterns-core-tr.po', 'tr')).toBeUndefined()
+    expect(pluginPart('my-file.po', 'tr')).toBeUndefined()
+  })
+})
+
+describe('buildPairReport', () => {
+  const slug = 'hakan-favorites-button-for-google'
+  const code = (repaired: number, byGroup: Record<string, number>) => ({ repaired, byGroup, file: `wp-plugins-${slug}-stable-tr.po`, locale: 'tr' })
+  const readme = (repaired: number, byGroup: Record<string, number>) => ({ repaired, byGroup, file: `wp-plugins-${slug}-stable-readme-tr.po`, locale: 'tr' })
+  const filters = 'filters[translated]=yes&filters[status]=current_or_waiting_or_fuzzy_or_untranslated&filters[user_login]=emre'
+  const codeHref = `https://translate.wordpress.org/projects/wp-plugins/${slug}/stable/tr/default/?${filters}`
+  const readmeHref = `https://translate.wordpress.org/projects/wp-plugins/${slug}/stable-readme/tr/default/?${filters}`
+
+  it('gives one count per project and rounds the summed groups once', () => {
+    expect(buildPairReport(code(15, { glossary: 15, 'title-case': 10, other: 2 }), readme(5, { glossary: 4, other: 1 }), 'emre')).toBe(
+      `I fixed 15 entries in <a href="${codeHref}">plugin</a> and another 5 in <a href="${readmeHref}">readme</a>. ` +
+        'They included ~20 glossary inconsistencies and ~10 title-case issues, plus a few smaller ones.',
+    )
+  })
+
+  it('names the plugin first whichever order it is given', () => {
+    const c = code(15, { glossary: 15 })
+    const r = readme(5, { glossary: 4 })
+    expect(buildPairReport(r, c, 'emre')).toBe(buildPairReport(c, r, 'emre'))
+  })
+
+  it('is the other side’s own message when one side fixed nothing, and nothing when neither did', () => {
+    const r = readme(5, { glossary: 4, other: 1 })
+    expect(buildPairReport(code(0, {}), r, 'emre')).toBe(buildReport(r, 'emre'))
+    expect(buildPairReport(code(0, {}), readme(0, {}), 'emre')).toBeUndefined()
+  })
+
+  it('never rounds a summed group above the summed total', () => {
+    expect(buildPairReport(code(3, { glossary: 3 }), readme(4, { glossary: 4 }), 'emre')).toContain('They included ~5 glossary inconsistencies.')
+    expect(buildPairReport(code(4, { glossary: 4 }), readme(4, { glossary: 4 }), 'emre')).toContain('They included ~5 glossary inconsistencies.')
+  })
+
+  it('agrees with one entry on each side', () => {
+    expect(buildPairReport(code(1, { other: 1 }), readme(1, { other: 1 }), 'emre')).toMatch(/^I fixed 1 entry in <a .*>plugin<\/a> and another 1 in <a .*>readme<\/a>\./)
+  })
+
+  it('leaves both links empty without a wp.org username', () => {
+    const text = buildPairReport(code(2, { other: 2 }), readme(2, { other: 2 }))
+    expect(text).toContain('in <a href="">plugin</a> and another 2 in <a href="">readme</a>.')
   })
 })
