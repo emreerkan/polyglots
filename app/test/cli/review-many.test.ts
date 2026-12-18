@@ -195,6 +195,39 @@ describe('review with several files', () => {
     expect(r.stdout.match(/Message for the requester/g)?.length).toBe(2)
   })
 
+  // A plugin request is its code and its readme, from one requester.
+  describe('a plugin and its readme', () => {
+    async function pair() {
+      const code = join(home, 'wp-plugins-hello-dolly-stable-tr.po')
+      const readme = join(home, 'wp-plugins-hello-dolly-stable-readme-tr.po')
+      await writeFile(code, po('tr'))
+      await writeFile(readme, po('tr'))
+      return { code, readme }
+    }
+
+    it('prints one message for both, naming each page', async () => {
+      const { code, readme } = await pair()
+      const r = await run(['review', code, readme], { reviewFile: async (opts) => reviewSummary(opts.file) })
+      expect(r.stdout.match(/Message for the requester/g)?.length).toBe(1)
+      expect(r.stdout).toContain(`Message for the requester (${code} + ${readme}):`)
+      expect(r.stdout).toContain('I fixed 2 entries in <a href="">plugin</a> and another 2 in <a href="">readme</a>.')
+    })
+
+    it('prints one reply for both, filled from the summed counts', async () => {
+      const { code, readme } = await pair()
+      await mkdir(join(home, 'config', 'templates', 'tr_TR'), { recursive: true })
+      await writeFile(join(home, 'config', 'templates', 'tr_TR', 'approved.txt'), '{No problems.|Some problems.}\n\n{results}\n')
+      const r = await run(['review', readme, code], {
+        reviewFile: async (opts) =>
+          opts.file === readme ? reviewSummary(opts.file, { problems: 0, repaired: 0, written: 0, problemsFile: undefined }) : reviewSummary(opts.file),
+      })
+      expect(r.stdout.match(/Reply \(/g)?.length).toBe(1)
+      expect(r.stdout).toContain(`Reply (${readme} + ${code}, approved template):`)
+      expect(r.stdout).not.toContain('No problems.')
+      expect(r.stdout).toContain('Some problems.')
+    })
+  })
+
   describe('with a reply template', () => {
     async function template(name: string, text: string) {
       await mkdir(join(home, 'config', 'templates', 'tr_TR'), { recursive: true })

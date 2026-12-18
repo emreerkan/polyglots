@@ -287,6 +287,23 @@ describe('fetch', () => {
     expect(r.stdout.match(/Message for the requester/g)?.length).toBe(2)
   })
 
+  // A plugin request is its code and its readme, from one requester.
+  it('prints one requester message for a plugin and its readme', async () => {
+    const readmeInput = 'wp-plugins/hello-dolly/stable-readme'
+    const r = await run(['fetch', 'hello-dolly', '--get', 'waiting', '--out-dir', home], {
+      resolveProjects: async () => [
+        { input: 'hello-dolly', state: 'ready', type: 'wp-plugins', slug: 'hello-dolly', branch: 'stable', count: 5 },
+        { input: readmeInput, state: 'ready', type: 'wp-plugins', slug: 'hello-dolly', branch: 'stable-readme', count: 2 },
+      ],
+      fetchProjects: async (ready: Ready[], opts) =>
+        ready.map((p): Fetched => ({ input: p.input, state: 'fetched', file: join(opts.outDir, `wp-plugins-${p.slug}-${p.branch!}-tr.po`) })),
+      reviewFile: async (opts) => reviewSummary(opts.file),
+    })
+    expect(r.stdout.match(/Message for the requester/g)?.length).toBe(1)
+    expect(r.stdout).toContain(`Message for the requester (hello-dolly + ${readmeInput}):`)
+    expect(r.stdout).toContain('in <a href="">plugin</a> and another')
+  })
+
   it('passes --force through to the download for translate', async () => {
     const wporg = fakeWporg()
     await run(['fetch', 'koji', '--get', 'untranslated', '--out-dir', home, '--force'], {

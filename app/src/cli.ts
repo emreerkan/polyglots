@@ -19,7 +19,7 @@ import { makePot } from './lint/make-pot.js'
 import { dataClient, type DataClient } from './data/download.js'
 import { warnAboutLocalModel, warnAboutLocalReview, warnUniversalOnly } from './cli/run-notices.js'
 import { copyRules, describeRules, editRules, NO_SUCH_FILE, noRulesFileLines, openInEditor, renderRulesReport, rulesReport, type OpenEditor } from './cli/rules.js'
-import type { ProjectEnd } from './commands/fetch-report.js'
+import type { ReplyUnit } from './commands/fetch-report.js'
 import { describeTemplates, editTemplate, renderReply, resolveReplyTemplate } from './cli/templates.js'
 import { DEFAULT_TEMPLATE, deleteTemplate, fillBatchReply, listTemplates, normaliseRequester, templateFile, templatesDir } from './reply/templates.js'
 import { loadLocaleRules, localeRulesFile } from './rules/load.js'
@@ -732,13 +732,14 @@ async function runReviewMany(cli: Cli, files: string[], flags: ReviewFlags): Pro
   })
   // Read at the end of the run, as for one file, so an edit made while it ran
   // is the one used.
-  const replyOf = (end: ProjectEnd) => {
-    const name = end.review === undefined ? undefined : replyTemplates.get(end.review.locale)
-    if (end.review === undefined || name === undefined) return undefined
-    const text = readFileSync(templateFile(end.review.locale, name), 'utf8')
-    return { name, text: fillBatchReply(text, { review: end.review, ...(end.message ? { message: end.message } : {}) }, requester) }
+  const replyOf = (unit: ReplyUnit) => {
+    const name = unit.review === undefined ? undefined : replyTemplates.get(unit.review.locale)
+    if (unit.review === undefined || name === undefined) return undefined
+    const text = readFileSync(templateFile(unit.review.locale, name), 'utf8')
+    return { name, text: fillBatchReply(text, { review: unit.review, ...(unit.message ? { message: unit.message } : {}) }, requester) }
   }
-  return printBatchEnd(batchCli, files.map((file, i) => ({ input: file, end: ends[i]! })), 'Reviewed', replyOf)
+  const rows = files.map((file, i) => ({ input: file, end: ends[i]! }))
+  return printBatchEnd(batchCli, rows, 'Reviewed', replyOf, cli.config().wporgUsername ?? '')
 }
 
 /**

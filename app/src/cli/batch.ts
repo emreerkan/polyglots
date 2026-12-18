@@ -2,7 +2,7 @@ import { agentBinOverride } from '../agent/providers.js'
 import { hasProviderCheck, type ProviderCheck } from '../agent/agy-check.js'
 import { debugEnabled } from '../logs/debug.js'
 import { MAX_PARALLEL, runFileBatch, type BatchItem, type FileBatchOptions } from '../commands/batch.js'
-import { tallyOf, type ProjectEnd } from '../commands/fetch-report.js'
+import { replyUnits, tallyOf, type ProjectEnd, type ReplyUnit } from '../commands/fetch-report.js'
 import type { reviewFile } from '../commands/review.js'
 import type { translateFile } from '../commands/translate.js'
 import { createRunControl, type RunControl, type RunState } from '../run-control.js'
@@ -263,33 +263,37 @@ async function batchLines(
  * tally, and the exit code that goes with it.
  *
  * One message per reviewed line, because each goes back to a different
- * contributor. Printed rather than copied, as for a single review. With a
- * reply template, the line's reply is printed instead of its message, which
- * the reply already holds, as reviewSummary does for one file.
+ * contributor, except a plugin's code and its readme, which answer one
+ * request and so print one message for both (replyUnits). Printed rather
+ * than copied, as for a single review. With a reply template, the reply is
+ * printed instead of the message, which the reply already holds, as
+ * reviewSummary does for one file. The table keeps a line per file.
  */
 export function printBatchEnd(
   cli: Pick<BatchCli, 'ui' | 'out'>,
   rows: Array<{ input: string; end: ProjectEnd }>,
   verb: string,
-  replyOf: (end: ProjectEnd) => { name: string; text: string } | undefined = () => undefined,
+  replyOf: (unit: ReplyUnit) => { name: string; text: string } | undefined = () => undefined,
+  wporgUsername = '',
 ): number {
   cli.out('')
   for (const line of table(rows.map((r) => [r.input, tallyCell(cli.ui.out, r.end.tally), r.end.detail]), { indent: 2 })) cli.out(line)
-  for (const { input, end } of rows) {
-    const reply = replyOf(end)
+  for (const unit of replyUnits(rows, wporgUsername)) {
+    const inputs = unit.inputs.join(' + ')
+    const reply = replyOf(unit)
     if (reply) {
       cli.out('')
-      cli.out(cli.ui.out.paint('heading', `Reply (${input}, ${reply.name} template):`))
+      cli.out(cli.ui.out.paint('heading', `Reply (${inputs}, ${reply.name} template):`))
       // Above the text rather than in it: the reply is copied as printed.
-      const caution = end.review ? replyCaution({ needsReview: end.review.flagged, unreviewed: 0 }) : undefined
+      const caution = unit.review ? replyCaution({ needsReview: unit.review.flagged, unreviewed: 0 }) : undefined
       if (caution) cli.out(cli.ui.out.paint('warn', caution))
       cli.out(reply.text)
       continue
     }
-    if (!end.message) continue
+    if (!unit.message) continue
     cli.out('')
-    cli.out(`Message for the requester (${input}):`)
-    cli.out(end.message)
+    cli.out(`Message for the requester (${inputs}):`)
+    cli.out(unit.message)
   }
   const tally = tallyOf(rows.map((r) => r.end))
   cli.out('')

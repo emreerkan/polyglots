@@ -183,5 +183,5 @@ export async function runFetch(cli: FetchCli, names: string[], flags: FetchFlags
   }
 
   const final = resolutions.map((r): ProjectEnd => ends.get(r.input) ?? { tally: 'failed', detail: 'never ran' })
-  return printBatchEnd(cli, resolutions.map((r, i) => ({ input: r.input, end: final[i]! })), 'Fetched')
+  return printBatchEnd(cli, resolutions.map((r, i) => ({ input: r.input, end: final[i]! })), 'Fetched', undefined, config.wporgUsername ?? '')
 }
