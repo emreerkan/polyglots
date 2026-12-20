@@ -71,7 +71,7 @@
     "react": "^19.2.8",
     "react-ink-textarea": "0.4.0",
     "slice-ansi": "^10.0.1",
-    "string-width": "^8.2.2",
+    "string-width": "^9.0.0",
     "yaml": "^2.9.1",
     "zod": "^4.5.4"
   },
