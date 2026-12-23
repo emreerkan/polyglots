@@ -14,6 +14,7 @@ Entries say what changed. For why and how, read the commit.
 
 - A review no longer replaces a setting marked "Do not translate", such as a font name, with a wording from the translation memory.
 - The glossary check no longer looks for terms inside web addresses, such as "plugin" in `https://wordpress.org/plugins/%s/`.
+- On a Node.js older than 24, `polyglots` says which version it needs instead of stopping with a SyntaxError.
 
 ## [1.12.0] - 2026-12-18
 

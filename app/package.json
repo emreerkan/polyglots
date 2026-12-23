@@ -26,7 +26,7 @@
   },
   "type": "module",
   "bin": {
-    "polyglots": "dist/cli.js"
+    "polyglots": "dist/bin.js"
   },
   "files": [
     "dist/",
