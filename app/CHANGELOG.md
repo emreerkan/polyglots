@@ -10,6 +10,10 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+### Fixed
+
+- A review no longer replaces a setting marked "Do not translate", such as a font name, with a wording from the translation memory.
+
 ## [1.12.0] - 2026-12-18
 
 ### Changed
