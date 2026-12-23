@@ -1,3 +1,4 @@
+import { antigravityFixSteps, type AntigravityPlan, type FixStep } from '../agent/antigravity-setup.js'
 import { usableProviders, type AgentStatus } from '../agent/discover.js'
 import type { SyncGlossaryResult } from '../commands/glossary-sync.js'
 import { planRulesFetch, writeRulesFetch } from '../commands/rules-fetch.js'
@@ -26,7 +27,10 @@ export interface SetupStepResult {
   state: SetupStepState
   required: boolean
   detail: string
+  // One command, kept for readers written before fixSteps. fixSteps, when
+  // present, is the whole of it, filled in for this machine.
   fix?: string
+  fixSteps?: FixStep[]
 }
 
 export interface SetupReport {
@@ -50,6 +54,8 @@ export interface SetupDeps {
   /** Whether config.json names a reviewProvider itself, rather than leaving the default. */
   providerChosen: () => boolean
   discoverAgents: (opts: { refresh: true; account: true }) => Promise<AgentStatus[]>
+  /** What antigravity still needs for this locale (src/agent/antigravity-setup.ts). */
+  antigravityPlan: (locale: Locale) => AntigravityPlan
   syncGlossary: (opts: { locale: Locale }) => Promise<SyncGlossaryResult>
   dataClient: DataClient
   /** True to fetch, false when the person said no, undefined when nobody can be asked. */
@@ -117,30 +123,56 @@ export async function runSetup(opts: SetupOptions, deps: SetupDeps): Promise<Set
   }
 }
 
+// The reviewer step, with antigravity's remaining setup attached whenever the
+// step is about antigravity: the agent chosen or picked, or, when none is
+// usable, an agy that is installed but not set up. That last case is the
+// person who installed agy from the docs and stopped there, and the filled-in
+// command is what they were missing. A stale locale leaves the step done,
+// since the tools still answer when the model names the locale, but its
+// steps are printed all the same.
 async function providerStep(opts: SetupOptions, deps: SetupDeps): Promise<Outcome> {
+  const { outcome, about, agents } = await chooseProvider(opts, deps)
+  // Registering tools with an agy that is not there fails, so an agy that is
+  // not installed gets no steps here: installing it comes first.
+  const installed = agents.some((a) => a.provider === 'antigravity' && a.path !== undefined)
+  if (about !== 'antigravity' || !installed) return outcome
+  const fixSteps = antigravityFixSteps(deps.antigravityPlan(opts.locale))
+  return fixSteps.length === 0 ? outcome : { ...outcome, fixSteps }
+}
+
+interface Choice {
+  outcome: Outcome
+  // The agent the outcome is about, when it is about one.
+  about?: ReviewProvider
+  agents: AgentStatus[]
+}
+
+async function chooseProvider(opts: SetupOptions, deps: SetupDeps): Promise<Choice> {
+  let agents: AgentStatus[] = []
+  const settle = (outcome: Outcome, about?: ReviewProvider): Choice => ({ outcome, agents, ...(about === undefined ? {} : { about }) })
   const configured = deps.config().reviewProvider
   // Chosen on purpose, and nothing for discovery to find: doctor skips
   // discovery for none for the same reason, since it spawns every agent CLI.
   // A flag still wins, since it is the newer choice.
   if (opts.provider === undefined && configured === 'none') {
-    return { state: 'done', detail: 'none: reviews run the rules only; pass --provider <agent> to review with an agent' }
+    return settle({ state: 'done', detail: 'none: reviews run the rules only; pass --provider <agent> to review with an agent' })
   }
   if (opts.provider === undefined && configured === 'local') {
-    return { state: 'done', detail: 'local model (experimental); pass --provider <agent> to review with an agent' }
+    return settle({ state: 'done', detail: 'local model (experimental); pass --provider <agent> to review with an agent' })
   }
-  const agents = await deps.discoverAgents({ refresh: true, account: true })
+  agents = await deps.discoverAgents({ refresh: true, account: true })
   const usable = usableProviders(agents)
   const reasons = agents.filter((a) => !a.usable).map((a) => `${a.provider}: ${a.reason ?? 'not usable'}`)
 
   if (opts.provider !== undefined) {
     if (!usable.includes(opts.provider)) {
       const why = agents.find((a) => a.provider === opts.provider)?.reason ?? 'not usable'
-      return { state: 'missing', detail: `${opts.provider}: ${why}`, fix: 'polyglots doctor' }
+      return settle({ state: 'missing', detail: `${opts.provider}: ${why}`, fix: 'polyglots doctor' }, opts.provider)
     }
     if (configured !== opts.provider) deps.saveConfig({ reviewProvider: opts.provider })
-    return { state: 'done', detail: opts.provider }
+    return settle({ state: 'done', detail: opts.provider }, opts.provider)
   }
-  if (usable.includes(configured as ReviewProvider)) return { state: 'done', detail: configured }
+  if (usable.includes(configured as ReviewProvider)) return settle({ state: 'done', detail: configured }, configured as ReviewProvider)
   const first = usable[0]
   const status = agents.find((a) => a.provider === configured)
   // An agent the person chose and that is installed stays chosen even when its
@@ -151,11 +183,14 @@ async function providerStep(opts: SetupOptions, deps: SetupDeps): Promise<Outcom
   // by the first usable one, and the output names both so it is never silent.
   if (deps.providerChosen() && status?.path !== undefined) {
     const fix = first === undefined ? 'polyglots doctor' : `polyglots setup --provider ${first}`
-    return { state: 'missing', detail: `${configured}: ${status.reason ?? 'not usable'}`, fix }
+    return settle({ state: 'missing', detail: `${configured}: ${status.reason ?? 'not usable'}`, fix }, status.provider)
   }
-  if (first === undefined) return { state: 'missing', detail: `no usable agent (${reasons.join('; ')})`, fix: 'polyglots doctor' }
+  if (first === undefined) {
+    const agy = agents.find((a) => a.provider === 'antigravity' && a.path !== undefined)
+    return settle({ state: 'missing', detail: `no usable agent (${reasons.join('; ')})`, fix: 'polyglots doctor' }, agy?.provider)
+  }
   deps.saveConfig({ reviewProvider: first })
-  return { state: 'done', detail: `${first} (${configured} ${status?.reason ?? 'is not usable'}, so ${first} is used)` }
+  return settle({ state: 'done', detail: `${first} (${configured} ${status?.reason ?? 'is not usable'}, so ${first} is used)` }, first)
 }
 
 function keysStep(deps: SetupDeps): Outcome {

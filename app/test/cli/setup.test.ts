@@ -112,6 +112,20 @@ describe('polyglots setup', () => {
     expect(stdout).toContain('polyglots doctor')
   })
 
+  // The temp home has no .gemini at all: a fresh agy with nothing done, which
+  // is the state the docs used to leave a Windows user in.
+  it('prints the filled-in antigravity steps when agy is installed but not set up', async () => {
+    agents = [{ provider: 'antigravity', usable: false, path: '/opt/bin/agy', reason: 'antigravity is not set up' } as AgentStatus]
+    const json = await run(['setup', '--locale', 'de', '--yes', '--json'])
+    expect(json.code).toBe(1)
+    const provider = (JSON.parse(json.stdout) as { steps: Array<{ step: string; fixSteps?: Array<{ command?: string; json?: string }> }> }).steps.find((s) => s.step === 'provider')!
+    expect(provider.fixSteps?.[0]?.command).toContain(`agy mcp add --env POLYGLOTS_LOCALE=de polyglots "${process.execPath}"`)
+    expect(provider.fixSteps?.[1]?.json).toContain('mcp(polyglots/glossary_lookup)')
+    const text = await run(['setup', '--locale', 'de', '--yes'])
+    expect(text.stdout).toContain('agy mcp add --env POLYGLOTS_LOCALE=de polyglots')
+    expect(text.stdout).toContain(join('.gemini', 'antigravity-cli', 'settings.json'))
+  })
+
   it('exits 2 with no locale anywhere, also with --json', async () => {
     const { code, stdout, stderr } = await run(['setup', '--json'])
     expect(code).toBe(2)

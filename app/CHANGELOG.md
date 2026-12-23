@@ -41,6 +41,7 @@ Entries say what changed. For why and how, read the commit.
 ### Changed
 
 - `cheerio`, whose HTML parser has open security advisories, is replaced by `htmlparser2` and `css-select`.
+- `setup` and `doctor` print the exact `agy mcp add` command and the missing allow-rules for antigravity, filled in for this machine and locale; `setup --json` carries them as `fixSteps`. They also say when the tools are registered for another locale.
 
 ### Fixed
 

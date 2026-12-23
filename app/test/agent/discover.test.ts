@@ -367,6 +367,13 @@ describe('antigravity sign-in and setup', () => {
     expect(agy.reason).toContain(RULES[1])
   })
 
+  it('says which parts are missing, so no caller parses the detail', async () => {
+    agySettings({ permissions: { allow: [RULES[0]] } })
+    expect(statusOf(await discover(fakeExec()), 'antigravity').setup.missing).toEqual(['rules'])
+    agyMcp(agyServer([join(root, 'gone.js')]))
+    expect(statusOf(await discover(fakeExec()), 'antigravity').setup.missing).toEqual(['server', 'rules'])
+  })
+
   it('has nothing to set up for claude', async () => {
     expect(statusOf(await discover(fakeExec()), 'claude').setup.state).toBe('ok')
   })

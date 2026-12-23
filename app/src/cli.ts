@@ -82,7 +82,10 @@ import { localModelId, resolveLocalTarget, type LocalTarget } from './draft/loca
 import { createPainter, type Painter } from './ui/paint.js'
 import { errorLine, header, hintLine, nextLine, okLine, warnLine } from './ui/messages.js'
 import { runSetup } from './setup/run.js'
-import { renderSetupText, setupJson } from './setup/render.js'
+import { fixStepLines, renderSetupText, setupJson } from './setup/render.js'
+import { antigravityFixSteps, antigravityPlan, type FixStep } from './agent/antigravity-setup.js'
+import { serverLaunch } from './mcp/config.js'
+import { homedir } from 'node:os'
 import { loadTuiState, saveTuiState } from './tui/state.js'
 import { configNames } from './tui/setup.js'
 import { table } from './ui/layout.js'
@@ -1202,6 +1205,7 @@ async function runSetupCommand(cli: Cli, flags: { locale?: string; provider?: st
       saveConfig,
       providerChosen: () => configNames('reviewProvider'),
       discoverAgents: (opts) => cli.discoverAgents(opts),
+      antigravityPlan: agyPlan,
       syncGlossary: (opts) => cli.syncGlossary(opts),
       dataClient: cli.dataClient,
       // A closed input (Ctrl-D) is no answer rather than a no, so it is not
@@ -1228,6 +1232,22 @@ async function runSetupCommand(cli: Cli, flags: { locale?: string; provider?: st
   if (flags.json === true) cli.out(JSON.stringify(setupJson(report), null, 2))
   else for (const line of renderSetupText(report, cli.ui.out)) cli.out(line)
   return report.ready ? EXIT_OK : EXIT_ERROR
+}
+
+// Read from the home the agent itself reads, which in a test is the temp one
+// the suite points HOME at, and with the server this very install would start.
+function agyPlan(locale: Locale) {
+  return antigravityPlan({ home: homedir(), locale, launch: serverLaunch(), platform: process.platform })
+}
+
+// What doctor says antigravity still needs, only for an agy that is
+// installed: registering tools with one that is not there cannot work. The
+// command names a locale, and doctor has no --locale, so without a
+// defaultLocale there is nothing to fill in and setup is named instead.
+function doctorAgySteps(a: AgentStatus, locale: Locale | undefined): FixStep[] | undefined {
+  if (a.provider !== 'antigravity' || a.path === undefined || locale === undefined) return undefined
+  const steps = antigravityFixSteps(agyPlan(locale))
+  return steps.length === 0 ? undefined : steps
 }
 
 // The same facts the app's wizard gives beside its yes (USAGE_ANSWERS in
@@ -1277,8 +1297,14 @@ async function runDoctor(cli: Cli, flags: { json?: boolean; live?: boolean }): P
   const ok = local
     ? 'check' in local && local.check.state === 'installed'
     : mine !== undefined && mine.usable && (!live || mine.live?.ok === true)
+  const locale = cli.config().defaultLocale
+  const agySteps = new Map(agents.map((a) => [a, doctorAgySteps(a, locale)] as const))
   if (flags.json) {
-    cli.out(JSON.stringify({ configured, agents, ...(local ? { local } : {}) }, null, 2))
+    const rows = agents.map((a) => {
+      const fixSteps = agySteps.get(a)
+      return fixSteps === undefined ? a : { ...a, fixSteps }
+    })
+    cli.out(JSON.stringify({ configured, agents: rows, ...(local ? { local } : {}) }, null, 2))
     return ok ? EXIT_OK : EXIT_ERROR
   }
   const p = cli.ui.out
@@ -1298,6 +1324,11 @@ async function runDoctor(cli: Cli, flags: { json?: boolean; live?: boolean }): P
     // about to switch to one.
     for (const q of a.quota?.lines ?? []) cli.out(hintLine(p, `quota: ${q.group} ${q.remaining}% left (${q.limit}, resets ${q.resetsAt})`))
     for (const note of a.notes) cli.out(hintLine(p, `note: ${note}`))
+    const fixSteps = agySteps.get(a)
+    if (fixSteps !== undefined) for (const line of fixStepLines(p, fixSteps, 2)) cli.out(line)
+    else if (a.provider === 'antigravity' && a.path !== undefined && locale === undefined && a.setup.state !== 'ok') {
+      cli.out(hintLine(p, 'For the exact commands: polyglots setup --locale <locale> --provider antigravity'))
+    }
     if (a.approvesCommands) {
       cli.out(warnLine(p, `antigravity runs every shell command without asking (toolPermission is always-proceed), so a string in a reviewed file can run one; see ${docsUrl('antigravity')}`))
     }

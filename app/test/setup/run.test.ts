@@ -17,6 +17,14 @@ import type { DataClient } from '../../src/data/download.js'
 import { runSetup, type SetupDeps, type SetupStepResult } from '../../src/setup/run.js'
 import { DEFAULT_TUI_STATE, type TuiState } from '../../src/tui/state.js'
 import type { PolyglotsConfig, ReviewProvider, Secrets } from '../../src/types.js'
+import type { AntigravityPlan } from '../../src/agent/antigravity-setup.js'
+
+// A plan with everything in place unless a test says otherwise. The real one
+// reads agy's files under a home; these tests are about which step carries it.
+const agyPlan = (over: { server?: Partial<AntigravityPlan['server']>; rules?: Partial<AntigravityPlan['rules']> } = {}): AntigravityPlan => ({
+  server: { state: 'ok', argv: ['agy', 'mcp', 'add', '--env', 'POLYGLOTS_LOCALE=tr', 'polyglots', '/opt/node', '/opt/server.js'], ...over.server },
+  rules: { state: 'ok', missing: [], file: '/h/.gemini/antigravity-cli/settings.json', json: '{}', ...over.rules },
+})
 
 // Installed unless a test says otherwise: an agent with no path is one the
 // probe could not find at all.
@@ -28,7 +36,7 @@ const emptyManifest = parseManifest({ schema: 1, generated: '2026-12-14T00:00:00
 // Fakes for every side effect. The glossary is reported as synced and the
 // manifest lists nothing, so the data steps settle without a download and
 // these tests read only the locale, provider and keys steps.
-function deps(over: { config?: Partial<PolyglotsConfig>; secrets?: Secrets; agents?: AgentStatus[]; chosen?: boolean } = {}) {
+function deps(over: { config?: Partial<PolyglotsConfig>; secrets?: Secrets; agents?: AgentStatus[]; chosen?: boolean; plan?: AntigravityPlan } = {}) {
   let config: PolyglotsConfig = { ...DEFAULT_CONFIG, ...over.config } as PolyglotsConfig
   let state: TuiState = DEFAULT_TUI_STATE
   const saved: Partial<PolyglotsConfig>[] = []
@@ -42,6 +50,7 @@ function deps(over: { config?: Partial<PolyglotsConfig>; secrets?: Secrets; agen
     }),
     providerChosen: () => over.chosen ?? false,
     discoverAgents: vi.fn(async () => over.agents ?? [agent('claude', true)]),
+    antigravityPlan: vi.fn((_locale: string) => over.plan ?? agyPlan()),
     syncGlossary: vi.fn(async () => ({ entries: 10, kept: 0, removed: [] })),
     dataClient: { manifest: async () => emptyManifest, download: vi.fn() } as unknown as DataClient,
     confirmMemory: vi.fn(async () => undefined),
@@ -142,6 +151,56 @@ describe('runSetup: provider', () => {
     expect(s.state).toBe('missing')
     expect(s.detail).toContain('not signed in')
     expect(report.ready).toBe(false)
+  })
+
+  describe('antigravity steps', () => {
+    const missingBoth = agyPlan({
+      server: { state: 'missing' },
+      rules: { state: 'missing', missing: ['mcp(polyglots/tm_lookup)'], json: '{"permissions":{"allow":["mcp(polyglots/tm_lookup)"]}}' },
+    })
+
+    it('gives the filled-in command and rules when a chosen antigravity is not set up', async () => {
+      const { d } = deps({
+        chosen: true,
+        config: { reviewProvider: 'antigravity' },
+        agents: [agent('claude', false, 'not installed', false), agent('antigravity', false, 'antigravity is missing permission rules')],
+        plan: missingBoth,
+      })
+      const report = await runSetup({ locale: 'tr', yes: true }, d)
+      const s = step(report.steps, 'provider')
+      expect(s.state).toBe('missing')
+      expect(d.antigravityPlan).toHaveBeenCalledWith('tr')
+      expect(s.fixSteps?.map((f) => f.command ?? f.file)).toEqual([
+        'agy mcp add --env POLYGLOTS_LOCALE=tr polyglots "/opt/node" "/opt/server.js"',
+        '/h/.gemini/antigravity-cli/settings.json',
+      ])
+      expect(typeof s.fix).toBe('string')
+    })
+
+    it('gives them when no agent is usable and antigravity is installed', async () => {
+      const { d } = deps({ agents: [agent('claude', false, 'not installed', false), agent('antigravity', false, 'not set up')], plan: missingBoth })
+      const s = step((await runSetup({ locale: 'tr', yes: true }, d)).steps, 'provider')
+      expect(s.state).toBe('missing')
+      expect(s.fixSteps).toHaveLength(2)
+    })
+
+    it('stays ready with a stale locale, and says how to register again', async () => {
+      const plan = agyPlan({ server: { state: 'stale-locale', registeredLocale: 'de' } })
+      const { d } = deps({ chosen: true, config: { reviewProvider: 'antigravity' }, agents: [agent('antigravity', true)], plan })
+      const report = await runSetup({ locale: 'tr', yes: true }, d)
+      const s = step(report.steps, 'provider')
+      expect(s.state).toBe('done')
+      expect(report.ready).toBe(true)
+      expect(s.fixSteps?.[0]?.title).toContain('de')
+      expect(s.fixSteps?.[0]?.command).toContain('POLYGLOTS_LOCALE=tr')
+    })
+
+    it('adds nothing when antigravity is set up, or is not the reviewer', async () => {
+      const set = deps({ chosen: true, config: { reviewProvider: 'antigravity' }, agents: [agent('antigravity', true)] })
+      expect('fixSteps' in step((await runSetup({ locale: 'tr', yes: true }, set.d)).steps, 'provider')).toBe(false)
+      const other = deps({ agents: [agent('claude', true), agent('antigravity', false, 'not set up')], plan: missingBoth })
+      expect('fixSteps' in step((await runSetup({ locale: 'tr', yes: true }, other.d)).steps, 'provider')).toBe(false)
+    })
   })
 
   it('none skips discovery', async () => {

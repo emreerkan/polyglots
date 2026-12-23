@@ -1250,6 +1250,46 @@ describe('doctor', () => {
     expect(d.stdout.text).toContain('Review provider: antigravity (unavailable: agy not on PATH)')
   })
 
+  describe('antigravity installed but not set up', () => {
+    const agyUnset = agent('antigravity', { usable: false, reason: 'antigravity is the polyglots MCP server is not registered', setup: { state: 'missing', missing: ['server', 'rules'] } })
+
+    it('prints the filled-in steps for the default locale under its row', async () => {
+      const h = harness()
+      expect(await h.run(['config', 'set', 'defaultLocale', 'de'])).toBe(0)
+      const d = harness()
+      await d.run(['doctor'], { discoverAgents: fakeDiscover([agent('claude'), agyUnset]).fn })
+      expect(d.stdout.text).toMatch(/antigravity[^\n]*\n(?:.*\n)*?\s+1\. Register the polyglots tools with agy:/)
+      expect(d.stdout.text).toContain(`agy mcp add --env POLYGLOTS_LOCALE=de polyglots "${process.execPath}"`)
+      expect(d.stdout.text).toContain('mcp(polyglots/tm_lookup)')
+    })
+
+    it('carries them in --json on the antigravity row', async () => {
+      const h = harness()
+      expect(await h.run(['config', 'set', 'defaultLocale', 'de'])).toBe(0)
+      const d = harness()
+      await d.run(['doctor', '--json'], { discoverAgents: fakeDiscover([agent('claude'), agyUnset]).fn })
+      const out = JSON.parse(d.stdout.text) as { agents: Array<{ provider: string; fixSteps?: unknown[] }> }
+      expect(out.agents.find((a) => a.provider === 'antigravity')?.fixSteps).toHaveLength(2)
+      expect('fixSteps' in out.agents.find((a) => a.provider === 'claude')!).toBe(false)
+    })
+
+    it('names setup --locale when there is no locale to fill in', async () => {
+      await writeFile(join(home, 'config', 'config.json'), '{}')
+      const h = harness()
+      await h.run(['doctor'], { discoverAgents: fakeDiscover([agent('claude'), agyUnset]).fn })
+      expect(h.stdout.text).toContain('polyglots setup --locale <locale> --provider antigravity')
+      expect(h.stdout.text).not.toContain('agy mcp add')
+    })
+
+    it('prints nothing for an agy that is not installed', async () => {
+      const h = harness()
+      expect(await h.run(['config', 'set', 'defaultLocale', 'de'])).toBe(0)
+      const d = harness()
+      await d.run(['doctor'], { discoverAgents: fakeDiscover([agent('claude'), agyMissing]).fn })
+      expect(d.stdout.text).not.toContain('agy mcp add')
+    })
+  })
+
   it('ends with a status line for the configured provider', async () => {
     const h = harness()
     await h.run(['doctor'], { discoverAgents: fakeDiscover([agent('claude'), agyMissing]).fn })

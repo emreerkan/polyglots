@@ -97,7 +97,12 @@ export interface AuthStatus {
 export interface SetupStatus {
   state: 'ok' | 'missing' | 'unknown'
   detail?: string
+  // Which parts are missing, so a caller that has to say what to do next does
+  // not parse it back out of detail. antigravity only, and only when missing.
+  missing?: AgentSetupPart[]
 }
+
+export type AgentSetupPart = 'server' | 'rules'
 
 export interface ProbeResult {
   // null when the process never started or was killed.
@@ -334,12 +339,20 @@ const antigravity: ProviderSpec = {
    * open the way configuredModel does.
    */
   checkSetup(home) {
-    const parts = [antigravityServerSetup(home), antigravityRuleSetup(home)]
-    const missing = parts.filter((part) => part.state === 'missing')
+    const parts = [
+      { part: 'server' as const, status: antigravityServerSetup(home) },
+      { part: 'rules' as const, status: antigravityRuleSetup(home) },
+    ]
+    const missing = parts.filter(({ status }) => status.state === 'missing')
     if (missing.length > 0) {
-      return { state: 'missing', detail: `${missing.map((part) => part.detail).join('; ')} (see ${docsUrl('antigravity')})` }
+      return {
+        state: 'missing',
+        detail: `${missing.map(({ status }) => status.detail).join('; ')} (see ${docsUrl('antigravity')})`,
+        missing: missing.map(({ part }) => part),
+      }
     }
-    return parts.find((part) => part.state === 'unknown') ?? { state: 'ok' }
+    const unknown = parts.find(({ status }) => status.state === 'unknown')?.status
+    return unknown === undefined ? { state: 'ok' } : { state: 'unknown', ...(unknown.detail === undefined ? {} : { detail: unknown.detail }) }
   },
   liveProbe: {
     args: (timeoutMs) => ['--output-format', 'json', '--print-timeout', printTimeout(timeoutMs)],
@@ -516,16 +529,44 @@ function readMcpConfig(path: string): string {
   }
 }
 
-function antigravityDir(home: string): string {
+export function antigravityDir(home: string): string {
   return join(home, '.gemini', 'antigravity-cli')
 }
 
-function antigravityRuleSetup(home: string): SetupStatus {
+export function antigravitySettingsFile(home: string): string {
+  return join(antigravityDir(home), 'settings.json')
+}
+
+export function antigravityMcpConfigFile(home: string): string {
+  return join(home, '.gemini', 'config', 'mcp_config.json')
+}
+
+/**
+ * A reading of one of antigravity's files. `absent` marks a file that does not
+ * exist, which discovery still reads as unknown (it fails open, see
+ * checkSetup) but the setup plan reads as nothing done yet, since that is what
+ * a fresh agy looks like and the plan's job is to say what to do next.
+ */
+export interface AntigravityRuleReading extends SetupStatus {
+  absent?: true
+  // Set when the file was read: the rules no allow-rule covers yet.
+  missingRules?: string[]
+}
+
+export interface AntigravityServerReading extends SetupStatus {
+  absent?: true
+  // The POLYGLOTS_LOCALE the registration passes, when it passes one.
+  locale?: string
+}
+
+const notFound = (err: unknown): boolean => (err as { code?: unknown } | null)?.code === 'ENOENT'
+
+export function antigravityRuleSetup(home: string): AntigravityRuleReading {
   let parsed: unknown
   try {
-    parsed = JSON.parse(readFileSync(join(antigravityDir(home), 'settings.json'), 'utf8'))
-  } catch {
-    return { state: 'unknown', detail: 'could not read antigravity settings.json' }
+    parsed = JSON.parse(readFileSync(antigravitySettingsFile(home), 'utf8'))
+  } catch (err) {
+    return { state: 'unknown', detail: 'could not read antigravity settings.json', ...(notFound(err) ? { absent: true as const } : {}) }
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     return { state: 'unknown', detail: 'antigravity settings.json is not an object' }
@@ -540,8 +581,8 @@ function antigravityRuleSetup(home: string): SetupStatus {
   if (!Array.isArray(allow)) return { state: 'unknown', detail: 'permissions.allow is not a list' }
   const rules = allow.filter((given): given is string => typeof given === 'string')
   const missing = ANTIGRAVITY_RULES.filter((rule) => !rules.some((given) => antigravityRuleCovers(given, rule)))
-  if (missing.length === 0) return { state: 'ok' }
-  return { state: 'missing', detail: `missing permission rules: ${missing.join(', ')}` }
+  if (missing.length === 0) return { state: 'ok', missingRules: [] }
+  return { state: 'missing', detail: `missing permission rules: ${missing.join(', ')}`, missingRules: missing }
 }
 
 /**
@@ -581,12 +622,12 @@ export function antigravityApprovesCommands(home: string): boolean {
  * resolves against whatever folder agy is started in, which is not ours to
  * know.
  */
-function antigravityServerSetup(home: string): SetupStatus {
+export function antigravityServerSetup(home: string): AntigravityServerReading {
   let parsed: unknown
   try {
-    parsed = JSON.parse(readFileSync(join(home, '.gemini', 'config', 'mcp_config.json'), 'utf8'))
-  } catch {
-    return { state: 'unknown', detail: 'could not read antigravity mcp_config.json' }
+    parsed = JSON.parse(readFileSync(antigravityMcpConfigFile(home), 'utf8'))
+  } catch (err) {
+    return { state: 'unknown', detail: 'could not read antigravity mcp_config.json', ...(notFound(err) ? { absent: true as const } : {}) }
   }
   const servers = (parsed as { mcpServers?: unknown } | null)?.mcpServers
   if (typeof servers !== 'object' || servers === null || Array.isArray(servers)) {
@@ -597,14 +638,15 @@ function antigravityServerSetup(home: string): SetupStatus {
   if (typeof server !== 'object' || server === null) {
     return { state: 'unknown', detail: 'the polyglots entry in mcp_config.json is not an object' }
   }
-  const { command, args, disabled } = server as { command?: unknown; args?: unknown; disabled?: unknown }
+  const { command, args, disabled, env } = server as { command?: unknown; args?: unknown; disabled?: unknown; env?: unknown }
   if (disabled === true) return { state: 'missing', detail: 'the polyglots MCP server is disabled' }
   const paths = [command, ...(Array.isArray(args) ? args : [])].filter(
     (part): part is string => typeof part === 'string' && isAbsolute(part),
   )
   const gone = paths.find((path) => !existsSync(path))
   if (gone !== undefined) return { state: 'missing', detail: `the polyglots MCP server points at ${gone}, which does not exist` }
-  return { state: 'ok' }
+  const locale = typeof env === 'object' && env !== null ? (env as Record<string, unknown>).POLYGLOTS_LOCALE : undefined
+  return typeof locale === 'string' && locale.trim() !== '' ? { state: 'ok', locale: locale.trim() } : { state: 'ok' }
 }
 
 function printTimeout(budgetMs: number): string {
