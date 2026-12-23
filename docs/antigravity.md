@@ -1,9 +1,17 @@
 # Reviewing with antigravity
 
-polyglots can use either Claude Code (`claude`) or the Antigravity CLI (`agy`)
-as the agent that judges translations. Claude is the default and needs no
-setup. Antigravity needs two things done once, described here, before it can
-review.
+polyglots can use Claude Code (`claude`), the Antigravity CLI (`agy`) or the
+Codex CLI (`codex`) as the agent that judges translations. Antigravity needs
+two changes to its own configuration, made once, before it can review.
+polyglots can make them for you; this page says how, what they are, and how
+to make them yourself.
+
+You need the Antigravity CLI itself first: the `agy` command, installed from
+[antigravity.google](https://antigravity.google/docs/getting-started) and
+signed in with `agy login`. The Antigravity and Gemini desktop apps do not
+include it. With no agent ready, the app's setup wizard shows the install and
+sign-in commands for your system, and so does `polyglots doctor` when
+antigravity is your reviewer.
 
 When it is set up, switch to it from the menu, or:
 
@@ -20,33 +28,93 @@ consistency data. It may use nothing else: no shell, no files, no web.
 Claude is told this on every run, so it needs nothing from you. Antigravity
 reads its tools and its permissions from its own configuration, which it
 shares with your own antigravity sessions. So the tools are registered with
-it, and allowed. polyglots can make both changes for you, but only when you
-say yes: `polyglots setup` asks in a terminal, `--configure-agent` says yes
-for you, and in the app `a` on the setup wizard's reviewer step or on Check
-AI agents shows the changes and makes them. Without a yes, it prints the
-exact command and rules for you to apply yourself, as described below.
-
-When polyglots makes the changes, it registers the tools through
-`agy mcp add` and never edits `~/.gemini/config/mcp_config.json` itself. In
-`settings.json` it adds only the missing allow rules for the three tools,
-keeps a copy of the file as it was beside it
-(`settings.json.polyglots-bak-<time>`), and changes nothing else: not your
-`deny` rules, not `toolPermission`. It refuses a file it cannot read as JSON.
+it, and allowed.
 
 **Without this, a review still starts and fails every batch.** Each tool call
 is denied, and the error polyglots reports quotes antigravity's message about
 the missing permission.
 
-## 1. Register the polyglots tools
+## Let polyglots set it up
+
+polyglots makes both changes for you, but only when you say yes.
+
+**In the app.** The setup wizard's reviewer step and Check AI agents show
+three rows for antigravity: agy found, the tools registered for your locale,
+and the tools allowed. Press `a`. The app shows what it will change, and `y`
+or enter makes the changes; `n` or esc leaves everything as it was.
+
+**On the command line.** Run setup for your locale (`de` here stands for
+yours):
+
+```
+polyglots setup --locale de --provider antigravity
+```
+
+It prints the changes antigravity still needs and asks
+`Make these changes now? [y/N]`. To say yes without being asked, for a script
+or an AI agent that has shown you the changes, add `--configure-agent`:
+
+```
+polyglots setup --locale de --provider antigravity --configure-agent
+```
+
+`--yes` alone does not make these changes. It answers setup's download
+question, and these are changes to antigravity's files, which your own
+antigravity sessions read too. Without a yes, setup prints the changes and
+makes none; `setup --json` gives them as `fixSteps`.
+
+What polyglots changes, and what it leaves alone:
+
+- It registers the tools by running `agy mcp add`, with your Node and your
+  polyglots installation filled in. It never edits
+  `~/.gemini/config/mcp_config.json` itself, since other Gemini tools share
+  that file.
+- In `~/.gemini/antigravity-cli/settings.json` it adds only the missing allow
+  rules for the three tools. It keeps a copy of the file as it was beside it
+  (`settings.json.polyglots-bak-<time>`) and changes nothing else: not your
+  `deny` rules, not `toolPermission`. It refuses a file it cannot read as
+  JSON, and creates the file when there is none.
+- It does not register a Node that only exists while one terminal is open
+  (see the note on version managers below). It says so, and you register
+  the tools yourself with a stable path.
+
+Run the same setup again when you change locale: the tools are registered
+for one locale, and setup says when that is not the one you asked for.
+
+## Set it up yourself
+
+If you prefer to make the changes by hand, run
+`polyglots setup --locale de --provider antigravity` and answer no, or run
+`polyglots doctor` with your locale set. Both print the two changes with every
+path filled in for this machine. Copy them as printed: the commands work in
+Terminal, PowerShell and Command Prompt alike. The rest of this section says
+what they are.
+
+### 1. Register the polyglots tools
 
 Antigravity starts the tools from polyglots' installed files, so polyglots
 must be installed (`npm install -g polyglots`) rather than run with npx.
-Then:
+
+The command needs two paths. These two commands print them, in any terminal:
 
 ```
-agy mcp add --env POLYGLOTS_LOCALE=de polyglots \
-  "$(command -v node)" \
-  "$(npm root -g)/polyglots/dist/mcp/server.js"
+node -p "process.execPath"
+npm root -g
+```
+
+The first is your Node. The second is the folder npm installs into; the
+tools are in `polyglots/dist/mcp/server.js` inside it. Put both in the
+command, each in double quotes, all on one line. On macOS or Linux it looks
+like this:
+
+```
+agy mcp add --env POLYGLOTS_LOCALE=de polyglots "/usr/local/bin/node" "/usr/local/lib/node_modules/polyglots/dist/mcp/server.js"
+```
+
+On Windows, in PowerShell or Command Prompt:
+
+```
+agy mcp add --env POLYGLOTS_LOCALE=de polyglots "C:\Program Files\nodejs\node.exe" "C:\Users\you\AppData\Roaming\npm\node_modules\polyglots\dist\mcp\server.js"
 ```
 
 - The options come before the name `polyglots`; `agy` rejects them after it.
@@ -54,9 +122,9 @@ agy mcp add --env POLYGLOTS_LOCALE=de polyglots \
   pass it per run, so run the command again if you change locale. For the
   same reason, a review with Antigravity never takes its locale from the
   file's `Language` header: set `defaultLocale` or pass `--locale`.
-- If you use a Node version manager (nvm, fnm, asdf), `command -v node` may
-  print a path that only exists while that shell is open. Use the stable
-  path of the Node installation instead; with fnm it is
+- If you use a Node version manager (nvm, fnm, asdf), the Node path may be
+  one that only exists while that terminal is open. Use the stable path of
+  the Node installation instead; with fnm it is
   `~/.local/share/fnm/node-versions/<version>/installation/bin/node`.
 - The registration keeps both paths as they were. If either stops existing,
   because Node was upgraded or removed, or polyglots was moved or installed
@@ -67,11 +135,13 @@ agy mcp add --env POLYGLOTS_LOCALE=de polyglots \
 
 Check it with `agy mcp list`.
 
-## 2. Allow the three tools
+### 2. Allow the three tools
 
 Antigravity refuses any tool it cannot ask you about, and a review runs
 headless, where it can never ask. Add these rules to
-`~/.gemini/antigravity-cli/settings.json`:
+`~/.gemini/antigravity-cli/settings.json` (on Windows,
+`%USERPROFILE%\.gemini\antigravity-cli\settings.json`), and change nothing
+else in it. If the file does not exist, create it with exactly this:
 
 ```json
 {
@@ -85,7 +155,9 @@ headless, where it can never ask. Add these rules to
 }
 ```
 
-Each tool must be named; a server-wide `mcp(polyglots)` does not work. A pattern such as
+If it exists, add the three strings to its `permissions.allow` list, keeping
+what is already there. Each tool must be named; a server-wide
+`mcp(polyglots)` does not work. A pattern such as
 `mcp(polyglots/(glossary|consistency|tm)_lookup)` also works; each part is
 matched as a whole regular expression.
 
@@ -98,7 +170,7 @@ rules to stop the refusals, and do not run antigravity with
 `--dangerously-skip-permissions`: either hands a shell to a process reading
 untrusted text.
 
-### If you use `always-proceed`
+## If you use `always-proceed`
 
 The allow rules above only matter while antigravity asks before other tools.
 With `"toolPermission": "always-proceed"` in the same file, it runs commands
@@ -115,7 +187,8 @@ polyglots limits what that can do, but cannot stop it:
   sandbox refuses can still be run outside it on the model's request, and
   `always-proceed` grants that request without asking.
 
-To block it, add deny rules. Deny rules apply in every mode:
+To block it, add deny rules. Deny rules apply in every mode. polyglots never
+adds them for you, since they change your own sessions too:
 
 ```json
 {
@@ -135,16 +208,17 @@ also block commands and file writes in your own antigravity sessions. If
 that is not what you want, set `toolPermission` back to `request-review`,
 the default. A review needs nothing from it beyond the three allow rules.
 
-## 3. Check it
+## Check it
 
 ```
 polyglots doctor
 ```
 
 `doctor` reads the settings file and the tool registration, without sending
-a prompt. It names any rule that is missing, and a registered path to Node or
-to polyglots that no longer exists. It also asks agy whether you are signed in
-and prints the quota left in each group, as
+a prompt. It names any rule that is missing, a registration made for another
+locale, and a registered path to Node or to polyglots that no longer exists,
+and prints the commands that fix them. It also asks agy whether you are
+signed in and prints the quota left in each group, as
 `quota: <group> <n>% left (<limit>, resets <time>)`; see
 [sign-in and quota](#sign-in-and-quota). Then review a small file:
 

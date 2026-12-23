@@ -10,7 +10,7 @@ to translate.wordpress.org; see [what leaves your machine](#what-leaves-your-mac
 
 ## Install
 
-You need Node.js 24 or later.
+You need Node.js 24 or later, from [nodejs.org](https://nodejs.org).
 
 ```
 npm install -g polyglots
@@ -21,6 +21,22 @@ Or run it without installing:
 ```
 npx polyglots
 ```
+
+That installs polyglots, and for a review it is half the job. A review is
+judged by an AI agent's command-line tool, which you install and sign in to
+yourself: Claude Code (`claude`) for a Claude account, the Antigravity CLI
+(`agy`) for a Google account, or the Codex CLI (`codex`) for a ChatGPT
+account. The desktop apps (Claude, Antigravity, Gemini, ChatGPT) do not
+include it, so having the app is not enough. Antigravity also needs its own
+[setup](antigravity.md), which polyglots can make for you. `--no-ai` and
+`polyglots lint` need no agent at all.
+
+You do not need to know these steps in advance. The app's setup wizard
+checks them, and when no agent is ready it asks which account you have and
+shows that agent's install and sign-in commands for your system. On the
+command line, `polyglots setup` says what is missing and `polyglots doctor`
+prints the commands for your reviewer. An installer changes your `PATH` only for new
+terminal windows, so open a new one after it before you run polyglots again.
 
 Then run `polyglots` with nothing after it. That opens the interactive app,
 which walks you through the setup below in a wizard and does everything else

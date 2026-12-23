@@ -26,8 +26,29 @@ lookups query translate.wordpress.org.
 
 Work in this order.
 
-1. **Check the install.** `polyglots --version`. It needs Node.js 24 or later.
-   If it is missing, `npm install -g polyglots`.
+1. **Check the install.** Reviews need four things, in this order. Check
+   each one before the next, and stop at the first that is missing: tell the
+   person what to do, and wait.
+   - **Node.js 24 or later.** `node --version`. If it is missing or older,
+     send the person to https://nodejs.org to install the LTS version.
+   - **polyglots.** `polyglots --version`. If it is missing,
+     `npm install -g polyglots`.
+   - **An agent CLI**: `claude` (Claude Code), `agy` (the Antigravity CLI) or
+     `codex` (the Codex CLI), on the `PATH`. Ask the person which account
+     they have: Claude, Google or ChatGPT. The desktop apps (Claude,
+     Antigravity, Gemini, ChatGPT, Codex) do not provide the CLI, so having
+     one is not enough. `polyglots doctor` prints the install command for
+     this system when the configured agent is missing, so first make the
+     person's answer the reviewer: `polyglots config set reviewProvider
+     <claude|antigravity|codex>` (Claude, Google and ChatGPT, in that order;
+     their answer is the yes this setting needs). Give the person the install
+     command to run. It changes the `PATH` only for new terminals, so after
+     it, they open a new one before polyglots can find the CLI. A shell you
+     started before the install does not see it either.
+   - **Signed in.** `polyglots doctor` also says when the agent is signed
+     out, and prints its sign-in command (`claude auth login`, `agy login`
+     or `codex login`). The sign-in opens a browser, so the person runs it,
+     not you.
 2. **Set it up.** `polyglots setup --locale <locale> --yes --json`. Ask the
    person which locale when the file name or its `Language` header does not
    make it plain. It saves the locale when none is set, checks the agent that
@@ -35,7 +56,9 @@ Work in this order.
    the glossary, and fetches the translation memory and the locale rules when
    polyglots-data has them. The memory can be tens of MiB. Running it again
    does only what is still missing. If `ready` is false, stop and give the
-   person the `fix` of each required step that is not `done`. A `missing` step
+   person the `fix` of each required step that is not `done`, or its
+   `fixSteps` when it has them (antigravity: see
+   [Setting up antigravity](#setting-up-antigravity)). A `missing` step
    that is not required needs no action: mention it in one line (no key means
    only `translate` is unavailable; no published rules means the built-in
    checks run alone).
@@ -55,6 +78,30 @@ run. Ask before a dry run exactly as before a real one. A dry run caches both
 the drafts and the review verdicts, so a real run right after it, with the
 same draft engine, review model and settings, does not pay for them again;
 changing any of those, or passing `--fresh`, pays again.
+
+## Setting up antigravity
+
+antigravity reviews only after two changes to its own configuration: the
+polyglots tools registered with `agy`, and three allow rules in its
+`settings.json`. `setup` finds out what is missing and can make the changes,
+but only with the person's yes.
+
+1. Run `polyglots setup --locale <locale> --provider antigravity --yes --json`.
+2. If the `provider` step has `fixSteps`, show them to the person verbatim:
+   each `title`, and its `command`, or its `file` and `json`. Do not shorten
+   them, rewrite the paths or translate them into another shell; they are
+   filled in for this machine and work in every shell.
+3. Ask whether polyglots should make these changes. If the person says yes,
+   run the same command again with `--configure-agent` added. It prints one
+   line per change on standard error, keeps a backup of an existing `settings.json`, and
+   the `provider` step then lists only what is still left.
+4. If the person says no, stop. They can make the changes themselves from
+   the steps you showed, or from the [antigravity page](antigravity.md).
+
+`--yes` alone never makes these changes; `--configure-agent` is the only
+switch that does. Pass it only after the person has seen the steps and said
+yes in this conversation. A step with only a `title` (a Node path that will
+not last) is something polyglots does not do for them: pass it on.
 
 ## Checking a plugin's or theme's strings
 
@@ -89,6 +136,11 @@ Details are in [Linting plugin and theme strings](lint.md).
 - **`translate --all`**, which re-translates entries that are already done.
 - **`--fresh`**, which throws away cached work and pays for it again.
 - **`doctor --live`**, which sends a real prompt.
+- **`setup --configure-agent`**, which changes antigravity's configuration,
+  read by the person's own antigravity sessions too. Show the `fixSteps`
+  first; see [Setting up antigravity](#setting-up-antigravity).
+- **Installing Node.js or an agent CLI.** Give the person the command and
+  let them run it; an installer changes their system, not only polyglots.
 - **The first `lint` of a folder without `wp` installed**, which downloads
   WP-CLI from GitHub.
 - **Changing settings or keys** (`config set`, `config set-key`), importing
@@ -104,8 +156,18 @@ Details are in [Linting plugin and theme strings](lint.md).
   rebuilt. To experiment, set `POLYGLOTS_HOME` to an empty folder.
 - Run `polyglots` with no arguments. That starts the interactive menu, which
   needs a terminal.
-- Run antigravity with `--dangerously-skip-permissions` or add shell
-  permissions to it. Review input is untrusted text from contributors.
+- Widen antigravity's permissions beyond the three polyglots tools. Review
+  input is untrusted text from contributors, and anything the agent may do,
+  a string in the file can ask it to do. So:
+  - never run it with `--dangerously-skip-permissions`;
+  - never add `command(...)` or `write_file(...)` allow rules, or any rule
+    other than the three `mcp(polyglots/...)` ones, even to stop refused
+    batches (a refused batch is retried);
+  - never set `toolPermission` to `always-proceed`;
+  - never edit `~/.gemini/config/mcp_config.json` or
+    `~/.gemini/antigravity-cli/settings.json` by hand. polyglots registers
+    the tools through `agy mcp add` and merges the rules itself, with
+    `--configure-agent`.
 
 ## Running unattended
 

@@ -1,0 +1,80 @@
+import { strict as assert } from 'node:assert'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+// The pages a newcomer, or the agent helping them, reads first. Each of them
+// once said `npm install -g polyglots` as if that were the whole job, and the
+// antigravity page gave a registration only bash could run. These checks keep
+// the parts of the text that a Windows user or an agent depends on from
+// quietly sliding back: they test what the words promise, not their wording.
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const read = (path: string) => readFileSync(join(root, path), 'utf8')
+
+/** The text from a heading to the next heading of the same or a higher level. */
+function section(markdown: string, heading: string): string {
+  const lines = markdown.split('\n')
+  const start = lines.findIndex((l) => l.replace(/^#+\s*/, '') === heading && l.startsWith('#'))
+  assert.notEqual(start, -1, `no heading "${heading}"`)
+  const level = /^#+/.exec(lines[start] ?? '')?.[0].length ?? 1
+  const end = lines.findIndex((l, i) => i > start && /^#+\s/.test(l) && (/^#+/.exec(l)?.[0].length ?? 9) <= level)
+  return lines.slice(start, end === -1 ? undefined : end).join('\n')
+}
+
+/** Code blocks only, where a command someone copies lives. */
+const codeBlocks = (markdown: string) => [...markdown.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map((m) => m[1] ?? '')
+
+test('the antigravity page gives no command that only bash can run', () => {
+  for (const block of codeBlocks(read('docs/antigravity.md'))) {
+    assert.ok(!block.includes('$('), `bash-only substitution in:\n${block}`)
+    assert.ok(!/\\\n/.test(block), `bash-only line continuation in:\n${block}`)
+  }
+})
+
+test('the antigravity page puts the automatic path before the manual one', () => {
+  // By section, not by first mention: the page's introduction already names
+  // --configure-agent, and that alone would pass with the manual steps still
+  // the first thing a reader is told to do.
+  const page = read('docs/antigravity.md')
+  const automatic = section(page, 'Let polyglots set it up')
+  const manual = section(page, 'Set it up yourself')
+  assert.ok(automatic.includes('polyglots setup') && automatic.includes('--configure-agent'), 'the automatic section names neither setup nor --configure-agent')
+  assert.ok(manual.includes('agy mcp add'), 'the manual section has no agy mcp add')
+  assert.ok(page.indexOf(automatic) < page.indexOf(manual), 'the manual section comes before the automatic one')
+})
+
+test('the agent runbook names the whole chain before setup', () => {
+  const start = section(read('docs/agents.md'), 'Start here')
+  for (const part of ['Node.js 24', 'npm install -g polyglots', 'claude', 'agy', 'codex', 'sign', 'desktop app', 'polyglots doctor']) {
+    assert.ok(start.includes(part), `Start here does not mention ${part}`)
+  }
+})
+
+test('the agent runbook says how to set antigravity up, and only with a yes', () => {
+  const agents = read('docs/agents.md')
+  const agy = section(agents, 'Setting up antigravity')
+  for (const part of ['setup', '--json', 'fixSteps', '--configure-agent']) {
+    assert.ok(agy.includes(part), `the antigravity section does not mention ${part}`)
+  }
+  const never = section(agents, 'Never')
+  for (const part of ['command(', 'always-proceed', 'mcp_config.json', '--dangerously-skip-permissions']) {
+    assert.ok(never.includes(part), `the Never list does not mention ${part}`)
+  }
+})
+
+test('getting started says what else is needed after the install', () => {
+  const install = section(read('docs/getting-started.md'), 'Install')
+  for (const part of ['agent', 'desktop app', 'polyglots doctor', 'polyglots setup']) {
+    assert.ok(install.includes(part), `the Install section does not mention ${part}`)
+  }
+})
+
+test('the site install text does not present npm install as the whole job', () => {
+  for (const path of ['website/src/components/Install.astro', 'website/src/pages/llms.txt.ts']) {
+    const text = read(path)
+    assert.ok(text.includes('polyglots setup'), `${path} does not name polyglots setup`)
+    assert.ok(/agent/i.test(text) && /sign/i.test(text), `${path} does not say an agent CLI must be installed and signed in`)
+  }
+})

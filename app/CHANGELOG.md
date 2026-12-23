@@ -45,6 +45,11 @@ Entries say what changed. For why and how, read the commit.
 - `setup --configure-agent`, `setup`'s question in a terminal, and `a` in the app's wizard and Check AI agents register the polyglots tools with agy and add the missing allow-rules to its `settings.json`, keeping a backup.
 - With no agent ready, the wizard's reviewer step asks which account you have (Claude, Google, ChatGPT) and shows that agent's install and sign-in commands for your OS; `r` checks again. `doctor` prints the same for a configured agent whose CLI is missing.
 
+### Changed
+
+- The AI page covers installing Node, an agent CLI and its sign-in, and antigravity's setup with the person's yes; its Never list forbids widening antigravity's permissions.
+- The antigravity page puts letting polyglots do the setup first, with manual steps that also work in PowerShell; getting started and the site's install box name the agent CLI still needed after `npm install`.
+
 ### Fixed
 
 - A review no longer replaces a setting marked "Do not translate", such as a font name, with a wording from the translation memory.
