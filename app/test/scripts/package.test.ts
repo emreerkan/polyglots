@@ -23,7 +23,7 @@ describe('package.json', () => {
   // only rewriting the path, which is the kind of warning that gets ignored
   // until the day it is true.
   it('names the CLI in bin without a leading ./', () => {
-    expect(pkg.bin).toEqual({ polyglots: 'dist/cli.js' })
+    expect(pkg.bin).toEqual({ polyglots: 'dist/bin.js' })
   })
 
   // Without it npm pack shipped src/, test/ and scripts/. README, LICENSE and
