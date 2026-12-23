@@ -4,6 +4,7 @@ import type { AgentStatus } from '../../agent/discover.js'
 import { ACCOUNTS, hintPlatform, installHint, installSteps } from '../../agent/install-hints.js'
 import { TOKENS } from '../../ui/tokens.js'
 import { useKeys } from '../hooks/useKeys.js'
+import { CommandText } from './CommandText.js'
 import { Hint } from './Hint.js'
 
 // The wizard's reviewer step, when discovery found no agent ready. It used
@@ -77,7 +78,7 @@ export function AgentHelp({ agents, platform, checking = false, onRecheck }: Age
               <Text>{i + 1}. </Text>
               <Box flexDirection="column">
                 <Text>{step.title}</Text>
-                {step.command !== undefined && <Text {...TOKENS.accent.ink}>{step.command}</Text>}
+                {step.command !== undefined && <CommandText command={step.command} indent={5} whole={`copy it whole from ${hint.page}`} />}
               </Box>
             </Box>
           ))}

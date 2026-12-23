@@ -13,6 +13,7 @@ import { TOKENS } from '../../ui/tokens.js'
 import { errorMessage, useCommands } from '../commands.js'
 import { useKeys } from '../hooks/useKeys.js'
 import { useGlyphs } from '../theme.js'
+import { CommandText } from './CommandText.js'
 import { Hint } from './Hint.js'
 
 // antigravity's setup as three rows, each with its state and, when something
@@ -41,6 +42,10 @@ export interface AntigravitySetupProps {
   // leaves no blank line either.
   marginTop?: number
 }
+
+// doctor writes the steps as plain lines, so the terminal, not Ink, wraps
+// them, and a copy of a wrapped line comes out whole.
+const WHOLE = 'polyglots doctor prints it whole, to copy.'
 
 type Phase = { kind: 'idle' } | { kind: 'asking' } | { kind: 'applying' } | { kind: 'applied'; lines: string[]; failed: boolean }
 
@@ -110,10 +115,12 @@ export function AntigravitySetup({ agent, locale, onApplied, onAsking, onlyWhenN
         {server && (
           <>
             <Text>  {glyphs.bullet} run this, which registers the polyglots tools with agy for {locale}:</Text>
-            <Text {...TOKENS.accent.ink}>      {commandLine(plan.server.argv)}</Text>
+            <Box paddingLeft={6}>
+              <CommandText command={commandLine(plan.server.argv)} indent={6} whole={WHOLE} />
+            </Box>
           </>
         )}
-        {server && plan.server.nodeWarning !== undefined && <Text {...TOKENS.warn.ink}>      Not done: {plan.server.nodeWarning}</Text>}
+        {server && plan.server.launchWarning !== undefined && <Text {...TOKENS.warn.ink}>      Not done: {plan.server.launchWarning}</Text>}
         {rules && (
           <Text>
             {'  '}
@@ -144,10 +151,12 @@ export function AntigravitySetup({ agent, locale, onApplied, onAsking, onlyWhenN
       {row(true, 'agy found', agent.path)}
       {row(server.state === 'ok' ? true : server.state === 'unknown' ? undefined : false, `Tools registered for ${locale}`, serverText)}
       {(server.state === 'missing' || server.state === 'stale-locale') && (
-        <Text {...TOKENS.accent.ink}>      {commandLine(server.argv)}</Text>
+        <Box paddingLeft={6}>
+          <CommandText command={commandLine(server.argv)} indent={6} whole={WHOLE} />
+        </Box>
       )}
-      {(server.state === 'missing' || server.state === 'stale-locale') && server.nodeWarning !== undefined && (
-        <Text {...TOKENS.warn.ink}>      {server.nodeWarning}</Text>
+      {(server.state === 'missing' || server.state === 'stale-locale') && server.launchWarning !== undefined && (
+        <Text {...TOKENS.warn.ink}>      {server.launchWarning}</Text>
       )}
       {row(rules.state === 'ok' ? true : rules.state === 'unknown' ? undefined : false, 'Tools allowed', rulesText)}
       {rules.state === 'missing' && rules.missing.length > 0 && (

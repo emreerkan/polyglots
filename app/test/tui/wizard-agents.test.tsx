@@ -142,3 +142,20 @@ describe('the reviewer step with no agent ready', () => {
     expect(flat(lastFrame())).not.toContain('Which account do you have?')
   })
 })
+
+// codex's Windows installer is 90 characters, and Ink breaks a long Text with
+// a real newline, so on a narrow screen the copied line ran half a command.
+describe('an install command wider than the screen', () => {
+  it('keeps it on one line and points at the vendor page for the whole of it', async () => {
+    const { lastFrame, stdin, resize } = mount(nothing(), { platform: 'win32' })
+    resize(70, 40)
+    await waitForText(lastFrame, 'Which account do you have?')
+    stdin.write('3')
+    await waitForText(lastFrame, 'codex login')
+    const lines = lastFrame().split('\n')
+    const at = lines.findIndex((l) => l.includes('powershell -ExecutionPolicy'))
+    expect(at).toBeGreaterThanOrEqual(0)
+    expect(lines[at + 1]).not.toMatch(/iex|install\.ps1/)
+    expect(flat(lastFrame())).toContain('Shortened to fit the screen: copy it whole from https://developers.openai.com/codex')
+  })
+})

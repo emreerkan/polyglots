@@ -185,3 +185,45 @@ describe("antigravity's setup in the wizard's reviewer step", () => {
     expect(flat(lastFrame())).not.toContain('Tools allowed')
   })
 })
+
+// Ink breaks a long Text with real newlines at the box's width. A Windows agy
+// command is about 170 characters, wider than the frame ever gets, so the
+// copy a person took from the screen had a newline inside "C:\Program
+// Files\nodejs\node.exe", and PowerShell ran half a command.
+describe("antigravity's command on a narrow screen", () => {
+  const windows = planOf({
+    server: {
+      state: 'missing',
+      detail: 'the polyglots MCP server is not registered',
+      argv: [
+        'agy', 'mcp', 'add', '--env', 'POLYGLOTS_LOCALE=tr', 'polyglots',
+        'C:\\Program Files\\nodejs\\node.exe',
+        'C:\\Users\\Locale Representative\\AppData\\Roaming\\npm\\node_modules\\polyglots\\dist\\mcp\\server.js',
+      ],
+    },
+  })
+
+  it('keeps the command on one line and says where to copy it whole', async () => {
+    const commands = commandsWith(() => windows)
+    const { lastFrame } = render(
+      <CommandsProvider value={commands}>
+        <Agents agents={[notSetUp()]} checking={false} onRecheck={vi.fn()} onBack={vi.fn()} />
+      </CommandsProvider>,
+      { columns: 100, rows: 40 },
+    )
+    await waitForText(() => flat(lastFrame()), 'Tools allowed')
+    const lines = lastFrame().split('\n')
+    const at = lines.findIndex((l) => l.includes('agy mcp add'))
+    expect(at).toBeGreaterThanOrEqual(0)
+    // Nothing of the command spills onto the next line.
+    expect(lines[at + 1]).not.toMatch(/server\.js|node\.exe|Roaming/)
+    expect(flat(lastFrame())).toContain('Shortened to fit the screen: polyglots doctor prints it whole, to copy.')
+  })
+
+  it('adds no note when the command fits', async () => {
+    const commands = commandsWith(() => missingBoth)
+    const { lastFrame } = mountAgents([notSetUp()], commands)
+    await waitForText(() => flat(lastFrame()), 'Tools allowed')
+    expect(flat(lastFrame())).not.toContain('Shortened to fit')
+  })
+})
