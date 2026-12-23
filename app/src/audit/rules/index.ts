@@ -213,6 +213,8 @@ function compileSentenceEnd(rules: SentenceEndRules | undefined): CompiledSenten
 type Rule = (entry: AuditEntry, ctx: RuleContext) => Finding[]
 
 const HTML_TAG = /<\/?([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*>/g
+// Ends at the same characters as the addresses in lint's rules.
+const WEB_ADDRESS = /https?:\/\/[^\s"'<>]*/gi
 
 function tagCounts(value: string): Map<string, number> {
   const counts = new Map<string, number>()
@@ -863,7 +865,10 @@ export function glossaryMatches(msgid: string, ctx: RuleContext): GlossaryMatch[
   // Masteriyo run "span" was flagged nineteen times from status counts and
   // "login" from a <login> tag. HTML_TAG wants a letter after the bracket, so
   // "items < 5" is left as text.
-  const source = lowerSource(msgid.replace(HTML_TAG, ' '))
+  // Web addresses go the same way: nobody can write the Hindi for "plugin" into
+  // https://wordpress.org/plugins/%s/. Tags first, so an address in an href has
+  // already gone with its tag.
+  const source = lowerSource(msgid.replace(HTML_TAG, ' ').replace(WEB_ADDRESS, ' '))
   const byTerm = new Map<string, GlossaryMatch>()
   for (const { item, term, forms } of loweredTerms(ctx)) {
     if (term.length < 3) continue

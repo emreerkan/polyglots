@@ -657,6 +657,19 @@ describe('glossary terms in markup', () => {
     expect(terms('active', 'Active <span class="count">(%s)</span>')).toHaveLength(1)
   })
 
+  // On Hindi core 77 strings were asked for a term that was only in an address,
+  // such as "plugin" in https://wordpress.org/plugins/%s/.
+  it('does not find a term in a web address', () => {
+    expect(terms('plugin', 'https://wordpress.org/plugins/%s/')).toEqual([])
+    expect(terms('documentation', 'See https://wordpress.org/documentation/ for help.')).toEqual([])
+    expect(terms('support', '<a href="%s">https://wordpress.org/support/</a>')).toEqual([])
+  })
+
+  it('still finds a term in the text around a web address', () => {
+    expect(terms('plugin', 'Find the plugin at https://wordpress.org/plugins/%s/')).toHaveLength(1)
+    expect(terms('page', 'See https://wordpress.org/ or this page')).toHaveLength(1)
+  })
+
   it('leaves a comparison sign alone', () => {
     expect(terms('items', 'Show when items < 5 and pages > 2')).toHaveLength(1)
   })
