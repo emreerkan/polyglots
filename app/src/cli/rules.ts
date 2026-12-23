@@ -47,6 +47,8 @@ export type RulesReport =
       sentenceEnd: boolean
       dateTime?: { clock?: '12h' | '24h'; order?: 'dmy' | 'mdy' | 'ymd'; formats: number }
       names?: 'given-first' | 'family-first'
+      // How many glossary translations have other forms listed.
+      glossaryForms?: number
     }
   // column only for a YAML syntax error, the one place the parser knows it.
   | { valid: false; path: string; error: string; line?: number; column?: number }
@@ -86,6 +88,7 @@ export function summariseRules(rules: LocaleRules, path: string): RulesReport & 
           },
         }),
     ...(rules.names === undefined ? {} : { names: rules.names.order }),
+    ...(rules.glossaryForms === undefined ? {} : { glossaryForms: Object.keys(rules.glossaryForms).length }),
   }
 }
 
@@ -164,6 +167,7 @@ export function renderRulesReport(report: RulesReport, p: Painter = plainPainter
           ].join(', ')}`,
         ]),
     ...(report.names === undefined ? [] : [`  names: ${report.names}`]),
+    ...(report.glossaryForms === undefined ? [] : [`  glossaryForms: ${plural(report.glossaryForms, 'term')}`]),
   ]
 }
 

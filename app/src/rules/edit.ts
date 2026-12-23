@@ -7,7 +7,7 @@ import { builtInProperNounsFor, type ProperNouns } from '../audit/rules/proper-n
 import type { Locale } from '../types.js'
 import { renderDefaultRules } from './defaults.js'
 import { localeRulesFile, parseLocaleRules } from './load.js'
-import { localeRulesSchema, SCHEMA_2_KEYS, SCHEMA_3_KEYS, SCHEMA_3_RULES, type RawLocaleRules } from './schema.js'
+import { localeRulesSchema, SCHEMA_2_KEYS, SCHEMA_3_KEYS, SCHEMA_3_RULES, SCHEMA_4_KEYS, type RawLocaleRules } from './schema.js'
 
 // The sections a person edits, in the form they write them: mistakes and
 // patterns kept apart, a regex as its source text, guidance as typed.
@@ -27,7 +27,7 @@ export interface RulesDraft {
   builtIn: { rules: string[]; glossaryStemRatio: number; properNouns: ProperNouns }
 }
 
-const SECTIONS = ['rules', 'glossaryStemRatio', 'properNouns', 'mistakes', 'patterns', 'guidance', ...SCHEMA_2_KEYS, ...SCHEMA_3_KEYS] as const
+const SECTIONS = ['rules', 'glossaryStemRatio', 'properNouns', 'mistakes', 'patterns', 'guidance', ...SCHEMA_2_KEYS, ...SCHEMA_3_KEYS, ...SCHEMA_4_KEYS] as const
 // Prompt text a person writes as several lines, one point per line.
 const PROSE = new Set<string>(['guidance', 'capitalization'])
 
@@ -106,13 +106,15 @@ export async function saveRulesDraft(draft: RulesDraft, next: RulesValue): Promi
   // the saved value needs it: declaring 2 on a file that does not use it
   // would make an older polyglots refuse a file it can read. Schema 3 the
   // same way, for dateTime and names, and for turning date-format or
-  // name-order off, which names a rule only schema 3 knows.
+  // name-order off, which names a rule only schema 3 knows. Schema 4 for
+  // glossaryForms.
+  const needsSchema4 = SCHEMA_4_KEYS.some((key) => next[key] !== undefined)
   const needsSchema3 =
     SCHEMA_3_KEYS.some((key) => next[key] !== undefined) ||
     [...(next.rules?.enable ?? []), ...(next.rules?.disable ?? [])].some((name) => SCHEMA_3_RULES.includes(name))
   const needsSchema2 =
     SCHEMA_2_KEYS.some((key) => next[key] !== undefined) || next.patterns.some((p) => p.when?.notSource !== undefined)
-  const needed = needsSchema3 ? 3 : needsSchema2 ? 2 : 1
+  const needed = needsSchema4 ? 4 : needsSchema3 ? 3 : needsSchema2 ? 2 : 1
   const declared = doc.get('schema')
   if (needed > 1 && !(typeof declared === 'number' && declared >= needed)) {
     if (doc.has('schema')) doc.set('schema', needed)

@@ -10,6 +10,7 @@ import { runRegexOps, skippedFor, type RegexOp } from '../../rules/sandbox.js'
 import type { CustomPattern, DateTimeRules, SentenceEndRules } from '../../rules/schema.js'
 import { dateFormatProblems, isDateFormat } from './date-format.js'
 import { nameOrderProblem, type NameRules } from './name-order.js'
+import { withoutPointing } from './pointing.js'
 import { missingPlaceholders, movedPlaceholders, placeholderKeys, placeholdersIn } from '../../draft/placeholders.js'
 import type { PluralDistribution } from '../../po/plural-forms.js'
 import {
@@ -64,6 +65,9 @@ export interface RuleContext {
   // The order the locale writes names in, from the same file. Absent keeps the
   // name-order rule quiet.
   names?: NameRules
+  // Other forms of a glossary wording that count as using it, from the same
+  // file and compiled here. Absent when the file lists none.
+  glossaryForms?: GlossaryForms
   // How the catalogue's plural formula spreads the numbers over the forms.
   // Absent when the caller had no formula to read.
   pluralDistribution?: PluralDistribution
@@ -108,6 +112,7 @@ export function buildRuleContext(opts: BuildRuleContextOptions): RuleContext {
   const file = loadLocaleRules(opts.locale)
   const customPatterns = file?.patterns
   const sentenceEnd = compileSentenceEnd(file?.sentenceEnd)
+  const glossaryForms = compileGlossaryForms(file?.glossaryForms, opts.locale)
   const brands = new Set(DEFAULT_BRANDS.map((b) => lower(b, opts.locale)))
   const localeNouns = properNounsFor(opts.locale)
   // The rules file's list holds single words and names of several words in
@@ -193,6 +198,7 @@ export function buildRuleContext(opts: BuildRuleContextOptions): RuleContext {
     ...(sentenceEnd ? { sentenceEnd } : {}),
     ...(file?.dateTime ? { dateTime: file.dateTime } : {}),
     ...(file?.names ? { names: file.names } : {}),
+    ...(glossaryForms ? { glossaryForms } : {}),
     ...(opts.pluralDistribution ? { pluralDistribution: opts.pluralDistribution } : {}),
   }
 }
@@ -970,19 +976,35 @@ export function glossaryAlternatives(translation: string): string[] {
   return parts.length > 0 ? parts : [translation]
 }
 
-// Harakat and tatweel, which Arabic script writes or leaves out as the writer
-// pleases: the ar glossary stores "مُكوِّن" for block, approved translations
-// write the same word with other marks or none, and the rule reported "block"
-// missing from 417 approved core strings that use it. Taken out only where a
-// translation is searched for a glossary term, not in comparable(), which also
-// decides whether two translations are the same wording for the memory and for
-// consistency. Named one by one rather than as every combining mark, which
-// would take the virama and vowel signs out of Devanagari, where they are
-// spelling: "बलक" is not "ब्लॉक".
-const ARABIC_POINTING = /[\u0640\u064B-\u0652\u0670]/g
-
 function glossaryComparable(value: string, locale: Locale): string {
-  return comparable(value, locale).replace(ARABIC_POINTING, '')
+  return withoutPointing(comparable(value, locale))
+}
+
+// Keyed by the glossary's wording as the check compares it.
+type GlossaryForms = ReadonlyMap<string, readonly RegExp[]>
+
+/**
+ * The rules file's glossaryForms, ready for the glossary check.
+ *
+ * A glossary lists one form of a verb and a sentence needs another: tr has
+ * "onaylamak" for approve and a button says "Onayla". The stem ratio cannot
+ * cover this, since one number has to fit every term. The locale team lists the
+ * form, and it is looked for as written, whatever follows it, so "onayla" also
+ * covers "onaylayın" and "onaylandı".
+ *
+ * Only at the start of a word: "ekle" (add) ends "destekle" (support). A
+ * combining mark before the form counts as part of a word, because in
+ * Devanagari the character before is often a vowel sign and not a letter.
+ */
+function compileGlossaryForms(forms: Record<string, string[]> | undefined, locale: Locale): GlossaryForms | undefined {
+  if (!forms) return undefined
+  const compiled = new Map<string, RegExp[]>()
+  for (const [wording, list] of Object.entries(forms)) {
+    const key = glossaryComparable(wording, locale)
+    const patterns = list.map((form) => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${escapeRegExp(glossaryComparable(form, locale))}`, 'u'))
+    compiled.set(key, [...(compiled.get(key) ?? []), ...patterns])
+  }
+  return compiled
 }
 
 const glossary: Rule = (entry, ctx) => {
@@ -997,6 +1019,9 @@ const glossary: Rule = (entry, ctx) => {
     const approved = match.translations.map((t) => comparable(t, ctx.locale))
     const accepted = match.translations.flatMap((t) => glossaryAlternatives(t).map((a) => glossaryComparable(a, ctx.locale)))
     if (accepted.some((t) => containsTerm(target, t, ctx.profile.glossaryStemRatio))) continue
+    // By each wording, and by the whole row for a team that copies it as is.
+    const listed = [...accepted, ...match.translations.map((t) => glossaryComparable(t, ctx.locale))]
+    if (listed.some((t) => ctx.glossaryForms?.get(t)?.some((form) => form.test(target)))) continue
     missed.push(`"${lowerSource(match.term)}" -> ${approved.map((t) => `"${t}"`).join(' / ')}`)
   }
   if (missed.length === 0) return []

@@ -175,6 +175,7 @@ describe('with a rules file', () => {
     ['a mistake', 'mistakes:\n  - wrong: önizleme\n'],
     ['only a note', 'mistakes:\n  - wrong: önizleme\n    note: two words\n'],
     ['the guidance', 'guidance: Be brief.\n'],
+    ['a glossary form', 'schema: 4\nglossaryForms:\n  onaylamak: [onayla]\n'],
   ])('changes configHash when the file changes %s', async (_, text) => {
     await writeRules('tr', text)
     expect(hashTr()).not.toBe(BEFORE.trEmpty)
@@ -316,5 +317,85 @@ describe('BUILT_IN_RULES', () => {
     const block = src.slice(src.indexOf('const RULES'), src.indexOf(']', src.indexOf('const RULES')))
     const engine = [...new Set([...block.matchAll(/name: '([^']+)'/g)].map((m) => m[1]))].filter((n) => n !== 'custom')
     expect([...engine].sort()).toEqual([...BUILT_IN_RULES].sort())
+  })
+})
+
+describe('glossaryForms', () => {
+  const glossaryOf = (locale: string, rows: Record<string, string>, msgid: string, msgstr: string) => {
+    const e = { key: msgid, msgid, msgstr: [msgstr], comments: [], references: [], fuzzy: false }
+    const glossary = Object.entries(rows).map(([sourceTerm, translation]) => ({ locale, sourceTerm, translation }))
+    return runRules(e, buildRuleContext({ locale, glossary, nplurals: 2, entries: [e] })).filter((f) => f.rule === 'glossary')
+  }
+  const TR = 'schema: 4\nglossaryForms:\n  onaylamak: [onayla]\n  kırpmak: [kırp]\n  erişmek: [eriş]\n'
+  const TR_GLOSSARY = { approve: 'onaylamak', crop: 'kırpmak', access: 'erişmek' }
+
+  it('reports the imperative of a listed infinitive without a rules file', () => {
+    expect(glossaryOf('tr', TR_GLOSSARY, 'Approve topic', 'Konuyu onayla')).toHaveLength(1)
+  })
+
+  it.each([
+    ['Approve topic', 'Konuyu onayla'],
+    ['Approve', 'Onayla'],
+    ['Approve', 'ONAYLAYIN'],
+    ['Approve', 'Konu onaylandı'],
+    ['Crop Image', 'Görseli kırp'],
+    ['Could not access filesystem', 'Dosya sistemine erişilemedi'],
+  ])('accepts a form of the verb: %s, %s', async (msgid, msgstr) => {
+    await writeRules('tr', TR)
+    expect(glossaryOf('tr', TR_GLOSSARY, msgid, msgstr)).toEqual([])
+  })
+
+  it('still reports another word, and names the glossary’s own form', async () => {
+    await writeRules('tr', TR)
+    expect(glossaryOf('tr', TR_GLOSSARY, 'Approve', 'Kabul et')).toEqual([
+      { rule: 'glossary', severity: 'suspect', message: 'glossary term not used: "approve" -> "onaylamak"' },
+    ])
+  })
+
+  it('accepts a form only for the term it is listed under', async () => {
+    await writeRules('tr', TR)
+    expect(glossaryOf('tr', TR_GLOSSARY, 'Crop', 'Onayla')).toHaveLength(1)
+  })
+
+  // "ekle" (add) ends "bekle" (wait) and "destekle" (support).
+  it('matches a form only at the start of a word', async () => {
+    await writeRules('tr', 'schema: 4\nglossaryForms:\n  eklemek: [ekle]\n')
+    const add = { add: 'eklemek' }
+    expect(glossaryOf('tr', add, 'Add', 'Destekle')).toHaveLength(1)
+    expect(glossaryOf('tr', add, 'Add', 'Lütfen bekle')).toHaveLength(1)
+    expect(glossaryOf('tr', add, 'Add', '“Ekle” düğmesi')).toEqual([])
+    expect(glossaryOf('tr', add, 'Add', 'Bekle, sonra ekle')).toEqual([])
+  })
+
+  // The letter before is not always a letter to a regex: in Devanagari it is
+  // often a vowel sign.
+  it('sees a vowel sign as part of the word before the form', async () => {
+    await writeRules('hi', 'schema: 4\nglossaryForms:\n  हटाएँ: [हटा]\n')
+    const remove = { remove: 'हटाएँ' }
+    expect(glossaryOf('hi', remove, 'Press Delete to remove.', 'हटाने के लिए Delete दबाएँ।')).toEqual([])
+    expect(glossaryOf('hi', remove, 'Remove', 'काहटा')).toHaveLength(1)
+  })
+
+  it('finds a term in a row that lists several wordings', async () => {
+    await writeRules('tr', 'schema: 4\nglossaryForms:\n  Kırpmak: [Kırp]\n')
+    expect(glossaryOf('tr', { crop: 'kesmek, kırpmak' }, 'Crop', 'Görseli kırp')).toEqual([])
+  })
+
+  it('takes a term as the whole row too', async () => {
+    await writeRules('tr', 'schema: 4\nglossaryForms:\n  "kesmek, kırpmak": [kırp]\n')
+    expect(glossaryOf('tr', { crop: 'kesmek, kırpmak' }, 'Crop', 'Görseli kırp')).toEqual([])
+  })
+
+  it('compares forms as the check compares wordings, whichever way a letter is stored', async () => {
+    await writeRules('hi', 'schema: 4\nglossaryForms:\n  जोड़ना: [जोड़]\n')
+    expect(glossaryOf('hi', { add: 'जोड\u093Cना' }, 'Add', 'नया जोड\u093Cें')).toEqual([])
+    await writeRules('ar', 'schema: 4\nglossaryForms:\n  حذف: [احذف]\n')
+    expect(glossaryOf('ar', { delete: 'حذفها' }, 'Delete', 'أضف')).toHaveLength(1)
+    expect(glossaryOf('ar', { delete: 'حَذف' }, 'Delete', 'اِحذِف')).toEqual([])
+  })
+
+  it('reads a form as text, not as a regular expression', async () => {
+    await writeRules('tr', 'schema: 4\nglossaryForms:\n  onaylamak: ["o.a"]\n')
+    expect(glossaryOf('tr', TR_GLOSSARY, 'Approve', 'Oda')).toHaveLength(1)
   })
 })
