@@ -171,7 +171,7 @@ const URL = /https?:\/\//i
 // characters.
 // Leaving URLs out of the rule instead would also pass a URL inside a
 // sentence, which belongs in a placeholder.
-const URL_ONLY = /^https?:\/\/[^\s"'<>]+$/i
+export const URL_ONLY = /^https?:\/\/[^\s"'<>]+$/i
 
 export const RULES: readonly Rule[] = [
   {

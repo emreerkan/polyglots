@@ -1,6 +1,7 @@
 import type { AuditEntry, Finding, GlossaryEntry, GlossaryMatchRow, Locale } from '../../types.js'
 import { controlFindings, controlSpec } from '../control.js'
 import { invisibleFindings } from '../invisible.js'
+import { URL_ONLY } from '../../lint/rules.js'
 import { localeDisplayName } from '../../wporg/locales.js'
 import { customFindings, skipFinding } from '../../rules/custom.js'
 import { loadLocaleRules } from '../../rules/load.js'
@@ -439,6 +440,10 @@ const whitespace: Rule = (entry) => {
 const untranslated: Rule = (entry) => {
   const text = entry.msgstr.find(Boolean)
   if (!text || text !== entry.msgid) return []
+  // An address has no words to translate, and most have no page in the locale
+  // to point to instead. Where the memory holds the locale's own address, it
+  // is still written in: decideFromMemory does not wait for this finding.
+  if (URL_ONLY.test(text.trim())) return []
   return [{ rule: 'untranslated', severity: 'suspect', message: 'translation is identical to the source' }]
 }
 

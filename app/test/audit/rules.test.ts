@@ -390,6 +390,18 @@ describe('untranslated rule', () => {
   it('ignores an empty translation, which is simply unsubmitted', () => {
     expect(rules(entry('Settings', ''))).not.toContain('untranslated')
   })
+
+  // On Hindi core 73 approved strings were flagged for keeping an address.
+  it('accepts a string that is only a web address, kept as it is', () => {
+    for (const url of ['https://wordpress.org/', 'https://wordpress.org/plugins/%s/', 'https://example.com/cookies/#enable']) {
+      expect(rules(entry(url, url))).not.toContain('untranslated')
+    }
+  })
+
+  it('still flags a sentence that has a web address in it', () => {
+    const text = 'Read more at https://wordpress.org/'
+    expect(rules(entry(text, text))).toContain('untranslated')
+  })
 })
 
 describe('punctuation rule', () => {
