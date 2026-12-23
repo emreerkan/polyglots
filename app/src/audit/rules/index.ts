@@ -440,10 +440,14 @@ const whitespace: Rule = (entry) => {
 const untranslated: Rule = (entry) => {
   const text = entry.msgstr.find(Boolean)
   if (!text || text !== entry.msgid) return []
-  // An address has no words to translate, and most have no page in the locale
-  // to point to instead. Where the memory holds the locale's own address, it
-  // is still written in: decideFromMemory does not wait for this finding.
-  if (URL_ONLY.test(text.trim())) return []
+  // Keeping an address is often right, but some sites have a page per language,
+  // and only a person can tell. So it is still reported, with what to look for:
+  // "identical to the source" reads as a mistake and names nothing to check.
+  if (URL_ONLY.test(text.trim())) {
+    return [
+      { rule: 'untranslated', severity: 'suspect', message: 'same address as the source; check if the site has a page in your language' },
+    ]
+  }
   return [{ rule: 'untranslated', severity: 'suspect', message: 'translation is identical to the source' }]
 }
 

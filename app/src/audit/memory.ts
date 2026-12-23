@@ -1,5 +1,6 @@
 import type { AuditEntry, Locale } from '../types.js'
 import { comparable } from './rules/text.js'
+import { URL_ONLY } from '../lint/rules.js'
 import { matchSourceEscaping } from '../po/escapes.js'
 
 /**
@@ -77,7 +78,12 @@ export function decideFromMemory(
   // It can still be repaired, because a memory that holds one Turkish wording
   // for the source has answered the question. Measured at about 15 entries in
   // 1,359 moved back into a batch.
+  //
+  // A string that is only a web address is the exception. The same address in
+  // the memory is not English nobody translated: it says the locale looked at
+  // this string and kept it. Compared exactly, since the case of a path counts.
   if (submitted === entry.msgid) {
+    if (URL_ONLY.test(submitted.trim()) && memory.includes(submitted)) return { kind: 'approve' }
     const wordings = new Set(memory.map(fold))
     if (wordings.size !== 1 || wordings.has(fold(entry.msgid))) return undefined
     // The memory carries the same stray escaping in a handful of rows,
