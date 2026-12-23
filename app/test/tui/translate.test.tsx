@@ -204,7 +204,7 @@ describe('Translate run', () => {
   it('says a provider refusal stopped the run, not that it failed', async () => {
     const commands = fakeCommands({
       translateFile: vi.fn(async () => {
-        throw new ProviderRefusal('antigravity is signed out. Run agy once to sign in, then start again.')
+        throw new ProviderRefusal('antigravity is signed out. Run agy login to sign in, then start again.')
       }),
     })
     const { lastFrame, stdin } = mount(commands)

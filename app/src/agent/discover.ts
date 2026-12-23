@@ -263,7 +263,7 @@ async function probeOne(provider: ReviewProvider, ctx: ProbeCtx, live: boolean):
  */
 async function askAgy(path: string, ctx: ProbeCtx): Promise<{ auth?: AuthStatus; quota?: Quota }> {
   const signIn = await agySignIn(ctx.exec, path)
-  if (signIn.state === 'signed-out') return { auth: { state: 'signed-out', detail: 'is signed out: run agy once to sign in' } }
+  if (signIn.state === 'signed-out') return { auth: { state: 'signed-out', detail: 'is signed out: run agy login to sign in' } }
   if (signIn.state === 'unknown') return {}
   const quota = await agyQuota(ctx.exec, path)
   return { auth: { state: 'signed-in' }, ...(quota === undefined ? {} : { quota }) }

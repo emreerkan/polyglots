@@ -82,7 +82,7 @@ describe('the provider check in the app', () => {
     const { lastFrame } = render(
       <App commands={fakeCommands({ checkProvider, discoverAgents: vi.fn(async () => [agentStatus('claude'), argon]) })} cwd={cwd} />,
     )
-    await waitForText(lastFrame, 'review antigravity (p) · signed out: run agy once to sign in')
+    await waitForText(lastFrame, 'review antigravity (p) · signed out: run agy login to sign in')
   })
 
   it('never asks when another provider reviews', async () => {
@@ -162,7 +162,7 @@ describe('the header note on going back to home', () => {
 describe('a review the provider check refused', () => {
   it('says the run stopped, and never that it failed', async () => {
     const reviewFile = vi.fn<ReviewFile>(async () => {
-      throw new ProviderRefusal('antigravity is signed out. Run agy once to sign in, then start again.')
+      throw new ProviderRefusal('antigravity is signed out. Run agy login to sign in, then start again.')
     })
     const checkProvider = vi.fn(async (): Promise<ProviderCheck> => ({ signIn: { state: 'signed-out', ms: 900 }, at: Date.now() }))
     const view = render(
@@ -219,7 +219,7 @@ describe('withSignIn', () => {
   it('marks antigravity unusable when the check found it signed out, and leaves claude alone', () => {
     const out = withSignIn([agentStatus('claude'), argon], { signIn: { state: 'signed-out', ms: 1 }, at: 0 })!
     expect(out[0]).toEqual(agentStatus('claude'))
-    expect(out[1]).toMatchObject({ usable: false, auth: { state: 'signed-out' }, reason: 'antigravity is signed out: run agy once to sign in' })
+    expect(out[1]).toMatchObject({ usable: false, auth: { state: 'signed-out' }, reason: 'antigravity is signed out: run agy login to sign in' })
   })
 
   it('changes nothing on an unknown answer', () => {

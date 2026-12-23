@@ -1412,14 +1412,14 @@ describe('doctor', () => {
     const h = harness()
     expect(await h.run(['config', 'set', 'reviewProvider', 'antigravity'])).toBe(0)
     const out = agent('antigravity', {
-      auth: { state: 'signed-out', detail: 'is signed out: run agy once to sign in' },
+      auth: { state: 'signed-out', detail: 'is signed out: run agy login to sign in' },
       usable: false,
-      reason: 'antigravity is signed out: run agy once to sign in',
+      reason: 'antigravity is signed out: run agy login to sign in',
     })
     const d = harness()
     const code = await d.run(['doctor'], { discoverAgents: fakeDiscover([agent('claude'), out]).fn })
     expect(code).toBe(1)
-    expect(d.stdout.text).toContain('Review provider: antigravity (unavailable: antigravity is signed out: run agy once to sign in)')
+    expect(d.stdout.text).toContain('Review provider: antigravity (unavailable: antigravity is signed out: run agy login to sign in)')
   })
 
   it('exits 1 with --live when the configured provider fails its prompt', async () => {

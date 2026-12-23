@@ -618,7 +618,7 @@ describe('antigravity sign-in and quota, asked of agy', () => {
     const agy = statusOf(await discover(exec, { account: true }), 'antigravity')
     expect(agy.auth.state).toBe('signed-out')
     expect(agy.usable).toBe(false)
-    expect(agy.reason).toContain('run agy once to sign in')
+    expect(agy.reason).toContain('run agy login to sign in')
     expect(agyCalls(exec)).not.toContainEqual(['-p', '/usage'])
   })
 

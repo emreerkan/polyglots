@@ -250,15 +250,15 @@ beside reading the file, and the run waits for it at most 10 seconds before
 the first batch. In the app it runs in the background when the app opens and
 when you switch to antigravity, and the header shows the result, for example
 `antigravity · Gemini 4 Argon · 90% weekly`, or
-`signed out: run agy once to sign in`. A run started within 5 minutes of the
+`signed out: run agy login to sign in`. A run started within 5 minutes of the
 last check uses that result. After a batch is given up the quota is read
 again, so the [run log](review.md#run-logs-and-debug-mode) says whether it
 ran out part way.
 
 What the messages mean:
 
-- **`antigravity is signed out. Run agy once to sign in, then start again.`**
-  Run `agy` with no arguments in a terminal and sign in. The run stopped
+- **`antigravity is signed out. Run agy login to sign in, then start again.`**
+  Run `agy login` in a terminal and sign in. The run stopped
   before its first batch, so nothing was spent, and in a batch of files no
   further file was started. The exit code is 1.
 - **`antigravity has no quota left for <model> (<group>: 0%, resets <time>).`**

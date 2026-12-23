@@ -110,7 +110,7 @@ describe('reviewFile: the provider check', () => {
     const adjudicate = vi.fn(clearAll)
     const refused = run({ adjudicate, preflight: Promise.resolve({ signIn: { state: 'signed-out', ms: 3 }, at: Date.now() }) })
     await expect(refused).rejects.toBeInstanceOf(ProviderRefusal)
-    await expect(refused).rejects.toThrow('antigravity is signed out. Run agy once to sign in, then start again.')
+    await expect(refused).rejects.toThrow('antigravity is signed out. Run agy login to sign in, then start again.')
     expect(adjudicate).not.toHaveBeenCalled()
     const row = jobs.prepare('SELECT state, ended FROM run ORDER BY id DESC LIMIT 1').get() as { state: string; ended: string }
     expect(row).toEqual({ state: 'stopped', ended: 'stopped' })

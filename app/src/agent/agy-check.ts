@@ -379,7 +379,7 @@ export function checkConfigured(
 export function judge(check: ProviderCheck, model: string | undefined, effort?: string): { stop?: string; warn?: string } {
   if (providerOf(check) === 'codex') return judgeCodex(check, model, effort)
   if (check.signIn.state === 'signed-out') {
-    return { stop: 'antigravity is signed out. Run agy once to sign in, then start again.' }
+    return { stop: 'antigravity is signed out. Run agy login to sign in, then start again.' }
   }
   if (check.quota === undefined || model === undefined) return {}
   const line = quotaFor(check.quota.lines, model)

@@ -48,7 +48,7 @@ msgstr "Yan menüyü aç"
 
 const samplePo = fileURLToPath(new URL('../fixtures/po/sample.po', import.meta.url))
 const signedOut = (): Promise<ProviderCheck> => Promise.resolve({ signIn: { state: 'signed-out', ms: 3 }, at: Date.now() })
-const STOP = 'antigravity is signed out. Run agy once to sign in, then start again.'
+const STOP = 'antigravity is signed out. Run agy login to sign in, then start again.'
 
 let home: string
 let file: string

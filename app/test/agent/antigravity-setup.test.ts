@@ -58,6 +58,19 @@ describe('antigravityPlan: the server', () => {
     expect(plan().server.state).toBe('missing')
   })
 
+  // What agy itself leaves on a fresh machine: its first start writes an empty
+  // mcp_config.json. Reading that as unknown hid the register step from the
+  // very person who needed it, and called antigravity usable.
+  it('is missing when agy left an empty registration file, or one with no servers in it', () => {
+    agyMcp('')
+    expect(plan().server.state).toBe('missing')
+    expect(antigravityFixSteps(plan()).map((s) => s.title)).toContain('Register the polyglots tools with agy:')
+    agyMcp('  \n')
+    expect(plan().server.state).toBe('missing')
+    agyMcp({})
+    expect(plan().server.state).toBe('missing')
+  })
+
   it('is missing when the registered server file no longer exists', () => {
     agyMcp({ mcpServers: { polyglots: { command: node, args: [join(root, 'gone.js')], env: { POLYGLOTS_LOCALE: 'de' } } } })
     const p = plan()

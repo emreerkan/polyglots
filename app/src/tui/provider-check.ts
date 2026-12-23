@@ -138,7 +138,7 @@ export function providerNote(check: ProviderCheck | undefined, model: string | u
   // antigravity's alone: the quota is its, and codex's sign-out is shown on
   // its discovery row through withSignIn instead.
   if (check === undefined || providerOf(check) !== 'antigravity') return undefined
-  if (check.signIn.state === 'signed-out') return { text: 'signed out: run agy once to sign in', replacesModel: true, warn: true }
+  if (check.signIn.state === 'signed-out') return { text: 'signed out: run agy login to sign in', replacesModel: true, warn: true }
   const line = check.quota === undefined ? undefined : quotaFor(check.quota.lines, model)
   if (line === undefined) return undefined
   const period = /\b(hourly|daily|weekly|monthly)\b/i.exec(line.limit)?.[1]?.toLowerCase()
@@ -167,6 +167,6 @@ export function withSignIn(agents: AgentStatus[] | undefined, check: ProviderChe
       if (a.auth.state === 'signed-in') return a
       return { ...a, auth: { state: 'signed-in' }, notes: a.notes.filter((n) => !n.startsWith('sign-in unknown')) }
     }
-    return { ...a, auth: { state: 'signed-out', detail: 'is signed out: run agy once to sign in' }, usable: false, reason: 'antigravity is signed out: run agy once to sign in' }
+    return { ...a, auth: { state: 'signed-out', detail: 'is signed out: run agy login to sign in' }, usable: false, reason: 'antigravity is signed out: run agy login to sign in' }
   })
 }

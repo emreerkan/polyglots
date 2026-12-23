@@ -48,7 +48,8 @@ Entries say what changed. For why and how, read the commit.
 ### Changed
 
 - The AI page covers installing Node, an agent CLI and its sign-in, and antigravity's setup with the person's yes; its Never list forbids widening antigravity's permissions.
-- antigravity counts as not set up when agy's folder exists but its MCP config or `settings.json` does not, instead of usable.
+- antigravity counts as not set up when agy's MCP config or `settings.json` is missing or empty (as agy leaves it on a fresh machine), instead of usable.
+- antigravity's signed-out message says to run `agy login`.
 - antigravity's setup is not applied for a polyglots run through `npx`; it says to install it globally first.
 - The antigravity page puts letting polyglots do the setup first, with manual steps that also work in PowerShell; getting started and the site's install box name the agent CLI still needed after `npm install`.
 

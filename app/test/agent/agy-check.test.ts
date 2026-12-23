@@ -142,14 +142,14 @@ describe('parseUsage and quotaFor', () => {
 
 describe('judge', () => {
   it('judges: signed out stops, 0% stops naming the group and reset, under 10% warns, unknown passes', () => {
-    expect(judge({ signIn: { state: 'signed-out', ms: 1 }, at: 0 }, 'x').stop).toMatch(/signed out\. Run agy once to sign in/)
+    expect(judge({ signIn: { state: 'signed-out', ms: 1 }, at: 0 }, 'x').stop).toMatch(/signed out\. Run agy login to sign in/)
     expect(judge({ signIn: { state: 'signed-in', ms: 1 }, quota: { lines: parseUsage(USAGE), ms: 1 }, at: 0 }, 'Claude Opus 5.5').stop).toMatch(/Claude and GPT models.*0%.*2026-10-17T23:00:45Z/)
     expect(judge({ signIn: { state: 'unknown', ms: 1 }, at: 0 }, 'x')).toEqual({})
   })
 
   it('uses the exact wording', () => {
     expect(judge({ signIn: { state: 'signed-out', ms: 1 }, at: 0 }, undefined)).toEqual({
-      stop: 'antigravity is signed out. Run agy once to sign in, then start again.',
+      stop: 'antigravity is signed out. Run agy login to sign in, then start again.',
     })
     const quota = { lines: parseUsage(USAGE), ms: 1 }
     expect(judge({ signIn: { state: 'signed-in', ms: 1 }, quota, at: 0 }, 'Claude Opus 5.5 (Low)')).toEqual({

@@ -284,7 +284,7 @@ describe('a batch the provider check refused', () => {
       release = resolve
     })
     const reviewFile = vi.fn(async (opts: ReviewFileOptions) => {
-      if (basename(opts.file) === 'a.po') throw new ProviderRefusal('antigravity is signed out. Run agy once to sign in, then start again.')
+      if (basename(opts.file) === 'a.po') throw new ProviderRefusal('antigravity is signed out. Run agy login to sign in, then start again.')
       opts.onProgress!({ type: 'start', file: opts.file, total: 10, reviewable: 10 })
       await gate
       const summary = reviewSummaryOf(opts.file)

@@ -642,11 +642,19 @@ export function antigravityApprovesCommands(home: string): boolean {
 export function antigravityServerSetup(home: string): AntigravityServerReading {
   let parsed: unknown
   try {
-    parsed = JSON.parse(readFileSync(antigravityMcpConfigFile(home), 'utf8'))
+    const text = readFileSync(antigravityMcpConfigFile(home), 'utf8')
+    // agy's first start writes this file empty, before anything is
+    // registered. That is the state of every fresh machine, so it reads as
+    // nothing registered rather than as a file that could not be understood:
+    // unknown fails open, which hid the register step and called antigravity
+    // usable while every tool call would be denied.
+    parsed = text.trim() === '' ? {} : JSON.parse(text)
   } catch (err) {
     return { state: 'unknown', detail: 'could not read antigravity mcp_config.json', ...(notFound(err) ? { absent: true as const } : {}) }
   }
-  const servers = (parsed as { mcpServers?: unknown } | null)?.mcpServers
+  const raw = (parsed as { mcpServers?: unknown } | null)?.mcpServers
+  // An object without the key has no servers yet, the same as an empty one.
+  const servers = raw === undefined && typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? {} : raw
   if (typeof servers !== 'object' || servers === null || Array.isArray(servers)) {
     return { state: 'unknown', detail: 'mcpServers in antigravity mcp_config.json is not an object' }
   }
