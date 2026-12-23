@@ -1,6 +1,6 @@
 import { buildPairReport, buildReport, pluginPart } from '../review/message.js'
 import type { Locale, ReviewSummary } from '../types.js'
-import { STATUS_WORDS, type FetchStatus } from '../wporg/projects.js'
+import { isPathType, STATUS_WORDS, type FetchStatus } from '../wporg/projects.js'
 import type { ProjectOutcome } from './batch.js'
 import type { Fetched, Resolution } from './fetch.js'
 import type { TranslateSummary } from './translate.js'
@@ -40,7 +40,7 @@ export type Tally = Record<ProjectEnd['tally'], number>
 
 export function describeResolution(r: Resolution, status: FetchStatus): string {
   if (r.state === 'ready') {
-    const where = r.type === 'wp-themes' ? 'theme' : `plugin ${r.branch ?? ''}`.trim()
+    const where = isPathType(r.type) ? 'project' : r.type === 'wp-themes' ? 'theme' : `plugin ${r.branch ?? ''}`.trim()
     return `${where}, ${r.count} ${STATUS_WORDS[status]}`
   }
   if (r.state === 'not-found') return 'not found'
@@ -49,10 +49,18 @@ export function describeResolution(r: Resolution, status: FetchStatus): string {
 }
 
 // One line of the list once checked. A plugin's readme is checked with its
-// code, from the same page, so it is named on the plugin's line.
+// code, from the same page, so it is named on the plugin's line. The parts of
+// core are named on the line of the release that brought them.
 export function describeChecked(results: Resolution[], status: FetchStatus): string {
   const [code, readme] = results
   const line = code === undefined ? '' : describeResolution(code, status)
+  if (code !== undefined && code.input.startsWith('wp/')) {
+    const parts = results.slice(1).map((r) => {
+      const name = r.input.slice(code.input.length + 1)
+      return r.state === 'ready' ? `${name}, ${r.count} ${STATUS_WORDS[status]}` : `${name}, ${describeResolution(r, status)}`
+    })
+    return [line, ...parts].join(' + ')
+  }
   return readme?.state === 'ready' ? `${line} + readme, ${readme.count} ${STATUS_WORDS[status]}` : line
 }
 

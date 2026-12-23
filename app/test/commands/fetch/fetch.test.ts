@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defaultOutDir, fetchProjects, resolveProjects } from '../../../src/commands/fetch.js'
+import { describeChecked } from '../../../src/commands/fetch-report.js'
 import type { HttpGet } from '../../../src/wporg/http.js'
-import { exportUrl, localePageUrl, parseProjectLines } from '../../../src/wporg/projects.js'
+import { exportUrl, localePageUrl, parseProjectLines, projectApiUrl } from '../../../src/wporg/projects.js'
 import { translationsUrl } from '../../../src/review/message.js'
 
 const fixture = (name: string) =>
@@ -55,6 +56,99 @@ describe('resolveProjects', () => {
     })
     const [r] = await resolveProjects(parseProjectLines('acme'), { ...opts, http })
     expect(r).toMatchObject({ state: 'ready', type: 'wp-plugins', slug: 'acme' })
+  })
+
+  describe('a core, meta or app project', () => {
+    const answer = (waiting: number, untranslated = 0, parts: string[] = [], fuzzy = 1) => ({
+      status: 200,
+      body: JSON.stringify({
+        translation_sets: [{ locale: 'tr', slug: 'default', waiting_count: waiting, untranslated_count: untranslated, fuzzy_count: fuzzy }],
+        sub_projects: parts.map((path) => ({ path })),
+      }),
+    })
+    const core = (admin = answer(2, 0, ['wp/dev/admin/network'])) =>
+      serve({
+        [projectApiUrl('wp', 'dev')]: answer(4, 0, ['wp/dev/cc', 'wp/dev/admin']),
+        [projectApiUrl('wp', 'dev/cc')]: answer(0, 0, [], 0),
+        [projectApiUrl('wp', 'dev/admin')]: admin,
+        [projectApiUrl('wp', 'dev/admin/network')]: answer(0),
+      })
+
+    // A GTE reviews core as one piece, so naming it brings every part that has
+    // work. Continents & Cities has none here and is left out.
+    it('brings the parts of core that have work', async () => {
+      const results = await resolveProjects(parseProjectLines('wp/dev'), { ...opts, http: core() })
+      expect(results).toEqual([
+        { input: 'wp/dev', state: 'ready', type: 'wp', slug: 'dev', count: 5 },
+        { input: 'wp/dev/admin', state: 'ready', type: 'wp', slug: 'dev/admin', count: 3 },
+        { input: 'wp/dev/admin/network', state: 'ready', type: 'wp', slug: 'dev/admin/network', count: 1 },
+      ])
+    })
+
+    it('fetches one part of core on its own when that part is named', async () => {
+      const results = await resolveProjects(parseProjectLines('wp/dev/admin'), { ...opts, http: core() })
+      expect(results.map((r) => r.input)).toEqual(['wp/dev/admin'])
+    })
+
+    it('does not bring the projects under a meta project', async () => {
+      const http = serve({ [projectApiUrl('meta', 'rosetta')]: answer(4, 0, ['meta/rosetta/theme']) })
+      const results = await resolveProjects(parseProjectLines('meta/rosetta'), { ...opts, http })
+      expect(results.map((r) => r.input)).toEqual(['meta/rosetta'])
+    })
+
+    it('gets a part once when it is also on a line of its own', async () => {
+      const results = await resolveProjects(parseProjectLines('wp/dev\nwp/dev/admin'), { ...opts, http: core() })
+      expect(results.map((r) => r.input)).toEqual(['wp/dev', 'wp/dev/admin', 'wp/dev/admin/network'])
+    })
+
+    // A part that could not be checked may hold work, so it is never dropped.
+    it('reports a part of core that could not be checked', async () => {
+      const results = await resolveProjects(parseProjectLines('wp/dev'), { ...opts, http: core({ status: 500, body: '' }) })
+      expect(results).toMatchObject([{ input: 'wp/dev', state: 'ready' }, { input: 'wp/dev/admin', state: 'unreachable' }])
+    })
+
+    it('names the parts on the line of the core project', () => {
+      const part = (slug: string, count: number) => ({ input: `wp/${slug}`, state: 'ready' as const, type: 'wp' as const, slug, count })
+      expect(describeChecked([part('dev', 5), part('dev/admin', 60)], 'waiting')).toBe('project, 5 waiting or fuzzy + admin, 60 waiting or fuzzy')
+      expect(
+        describeChecked([part('dev', 5), { input: 'wp/dev/admin', state: 'unreachable', reason: 'timeout' }], 'waiting'),
+      ).toBe('project, 5 waiting or fuzzy + admin, could not check: timeout')
+    })
+
+    it('is empty when nothing has the chosen status', async () => {
+      const http = serve({ [projectApiUrl('meta', 'forums')]: answer(4, 0) })
+      const [r] = await resolveProjects(parseProjectLines('meta/forums'), { ...opts, status: 'untranslated', http })
+      expect(r).toMatchObject({ state: 'empty', reason: 'nothing untranslated' })
+    })
+
+    it('is told apart from one without this locale and one that does not exist', async () => {
+      const http = serve({ [projectApiUrl('meta', 'forums')]: answer(4) })
+      const [noSet] = await resolveProjects(parseProjectLines('meta/forums'), { ...opts, locale: 'nl/formal', http })
+      expect(noSet).toMatchObject({ state: 'empty', reason: 'no translation set for nl/formal' })
+      const [none] = await resolveProjects(parseProjectLines('meta/nope'), { ...opts, http })
+      expect(none).toMatchObject({ state: 'not-found' })
+    })
+
+    it('is unreachable, not missing, when the answer cannot be read', async () => {
+      const http = serve({ [projectApiUrl('wp', 'dev')]: { status: 200, body: '<html>busy</html>' } })
+      const [r] = await resolveProjects(parseProjectLines('wp/dev'), { ...opts, http })
+      expect(r).toMatchObject({ state: 'unreachable' })
+    })
+
+    it('is saved under the name GlotPress gives it', async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'polyglots-core-'))
+      try {
+        const http = serve({
+          [projectApiUrl('wp', 'dev/admin')]: answer(4),
+          [exportUrl('wp', 'dev/admin', undefined, 'tr', 'waiting')]: { status: 200, body: PO },
+        })
+        const ready = (await resolveProjects(parseProjectLines('wp/dev/admin'), { ...opts, http })).filter((r) => r.state === 'ready')
+        const [f] = await fetchProjects(ready, { ...opts, http, outDir: dir })
+        expect(f).toEqual({ input: 'wp/dev/admin', state: 'fetched', file: join(dir, 'wp-dev-admin-tr.po') })
+      } finally {
+        await rm(dir, { recursive: true, force: true })
+      }
+    })
   })
 
   it('reports a slug that is neither as not found', async () => {

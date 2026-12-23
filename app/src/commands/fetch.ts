@@ -5,12 +5,18 @@ import type { Locale } from '../types.js'
 import { httpGet, type HttpGet, type HttpResponse } from '../wporg/http.js'
 import {
   exportUrl,
+  isPathType,
   localePageUrl,
+  projectApiUrl,
   projectFileName,
+  readCoreParts,
   readSubProjects,
+  readTranslationSet,
   STATUS_WORDS,
   workIn,
+  type DirectoryType,
   type FetchStatus,
+  type PathType,
   type ProjectRef,
   type ProjectType,
   type SubProject,
@@ -144,7 +150,7 @@ type PageLookup =
  * to `pickReadme`, which adds the readme as an entry of its own.
  */
 function pickRow(
-  type: ProjectType,
+  type: DirectoryType,
   rows: SubProject[],
   branch: string | undefined,
   status: FetchStatus,
@@ -223,10 +229,9 @@ export async function resolveProjects(
   const pauseMs = opts.pauseMs ?? PAGE_PAUSE_MS
   let first = true
 
-  const lookup = async (type: ProjectType, slug: string): Promise<PageLookup> => {
+  const get = async (url: string): Promise<{ kind: 'page'; body: string } | Exclude<PageLookup, { kind: 'rows' }>> => {
     if (!first) await pause(polite, pauseMs)
     first = false
-    const url = localePageUrl(type, slug, opts.locale)
     let res
     try {
       res = await politeGet(polite, url)
@@ -237,17 +242,77 @@ export async function resolveProjects(
     }
     if (res.status === 404) return { kind: 'missing' }
     if (res.status !== 200) return { kind: 'unreachable', reason: refusedReason(url, res.status, res.refusals) }
+    return { kind: 'page', body: res.body }
+  }
+
+  const lookup = async (type: DirectoryType, slug: string): Promise<PageLookup> => {
+    const page = await get(localePageUrl(type, slug, opts.locale))
+    if (page.kind !== 'page') return page
     // A 200 without the sub-project table is not a project page, whatever
     // wp.org chose to show instead, so it counts as missing for this type.
-    const rows = readSubProjects(res.body, type)
+    const rows = readSubProjects(page.body, type)
     return rows.length === 0 ? { kind: 'missing' } : { kind: 'rows', rows }
+  }
+
+  // A core, meta or app project has no branch to pick and no readme to add.
+  const resolvePath = async (type: PathType, slug: string): Promise<{ resolution: Resolution; body?: string }> => {
+    const input = `${type}/${slug}`
+    const url = projectApiUrl(type, slug)
+    const page = await get(url)
+    if (page.kind === 'missing') return { resolution: { input, state: 'not-found', reason: `no project ${input}` } }
+    if (page.kind === 'unreachable') return { resolution: { input, state: 'unreachable', reason: page.reason } }
+    let row
+    try {
+      row = readTranslationSet(page.body, opts.locale)
+    } catch (err) {
+      const reason = `GET ${url}: ${err instanceof Error ? err.message : String(err)}`
+      return { resolution: { input, state: 'unreachable', reason } }
+    }
+    const { body } = page
+    if (row === 'no-project') return { resolution: { input, state: 'not-found', reason: `${input} has no strings of its own` }, body }
+    if (row === 'no-set') return { resolution: { input, state: 'empty', reason: `no translation set for ${opts.locale}` }, body }
+    const count = workIn(row, opts.status)
+    return {
+      resolution:
+        count === 0
+          ? { input, state: 'empty', reason: `nothing ${STATUS_WORDS[opts.status]}` }
+          : { input, state: 'ready', type, slug, count },
+      body,
+    }
+  }
+
+  // A core release is split into parts (Administration, Network Admin,
+  // Continents & Cities) that a GTE reviews together, so naming the release
+  // brings them all. Naming a part brings that part alone, as a URL of one
+  // plugin sub-project does. Meta and app projects are not split this way:
+  // what sits under one is another project. The parts are read from wp.org
+  // rather than listed here, so a release with others needs no change.
+  // A part with nothing to do is left out, as an empty readme is, and one that
+  // could not be checked is kept, because it may have work.
+  const resolveCore = async (slug: string): Promise<Resolution[]> => {
+    const { resolution, body } = await resolvePath('wp', slug)
+    const found = [resolution]
+    const waiting = body === undefined ? [] : readCoreParts(body)
+    for (let part = waiting.shift(); part !== undefined; part = waiting.shift()) {
+      const next = await resolvePath('wp', part)
+      if (next.resolution.state === 'ready' || next.resolution.state === 'unreachable') found.push(next.resolution)
+      if (next.body !== undefined) waiting.unshift(...readCoreParts(next.body))
+    }
+    return found
   }
 
   const results: Resolution[] = []
   for (const ref of refs) {
     const input = projectInput(ref)
     opts.onProgress?.({ input, state: 'checking' })
-    const types: ProjectType[] = ref.type ? [ref.type] : ['wp-themes', 'wp-plugins']
+    if (isPathType(ref.type)) {
+      const wholeCore = ref.type === 'wp' && !ref.slug.includes('/')
+      const found = wholeCore ? await resolveCore(ref.slug) : [(await resolvePath(ref.type, ref.slug)).resolution]
+      results.push(...found)
+      opts.onProgress?.({ input, state: 'checked', results: found })
+      continue
+    }
+    const types: DirectoryType[] = ref.type ? [ref.type] : ['wp-themes', 'wp-plugins']
     let resolution: Resolution | undefined
     let readme: Resolution | undefined
     for (const type of types) {

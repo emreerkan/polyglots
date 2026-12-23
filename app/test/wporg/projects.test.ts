@@ -7,6 +7,7 @@ import {
   parseProjectLines,
   projectFileName,
   readSubProjects,
+  readTranslationSet,
 } from '../../src/wporg/projects.js'
 
 const fixture = (name: string) => readFileSync(join(import.meta.dirname, '..', 'fixtures', 'wporg', name), 'utf8')
@@ -50,7 +51,44 @@ describe('parseProjectLines', () => {
   // A theme has no branch, and an unknown type is no project shape at all:
   // both are kept whole, so they are reported as not found, not dropped.
   it('keeps a short form it cannot read as a slug of itself', () => {
-    expect(parseProjectLines('wp-themes/koji/dev\nmeta/forums')).toEqual([{ slug: 'wp-themes/koji/dev' }, { slug: 'meta/forums' }])
+    expect(parseProjectLines('wp-themes/koji/dev\nother/forums')).toEqual([{ slug: 'wp-themes/koji/dev' }, { slug: 'other/forums' }])
+  })
+
+  // Core, meta and app projects have a path of any depth and no sub-project to
+  // choose, so the path is the whole name.
+  it('reads the path of a core, meta or app project', () => {
+    expect(parseProjectLines('wp/dev\nWP/dev/admin/network/\nmeta/forums\napps/ios/release-notes')).toEqual([
+      { type: 'wp', slug: 'dev' },
+      { type: 'wp', slug: 'dev/admin/network' },
+      { type: 'meta', slug: 'forums' },
+      { type: 'apps', slug: 'ios/release-notes' },
+    ])
+  })
+
+  // The locale and set at the end are not part of the path. Without them,
+  // admin/network must not be taken for a locale and a set.
+  it('reads the URL of a core, meta or app project, with or without a locale', () => {
+    const at = 'https://translate.wordpress.org'
+    expect(
+      parseProjectLines(
+        [
+          `${at}/projects/wp/dev/hi/default/?filters%5Bstatus%5D=waiting`,
+          `${at}/projects/wp/dev/admin/network/`,
+          `${at}/projects/meta/forums/nl/formal`,
+          `${at}/locale/tr/default/apps/android/dev/`,
+        ].join('\n'),
+      ),
+    ).toEqual([
+      { type: 'wp', slug: 'dev' },
+      { type: 'wp', slug: 'dev/admin/network' },
+      { type: 'meta', slug: 'forums' },
+      { type: 'apps', slug: 'android/dev' },
+    ])
+  })
+
+  it('keeps a URL that names only a group of projects as a slug of itself', () => {
+    const url = 'https://translate.wordpress.org/projects/meta/'
+    expect(parseProjectLines(url)).toEqual([{ slug: url }])
   })
 
   // Pasted lists arrive with whatever line endings and padding the source had.
@@ -148,4 +186,39 @@ describe('URLs and names', () => {
     expect(projectFileName('wp-themes', 'koji', undefined, 'tr')).toBe('wp-themes-koji-tr.po')
     expect(projectFileName('wp-plugins', 'contact-form-7', 'dev', 'tr')).toBe('wp-plugins-contact-form-7-dev-tr.po')
   })
+})
+
+describe('core, meta and app projects', () => {
+  // The name GlotPress gives its own export, checked against
+  // projects/wp/dev/cc/hi/default/export-translations.
+  it('names the file as GlotPress does', () => {
+    expect(projectFileName('wp', 'dev/admin/network', undefined, 'hi')).toBe('wp-dev-admin-network-hi.po')
+  })
+
+  it('exports from the whole path', () => {
+    expect(exportUrl('wp', 'dev/admin', undefined, 'nl/formal', 'waiting')).toBe(
+      'https://translate.wordpress.org/projects/wp/dev/admin/nl/formal/export-translations/?filters%5Bstatus%5D=waiting_or_fuzzy&format=po',
+    )
+  })
+
+  const set = (locale: string, slug: string, waiting: number) => ({ locale, slug, untranslated_count: 7, waiting_count: waiting, fuzzy_count: 1 })
+
+  it('reads the counts of the locale and set asked for', () => {
+    const body = JSON.stringify({ translation_sets: [set('nl', 'default', 2), set('nl', 'formal', 5)] })
+    expect(readTranslationSet(body, 'nl/formal')).toEqual({ branch: undefined, untranslated: 7, waiting: 5, fuzzy: 1 })
+    expect(readTranslationSet(body, 'nl')).toMatchObject({ waiting: 2 })
+    expect(readTranslationSet(body, 'tr')).toBe('no-set')
+  })
+
+  // apps/android holds projects and has no strings of its own.
+  it('says when a path only holds other projects', () => {
+    expect(readTranslationSet('{"translation_sets":[]}', 'tr')).toBe('no-project')
+  })
+
+  it.each(['<html>busy</html>', '{}', 'null', JSON.stringify({ translation_sets: [{ locale: 'tr', slug: 'default' }] })])(
+    'refuses an answer it does not know: %s',
+    (body) => {
+      expect(() => readTranslationSet(body, 'tr')).toThrow()
+    },
+  )
 })

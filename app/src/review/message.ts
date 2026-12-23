@@ -125,6 +125,30 @@ const OWN_SUFFIX = /(?:-repaired|-(?:part-)?\d+)+$/
  */
 const CORE_PROJECTS: Record<string, string> = {
   'patterns-core': 'patterns/core',
+  // Checked 2026-12-23.
+  'wp-dev': 'wp/dev',
+  'wp-dev-admin': 'wp/dev/admin',
+  'wp-dev-cc': 'wp/dev/cc',
+  'wp-dev-admin-network': 'wp/dev/admin/network',
+  'apps-android-dev': 'apps/android/dev',
+  'apps-android-release-notes': 'apps/android/release-notes',
+  'apps-ios-dev': 'apps/ios/dev',
+  'apps-ios-release-notes': 'apps/ios/release-notes',
+  'meta-browsehappy': 'meta/browsehappy',
+  'meta-forums': 'meta/forums',
+  'meta-get-involved': 'meta/get-involved',
+  'meta-learn-wordpress': 'meta/learn-wordpress',
+  'meta-o2': 'meta/o2',
+  'meta-openverse': 'meta/openverse',
+  'meta-p2-breathe': 'meta/p2-breathe',
+  'meta-pattern-directory': 'meta/pattern-directory',
+  'meta-playground': 'meta/playground',
+  'meta-plugins-v3': 'meta/plugins-v3',
+  'meta-rosetta': 'meta/rosetta',
+  'meta-themes': 'meta/themes',
+  'meta-wordcamp': 'meta/wordcamp',
+  'meta-wordpress-org': 'meta/wordpress-org',
+  'meta-wp20': 'meta/wp20',
 }
 
 // A plugin export's name after the locale: the slug, then the sub-project.

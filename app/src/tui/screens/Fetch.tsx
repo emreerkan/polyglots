@@ -232,7 +232,7 @@ function FetchInLocale({ onBack, locale }: FetchProps & { locale: Locale }) {
 
       {shown === 'list' && (
         <>
-          <Text>Projects, one per line: {'a slug, wp-plugins/<slug>, or a translate.wordpress.org URL'}</Text>
+          <Text>Projects, one per line: {'a slug, wp-plugins/<slug>, wp/dev, meta/forums, or a translate.wordpress.org URL'}</Text>
           {lines.map((line, i) => (
             <Text key={i}>  {line}</Text>
           ))}

@@ -180,13 +180,24 @@ describe('translationsUrl', () => {
     )
   })
 
+  // The hyphen in plugins-v3 and the slashes of dev/admin/network look alike in
+  // a file name, which is why these are named and not parsed.
+  it.each([
+    ['wp-dev-tr.po', 'wp/dev'],
+    ['wp-dev-admin-network-tr.po', 'wp/dev/admin/network'],
+    ['meta-plugins-v3-tr-repaired.po', 'meta/plugins-v3'],
+    ['apps-ios-release-notes-tr.po', 'apps/ios/release-notes'],
+  ])('links %s to %s', (file, path) => {
+    expect(translationsUrl(file, 'tr', 'emre')).toContain(`/projects/${path}/tr/default/?`)
+  })
+
   // Guessing a URL into a message bound for a public forum is the one thing
   // this must not do, so anything it cannot read gets no link at all.
   it('declines rather than guesses', () => {
     expect(translationsUrl('wp-plugins-netro-ads-dev-tr.po', 'tr', '')).toBeUndefined()
-    // A core project nobody has shown it the page for. Inventing wp/dev from
-    // the shape of patterns-core is exactly the guess this must not make.
-    expect(translationsUrl('wp-dev-tr.po', 'tr', 'emre')).toBeUndefined()
+    // A core project nobody has shown it the page for. Inventing meta/new-one
+    // from the shape of patterns-core is exactly the guess this must not make.
+    expect(translationsUrl('meta-new-one-tr.po', 'tr', 'emre')).toBeUndefined()
     expect(translationsUrl('some-export.po', 'tr', 'emre')).toBeUndefined()
     // The locale the run used has to be the one the file names, or the name
     // has not been understood and neither has the slug.
