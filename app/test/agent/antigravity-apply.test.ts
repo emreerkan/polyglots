@@ -101,6 +101,15 @@ describe('applyAntigravitySetup: the server', () => {
     expect(result.server.state).toBe('failed')
     expect(result.server.detail).toContain('exists only while this shell is open')
   })
+
+  it('does not register a polyglots run from the npx cache, and says to install it', async () => {
+    const cached = join(root, '.npm', '_npx', '0a1b2c', 'node_modules', 'polyglots', 'dist', 'mcp', 'server.js')
+    const d = deps()
+    const result = await applyAntigravitySetup(plan('de', { command: node, args: [cached] }), d)
+    expect(d.exec).not.toHaveBeenCalled()
+    expect(result.server.state).toBe('failed')
+    expect(result.server.detail).toContain('npm install -g polyglots')
+  })
 })
 
 describe('applyAntigravitySetup: the rules', () => {

@@ -51,8 +51,10 @@ export interface AntigravityPlan {
     argv: string[]
     // The locale the existing registration passes, when it is another one.
     registeredLocale?: string
-    // Set when the Node path will stop existing once this shell closes.
-    nodeWarning?: string
+    // Set when what argv registers will stop existing: a Node that lives as
+    // long as this shell, or a polyglots run from npx's cache. Either way the
+    // command is shown but not run for the person.
+    launchWarning?: string
   }
   rules: {
     state: SetupStatus['state']
@@ -80,15 +82,31 @@ export interface FixStep {
 // and silently starts no tools after the next reboot.
 const PER_SHELL = /[\\/](?:fnm_multishells|shims)[\\/]/
 
+// `npx polyglots`, which getting-started offers for a first look, runs the
+// package from a cache folder named for a hash of the request:
+// ~/.npm/_npx/<hash> or %LOCALAPPDATA%\npm-cache\_npx\<hash>. Registered with
+// agy, that server.js works until npm cleans its cache or a newer version
+// lands under a new hash, and then agy starts no tools and says nothing,
+// while setup had reported success. Only a global install has a path that
+// stays.
+const NPX_CACHE = /[\\/]_npx[\\/]/
+
 export function antigravityPlan(input: AntigravityPlanInput): AntigravityPlan {
   const locale = normalizeLocale(input.locale)
   const node = stableNode(input.launch.command, input.realpath ?? realpathSync)
   const argv = ['agy', 'mcp', 'add', '--env', `POLYGLOTS_LOCALE=${locale}`, 'polyglots', node.path, ...input.launch.args]
+  const cached = input.launch.args.find((arg) => NPX_CACHE.test(arg))
+  const warnings = [
+    ...(node.warning === undefined ? [] : [node.warning(input.platform)]),
+    ...(cached === undefined
+      ? []
+      : [`${cached} is in npx's cache, which npm can empty at any time. Install polyglots with npm install -g polyglots, then run polyglots setup again.`]),
+  ]
   return {
     server: {
       ...serverState(input.home, locale),
       argv,
-      ...(node.warning === undefined ? {} : { nodeWarning: node.warning(input.platform) }),
+      ...(warnings.length === 0 ? {} : { launchWarning: warnings.join(' ') }),
     },
     rules: rulesState(input.home),
   }
@@ -180,8 +198,8 @@ export function antigravityFixSteps(plan: AntigravityPlan): FixStep[] {
       command: commandLine(server.argv),
     })
   }
-  if ((server.state === 'missing' || server.state === 'stale-locale') && server.nodeWarning !== undefined) {
-    steps.push({ title: server.nodeWarning })
+  if ((server.state === 'missing' || server.state === 'stale-locale') && server.launchWarning !== undefined) {
+    steps.push({ title: server.launchWarning })
   }
   if (rules.state === 'missing' && rules.missing.length > 0) {
     steps.push({
@@ -248,10 +266,11 @@ async function applyServer(plan: AntigravityPlan, deps: AntigravityApplyDeps): P
   if (server.state !== 'missing' && server.state !== 'stale-locale') {
     return { state: 'skipped', ...(server.state === 'unknown' && server.detail !== undefined ? { detail: server.detail } : {}) }
   }
-  // Registered, a Node that disappears with this shell would read as done
-  // today and start no tools after the next reboot. The person is told which
-  // path to use instead; registering it is left to them.
-  if (server.nodeWarning !== undefined) return { state: 'failed', detail: server.nodeWarning }
+  // Registered, a Node that disappears with this shell, or a server.js in
+  // npx's cache, would read as done today and start no tools after the next
+  // reboot or cache clean. The person is told what to do instead; registering
+  // it is left to them.
+  if (server.launchWarning !== undefined) return { state: 'failed', detail: server.launchWarning }
   const result = await deps.exec(deps.bin, server.argv.slice(1), { timeoutMs: ADD_TIMEOUT_MS, env: deps.env })
   if (result.code === 0) return { state: 'done' }
   const said = excerpt((result.stderr || result.stdout).trim(), 300)

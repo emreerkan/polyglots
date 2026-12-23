@@ -96,7 +96,7 @@ describe('antigravityPlan: the Node path', () => {
   it('warns when Node runs from an fnm per-shell folder it cannot resolve away', () => {
     const shell = join(root, 'fnm_multishells', '123_456', 'bin', 'node')
     const p = plan('de', { launch: { command: shell, args: [server] }, realpath: (x) => x })
-    expect(p.server.nodeWarning).toMatch(/only while/)
+    expect(p.server.launchWarning).toMatch(/only while/)
     expect(p.server.argv[6]).toBe(shell)
   })
 
@@ -108,11 +108,32 @@ describe('antigravityPlan: the Node path', () => {
     symlinkSync(install, join(root, 'fnm_multishells', '123_456'))
     const p = plan('de', { launch: { command: join(root, 'fnm_multishells', '123_456', 'bin', 'node'), args: [server] } })
     expect(p.server.argv[6]).toMatch(/node-versions[\\/]v24\.1\.0[\\/]installation[\\/]bin[\\/]node$/)
-    expect(p.server.nodeWarning).toBeUndefined()
+    expect(p.server.launchWarning).toBeUndefined()
   })
 
   it('says nothing about an ordinary Node path', () => {
-    expect(plan().server.nodeWarning).toBeUndefined()
+    expect(plan().server.launchWarning).toBeUndefined()
+  })
+
+  // npx runs a package from a cache folder named for a hash of the request.
+  // Registered, that path works until npm cleans its cache or a newer
+  // version gets a new hash, and then agy silently starts no tools.
+  it.each([
+    ['macOS and Linux', ['', 'Users', 'x', '.npm', '_npx', '0a1b2c', 'node_modules', 'polyglots', 'dist', 'mcp', 'server.js'].join('/')],
+    ['Windows', 'C:\\Users\\x\\AppData\\Local\\npm-cache\\_npx\\0a1b2c\\node_modules\\polyglots\\dist\\mcp\\server.js'],
+  ])('warns when polyglots runs from the npx cache, on %s', (_name, cached) => {
+    const p = plan('de', { launch: { command: node, args: [cached] } })
+    expect(p.server.launchWarning).toContain('npm install -g polyglots')
+    const steps = antigravityFixSteps(p)
+    expect(steps.map((s) => s.title).join('\n')).toContain('npm install -g polyglots')
+  })
+
+  it('says both when Node is per-shell and polyglots is from the npx cache', () => {
+    const shell = join(root, 'fnm_multishells', '123_456', 'bin', 'node')
+    const cached = join(root, '_npx', 'abc', 'node_modules', 'polyglots', 'dist', 'mcp', 'server.js')
+    const p = plan('de', { launch: { command: shell, args: [cached] }, realpath: (x) => x })
+    expect(p.server.launchWarning).toMatch(/only while/)
+    expect(p.server.launchWarning).toContain('npm install -g polyglots')
   })
 })
 
