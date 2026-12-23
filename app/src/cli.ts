@@ -83,7 +83,15 @@ import { createPainter, type Painter } from './ui/paint.js'
 import { errorLine, header, hintLine, nextLine, okLine, warnLine } from './ui/messages.js'
 import { runSetup } from './setup/run.js'
 import { fixStepLines, renderSetupText, setupJson } from './setup/render.js'
-import { antigravityFixSteps, antigravityPlan, type FixStep } from './agent/antigravity-setup.js'
+import {
+  antigravityFixSteps,
+  antigravityPlan,
+  applyAntigravitySetup,
+  localApplyDeps,
+  type AntigravityApplyResult,
+  type AntigravityPlan,
+  type FixStep,
+} from './agent/antigravity-setup.js'
 import { serverLaunch } from './mcp/config.js'
 import { homedir } from 'node:os'
 import { loadTuiState, saveTuiState } from './tui/state.js'
@@ -173,6 +181,10 @@ export interface CliDeps {
   // The provider's --version line for a problem report (src/report/offer.ts).
   // Injected so no test, and no website demo, runs the agent's binary.
   providerVersion?: (provider: string) => Promise<string | undefined>
+  // Makes antigravity's remaining setup: agy mcp add, and the allow-rules
+  // merged into its settings.json (src/agent/antigravity-setup.ts). Injected
+  // so no test, and no website demo, runs agy or writes into a ~/.gemini.
+  configureAgent?: (plan: AntigravityPlan) => Promise<AntigravityApplyResult>
 }
 
 interface Cli {
@@ -201,6 +213,7 @@ interface Cli {
   checkProvider: (opts?: { model?: string }) => Promise<ProviderCheck>
   sendReport: (body: Buffer) => Promise<SendResult>
   providerVersion: (provider: string) => Promise<string | undefined>
+  configureAgent: (plan: AntigravityPlan) => Promise<AntigravityApplyResult>
   // The runs this command started, and what a problem report about them
   // would say of the command, for the offer main makes once it has ended.
   // Collected here rather than returned, because a run that throws returns
@@ -265,6 +278,9 @@ function createCli(deps: CliDeps): Cli {
     checkProvider: deps.checkProvider ?? ((opts) => checkConfigured(defaultExec, (cached ??= loadConfig()), opts)),
     sendReport: deps.sendReport ?? ((body) => sendReport(fetch, body, env)),
     providerVersion: deps.providerVersion ?? ((provider) => providerVersion(provider, { env })),
+    // The home agy itself reads, like agyPlan's, and the real environment:
+    // agy needs its own PATH and HOME, not the injected env a test passes.
+    configureAgent: deps.configureAgent ?? ((plan) => applyAntigravitySetup(plan, localApplyDeps(homedir()))),
     report,
     noteRun: (runId) => void report.runIds.push(runId),
     stopRunsOnSignal: () =>
@@ -1180,7 +1196,10 @@ function liveText(live: AgentStatus['live']): string | undefined {
 // The TUI wizard's work for anyone without a terminal, the agents the AI page
 // sends here first among them. The steps live in src/setup/run.ts; this wires
 // the real side effects, asks what a terminal can be asked, and prints.
-async function runSetupCommand(cli: Cli, flags: { locale?: string; provider?: string; yes?: boolean; json?: boolean }): Promise<number> {
+async function runSetupCommand(
+  cli: Cli,
+  flags: { locale?: string; provider?: string; yes?: boolean; json?: boolean; configureAgent?: boolean },
+): Promise<number> {
   const locale = requireLocale(flags.locale, cli.config())
   // local and none are left to config set: they are a choice to review
   // without an agent, and setup is the way in for someone who has one.
@@ -1217,6 +1236,20 @@ async function runSetupCommand(cli: Cli, flags: { locale?: string; provider?: st
         if (answer === undefined) closed = true
         return answer === undefined ? undefined : /^y(es)?$/i.test(answer.trim())
       },
+      // Its own switch, not --yes: --yes agrees to a download into polyglots'
+      // own data, and this changes agy's configuration, which the person's
+      // own agy sessions read too. An agent following the AI page passes it
+      // only after the person has seen the steps and said yes.
+      confirmAgentSetup: async (steps) => {
+        if (flags.configureAgent === true) return true
+        if (yes || !interactive || closed) return undefined
+        cli.err(hintLine(cli.ui.err, 'antigravity needs these changes before it can review:'))
+        for (const line of fixStepLines(cli.ui.err, steps, 2)) cli.err(line)
+        const answer = await ask(cli.streams, 'Make these changes now? [y/N] ', false)
+        if (answer === undefined) closed = true
+        return answer === undefined ? undefined : /^y(es)?$/i.test(answer.trim())
+      },
+      applyAntigravitySetup: (plan) => cli.configureAgent(plan),
       progress,
       loadTuiState,
       saveTuiState,
@@ -1895,9 +1928,10 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
     .option('--locale <locale>', `Locale to set up (${localeDefaultHelp(shown)})`)
     .option('--provider <agent>', 'Review with this agent: claude, antigravity or codex')
     .option('--yes', 'Download the translation memory without asking, and ask nothing else')
+    .option('--configure-agent', "Make antigravity's remaining setup without asking: register the tools with agy and allow them in its settings")
     .option('--json', 'Print the result as one JSON object on stdout')
     .addHelpText('after', '\nExits 0 when the locale, the reviewer and the glossary are ready, 1 when one of them is not, 2 on a usage error.')
-    .action(async (flags: { locale?: string; provider?: string; yes?: boolean; json?: boolean }) => {
+    .action(async (flags: { locale?: string; provider?: string; yes?: boolean; json?: boolean; configureAgent?: boolean }) => {
       setExitCode(await runSetupCommand(cli, flags))
     })
 

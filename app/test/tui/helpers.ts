@@ -469,6 +469,16 @@ export function fakeCommands(overrides: Partial<TuiCommands> = {}): TuiCommands 
     // Never the reports endpoint: a receipt, so a test that sends sees the
     // line a sent report gets. A test of a failed send passes its own.
     sendReport: vi.fn(async () => ({ ok: true as const, id: 'r1' })),
+    // Never a real ~/.gemini and never agy: antigravity set up, so a test that
+    // does not care sees no setup rows to act on, and an apply that refuses,
+    // so one that reaches it without faking it sees an error, not a change.
+    antigravityPlan: vi.fn((locale: string) => ({
+      server: { state: 'ok' as const, argv: ['agy', 'mcp', 'add', '--env', `POLYGLOTS_LOCALE=${locale}`, 'polyglots', '/opt/node', '/opt/server.js'] },
+      rules: { state: 'ok' as const, missing: [], file: '/home/.gemini/antigravity-cli/settings.json', json: '{}' },
+    })),
+    applyAntigravitySetup: vi.fn(async () => {
+      throw new Error('a TUI test does not set antigravity up')
+    }),
     ...overrides,
   }
 }

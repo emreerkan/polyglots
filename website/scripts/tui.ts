@@ -92,6 +92,8 @@ const COMMANDS = {
   removeLocaleData: true,
   checkProvider: true,
   sendReport: true,
+  antigravityPlan: true,
+  applyAntigravitySetup: true,
 } satisfies Record<keyof TuiCommands, true>
 
 function refuseUnfaked(name: string): TuiCommands {

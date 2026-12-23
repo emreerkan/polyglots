@@ -19,6 +19,7 @@ import { LocaleRules } from './LocaleRules.js'
 import { LocalModels } from './LocalModels.js'
 import { SyncGlossary } from './SyncGlossary.js'
 import { Hint } from '../components/Hint.js'
+import { AntigravitySetup } from '../components/AntigravitySetup.js'
 
 // The setup wizard: six steps, each skippable, resumable because where it
 // stands is derived from the same facts as the header's x/6 rather than from
@@ -67,6 +68,9 @@ export interface WizardProps {
   agents?: AgentStatus[]
   // Records a step as chosen or skipped in tui.json. The app owns the file.
   onRecord: (patch: (state: TuiState) => TuiState) => void
+  // Runs discovery again, after antigravity's setup is applied in the
+  // reviewer step, so the list can offer it.
+  onRecheck?: () => void
   // After each step, so the header's count catches up with a glossary
   // synced or a key saved inside the wizard.
   onAdvance?: () => void
@@ -170,6 +174,7 @@ function PickStep<T extends { id: string; label: string; cost: string }>({
   options,
   waiting,
   empty,
+  paused = false,
   onPick,
   onSkip,
 }: {
@@ -177,15 +182,19 @@ function PickStep<T extends { id: string; label: string; cost: string }>({
   options: readonly T[]
   waiting: boolean
   empty: string
+  // While another question on the step has enter and esc.
+  paused?: boolean
   onPick: (option: T) => void
   onSkip: () => void
 }) {
   const [at, setAt] = useState(0)
   useKeys({
     wizard: {
-      skip: onSkip,
-      move: (_input, key) => (key.upArrow ? setAt((a) => Math.max(0, a - 1)) : setAt((a) => Math.min(options.length - 1, a + 1))),
-      choose: () => options[at] && onPick(options[at]),
+      skip: paused ? undefined : onSkip,
+      move: paused
+        ? undefined
+        : (_input, key) => (key.upArrow ? setAt((a) => Math.max(0, a - 1)) : setAt((a) => Math.min(options.length - 1, a + 1))),
+      choose: paused ? undefined : () => options[at] && onPick(options[at]),
     },
   })
   return (
@@ -250,7 +259,7 @@ function MemoryWait({ onSkip }: { onSkip: () => void }) {
 // enough not to feel like waiting.
 export const RULES_WRITTEN_DELAY = 750
 
-export function Wizard({ start, steps, status, agents, onRecord, onAdvance, onDone }: WizardProps) {
+export function Wizard({ start, steps, status, agents, onRecord, onRecheck, onAdvance, onDone }: WizardProps) {
   const commands = useCommands()
   const [step, setStep] = useState<WizardStep>(start)
   // Inside the keys step: once an engine is picked, its own screen follows.
@@ -261,6 +270,8 @@ export function Wizard({ start, steps, status, agents, onRecord, onAdvance, onDo
   // step that was never there.
   const [note, setNote] = useState<string>()
   const servers = useServers()
+  // antigravity's question in the reviewer step holds enter and esc.
+  const [asking, setAsking] = useState(false)
   const walk = steps ?? SETUP_STEPS
   const index = step === 'usage' ? walk.length : walk.indexOf(step)
   // Asked once: an answer either way, from here or from the CLI, means the
@@ -341,30 +352,47 @@ export function Wizard({ start, steps, status, agents, onRecord, onAdvance, onDo
       />
     )
   } else if (step === 'provider') {
+    // An agy that is installed but not set up is not usable, so it is not
+    // offered, and the person who installed it from the docs would see only
+    // "no review agent is ready". Its remaining setup is shown under the list
+    // instead, with the key that makes it.
+    const agy = (agents ?? []).find((a) => a.provider === 'antigravity' && a.path !== undefined)
+    let locale: string | undefined
+    try {
+      locale = configuredLocale(commands.loadConfig())
+    } catch {
+      locale = undefined
+    }
     body = (
-      <PickStep
-        intro="Who reviews submissions. Only what is installed and signed in is listed."
-        options={offeredProviders(agents, servers)}
-        waiting={agents === undefined || servers === undefined}
-        empty="No review agent is ready. Check AI agents in Configuration says what each one is missing."
-        onPick={(p) => {
-          if (!save({ reviewProvider: p.id })) return
-          record('confirmed')
-          advance()
-          // After advance, which clears the note: the hint is about the
-          // choice just made and belongs on the step that follows it.
-          if (p.id === 'codex') {
-            let config = DEFAULT_CONFIG
-            try {
-              config = commands.loadConfig()
-            } catch {
-              // An unreadable config still gets the hint, from codex's own settings.
+      <Box flexDirection="column">
+        <PickStep
+          intro="Who reviews submissions. Only what is installed and signed in is listed."
+          options={offeredProviders(agents, servers)}
+          waiting={agents === undefined || servers === undefined}
+          empty="No review agent is ready. Check AI agents in Configuration says what each one is missing."
+          onPick={(p) => {
+            if (!save({ reviewProvider: p.id })) return
+            record('confirmed')
+            advance()
+            // After advance, which clears the note: the hint is about the
+            // choice just made and belongs on the step that follows it.
+            if (p.id === 'codex') {
+              let config = DEFAULT_CONFIG
+              try {
+                config = commands.loadConfig()
+              } catch {
+                // An unreadable config still gets the hint, from codex's own settings.
+              }
+              setNote(codexHint(agentModel('codex', config)))
             }
-            setNote(codexHint(agentModel('codex', config)))
-          }
-        }}
-        onSkip={skip}
-      />
+          }}
+          onSkip={skip}
+          paused={asking}
+        />
+        {agy !== undefined && locale !== undefined && (
+          <AntigravitySetup agent={agy} locale={locale} onApplied={() => onRecheck?.()} onAsking={setAsking} onlyWhenNeeded marginTop={1} />
+        )}
+      </Box>
     )
   } else if (step === 'keys') {
     if (engine === 'deepl' || engine === 'openai') body = <ConfigureKeys onBack={advance} />

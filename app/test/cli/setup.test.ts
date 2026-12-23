@@ -21,6 +21,7 @@ function sink(isTTY = false) {
 let server: TestServer
 let client: DataClient & { download: ReturnType<typeof vi.fn> }
 let agents: AgentStatus[]
+const configureAgent = vi.fn(async () => ({ server: { state: 'done' as const }, rules: { state: 'done' as const, file: 'settings.json' } }))
 
 const usable = (provider: 'claude' | 'antigravity' | 'codex'): AgentStatus => ({ provider, usable: true }) as AgentStatus
 
@@ -66,6 +67,7 @@ async function run(argv: string[], answers?: string[]) {
     syncGlossary: syncGlossary as never,
     checkUpdate: async () => undefined,
     checkGlossary: async () => [],
+    configureAgent,
   })
   return { code, stdout: stdout.text, stderr: stderr.text }
 }
@@ -75,6 +77,7 @@ const config = async () => JSON.parse(await readFile(configFile(), 'utf8')) as R
 beforeEach(async () => {
   agents = [usable('claude')]
   syncGlossary.mockClear()
+  configureAgent.mockClear()
   const gz = await readFile(join(fixtures, 'tr_TR.tmx.gz'))
   server = await serve({ '/tr_TR.tmx.gz': bytes(gz) })
   const index = JSON.parse(await readFile(join(fixtures, 'index.json'), 'utf8')) as { tm: Record<string, unknown>[] }
@@ -177,5 +180,40 @@ describe('polyglots setup', () => {
     const { stderr } = await run(['setup', '--locale', 'tr', '--yes'], [])
     expect(stderr).not.toContain('usage-stats show')
     expect(existsSync(configFile()) ? (await config()).usageStats : undefined).toBeUndefined()
+  })
+})
+
+// An agy that is installed with nothing set up: the temp home has no
+// .gemini at all, so the plan has both the registration and the rules to do.
+describe('polyglots setup: antigravity', () => {
+  const agy = { provider: 'antigravity', usable: false, path: '/opt/bin/agy', reason: 'not set up' } as AgentStatus
+
+  beforeEach(() => {
+    agents = [agy]
+  })
+
+  it('makes the changes with --configure-agent, without asking', async () => {
+    const { stderr } = await run(['setup', '--locale', 'tr', '--provider', 'antigravity', '--configure-agent', '--yes', '--json'])
+    expect(configureAgent).toHaveBeenCalledTimes(1)
+    expect(stderr).not.toContain('Make these changes')
+  })
+
+  it('does not take --yes as consent, and prints the steps instead', async () => {
+    const { stdout } = await run(['setup', '--locale', 'tr', '--provider', 'antigravity', '--yes', '--json'])
+    expect(configureAgent).not.toHaveBeenCalled()
+    const report = JSON.parse(stdout) as { steps: { step: string; fixSteps?: unknown[] }[] }
+    expect(report.steps.find((s) => s.step === 'provider')!.fixSteps).toHaveLength(2)
+  })
+
+  it('asks in a terminal, showing the changes first, and a yes makes them', async () => {
+    const { stderr } = await run(['setup', '--locale', 'tr', '--provider', 'antigravity'], ['y', 'n', 'n'])
+    expect(stderr).toContain('agy mcp add')
+    expect(stderr).toContain('Make these changes now?')
+    expect(configureAgent).toHaveBeenCalledTimes(1)
+  })
+
+  it('changes nothing on a no', async () => {
+    await run(['setup', '--locale', 'tr', '--provider', 'antigravity'], ['n', 'n', 'n'])
+    expect(configureAgent).not.toHaveBeenCalled()
   })
 })

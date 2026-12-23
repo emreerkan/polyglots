@@ -1,4 +1,4 @@
-import { antigravityFixSteps, type AntigravityPlan, type FixStep } from '../agent/antigravity-setup.js'
+import { antigravityFixSteps, applyResultLines, type AntigravityApplyResult, type AntigravityPlan, type FixStep } from '../agent/antigravity-setup.js'
 import { usableProviders, type AgentStatus } from '../agent/discover.js'
 import type { SyncGlossaryResult } from '../commands/glossary-sync.js'
 import { planRulesFetch, writeRulesFetch } from '../commands/rules-fetch.js'
@@ -60,6 +60,13 @@ export interface SetupDeps {
   dataClient: DataClient
   /** True to fetch, false when the person said no, undefined when nobody can be asked. */
   confirmMemory: (plan: TmFetchPlan) => Promise<boolean | undefined>
+  /**
+   * Whether to make antigravity's remaining changes now, as confirmMemory
+   * answers: true to apply, false when the person said no, undefined when
+   * nobody can be asked. Given the steps so the question can show them.
+   */
+  confirmAgentSetup: (steps: FixStep[]) => Promise<boolean | undefined>
+  applyAntigravitySetup: (plan: AntigravityPlan) => Promise<AntigravityApplyResult>
   progress: (line: string) => void
   loadTuiState: () => TuiState
   saveTuiState: (state: TuiState) => void
@@ -131,13 +138,33 @@ export async function runSetup(opts: SetupOptions, deps: SetupDeps): Promise<Set
 // since the tools still answer when the model names the locale, but its
 // steps are printed all the same.
 async function providerStep(opts: SetupOptions, deps: SetupDeps): Promise<Outcome> {
-  const { outcome, about, agents } = await chooseProvider(opts, deps)
+  const first = await chooseProvider(opts, deps)
+  const { plan, steps } = agySteps(first, opts, deps)
+  if (plan === undefined || steps.length === 0) return first.outcome
+  // The plan applied is the one whose steps were shown, so a yes is never
+  // taken as agreement to something read afterwards.
+  // Without a yes the steps are printed and nothing is changed, the way it
+  // was before polyglots could make the change itself: agy's files also
+  // serve the person's own sessions, so a change to them is theirs to agree
+  // to, and --yes, which is about downloads, does not agree to it.
+  if ((await deps.confirmAgentSetup(steps)) !== true) return { ...first.outcome, fixSteps: steps }
+  const result = await deps.applyAntigravitySetup(plan)
+  for (const line of applyResultLines(result)) deps.progress(line)
+  // Asked again rather than assumed: discovery decides whether antigravity
+  // is usable, and the choice of reviewer may now land on it. Whatever did
+  // not take is still in the plan, and its steps are printed.
+  const again = await chooseProvider(opts, deps)
+  const left = agySteps(again, opts, deps).steps
+  return left.length === 0 ? again.outcome : { ...again.outcome, fixSteps: left }
+}
+
+function agySteps(choice: Choice, opts: SetupOptions, deps: SetupDeps): { plan?: AntigravityPlan; steps: FixStep[] } {
   // Registering tools with an agy that is not there fails, so an agy that is
   // not installed gets no steps here: installing it comes first.
-  const installed = agents.some((a) => a.provider === 'antigravity' && a.path !== undefined)
-  if (about !== 'antigravity' || !installed) return outcome
-  const fixSteps = antigravityFixSteps(deps.antigravityPlan(opts.locale))
-  return fixSteps.length === 0 ? outcome : { ...outcome, fixSteps }
+  const installed = choice.agents.some((a) => a.provider === 'antigravity' && a.path !== undefined)
+  if (choice.about !== 'antigravity' || !installed) return { steps: [] }
+  const plan = deps.antigravityPlan(opts.locale)
+  return { plan, steps: antigravityFixSteps(plan) }
 }
 
 interface Choice {

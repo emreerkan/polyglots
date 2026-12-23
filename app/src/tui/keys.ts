@@ -187,6 +187,19 @@ export const KEYS = {
     debug: { keys: 'd', does: 'turn debug mode on or off', match: char('d') },
     effort: { keys: 'e', does: "change codex's effort", match: char('e') },
   },
+  // antigravity's setup, on the agents screen and in the wizard's reviewer
+  // step. One key for both changes, since neither is any use without the
+  // other, and it only opens the question below: nothing is changed on a.
+  agentSetup: {
+    apply: { keys: 'a', does: 'set antigravity up: register the tools and allow them', match: char('a') },
+  },
+  // Asked before antigravity's configuration is changed. Its own group, so
+  // enter and esc mean only this while the question is up, and the wizard's
+  // choose and skip, and the screen's back, are switched off meanwhile.
+  agentSetupConfirm: {
+    yes: { keys: 'y  enter', does: 'make the changes', match: any(char('y'), enter) },
+    no: { keys: 'n  esc', does: 'change nothing', match: any(char('n'), esc) },
+  },
   localModels: {
     recheck: { keys: 'r', does: 're-check', match: char('r') },
     move: { keys: '↑↓', does: 'move', match: vertical },
@@ -617,10 +630,16 @@ export const SCREENS: Record<ScreenId, ScreenKeys> = {
       KEYS.needsLocale.setup,
     ],
   },
-  agents: { shown: [KEYS.agents.recheck, KEYS.agents.debug, KEYS.agents.effort] },
+  agents: {
+    shown: [KEYS.agents.recheck, KEYS.agents.debug, KEYS.agents.effort],
+    more: [KEYS.agentSetup.apply, KEYS.agentSetupConfirm.yes, KEYS.agentSetupConfirm.no],
+  },
   'local-models': { shown: [KEYS.localModels.recheck, KEYS.localModels.choose], more: [KEYS.localModels.move] },
   'configure-keys': { shown: [fields.saveKey], more: [finished.close] },
-  setup: { shown: [KEYS.wizard.choose, KEYS.wizard.skip], more: [KEYS.wizard.move, KEYS.localeSearch.move] },
+  setup: {
+    shown: [KEYS.wizard.choose, KEYS.wizard.skip],
+    more: [KEYS.wizard.move, KEYS.localeSearch.move, KEYS.agentSetup.apply, KEYS.agentSetupConfirm.yes, KEYS.agentSetupConfirm.no],
+  },
   interface: { shown: [KEYS.interface.move, KEYS.interface.toggle, KEYS.interface.change], more: [KEYS.interface.unset, picker.sort] },
   'usage-stats': { shown: [KEYS.usageStats.toggle, KEYS.usageStats.move, KEYS.usageStats.reset] },
 }

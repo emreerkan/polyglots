@@ -17,7 +17,7 @@ import type { DataClient } from '../../src/data/download.js'
 import { runSetup, type SetupDeps, type SetupStepResult } from '../../src/setup/run.js'
 import { DEFAULT_TUI_STATE, type TuiState } from '../../src/tui/state.js'
 import type { PolyglotsConfig, ReviewProvider, Secrets } from '../../src/types.js'
-import type { AntigravityPlan } from '../../src/agent/antigravity-setup.js'
+import type { AntigravityApplyResult, AntigravityPlan, FixStep } from '../../src/agent/antigravity-setup.js'
 
 // A plan with everything in place unless a test says otherwise. The real one
 // reads agy's files under a home; these tests are about which step carries it.
@@ -36,7 +36,16 @@ const emptyManifest = parseManifest({ schema: 1, generated: '2026-12-14T00:00:00
 // Fakes for every side effect. The glossary is reported as synced and the
 // manifest lists nothing, so the data steps settle without a download and
 // these tests read only the locale, provider and keys steps.
-function deps(over: { config?: Partial<PolyglotsConfig>; secrets?: Secrets; agents?: AgentStatus[]; chosen?: boolean; plan?: AntigravityPlan } = {}) {
+function deps(
+  over: {
+    config?: Partial<PolyglotsConfig>
+    secrets?: Secrets
+    agents?: AgentStatus[]
+    chosen?: boolean
+    plan?: AntigravityPlan
+    consent?: boolean | undefined
+  } = {},
+) {
   let config: PolyglotsConfig = { ...DEFAULT_CONFIG, ...over.config } as PolyglotsConfig
   let state: TuiState = DEFAULT_TUI_STATE
   const saved: Partial<PolyglotsConfig>[] = []
@@ -54,6 +63,8 @@ function deps(over: { config?: Partial<PolyglotsConfig>; secrets?: Secrets; agen
     syncGlossary: vi.fn(async () => ({ entries: 10, kept: 0, removed: [] })),
     dataClient: { manifest: async () => emptyManifest, download: vi.fn() } as unknown as DataClient,
     confirmMemory: vi.fn(async () => undefined),
+    confirmAgentSetup: vi.fn(async (_steps: FixStep[]): Promise<boolean | undefined> => over.consent),
+    applyAntigravitySetup: vi.fn(async (_plan: AntigravityPlan): Promise<AntigravityApplyResult> => ({ server: { state: 'done' }, rules: { state: 'done', file: '/h/.gemini/antigravity-cli/settings.json' } })),
     progress: vi.fn(),
     loadTuiState: () => state,
     saveTuiState: vi.fn((s: TuiState) => {
@@ -193,6 +204,60 @@ describe('runSetup: provider', () => {
       expect(report.ready).toBe(true)
       expect(s.fixSteps?.[0]?.title).toContain('de')
       expect(s.fixSteps?.[0]?.command).toContain('POLYGLOTS_LOCALE=tr')
+    })
+
+    // Consent, as for the memory: true applies, false and no answer print
+    // the steps as before. Nothing is changed in agy's files without a yes.
+    it('applies the plan with consent, checks again, and is done', async () => {
+      const after = [agent('claude', false, 'not installed', false), agent('antigravity', true)]
+      const { d } = deps({
+        chosen: true,
+        config: { reviewProvider: 'antigravity' },
+        agents: [agent('claude', false, 'not installed', false), agent('antigravity', false, 'not set up')],
+        plan: missingBoth,
+        consent: true,
+      })
+      d.discoverAgents.mockImplementationOnce(async () => [agent('claude', false, 'not installed', false), agent('antigravity', false, 'not set up')])
+      d.discoverAgents.mockImplementation(async () => after)
+      d.antigravityPlan.mockImplementationOnce(() => missingBoth).mockImplementation(() => agyPlan())
+      const report = await runSetup({ locale: 'tr', yes: false }, d)
+      const s = step(report.steps, 'provider')
+      expect(d.confirmAgentSetup).toHaveBeenCalledTimes(1)
+      expect(d.confirmAgentSetup.mock.calls[0]![0]).toHaveLength(2)
+      expect(d.applyAntigravitySetup).toHaveBeenCalledWith(missingBoth)
+      expect(d.discoverAgents).toHaveBeenCalledTimes(2)
+      expect(s.state).toBe('done')
+      expect('fixSteps' in s).toBe(false)
+      expect(report.ready).toBe(true)
+      expect(d.progress).toHaveBeenCalledWith(expect.stringContaining('Registered the polyglots tools with agy'))
+    })
+
+    it.each([false, undefined])('prints the steps and changes nothing when the answer is %s', async (consent) => {
+      const { d } = deps({ chosen: true, config: { reviewProvider: 'antigravity' }, agents: [agent('antigravity', false, 'not set up')], plan: missingBoth, consent })
+      const s = step((await runSetup({ locale: 'tr', yes: false }, d)).steps, 'provider')
+      expect(d.applyAntigravitySetup).not.toHaveBeenCalled()
+      expect(s.fixSteps).toHaveLength(2)
+    })
+
+    it('keeps the steps still left when part of the apply failed, and says what went wrong', async () => {
+      const stillRules = agyPlan({ rules: missingBoth.rules })
+      const { d } = deps({ chosen: true, config: { reviewProvider: 'antigravity' }, agents: [agent('antigravity', false, 'not set up')], plan: missingBoth, consent: true })
+      d.antigravityPlan.mockImplementationOnce(() => missingBoth).mockImplementation(() => stillRules)
+      d.applyAntigravitySetup.mockImplementation(async () => ({
+        server: { state: 'done' },
+        rules: { state: 'failed', file: '/h/.gemini/antigravity-cli/settings.json', detail: 'settings.json is not valid JSON, so it was left as it is' },
+      }))
+      const s = step((await runSetup({ locale: 'tr', yes: false }, d)).steps, 'provider')
+      expect(s.state).toBe('missing')
+      expect(s.fixSteps?.map((f) => f.file)).toEqual(['/h/.gemini/antigravity-cli/settings.json'])
+      expect(d.progress).toHaveBeenCalledWith(expect.stringContaining('not valid JSON'))
+    })
+
+    it('does not ask when there is nothing to do', async () => {
+      const { d } = deps({ chosen: true, config: { reviewProvider: 'antigravity' }, agents: [agent('antigravity', true)], consent: true })
+      await runSetup({ locale: 'tr', yes: false }, d)
+      expect(d.confirmAgentSetup).not.toHaveBeenCalled()
+      expect(d.applyAntigravitySetup).not.toHaveBeenCalled()
     })
 
     it('adds nothing when antigravity is set up, or is not the reviewer', async () => {

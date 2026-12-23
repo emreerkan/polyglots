@@ -1,6 +1,15 @@
 import { createContext, useContext, useState } from 'react'
 import { defaultExec, discoverAgents } from '../agent/discover.js'
 import { checkConfigured, type ProviderCheck } from '../agent/agy-check.js'
+import { homedir } from 'node:os'
+import {
+  antigravityPlan,
+  applyAntigravitySetup,
+  localApplyDeps,
+  type AntigravityApplyResult,
+  type AntigravityPlan,
+} from '../agent/antigravity-setup.js'
+import { serverLaunch } from '../mcp/config.js'
 import { checkLocalModel, discoverModels } from '../draft/discover.js'
 import { fetchProjects, resolveProjects } from '../commands/fetch.js'
 import { applyGlossarySync, previewGlossarySync, syncGlossary } from '../commands/glossary-sync.js'
@@ -89,6 +98,11 @@ export interface TuiCommands {
   // Posts an encoded problem report. Handed in so no test, and no website
   // demo, reaches the reports endpoint.
   sendReport: (body: Buffer) => Promise<SendResult>
+  // What antigravity still needs for a locale, and the changes that make it,
+  // for the wizard's reviewer step and the agents screen. Handed in so no
+  // test, and no website demo, reads a ~/.gemini, writes into one or runs agy.
+  antigravityPlan: (locale: Locale) => AntigravityPlan
+  applyAntigravitySetup: (plan: AntigravityPlan) => Promise<AntigravityApplyResult>
 }
 
 export const defaultCommands: TuiCommands = {
@@ -139,6 +153,8 @@ export const defaultCommands: TuiCommands = {
   removeLocaleData,
   checkProvider: () => checkConfigured(defaultExec),
   sendReport: (body) => sendReport(fetch, body),
+  antigravityPlan: (locale) => antigravityPlan({ home: homedir(), locale, launch: serverLaunch(), platform: process.platform }),
+  applyAntigravitySetup: (plan) => applyAntigravitySetup(plan, localApplyDeps(homedir())),
 }
 
 const CommandsContext = createContext<TuiCommands>(defaultCommands)

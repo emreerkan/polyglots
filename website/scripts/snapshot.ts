@@ -88,6 +88,7 @@ const INJECTABLE = {
   checkProvider: true,
   sendReport: true,
   providerVersion: true,
+  configureAgent: true,
 } satisfies Record<Exclude<keyof CliDeps, 'streams' | 'env'>, true>
 
 function refuseUnfaked(what: string): CliDeps {

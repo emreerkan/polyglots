@@ -18,9 +18,20 @@ provides: the glossary, your translation memory, and translate.wordpress.org's
 consistency data. It may use nothing else: no shell, no files, no web.
 
 Claude is told this on every run, so it needs nothing from you. Antigravity
-reads its tools and its permissions from its own configuration, which
-polyglots does not write for you. So you register the tools with it, and
-allow them.
+reads its tools and its permissions from its own configuration, which it
+shares with your own antigravity sessions. So the tools are registered with
+it, and allowed. polyglots can make both changes for you, but only when you
+say yes: `polyglots setup` asks in a terminal, `--configure-agent` says yes
+for you, and in the app `a` on the setup wizard's reviewer step or on Check
+AI agents shows the changes and makes them. Without a yes, it prints the
+exact command and rules for you to apply yourself, as described below.
+
+When polyglots makes the changes, it registers the tools through
+`agy mcp add` and never edits `~/.gemini/config/mcp_config.json` itself. In
+`settings.json` it adds only the missing allow rules for the three tools,
+keeps a copy of the file as it was beside it
+(`settings.json.polyglots-bak-<time>`), and changes nothing else: not your
+`deny` rules, not `toolPermission`. It refuses a file it cannot read as JSON.
 
 **Without this, a review still starts and fails every batch.** Each tool call
 is denied, and the error polyglots reports quotes antigravity's message about

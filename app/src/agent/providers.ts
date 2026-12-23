@@ -337,6 +337,11 @@ const antigravity: ProviderSpec = {
    * useless (notes/antigravity.md). A missing rule or server is missing; a
    * file that cannot be read or has an unexpected shape is unknown, and fails
    * open the way configuredModel does.
+   *
+   * Only read here. Making the changes is applyAntigravitySetup's, in
+   * src/agent/antigravity-setup.ts, and only after the person agreed to them:
+   * the files are shared with their own agy sessions, so discovery, which
+   * runs at every launch, must never be what changes them.
    */
   checkSetup(home) {
     const parts = [

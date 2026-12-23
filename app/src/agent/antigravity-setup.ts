@@ -1,13 +1,21 @@
-import { realpathSync } from 'node:fs'
+import { constants, copyFileSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { excerpt } from '../logs/excerpt.js'
+import { findOnPath } from '../spawn-plan.js'
 import { normalizeLocale } from '../tmx/parse.js'
 import type { Locale } from '../types.js'
+import { defaultExec } from './discover.js'
 import {
   ANTIGRAVITY_RULES,
+  antigravityRuleCovers,
   antigravityRuleSetup,
   antigravityServerSetup,
   antigravitySettingsFile,
+  resolveAgentBin,
+  type ProbeExec,
   type SetupStatus,
 } from './providers.js'
+import { childEnv } from './run.js'
 
 // What antigravity still needs before it can review, filled in for this
 // machine: the exact agy command with this Node and this server.js, and the
@@ -184,3 +192,148 @@ export function antigravityFixSteps(plan: AntigravityPlan): FixStep[] {
   }
   return steps
 }
+
+// Doing the plan, for a person who said yes to it: setup --configure-agent,
+// setup's question in a terminal, or the apply key in the app. Until this,
+// polyglots printed what to change in agy's configuration and left the
+// change to the person, on the grounds that the files are agy's and not
+// ours. That left a locale representative typing JSON into a file they had
+// never opened, for a change polyglots could have made exactly, so it now
+// makes it, asked first, and only these two changes.
+//
+// The server is registered through agy itself, never by writing
+// mcp_config.json: that file is shared with the other Gemini tools, and its
+// format is agy's to change. agy mcp add is "add or update" by name, so a
+// registration for another locale or another Node is replaced by the same one
+// command and no remove is needed first. The rules are merged into
+// settings.json by hand, since agy has no command for them; the merge adds
+// the missing allow-rules and nothing else, and keeps a copy of the file it
+// changed.
+
+export interface AntigravityApplyDeps {
+  home: string
+  exec: ProbeExec
+  // The agy to run: discovery's resolved path, so on Windows the .cmd shim
+  // goes through the spawn plan's shell quoting like every other agy call.
+  bin: string
+  env: NodeJS.ProcessEnv
+  // Injected for tests: names the backup.
+  now?: () => Date
+}
+
+export type ApplyState = 'done' | 'skipped' | 'failed'
+
+export interface AntigravityApplyResult {
+  server: { state: ApplyState; detail?: string }
+  rules: { state: ApplyState; file: string; detail?: string; backup?: string }
+}
+
+// agy mcp add only writes a file; anything near this long is agy waiting on
+// something, and the person is watching a spinner meanwhile.
+const ADD_TIMEOUT_MS = 30_000
+
+export async function applyAntigravitySetup(plan: AntigravityPlan, deps: AntigravityApplyDeps): Promise<AntigravityApplyResult> {
+  const file = antigravitySettingsFile(deps.home)
+  return { server: await applyServer(plan, deps), rules: { file, ...applyRules(file, deps) } }
+}
+
+/** The real agy, as discovery would find it, for the CLI and the app. */
+export function localApplyDeps(home: string, env: NodeJS.ProcessEnv = process.env): AntigravityApplyDeps {
+  const { bin } = resolveAgentBin('antigravity', env)
+  return { home, exec: defaultExec, bin: findOnPath(bin, env) ?? bin, env: childEnv(env) }
+}
+
+async function applyServer(plan: AntigravityPlan, deps: AntigravityApplyDeps): Promise<AntigravityApplyResult['server']> {
+  const { server } = plan
+  if (server.state !== 'missing' && server.state !== 'stale-locale') {
+    return { state: 'skipped', ...(server.state === 'unknown' && server.detail !== undefined ? { detail: server.detail } : {}) }
+  }
+  // Registered, a Node that disappears with this shell would read as done
+  // today and start no tools after the next reboot. The person is told which
+  // path to use instead; registering it is left to them.
+  if (server.nodeWarning !== undefined) return { state: 'failed', detail: server.nodeWarning }
+  const result = await deps.exec(deps.bin, server.argv.slice(1), { timeoutMs: ADD_TIMEOUT_MS, env: deps.env })
+  if (result.code === 0) return { state: 'done' }
+  const said = excerpt((result.stderr || result.stdout).trim(), 300)
+  const why = result.timedOut ? `agy mcp add did not finish in ${ADD_TIMEOUT_MS / 1000}s` : `agy mcp add exited ${result.code ?? 'without a code'}`
+  return { state: 'failed', detail: said === '' ? why : `${why}: ${said}` }
+}
+
+function applyRules(file: string, deps: AntigravityApplyDeps): Omit<AntigravityApplyResult['rules'], 'file'> {
+  // Read again here rather than taken from the plan: the plan was read when
+  // it was shown, and the person may have edited the file since.
+  let raw: string | undefined
+  try {
+    raw = readFileSync(file, 'utf8')
+  } catch (err) {
+    if ((err as { code?: unknown }).code !== 'ENOENT') return { state: 'failed', detail: `could not read ${file}: ${message(err)}` }
+  }
+  let parsed: Record<string, unknown> = {}
+  if (raw !== undefined) {
+    // Refused rather than repaired: a file agy cannot parse either is the
+    // person's to mend, and rewriting it would drop whatever they meant by it.
+    let value: unknown
+    try {
+      value = JSON.parse(raw)
+    } catch {
+      return { state: 'failed', detail: `${file} is not valid JSON, so it was left as it is` }
+    }
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      return { state: 'failed', detail: `${file} is not a JSON object, so it was left as it is` }
+    }
+    parsed = value as Record<string, unknown>
+  }
+  const permissions = parsed.permissions ?? {}
+  if (typeof permissions !== 'object' || permissions === null || Array.isArray(permissions)) {
+    return { state: 'failed', detail: `permissions in ${file} is not an object, so it was left as it is` }
+  }
+  const allow = (permissions as { allow?: unknown }).allow ?? []
+  if (!Array.isArray(allow)) return { state: 'failed', detail: `permissions.allow in ${file} is not a list, so it was left as it is` }
+  const given = allow.filter((rule): rule is string => typeof rule === 'string')
+  const missing = ANTIGRAVITY_RULES.filter((rule) => !given.some((g) => antigravityRuleCovers(g, rule)))
+  if (missing.length === 0) return { state: 'skipped' }
+  // Spread in place, so every other key, deny and toolPermission among them,
+  // keeps its value and its position, and a diff of the file shows the rules
+  // added and nothing else. Never anything wider than the three tools: the
+  // agent reads contributors' text, and a rule here is a permission it keeps
+  // in the person's own agy sessions too.
+  const next = { ...parsed, permissions: { ...permissions, allow: [...allow, ...missing] } }
+  let backup: string | undefined
+  try {
+    mkdirSync(dirname(file), { recursive: true })
+    let mode: number | undefined
+    if (raw !== undefined) {
+      mode = statSync(file).mode & 0o777
+      // A colon is not allowed in a Windows file name, and the milliseconds
+      // keep two runs in one second from refusing over the copy's name.
+      backup = `${file}.polyglots-bak-${(deps.now ?? (() => new Date()))().toISOString().replace(/[:.]/g, '-')}`
+      copyFileSync(file, backup, constants.COPYFILE_EXCL)
+    }
+    // Written aside and renamed, as tui.json is, so a crash mid-write leaves
+    // the old file rather than half of the new one.
+    const tmp = `${file}.${process.pid}.tmp`
+    try {
+      writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', mode === undefined ? undefined : { mode })
+      renameSync(tmp, file)
+    } finally {
+      rmSync(tmp, { force: true })
+    }
+  } catch (err) {
+    return { state: 'failed', detail: `could not write ${file}: ${message(err)}`, ...(backup === undefined ? {} : { backup }) }
+  }
+  return { state: 'done', detail: `added ${missing.join(', ')} to ${file}`, ...(backup === undefined ? {} : { backup }) }
+}
+
+/** What an apply did, one line per change, for setup's output and the app. */
+export function applyResultLines(result: AntigravityApplyResult): string[] {
+  const lines: string[] = []
+  const { server, rules } = result
+  if (server.state === 'done') lines.push('Registered the polyglots tools with agy.')
+  else if (server.state === 'failed') lines.push(`Could not register the polyglots tools with agy: ${server.detail ?? 'no reason given'}`)
+  if (rules.state === 'done') lines.push(`Allowed the polyglots tools in ${rules.file}.`)
+  else if (rules.state === 'failed') lines.push(`Could not allow the polyglots tools: ${rules.detail ?? 'no reason given'}`)
+  if (rules.backup !== undefined) lines.push(`The file as it was is kept at ${rules.backup}.`)
+  return lines
+}
+
+const message = (e: unknown): string => (e instanceof Error ? e.message : String(e))
