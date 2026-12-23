@@ -338,15 +338,26 @@ const antigravity: ProviderSpec = {
    * file that cannot be read or has an unexpected shape is unknown, and fails
    * open the way configuredModel does.
    *
+   * A file that does not exist is missing too, once agy's own folder is
+   * there. Read as unknown, a freshly signed-in agy, which has written
+   * neither file, was usable: setup said ready, the app's wizard took it on
+   * one enter, and every review ran with no tools, while the setup plan
+   * listed the very steps that would have fixed it. The folder is what keeps
+   * the fail-open reason alive: without it, the files may have moved in an
+   * agy release we have not seen, and then absence says nothing.
+   *
    * Only read here. Making the changes is applyAntigravitySetup's, in
    * src/agent/antigravity-setup.ts, and only after the person agreed to them:
    * the files are shared with their own agy sessions, so discovery, which
    * runs at every launch, must never be what changes them.
    */
   checkSetup(home) {
+    const known = existsSync(antigravityDir(home))
+    const absentIsMissing = (status: SetupStatus & { absent?: true }, detail: string): SetupStatus =>
+      status.absent === true && known ? { state: 'missing', detail } : status
     const parts = [
-      { part: 'server' as const, status: antigravityServerSetup(home) },
-      { part: 'rules' as const, status: antigravityRuleSetup(home) },
+      { part: 'server' as const, status: absentIsMissing(antigravityServerSetup(home), 'the polyglots MCP server is not registered') },
+      { part: 'rules' as const, status: absentIsMissing(antigravityRuleSetup(home), `missing permission rules: ${ANTIGRAVITY_RULES.join(', ')}`) },
     ]
     const missing = parts.filter(({ status }) => status.state === 'missing')
     if (missing.length > 0) {
@@ -548,9 +559,10 @@ export function antigravityMcpConfigFile(home: string): string {
 
 /**
  * A reading of one of antigravity's files. `absent` marks a file that does not
- * exist, which discovery still reads as unknown (it fails open, see
- * checkSetup) but the setup plan reads as nothing done yet, since that is what
- * a fresh agy looks like and the plan's job is to say what to do next.
+ * exist, which the setup plan reads as nothing done yet, since that is what a
+ * fresh agy looks like and the plan's job is to say what to do next.
+ * Discovery reads it the same way only when agy's folder is there (see
+ * checkSetup), and otherwise as unknown, failing open.
  */
 export interface AntigravityRuleReading extends SetupStatus {
   absent?: true

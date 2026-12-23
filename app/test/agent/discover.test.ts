@@ -359,6 +359,31 @@ describe('antigravity sign-in and setup', () => {
     expect(agy.usable).toBe(true)
   })
 
+  // A fresh agy, signed in and nothing else: neither file exists yet. Read
+  // as unknown, that left antigravity usable and setup ready while every
+  // review ran with no polyglots tools, so with agy's own folder there to
+  // show the layout is the one we know, an absent file is nothing done yet.
+  it('reads absent files as missing once agy has made its folder', async () => {
+    rmSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'))
+    rmSync(join(home, '.gemini', 'config', 'mcp_config.json'))
+    const agy = statusOf(await discover(fakeExec()), 'antigravity')
+    expect(agy.setup.state).toBe('missing')
+    expect(agy.setup.missing).toEqual(['server', 'rules'])
+    expect(agy.usable).toBe(false)
+    expect(agy.reason).toMatch(/not registered/)
+    expect(agy.reason).toContain(RULES[2])
+  })
+
+  // No folder of agy's where we look means its files may have moved in a
+  // release we have not seen, and then absence says nothing: a check that
+  // hid a working provider over it would be the worse mistake.
+  it('still fails open on absent files when agy has no folder where we look', async () => {
+    rmSync(join(home, '.gemini'), { recursive: true })
+    const agy = statusOf(await discover(fakeExec()), 'antigravity')
+    expect(agy.setup.state).toBe('unknown')
+    expect(agy.usable).toBe(true)
+  })
+
   it('names a missing rule and a missing server file together', async () => {
     agySettings({ permissions: { allow: [RULES[0]] } })
     agyMcp(agyServer([join(root, 'gone.js')]))
