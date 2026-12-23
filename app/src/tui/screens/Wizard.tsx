@@ -20,6 +20,7 @@ import { LocalModels } from './LocalModels.js'
 import { SyncGlossary } from './SyncGlossary.js'
 import { Hint } from '../components/Hint.js'
 import { AntigravitySetup } from '../components/AntigravitySetup.js'
+import { AgentHelp } from '../components/AgentHelp.js'
 
 // The setup wizard: six steps, each skippable, resumable because where it
 // stands is derived from the same facts as the header's x/6 rather than from
@@ -71,6 +72,12 @@ export interface WizardProps {
   // Runs discovery again, after antigravity's setup is applied in the
   // reviewer step, so the list can offer it.
   onRecheck?: () => void
+  // Whether that discovery is still running, so the reviewer step can say so
+  // instead of showing the last answer as if it were the new one.
+  checking?: boolean
+  // Which vendor commands the reviewer step offers. The running platform,
+  // except in a test.
+  platform?: NodeJS.Platform
   // After each step, so the header's count catches up with a glossary
   // synced or a key saved inside the wizard.
   onAdvance?: () => void
@@ -259,7 +266,7 @@ function MemoryWait({ onSkip }: { onSkip: () => void }) {
 // enough not to feel like waiting.
 export const RULES_WRITTEN_DELAY = 750
 
-export function Wizard({ start, steps, status, agents, onRecord, onRecheck, onAdvance, onDone }: WizardProps) {
+export function Wizard({ start, steps, status, agents, onRecord, onRecheck, checking, platform = process.platform, onAdvance, onDone }: WizardProps) {
   const commands = useCommands()
   const [step, setStep] = useState<WizardStep>(start)
   // Inside the keys step: once an engine is picked, its own screen follows.
@@ -389,6 +396,9 @@ export function Wizard({ start, steps, status, agents, onRecord, onRecheck, onAd
           onSkip={skip}
           paused={asking}
         />
+        {agents !== undefined && agents.length > 0 && !agents.some((a) => a.usable) && (
+          <AgentHelp agents={agents} platform={platform} {...(checking === undefined ? {} : { checking })} {...(onRecheck === undefined ? {} : { onRecheck })} />
+        )}
         {agy !== undefined && locale !== undefined && (
           <AntigravitySetup agent={agy} locale={locale} onApplied={() => onRecheck?.()} onAsking={setAsking} onlyWhenNeeded marginTop={1} />
         )}

@@ -92,6 +92,7 @@ import {
   type AntigravityPlan,
   type FixStep,
 } from './agent/antigravity-setup.js'
+import { installHint, installSteps } from './agent/install-hints.js'
 import { serverLaunch } from './mcp/config.js'
 import { homedir } from 'node:os'
 import { loadTuiState, saveTuiState } from './tui/state.js'
@@ -1283,6 +1284,15 @@ function doctorAgySteps(a: AgentStatus, locale: Locale | undefined): FixStep[] |
   return steps.length === 0 ? undefined : steps
 }
 
+// The vendor's install and sign-in commands, for the configured agent only
+// and only while it is not usable. That agent is the one a review would run;
+// printing codex's installer to someone who uses claude, because codex is
+// absent too, would bury the one line that matters under two that do not.
+function doctorInstallSteps(a: AgentStatus, configured: string): FixStep[] {
+  if (a.provider !== configured || a.usable) return []
+  return installSteps(installHint(a.provider, process.platform), a)
+}
+
 // The same facts the app's wizard gives beside its yes (USAGE_ANSWERS in
 // src/tui/screens/Wizard.tsx), restated rather than imported, since importing
 // the screen would load ink into every CLI command.
@@ -1331,7 +1341,15 @@ async function runDoctor(cli: Cli, flags: { json?: boolean; live?: boolean }): P
     ? 'check' in local && local.check.state === 'installed'
     : mine !== undefined && mine.usable && (!live || mine.live?.ok === true)
   const locale = cli.config().defaultLocale
-  const agySteps = new Map(agents.map((a) => [a, doctorAgySteps(a, locale)] as const))
+  // Install and sign-in first, then antigravity's own setup: an agy that is
+  // signed out and not set up needs both, in that order.
+  const install = new Map(agents.map((a) => [a, doctorInstallSteps(a, configured)] as const))
+  const agySteps = new Map(
+    agents.map((a) => {
+      const steps = [...install.get(a)!, ...(doctorAgySteps(a, locale) ?? [])]
+      return [a, steps.length === 0 ? undefined : steps] as const
+    }),
+  )
   if (flags.json) {
     const rows = agents.map((a) => {
       const fixSteps = agySteps.get(a)
@@ -1358,8 +1376,15 @@ async function runDoctor(cli: Cli, flags: { json?: boolean; live?: boolean }): P
     for (const q of a.quota?.lines ?? []) cli.out(hintLine(p, `quota: ${q.group} ${q.remaining}% left (${q.limit}, resets ${q.resetsAt})`))
     for (const note of a.notes) cli.out(hintLine(p, `note: ${note}`))
     const fixSteps = agySteps.get(a)
-    if (fixSteps !== undefined) for (const line of fixStepLines(p, fixSteps, 2)) cli.out(line)
-    else if (a.provider === 'antigravity' && a.path !== undefined && locale === undefined && a.setup.state !== 'ok') {
+    if (fixSteps !== undefined) {
+      for (const line of fixStepLines(p, fixSteps, 2)) cli.out(line)
+      // A CLI that was just installed is on the PATH of new terminals only,
+      // so doctor run again from this one would still not find it.
+      if (a.path === undefined && install.get(a)!.length > 0) {
+        const hint = installHint(a.provider, process.platform)
+        cli.out(hintLine(p, `  Then open a new terminal and run polyglots doctor again. Other ways to install, and help: ${hint.page}`))
+      }
+    } else if (a.provider === 'antigravity' && a.path !== undefined && locale === undefined && a.setup.state !== 'ok') {
       cli.out(hintLine(p, 'For the exact commands: polyglots setup --locale <locale> --provider antigravity'))
     }
     if (a.approvesCommands) {

@@ -12,6 +12,7 @@ import type { RunTuiOptions } from '../../src/tui/index.js'
 import { displayWidth } from '../../src/ui/layout.js'
 import type { TranslateOptions, TranslateSummary } from '../../src/commands/translate.js'
 import type { AgentStatus, DiscoverOptions } from '../../src/agent/discover.js'
+import { installHint } from '../../src/agent/install-hints.js'
 import type { DiscoverModelsOptions, ModelCheck, ModelServer } from '../../src/draft/discover.js'
 import { DEFAULT_QWEN_MODEL } from '../../src/draft/qwen.js'
 import { installLocaleFixture } from '../locale-fixture.js'
@@ -1301,6 +1302,50 @@ describe('doctor', () => {
     const missingClaude = agent('claude', { usable: false, reason: 'not on PATH' })
     await h.run(['doctor'], { discoverAgents: fakeDiscover([missingClaude]).fn })
     expect(h.stdout.text).toMatch(/^✗ Review provider: claude \(unavailable: not on PATH\)$/m)
+  })
+
+  // The configured agent is the one a review would run, so its missing CLI
+  // gets the vendor's install and sign-in commands for this platform, not
+  // only "not on PATH". The others stay one line each: a person using claude
+  // has no use for codex's installer.
+  describe('install hints for the configured agent', () => {
+    const claudeMissing = agent('claude', { usable: false, reason: 'claude not on PATH', auth: { state: 'unknown' } })
+    delete claudeMissing.path
+    delete claudeMissing.version
+    const hint = installHint('claude', process.platform)
+
+    it('prints the install and sign-in commands under its row', async () => {
+      const h = harness()
+      await h.run(['doctor'], { discoverAgents: fakeDiscover([claudeMissing, agyMissing]).fn })
+      const out = h.stdout.text
+      expect(out).toMatch(/claude[^\n]*claude not on PATH\n\s+1\. Install Claude Code/)
+      expect(out).toContain(hint.install.command)
+      expect(out).toContain('claude auth login')
+      expect(out).toContain(hint.page)
+      expect(out).not.toContain(installHint('antigravity', process.platform).install.command)
+    })
+
+    it('adds them to its row in --json', async () => {
+      const h = harness()
+      await h.run(['doctor', '--json'], { discoverAgents: fakeDiscover([claudeMissing, agyMissing]).fn })
+      const parsed = JSON.parse(h.stdout.text) as { agents: Array<AgentStatus & { fixSteps?: Array<{ command?: string }> }> }
+      expect(parsed.agents[0]!.fixSteps?.map((s) => s.command)).toEqual([hint.install.command, 'claude auth login'])
+      expect(parsed.agents[1]!.fixSteps).toBeUndefined()
+    })
+
+    it('prints only the sign-in for a configured agent that is installed and signed out', async () => {
+      const h = harness()
+      const signedOut = agent('claude', { usable: false, reason: 'claude not logged in', auth: { state: 'signed-out' } })
+      await h.run(['doctor'], { discoverAgents: fakeDiscover([signedOut]).fn })
+      expect(h.stdout.text).toContain('claude auth login')
+      expect(h.stdout.text).not.toContain(hint.install.command)
+    })
+
+    it('prints nothing more for a ready agent', async () => {
+      const h = harness()
+      await h.run(['doctor'], { discoverAgents: fakeDiscover([agent('claude')]).fn })
+      expect(h.stdout.text).not.toContain('auth login')
+    })
   })
 
   it('keeps --json raw even when colour is forced', async () => {

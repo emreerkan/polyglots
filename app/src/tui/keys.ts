@@ -200,6 +200,13 @@ export const KEYS = {
     yes: { keys: 'y  enter', does: 'make the changes', match: any(char('y'), enter) },
     no: { keys: 'n  esc', does: 'change nothing', match: any(char('n'), esc) },
   },
+  // The wizard's reviewer step when no agent is ready. Digits for the
+  // account, not the arrows and enter, which still choose from the list
+  // above it: No AI stays one enter away for someone who wants no agent.
+  agentHelp: {
+    account: { keys: '1  2  3', does: 'say which account you have: Claude, Google or ChatGPT', match: char('1', '2', '3') },
+    recheck: { keys: 'r', does: 'look again for installed agents', match: char('r') },
+  },
   localModels: {
     recheck: { keys: 'r', does: 're-check', match: char('r') },
     move: { keys: '↑↓', does: 'move', match: vertical },
@@ -638,7 +645,15 @@ export const SCREENS: Record<ScreenId, ScreenKeys> = {
   'configure-keys': { shown: [fields.saveKey], more: [finished.close] },
   setup: {
     shown: [KEYS.wizard.choose, KEYS.wizard.skip],
-    more: [KEYS.wizard.move, KEYS.localeSearch.move, KEYS.agentSetup.apply, KEYS.agentSetupConfirm.yes, KEYS.agentSetupConfirm.no],
+    more: [
+      KEYS.wizard.move,
+      KEYS.localeSearch.move,
+      KEYS.agentHelp.account,
+      KEYS.agentHelp.recheck,
+      KEYS.agentSetup.apply,
+      KEYS.agentSetupConfirm.yes,
+      KEYS.agentSetupConfirm.no,
+    ],
   },
   interface: { shown: [KEYS.interface.move, KEYS.interface.toggle, KEYS.interface.change], more: [KEYS.interface.unset, picker.sort] },
   'usage-stats': { shown: [KEYS.usageStats.toggle, KEYS.usageStats.move, KEYS.usageStats.reset] },
