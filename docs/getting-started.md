@@ -144,9 +144,12 @@ polyglots fetch --get untranslated example-plugin
 ```
 
 Names are slugs, `wp-plugins/<slug>` (with a sub-project after it if you
-want one) or `wp-themes/<slug>`, or translate.wordpress.org URLs. A list can
-also be piped in,
-one per line. The files land in `~/Downloads/polyglots` unless you pass
+want one) or `wp-themes/<slug>`, or translate.wordpress.org URLs. Core, meta
+and app projects go by their path: `wp/dev`, `wp/dev/admin`, `meta/forums`,
+`apps/ios/dev`. A core release such as `wp/dev` brings all its parts that have
+strings to get: Administration, Network Admin, and Continents & Cities, each as
+a file of its own. Any other path, `wp/dev/admin` included, fetches that project
+only. A list can also be piped in, one per line. The files land in `~/Downloads/polyglots` unless you pass
 `--out-dir`.
 
 A plugin brings its readme too, as a file of its own, when the readme has

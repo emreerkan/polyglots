@@ -1635,7 +1635,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
 
   program
     .command('fetch [names...]')
-    .description('Fetch themes and plugins from translate.wordpress.org and review or translate every one')
+    .description('Fetch themes, plugins, core, meta and app projects from translate.wordpress.org and review or translate every one')
     .option('--get <status>', 'waiting (waiting and fuzzy strings, reviewed) or untranslated (translated)')
     .option('--parallel <n>', `Projects to run at once, 1 to 8 (default: 1)`)
     .option('--out-dir <dir>', 'Where to save the exports (default: ~/Downloads/polyglots)')
@@ -1649,7 +1649,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
     .option('--send-report', SEND_REPORT_HELP)
     .addHelpText(
       'after',
-      "\nNames are slugs, wp-plugins/<slug>[/<sub-project>] or wp-themes/<slug>, or translate.wordpress.org\nURLs, as arguments or one per line on stdin. A bare slug is tried as a theme first, then as a plugin. A plugin also brings its readme\nwhen it has strings to get; a URL that names one sub-project fetches only that one.",
+      "\nNames are slugs, wp-plugins/<slug>[/<sub-project>] or wp-themes/<slug>, core, meta and app paths\n(wp/dev, wp/dev/admin, meta/forums), or translate.wordpress.org URLs, as arguments or one per line on stdin.\nA core release such as wp/dev brings all its parts; any other path fetches that project only. A bare slug is tried as a theme first, then as a plugin. A plugin also brings its readme\nwhen it has strings to get; a URL that names one sub-project fetches only that one.",
     )
     // Fetch reviews and translates what it downloads, so the run log, debug
     // mode and problem reports are its own as much as review's.

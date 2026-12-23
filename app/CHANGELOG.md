@@ -10,6 +10,10 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+### Added
+
+- `polyglots fetch` and the Fetch screen take core, meta and app projects, by path (`wp/dev`, `meta/forums`) or URL. `wp/dev` brings all the parts of core.
+
 ### Fixed
 
 - A review no longer replaces a setting marked "Do not translate", such as a font name, with a wording from the translation memory.

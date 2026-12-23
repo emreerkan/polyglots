@@ -1,10 +1,19 @@
 import * as cheerio from 'cheerio'
-import { localeFileTag, splitLocale } from './locales.js'
+import { localeFileTag, resolveLocale, splitLocale } from './locales.js'
 import type { Locale } from '../types.js'
 
 const ORIGIN = 'https://translate.wordpress.org'
 
-export type ProjectType = 'wp-themes' | 'wp-plugins'
+// Projects with a page per slug, whose sub-projects are read from that page.
+export type DirectoryType = 'wp-themes' | 'wp-plugins'
+
+// Core, meta and app projects: a path of any depth that names one project.
+export type PathType = 'wp' | 'meta' | 'apps'
+
+export type ProjectType = DirectoryType | PathType
+
+export const isPathType = (type: ProjectType | undefined): type is PathType =>
+  type === 'wp' || type === 'meta' || type === 'apps'
 
 // Which strings to fetch. It also decides the action: untranslated strings are
 // translated and waiting ones reviewed, so a run can never translate over the
@@ -26,7 +35,8 @@ export const STATUS_WORDS: Record<FetchStatus, string> = { waiting: 'waiting or 
  *
  * `type` is absent for a bare slug, which is resolved by asking wp.org. `branch`
  * is a plugin's sub-project (`dev`, `stable`, `dev-readme`, `stable-readme`) and
- * is only present when a URL named one; a theme has none.
+ * is only present when a URL named one; a theme has none. For a core, meta or
+ * app project `slug` is the rest of the path, slashes included: `dev/admin`.
  */
 export interface ProjectRef {
   type?: ProjectType
@@ -40,6 +50,24 @@ const PROJECT_URL = /\/projects\/(wp-themes|wp-plugins)\/([^/?#]+)(?:\/([^/?#]+)
 // wp-plugins/<slug>[/<branch>] and wp-themes/<slug>: the form the fetch tables
 // print for a line, so a row can be pasted back, and the one people write.
 const SHORT = /^(?:wp-plugins\/([^/\s]+)(?:\/([^/\s]+))?|wp-themes\/([^/\s]+))\/?$/i
+// wp/dev/admin, meta/forums: the path in a project's URL.
+const PATH = /^(wp|meta|apps)\/([^\s?#]+)$/i
+const PATH_URL = /^https?:\/\/[^/]+\/(?:projects|locale\/[^/]+\/[^/]+)\/((?:wp|meta|apps)\/[^\s?#]+)/i
+
+/**
+ * A core, meta or app project from its path, or undefined.
+ *
+ * A URL ends in a locale and a set, which are not part of the path. They are
+ * dropped only when wp.org has that pair, since a URL without them can end in
+ * two ordinary segments: wp/dev/admin/network.
+ */
+function parsePath(text: string, fromUrl: boolean): ProjectRef | undefined {
+  const match = PATH.exec(text)
+  if (!match) return undefined
+  const parts = match[2]!.toLowerCase().split('/').filter(Boolean)
+  if (fromUrl && parts.length > 2 && resolveLocale(parts.slice(-2).join('/'))) parts.splice(-2)
+  return parts.length === 0 ? undefined : { type: match[1]!.toLowerCase() as PathType, slug: parts.join('/') }
+}
 
 function parseLine(line: string): ProjectRef | undefined {
   const text = line.trim()
@@ -51,20 +79,23 @@ function parseLine(line: string): ProjectRef | undefined {
       const slug = short[1].toLowerCase()
       return short[2] ? { type: 'wp-plugins', slug, branch: short[2].toLowerCase() } : { type: 'wp-plugins', slug }
     }
-    return { slug: text.toLowerCase() }
+    return parsePath(text, false) ?? { slug: text.toLowerCase() }
   }
 
   const local = LOCALE_URL.exec(text)
-  if (local) return { type: local[1] as ProjectType, slug: local[2]!.toLowerCase() }
+  if (local) return { type: local[1] as DirectoryType, slug: local[2]!.toLowerCase() }
 
   // A theme's project URL is /projects/wp-themes/<slug>/<locale>/default/, so
   // the segment after the slug is a locale, not a branch. Only a plugin has one.
   const project = PROJECT_URL.exec(text)
   if (project) {
-    const type = project[1] as ProjectType
+    const type = project[1] as DirectoryType
     const slug = project[2]!.toLowerCase()
     return type === 'wp-plugins' && project[3] ? { type, slug, branch: project[3].toLowerCase() } : { type, slug }
   }
+  const path = PATH_URL.exec(text)
+  const ref = path && parsePath(path[1]!, true)
+  if (ref) return ref
   // A URL that names no project is kept as a slug of itself, so it is reported
   // as not found rather than dropped without a word.
   return { slug: text }
@@ -74,7 +105,7 @@ function parseLine(line: string): ProjectRef | undefined {
  * One project per non-blank line, duplicates dropped.
  *
  * Accepts the two URL shapes a browser shows for a project, the short
- * type/slug[/branch] form, and bare slugs.
+ * type/slug[/branch] form, core, meta and app paths, and bare slugs.
  * The locale in a URL is ignored: a list pasted from another locale's pages
  * should not quietly produce a run in that locale.
  */
@@ -93,7 +124,7 @@ export function parseProjectLines(text: string): ProjectRef[] {
 }
 
 export interface SubProject {
-  // undefined for a theme, which has a single sub-project.
+  // undefined for a theme, and for a core, meta or app project: one project each.
   branch: string | undefined
   untranslated: number
   waiting: number
@@ -113,7 +144,7 @@ const count = (text: string): number => Number.parseInt(text.replace(/[^\d]/g, '
  * The branch is read from each row's link rather than from its label, since the
  * link is the path the export is built from and the label is display text.
  */
-export function readSubProjects(html: string, type: ProjectType): SubProject[] {
+export function readSubProjects(html: string, type: DirectoryType): SubProject[] {
   const $ = cheerio.load(html)
   const rows: SubProject[] = []
   $('tr').each((_, tr) => {
@@ -135,7 +166,51 @@ export function readSubProjects(html: string, type: ProjectType): SubProject[] {
   return rows
 }
 
-export function localePageUrl(type: ProjectType, slug: string, locale: Locale): string {
+/** Where a core, meta or app project's counts come from: every locale's, in one answer. */
+export function projectApiUrl(type: PathType, slug: string): string {
+  return `${ORIGIN}/api/projects/${type}/${slug}/`
+}
+
+/**
+ * One locale's counts from `projectApiUrl`. `no-project` is a path that only
+ * holds other projects, such as apps/android, and `no-set` a project this
+ * locale does not have. Throws on an answer of any other shape, so that a page
+ * sent in its place is not read as a project with nothing to do.
+ */
+export function readTranslationSet(body: string, locale: Locale): SubProject | 'no-project' | 'no-set' {
+  const sets = (JSON.parse(body) as { translation_sets?: unknown } | null)?.translation_sets
+  if (!Array.isArray(sets)) throw new Error('the answer has no translation sets')
+  if (sets.length === 0) return 'no-project'
+  const { slug, set } = splitLocale(locale)
+  const row = (sets as Record<string, unknown>[]).find((s) => s.locale === slug && s.slug === set)
+  if (!row) return 'no-set'
+  const number = (field: string): number => {
+    const value = row[field]
+    if (typeof value !== 'number') throw new Error(`the answer has no ${field}`)
+    return value
+  }
+  return {
+    branch: undefined,
+    untranslated: number('untranslated_count'),
+    waiting: number('waiting_count'),
+    fuzzy: number('fuzzy_count'),
+  }
+}
+
+/**
+ * The paths of the projects directly under a core project, from its
+ * `projectApiUrl` answer: wp/dev has wp/dev/cc and wp/dev/admin, and
+ * wp/dev/admin has wp/dev/admin/network.
+ */
+export function readCoreParts(body: string): string[] {
+  const parts = (JSON.parse(body) as { sub_projects?: unknown }).sub_projects
+  if (!Array.isArray(parts)) return []
+  return (parts as Record<string, unknown>[]).flatMap(({ path }) =>
+    typeof path === 'string' && path.startsWith('wp/') ? [path.slice('wp/'.length)] : [],
+  )
+}
+
+export function localePageUrl(type: DirectoryType, slug: string, locale: Locale): string {
   const { slug: localeSlug, set } = splitLocale(locale)
   return `${ORIGIN}/locale/${localeSlug}/${set}/${type}/${slug}/`
 }
@@ -156,5 +231,7 @@ export function exportUrl(
 // requester message links to the right page without anyone renaming it.
 export function projectFileName(type: ProjectType, slug: string, branch: string | undefined, locale: Locale): string {
   const tag = localeFileTag(locale)
-  return branch ? `${type}-${slug}-${branch}-${tag}.po` : `${type}-${slug}-${tag}.po`
+  // GlotPress writes the slashes of a path as hyphens in its own export's name.
+  const name = slug.replaceAll('/', '-')
+  return branch ? `${type}-${name}-${branch}-${tag}.po` : `${type}-${name}-${tag}.po`
 }
