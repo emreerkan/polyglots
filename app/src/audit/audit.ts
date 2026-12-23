@@ -246,7 +246,12 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
       memoryApproved += 1
       continue
     }
-    if (decision?.kind === 'repair') {
+    // A setting the code reads is never written from the memory, for the reason
+    // the prompt withholds the memory from one below. Its source left as it is
+    // is not English left in place, and a memory row that translated it, a font
+    // name in Hindi letters, would break what the submission had right.
+    const control = controlSpec(entry) !== undefined
+    if (decision?.kind === 'repair' && !control) {
       // The approved text is judged like any repair before it is accepted, so
       // a memory row that has itself gone wrong cannot be written in unseen.
       // A glossary miss counts against it too, for the reason above: here the
@@ -294,7 +299,6 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
     // A setting the code reads takes no glossary term or memory wording: the
     // translator comment decides its value, and "kapalı" for "off" is exactly
     // the mistake a glossary match would invite.
-    const control = controlSpec(entry) !== undefined
     const terms = control ? [] : glossaryFor(entry.msgid, ctx)
     const memory = control ? undefined : opts.tm?.get(key)
     candidates.push({

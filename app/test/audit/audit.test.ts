@@ -1020,6 +1020,22 @@ describe('auditEntries deciding from the memory', () => {
     expect(verdicts[0]).toMatchObject({ problem: true, text: ['Geniş'], repairedBy: 'memory' })
   })
 
+  // The memory can hold a translated setting: Hindi's had the font name in "Noto Serif:400,400i,700,700i" written in
+  // Hindi letters, and the repair put it into a file that had the name right.
+  it('does not write a memory wording over a setting marked "Do not translate"', async () => {
+    const font = 'Noto Serif:400,400i,700,700i'
+    const verdicts = await auditEntries({
+      entries: [{ ...entry('a', font, font), comments: ['Google Font name and variants. Do not translate.'] }],
+      ...base({ noAi: true }),
+      tm: memoryOf([[font, 'Noto Şerif:400,400i,700,700i']]),
+      memoryExact: exactFor([font]),
+    })
+
+    expect(verdicts[0]).toMatchObject({ problem: false, findings: [] })
+    expect(verdicts[0]!.repairedBy).toBeUndefined()
+    expect(verdicts[0]!.text).toBeUndefined()
+  })
+
   // Approved as written: the contributor's capitals are kept, not replaced
   // with the memory's, because either is acceptable.
   it('approves a difference of case as written, without the model', async () => {
