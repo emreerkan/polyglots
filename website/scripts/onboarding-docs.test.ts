@@ -78,3 +78,12 @@ test('the site install text does not present npm install as the whole job', () =
     assert.ok(/agent/i.test(text) && /sign/i.test(text), `${path} does not say an agent CLI must be installed and signed in`)
   }
 })
+
+test('the agent runbook acts on fixSteps even when setup says ready', () => {
+  // A registration for another locale leaves the provider step done and
+  // ready true, with fixSteps attached. A runbook that stopped only on
+  // ready false sent the agent straight to a review that looked up another
+  // locale's glossary.
+  const step = section(read('docs/agents.md'), 'Start here').split('\n2. **Set it up.**')[1]?.split('\n3. ')[0] ?? ''
+  assert.ok(/fixSteps[^.]*even\s+when\s+`ready`\s+is\s+true/.test(step), 'step 2 does not say to act on fixSteps when ready is true')
+})

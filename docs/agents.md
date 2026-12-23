@@ -55,10 +55,12 @@ Work in this order.
    reviews (claude, antigravity or codex) without sending a prompt, downloads
    the glossary, and fetches the translation memory and the locale rules when
    polyglots-data has them. The memory can be tens of MiB. Running it again
-   does only what is still missing. If `ready` is false, stop and give the
-   person the `fix` of each required step that is not `done`, or its
-   `fixSteps` when it has them (antigravity: see
-   [Setting up antigravity](#setting-up-antigravity)). A `missing` step
+   does only what is still missing. If any step has `fixSteps`, stop and go
+   through [Setting up antigravity](#setting-up-antigravity) first, even
+   when `ready` is true: a `done` step can still carry them, for example
+   tools registered for another locale, which would look up the wrong
+   glossary. If `ready` is false, stop and give the person the `fix` of each
+   required step that is not `done`, or its `fixSteps`. A `missing` step
    that is not required needs no action: mention it in one line (no key means
    only `translate` is unavailable; no published rules means the built-in
    checks run alone).
@@ -87,7 +89,8 @@ polyglots tools registered with `agy`, and three allow rules in its
 but only with the person's yes.
 
 1. Run `polyglots setup --locale <locale> --provider antigravity --yes --json`.
-2. If the `provider` step has `fixSteps`, show them to the person verbatim:
+2. If the `provider` step has `fixSteps`, whatever its `state` and whatever
+   `ready` says, show them to the person verbatim:
    each `title`, and its `command`, or its `file` and `json`. Do not shorten
    them, rewrite the paths or translate them into another shell; they are
    filled in for this machine and work in every shell.
