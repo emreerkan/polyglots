@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { dateFormatProblems, isDateFormat, normaliseFormat, type DateTimeRules } from '../audit/rules/date-format.js'
 import type { NameRules } from '../audit/rules/name-order.js'
+import { withoutPointing } from '../audit/rules/pointing.js'
 import { BUILT_IN_RULES } from './names.js'
 
 export const GUIDANCE_LIMIT = 1500
@@ -14,10 +15,13 @@ export const GUIDANCE_LIMIT = 1500
 // easy to miss: an older polyglots rejects an unknown rule name without any key
 // changing, so a new rule name is a schema change too, and the number is what
 // lets the older app say why instead of naming the rule as a typo.
-export const MAX_SCHEMA = 3
+export const MAX_SCHEMA = 4
 export const CAPITALIZATION_LIMIT = 2500
 export const REGISTER_LIMIT = 500
 export const SENTENCE_REGEX_LIMIT = 1000
+// The floor the glossary check puts on a wording: anything shorter would be
+// found at the start of almost any word.
+export const GLOSSARY_FORM_MIN = 3
 
 // Keys a file may use only when it says schema: 2. Accepting them silently
 // under schema 1 would let a file that an older polyglots refuses for an
@@ -28,6 +32,8 @@ export const SCHEMA_2_KEYS = ['capitalization', 'register', 'formality', 'senten
 // refuses date-format in rules.enable or rules.disable as an unknown rule.
 export const SCHEMA_3_KEYS = ['dateTime', 'names'] as const
 export const SCHEMA_3_RULES: readonly string[] = ['date-format', 'name-order']
+// And for schema 4.
+export const SCHEMA_4_KEYS = ['glossaryForms'] as const
 
 export type { DateTimeRules, NameRules }
 
@@ -86,6 +92,8 @@ export interface LocaleRules {
   sentenceEnd?: SentenceEndRules
   dateTime?: DateTimeRules
   names?: NameRules
+  // Other forms of a glossary translation that count as using it.
+  glossaryForms?: Record<string, string[]>
 }
 
 const ruleName = z.string().superRefine((name, ctx) => {
@@ -147,6 +155,14 @@ const dateTime = z
       if (problems.length > 0) ctx.addIssue({ code: 'custom', path: at, message: `suggests "${value}", which the date-format check reports: ${problems[0]!.message}` })
     }
   })
+
+// Measured as the glossary check compares it, so neither edge spaces nor marks
+// that check ignores can make a short form long enough.
+const glossaryForm = z.string().superRefine((form, ctx) => {
+  if ([...withoutPointing(form.trim().normalize('NFC'))].length < GLOSSARY_FORM_MIN) {
+    ctx.addIssue({ code: 'custom', message: `"${form}" is shorter than ${GLOSSARY_FORM_MIN} letters` })
+  }
+})
 
 const mistake = z
   .object({
@@ -230,10 +246,15 @@ export const localeRulesSchema = z
     // get wrong on its own, and a key that ships cannot change its shape
     // without a new schema. More can be added beside order later.
     names: z.object({ order: z.enum(['given-first', 'family-first']) }).strict().optional(),
+    glossaryForms: z.record(z.string().refine(notBlank, { message: 'is empty' }), z.array(glossaryForm)).optional(),
   })
   .strict()
   .superRefine((raw, ctx) => {
     const declared = raw.schema ?? 1
+    if (declared >= 4) return
+    for (const key of SCHEMA_4_KEYS) {
+      if (raw[key] !== undefined) ctx.addIssue({ code: 'custom', path: [key], message: 'needs schema: 4 at the top of the file' })
+    }
     if (declared >= 3) return
     for (const key of SCHEMA_3_KEYS) {
       if (raw[key] !== undefined) ctx.addIssue({ code: 'custom', path: [key], message: 'needs schema: 3 at the top of the file' })
@@ -334,6 +355,16 @@ export function normalise(raw: RawLocaleRules): LocaleRules {
           ...(raw.dateTime.order === undefined ? {} : { order: raw.dateTime.order }),
           ...(formats === undefined ? {} : { formats }),
         })
+  const glossaryForms =
+    raw.glossaryForms === undefined
+      ? undefined
+      : someKey(
+          Object.fromEntries(
+            Object.entries(raw.glossaryForms)
+              .filter(([, forms]) => forms.length > 0)
+              .map(([wording, forms]) => [wording.trim(), forms.map((f) => f.trim())]),
+          ),
+        )
   return {
     schema: raw.schema ?? 1,
     ...(raw.rules === undefined ? {} : { rules: raw.rules }),
@@ -347,5 +378,6 @@ export function normalise(raw: RawLocaleRules): LocaleRules {
     ...(sentenceEnd === undefined ? {} : { sentenceEnd }),
     ...(dateTimeRules === undefined ? {} : { dateTime: dateTimeRules }),
     ...(raw.names === undefined ? {} : { names: { order: raw.names.order } }),
+    ...(glossaryForms === undefined ? {} : { glossaryForms }),
   }
 }

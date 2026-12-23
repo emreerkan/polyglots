@@ -88,7 +88,8 @@ const isEmpty = (r: LocaleRules) =>
   r.formality === undefined &&
   r.sentenceEnd === undefined &&
   r.dateTime === undefined &&
-  r.names === undefined
+  r.names === undefined &&
+  r.glossaryForms === undefined
 
 /**
  * A stable fingerprint of a locale's rules, for the review fingerprint and so

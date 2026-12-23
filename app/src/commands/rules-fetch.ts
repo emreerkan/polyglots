@@ -210,6 +210,10 @@ export function diffRules(before: LocaleRules | undefined, after: LocaleRules): 
   if (before?.names?.order !== after.names?.order) {
     lines.push(after.names === undefined ? 'names removed' : `names changed: ${after.names.order}`)
   }
+  if (JSON.stringify(before?.glossaryForms) !== JSON.stringify(after.glossaryForms)) {
+    const forms = Object.entries(after.glossaryForms ?? {}).map(([wording, list]) => `${wording}: ${list.join(', ')}`)
+    lines.push(...(forms.length === 0 ? ['glossaryForms removed'] : ['glossaryForms changed:', ...forms.map((line) => `  ${line}`)]))
+  }
 
   // A note or a suggested wording is shown when the other file had no such
   // text anywhere, so moving a pattern does not repeat its note. Both ways:

@@ -73,3 +73,8 @@ patterns: []
 # family-first checks full names such as "%1$s %2$s" and adds a line to the AI prompts.
 # names:
 #   order: family-first
+
+# Other forms of a glossary translation that count as using it, such as a verb's imperative.
+# Found at the start of a word, whatever follows; at least 3 letters. Needs schema: 4 at the top.
+# glossaryForms:
+#   the glossary translation: [another form of it]

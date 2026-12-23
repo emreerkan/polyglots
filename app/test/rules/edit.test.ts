@@ -213,6 +213,16 @@ describe('saveRulesDraft', () => {
     expect((await readFile(localeRulesFile('tr'), 'utf8')).match(/^schema:.*$/gm)).toEqual(['schema: 3'])
   })
 
+  it('keeps a glossaryForms section it has no field for', async () => {
+    await writeRules('schema: 4\nglossaryForms:\n  onaylamak: [onayla] # approve\n')
+    const draft = openRulesDraft('tr')
+    await saveRulesDraft(draft, { ...draft.value, guidance: 'Short.' })
+    expect(loadLocaleRules('tr')?.glossaryForms).toEqual({ onaylamak: ['onayla'] })
+    const text = await readFile(localeRulesFile('tr'), 'utf8')
+    expect(text.match(/^schema:.*$/gm)).toEqual(['schema: 4'])
+    expect(text).toContain('# approve')
+  })
+
   it('removes a schema-2 section that was cleared', async () => {
     await writeRules('schema: 2\nformality: informal\nregister: Use sen.\n')
     const draft = openRulesDraft('tr')

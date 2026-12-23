@@ -38,8 +38,8 @@ Before it writes, it checks the file and shows what it changes:
   would reject. Nothing is written, and the command exits 1.
 - It prints, in full, any guidance, capitalization or register text that
   differs from your file, every note and suggested wording that is new, and
-  every fix pattern added or removed, and a `dateTime` or `names` that
-  changed. It
+  every fix pattern added or removed, and a `dateTime`, `names` or
+  `glossaryForms` that changed. It
   says whether `sentenceEnd` changed, and gives one line for the switches,
   proper nouns and other patterns.
 - It names the file's status (`maintained` or `draft`) and its maintainers,
@@ -155,7 +155,8 @@ Every section is optional.
   four after it need `schema: 2` at the top of the file. `dateTime` and
   `names`, and naming `date-format` or `name-order` in `rules`, need
   `schema: 3`, which polyglots 1.2 and later
-  read. A file with a schema newer than your polyglots reads is refused with
+  read. `glossaryForms` needs `schema: 4`. A file with a schema newer than
+  your polyglots reads is refused with
   a request to update polyglots, rather than reviewed on half-understood
   rules. Declare the lowest schema the file needs, so older versions of
   polyglots can still read it.
@@ -255,6 +256,27 @@ Every section is optional.
   that names each person in its own place are left alone. The prompts get
   one line saying the family name comes first. `given-first` adds no line
   and reports nothing, since it is the order the English already has.
+
+- **`glossaryForms`** lists other forms of a glossary translation that count as
+  using it. A glossary often has one form of a verb where a string needs
+  another: the Turkish glossary has "onaylamak" for "approve", and a button
+  says "Onayla". Each key is the translation as the glossary has it, and each
+  form is found at the start of a word, whatever follows it, without regard to
+  case. A form needs at least 3 letters. Needs `schema: 4`.
+
+  ```yaml
+  schema: 4
+  glossaryForms:
+    onaylamak: [onayla]
+    kırpmak: [kırp]
+  ```
+
+  With it, "Onayla", "onaylayın" and "onaylandı" all count as "onaylamak". A
+  different word, such as "Kabul et", is still reported, and the finding names
+  the glossary's own form. Where the glossary has several translations in one
+  row, separated by a comma or a slash, use the one the form belongs to. The
+  AI prompts do not change. The app's Locale rules screen has no field for
+  this section, and keeps it when it saves the file.
 
 Check a file after editing it:
 

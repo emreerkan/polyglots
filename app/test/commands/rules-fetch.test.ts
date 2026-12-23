@@ -90,7 +90,7 @@ describe('planRulesFetch', () => {
   })
 
   it.each([
-    ['file schema', { schema: 4 }, 'needs rules schema 4; this polyglots reads up to 3. Update polyglots.'],
+    ['file schema', { schema: 5 }, 'needs rules schema 5; this polyglots reads up to 4. Update polyglots.'],
     ['minPolyglots', { minPolyglots: '99.0.0' }, 'tr_TR rules need polyglots 99.0.0 or later; this is'],
     ['sha512', { sha512: '0'.repeat(128) }, 'does not match the sha512'],
   ])('refuses on %s and writes nothing', async (_name, patch, message) => {
@@ -234,6 +234,14 @@ describe('diffRules', () => {
     expect(diffRules(before, after)).toContain('names changed: family-first')
     expect(diffRules(after, after).join('\n')).not.toContain('names')
     expect(diffRules(after, parse('schema: 3\n'))).toContain('names removed')
+  })
+
+  it('shows glossary forms that changed, and says nothing when they did not', () => {
+    const before = parse('schema: 4\nglossaryForms:\n  onaylamak: [onayla]\n')
+    const after = parse('schema: 4\nglossaryForms:\n  onaylamak: [onayla]\n  kırpmak: [kırp, kırpı]\n')
+    expect(diffRules(before, after).join('\n')).toContain('glossaryForms changed:\n  onaylamak: onayla\n  kırpmak: kırp, kırpı')
+    expect(diffRules(after, after).join('\n')).not.toContain('glossaryForms')
+    expect(diffRules(after, parse('schema: 4\n'))).toContain('glossaryForms removed')
   })
 
   it('lists every key against nothing, in the order of the spec', () => {

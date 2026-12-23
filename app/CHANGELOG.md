@@ -13,6 +13,7 @@ Entries say what changed. For why and how, read the commit.
 ### Added
 
 - `polyglots fetch` and the Fetch screen take core, meta and app projects, by path (`wp/dev`, `meta/forums`) or URL. `wp/dev` brings all the parts of core.
+- A locale's rules file can list other forms of a glossary translation that count as using it, in `glossaryForms`. It needs `schema: 4`.
 
 ### Fixed
 

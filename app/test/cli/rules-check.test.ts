@@ -123,13 +123,13 @@ describe('rules check --file', () => {
   })
 
   it('exits 1 with the error and line for a bad file', async () => {
-    const file = await writeFileIn('new.yaml', 'schema: 4\n')
+    const file = await writeFileIn('new.yaml', 'schema: 5\n')
     const { out, code } = await run(['rules', 'check', '--file', file, '--json'])
     expect(code).toBe(1)
     expect(JSON.parse(out)).toEqual({
       valid: false,
       path: file,
-      error: 'needs rules schema 4; this polyglots reads up to 3. Update polyglots.',
+      error: 'needs rules schema 5; this polyglots reads up to 4. Update polyglots.',
       line: 1,
     })
   })
@@ -189,6 +189,14 @@ describe('rules check --file', () => {
     expect(out).toMatch(/^ {2}names: family-first$/m)
     const json = await run(['rules', 'check', '--json', '--file', file])
     expect(JSON.parse(json.out)).toMatchObject({ valid: true, schema: 3, names: 'family-first' })
+  })
+
+  it('counts the glossary terms with other forms when set', async () => {
+    const file = await writeFileIn('g.yaml', 'schema: 4\nglossaryForms:\n  onaylamak: [onayla]\n  kırpmak: [kırp]\n')
+    const { out } = await run(['rules', 'check', '--file', file])
+    expect(out).toMatch(/^ {2}glossaryForms: 2 terms$/m)
+    const json = await run(['rules', 'check', '--json', '--file', file])
+    expect(JSON.parse(json.out)).toMatchObject({ valid: true, schema: 4, glossaryForms: 2 })
   })
 
   it('says register: default when the file sets none, and names formality and sentenceEnd when set', async () => {

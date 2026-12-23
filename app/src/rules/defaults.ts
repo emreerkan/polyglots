@@ -112,5 +112,10 @@ export function renderDefaultRules(locale: Locale, opts: { commented?: boolean }
     '# names:',
     '#   order: family-first',
     '',
+    '# Other forms of a glossary translation that count as using it, such as a verb\'s imperative.',
+    '# Found at the start of a word, whatever follows; at least 3 letters. Needs schema: 4 at the top.',
+    '# glossaryForms:',
+    '#   the glossary translation: [another form of it]',
+    '',
   ].join('\n')
 }
