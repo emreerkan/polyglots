@@ -132,6 +132,22 @@ describe('decideFromMemory when the memory holds the English itself', () => {
   })
 
   // And a copy in the memory cannot be the text a repair writes in.
+  // An address is not English left behind: the locale approving the same one
+  // for this string is the answer to whether it has a page of its own.
+  it('approves a web address the locale already approved as it is', () => {
+    const url = 'https://example.com/docs/'
+    expect(decideFromMemory(entry(url, url), [url], true, 'tr')).toEqual({ kind: 'approve' })
+    expect(decideFromMemory(entry(url, url), [url, 'https://tr.example.com/docs/'], true, 'tr')).toEqual({ kind: 'approve' })
+    expect(decideFromMemory(entry(url, url), [url], false, 'tr')).toBeUndefined()
+    expect(decideFromMemory(entry(url, url), ['https://example.com/Docs/'], true, 'tr')).toBeUndefined()
+  })
+
+  it('still puts in the address the locale approved instead', () => {
+    const url = 'https://example.com/docs/'
+    const own = 'https://tr.example.com/docs/'
+    expect(decideFromMemory(entry(url, url), [own], true, 'tr')).toEqual({ kind: 'repair', text: [own] })
+  })
+
   it('does not repair with an alternative that is the English source', () => {
     expect(decideFromMemory(entry('Flip', 'Flip'), ['Flip'], true, 'tr')).toBeUndefined()
   })

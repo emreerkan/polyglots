@@ -81,7 +81,7 @@ Entries with no translation are skipped and counted as "not submitted".
 | `plural-count` | the wrong number of plural forms for the locale |
 | `whitespace` | leading or trailing spaces that differ from the source (repaired) |
 | `invisible` | an invisible character the source does not have, such as a left-to-right mark (U+200E), a word joiner (U+2060), a zero width space (U+200B) or a byte order mark (U+FEFF) (repaired). Characters a script uses are kept: direction marks in right-to-left locales, joiners in Persian and the Indic scripts, the zero width space in Thai, Lao, Khmer, Burmese and Tibetan |
-| `untranslated` | a translation identical to the English, unless it is only a web address |
+| `untranslated` | a translation identical to the English. For a string that is only a web address, it says to check if the site has a page in your language, and an address your translation memory already has approved for that string is accepted |
 | `escaping` | an escaped quote the source does not escape, or the reverse |
 | `punctuation` | sentence-ending punctuation that does not match the source |
 | `line-breaks` | a different number of line breaks |

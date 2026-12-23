@@ -391,16 +391,21 @@ describe('untranslated rule', () => {
     expect(rules(entry('Settings', ''))).not.toContain('untranslated')
   })
 
-  // On Hindi core 73 approved strings were flagged for keeping an address.
-  it('accepts a string that is only a web address, kept as it is', () => {
+  // Some sites have a page per language, so an address kept as it is needs a
+  // look, and "identical to the source" does not say what to look for.
+  it('says what to check when the string is only a web address', () => {
     for (const url of ['https://wordpress.org/', 'https://wordpress.org/plugins/%s/', 'https://example.com/cookies/#enable']) {
-      expect(rules(entry(url, url))).not.toContain('untranslated')
+      const found = check(entry(url, url)).filter((f) => f.rule === 'untranslated')
+      expect(found).toEqual([
+        { rule: 'untranslated', severity: 'suspect', message: 'same address as the source; check if the site has a page in your language' },
+      ])
     }
   })
 
-  it('still flags a sentence that has a web address in it', () => {
+  it('does not say that of a sentence that has a web address in it', () => {
     const text = 'Read more at https://wordpress.org/'
-    expect(rules(entry(text, text))).toContain('untranslated')
+    const found = check(entry(text, text)).filter((f) => f.rule === 'untranslated')
+    expect(found.map((f) => f.message)).toEqual(['translation is identical to the source'])
   })
 })
 
