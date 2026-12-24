@@ -863,6 +863,19 @@ function wordForms(word: string): string[] {
   return forms
 }
 
+// The source text glossary terms are looked for in.
+function glossarySource(msgid: string): string {
+  // Tags out first, names and attributes with them: a translator keeps markup
+  // as it is, so a term found there asks for a change nobody may make. On a
+  // Masteriyo run "span" was flagged nineteen times from status counts and
+  // "login" from a <login> tag. HTML_TAG wants a letter after the bracket, so
+  // "items < 5" is left as text.
+  // Web addresses go the same way: nobody can write the Hindi for "plugin" into
+  // https://wordpress.org/plugins/%s/. Tags first, so an address in an href has
+  // already gone with its tag.
+  return lowerSource(msgid.replace(HTML_TAG, ' ').replace(WEB_ADDRESS, ' '))
+}
+
 /**
  * The binding glossary terms a source string actually contains.
  *
@@ -875,15 +888,7 @@ function wordForms(word: string): string[] {
  * word, so `list` is not found inside `listen`.
  */
 export function glossaryMatches(msgid: string, ctx: RuleContext): GlossaryMatch[] {
-  // Tags out first, names and attributes with them: a translator keeps markup
-  // as it is, so a term found there asks for a change nobody may make. On a
-  // Masteriyo run "span" was flagged nineteen times from status counts and
-  // "login" from a <login> tag. HTML_TAG wants a letter after the bracket, so
-  // "items < 5" is left as text.
-  // Web addresses go the same way: nobody can write the Hindi for "plugin" into
-  // https://wordpress.org/plugins/%s/. Tags first, so an address in an href has
-  // already gone with its tag.
-  const source = lowerSource(msgid.replace(HTML_TAG, ' ').replace(WEB_ADDRESS, ' '))
+  const source = glossarySource(msgid)
   const byTerm = new Map<string, GlossaryMatch>()
   for (const { item, term, forms } of loweredTerms(ctx)) {
     if (term.length < 3) continue
@@ -1007,26 +1012,51 @@ function compileGlossaryForms(forms: Record<string, string[]> | undefined, local
   return compiled
 }
 
+/**
+ * Whether the source has a missed term only as part of longer glossary terms
+ * the translation does use.
+ *
+ * The de glossary has post type = "Inhaltstyp" and post = "Beitrag", so its own
+ * wording of the first was reported as missing the second. The longer row is the
+ * team's word on that phrase. It counts only when its own translation is there,
+ * and a "post" elsewhere in the string is still looked for.
+ */
+function insideUsedTerm(msgid: string, missed: GlossaryMatch, used: readonly GlossaryMatch[]): boolean {
+  const forms = termForms(lowerSource(missed.term))
+  const longer = used
+    .flatMap((match) => termForms(lowerSource(match.term)))
+    .filter((form) => forms.some((f) => form.length > f.length && hasWord(form, f)))
+    .sort((a, b) => b.length - a.length)
+  if (longer.length === 0) return false
+  const rest = longer.reduce((text, form) => text.replace(wholeWord(form, 'gu'), ' '), glossarySource(msgid))
+  return !forms.some((form) => hasWord(rest, form))
+}
+
 const glossary: Rule = (entry, ctx) => {
   const text = entry.msgstr.find(Boolean)
   if (!text) return []
   const target = glossaryComparable(text, ctx.locale)
 
-  const missed: string[] = []
+  const missed: GlossaryMatch[] = []
+  const used: GlossaryMatch[] = []
   for (const match of glossaryMatches(entry.msgid, ctx)) {
-    // Shown as stored, matched by alternative: the message is what a reviewer
-    // and the model read, and the GTE's own wording is the clearer of the two.
-    const approved = match.translations.map((t) => comparable(t, ctx.locale))
     const accepted = match.translations.flatMap((t) => glossaryAlternatives(t).map((a) => glossaryComparable(a, ctx.locale)))
-    if (accepted.some((t) => containsTerm(target, t, ctx.profile.glossaryStemRatio))) continue
     // By each wording, and by the whole row for a team that copies it as is.
     const listed = [...accepted, ...match.translations.map((t) => glossaryComparable(t, ctx.locale))]
-    if (listed.some((t) => ctx.glossaryForms?.get(t)?.some((form) => form.test(target)))) continue
-    missed.push(`"${lowerSource(match.term)}" -> ${approved.map((t) => `"${t}"`).join(' / ')}`)
+    const isUsed =
+      accepted.some((t) => containsTerm(target, t, ctx.profile.glossaryStemRatio)) ||
+      listed.some((t) => ctx.glossaryForms?.get(t)?.some((form) => form.test(target)))
+    ;(isUsed ? used : missed).push(match)
   }
-  if (missed.length === 0) return []
+  const reported = missed.filter((match) => !insideUsedTerm(entry.msgid, match, used))
+  if (reported.length === 0) return []
+  // Shown as stored, matched by alternative: the message is what a reviewer
+  // and the model read, and the GTE's own wording is the clearer of the two.
+  const terms = reported.map(
+    (match) => `"${lowerSource(match.term)}" -> ${match.translations.map((t) => `"${comparable(t, ctx.locale)}"`).join(' / ')}`,
+  )
   return [
-    { rule: 'glossary', severity: 'suspect', message: `glossary term not used: ${missed.join('; ')}` },
+    { rule: 'glossary', severity: 'suspect', message: `glossary term not used: ${terms.join('; ')}` },
   ]
 }
 
@@ -1037,7 +1067,11 @@ function escapeRegExp(value: string): string {
 // Whole word only, or `and` would be found inside `sandwich` and the source
 // check would wave through exactly what it exists to catch.
 function hasWord(haystack: string, needle: string): boolean {
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(needle)}(?![\\p{L}\\p{N}])`, 'u').test(haystack)
+  return wholeWord(needle, 'u').test(haystack)
+}
+
+function wholeWord(needle: string, flags: string): RegExp {
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(needle)}(?![\\p{L}\\p{N}])`, flags)
 }
 
 const apostrophe: Rule = (entry, ctx) => {
