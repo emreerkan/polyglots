@@ -10,6 +10,7 @@ import { automatedChecks, buildAuditPrompt, type AuditCandidate } from './prompt
 import { removeInvisible } from './invisible.js'
 import { judgeFix, repairMechanically } from './repair.js'
 import { applyFixPatterns, isSkipFinding } from '../rules/custom.js'
+import { CUSTOM_RULE } from '../rules/names.js'
 import { auditBatchJsonSchema, mapAuditResults, type AuditResult } from './schema.js'
 import {
   buildRuleContext,
@@ -169,6 +170,13 @@ function leavesOpen(f: Finding): boolean {
   return f.rule !== 'repaired' && !isSkipFinding(f)
 }
 
+// Whether a finding speaks for the locale team's current choice: a glossary
+// term, or a wording or pattern from the team's rules file. The notice that a
+// locale rule was skipped speaks of the rules file, not of the text.
+function speaksForTeam(f: Finding): boolean {
+  return f.rule === 'glossary' || (f.rule === CUSTOM_RULE && !isSkipFinding(f))
+}
+
 function ruleReason(findings: Finding[]): string {
   return findings.map((f) => f.message).join('; ')
 }
@@ -234,8 +242,11 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
     // and on the Masteriyo run nineteen strings kept "eğitim" after the
     // glossary had made it "kurs". The cost is that a stem the rule cannot
     // see through (kitap, kitabı) now goes to the model instead of settling.
-    const glossaryMiss = findings.some((f) => f.rule === 'glossary')
-    if (decision?.kind === 'approve' && errors.length === 0 && !glossaryMiss) {
+    //
+    // The team's rules file is held to the same: a wording added to `mistakes`
+    // is one the memory was approved with before the team rejected it.
+    const teamFinding = findings.some(speaksForTeam)
+    if (decision?.kind === 'approve' && errors.length === 0 && !teamFinding) {
       verdicts.set(entry.key, {
         key: entry.key,
         problem: false,
@@ -254,10 +265,11 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
     if (decision?.kind === 'repair' && !control) {
       // The approved text is judged like any repair before it is accepted, so
       // a memory row that has itself gone wrong cannot be written in unseen.
-      // A glossary miss counts against it too, for the reason above: here the
-      // tool would be the one writing the replaced term into the file.
+      // A glossary miss or a team rule counts against it too, for the reason
+      // above: here the tool would be the one writing the replaced wording
+      // into the file.
       const after = runRules({ ...entry, msgstr: decision.text }, ctx)
-      if (!after.some((f) => f.severity === 'error' || f.rule === 'glossary')) {
+      if (!after.some((f) => f.severity === 'error' || speaksForTeam(f))) {
         verdicts.set(entry.key, {
           key: entry.key,
           problem: true,
