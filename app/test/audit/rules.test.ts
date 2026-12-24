@@ -593,6 +593,37 @@ describe('glossary rule', () => {
 })
 
 /**
+ * A longer glossary row speaks for its whole phrase: de has post type =
+ * "Inhaltstyp" beside post = "Beitrag".
+ */
+describe('glossary terms inside longer ones', () => {
+  const glossary: GlossaryEntry[] = [
+    { locale: 'de', sourceTerm: 'post', translation: 'Beitrag', partOfSpeech: 'noun' },
+    { locale: 'de', sourceTerm: 'post type', translation: 'Inhaltstyp', partOfSpeech: 'noun' },
+  ]
+  const messages = (msgid: string, msgstr: string) => {
+    const e = entry(msgid, msgstr)
+    return runRules(e, buildRuleContext({ locale: 'de', glossary, nplurals: 2, entries: [e] }))
+      .filter((f) => f.rule === 'glossary')
+      .map((f) => f.message)
+  }
+
+  it('does not look for a term inside a longer one the translation uses', () => {
+    expect(messages('The post type.', 'Der Inhaltstyp.')).toEqual([])
+  })
+
+  it('still looks for the term elsewhere in the string', () => {
+    expect(messages('The post type of this post.', 'Der Inhaltstyp dieses Artikels.')).toEqual([
+      'glossary term not used: "post" -> "beitrag"',
+    ])
+  })
+
+  it('reports both when the longer one is not used', () => {
+    expect(messages('The post type.', 'Der Typ.')[0]).toMatch(/"post" -> .*"post type" -> /)
+  })
+})
+
+/**
  * A glossary row names one form of a term, and English sources use the
  * others. On a Masteriyo run with "course", "quiz", "attempt", "highlights"
  * and "add-on" in the tr glossary, "All Courses", "Export quizzes",
