@@ -11,7 +11,7 @@ import type { CustomPattern, DateTimeRules, SentenceEndRules } from '../../rules
 import { dateFormatProblems, isDateFormat } from './date-format.js'
 import { nameOrderProblem, type NameRules } from './name-order.js'
 import { withoutPointing } from './pointing.js'
-import { missingPlaceholders, movedPlaceholders, placeholderKeys, placeholdersIn } from '../../draft/placeholders.js'
+import { BRACE_PLACEHOLDER, missingPlaceholders, movedPlaceholders, placeholderKeys, placeholdersIn } from '../../draft/placeholders.js'
 import type { PluralDistribution } from '../../po/plural-forms.js'
 import {
   acronymStem,
@@ -222,6 +222,9 @@ type Rule = (entry: AuditEntry, ctx: RuleContext) => Finding[]
 const HTML_TAG = /<\/?([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*>/g
 // Ends at the same characters as the addresses in lint's rules.
 const WEB_ADDRESS = /https?:\/\/[^\s"'<>]*/gi
+// The element with what is in it, unlike HTML_TAG: what it holds is typed as is.
+const CODE_ELEMENT = /<code\b[^>]*>[\s\S]*?<\/code>/gi
+const NAMED_PLACEHOLDER = new RegExp(BRACE_PLACEHOLDER, 'g')
 
 function tagCounts(value: string): Map<string, number> {
   const counts = new Map<string, number>()
@@ -873,7 +876,12 @@ function glossarySource(msgid: string): string {
   // Web addresses go the same way: nobody can write the Hindi for "plugin" into
   // https://wordpress.org/plugins/%s/. Tags first, so an address in an href has
   // already gone with its tag.
-  return lowerSource(msgid.replace(HTML_TAG, ' ').replace(WEB_ADDRESS, ' '))
+  // And code and named placeholders, which must stay as written: "name" was
+  // asked for in {{customer_name}}, and the model was told so too. Code before
+  // the tags, which would otherwise leave its content behind as text.
+  return lowerSource(
+    msgid.replace(CODE_ELEMENT, ' ').replace(HTML_TAG, ' ').replace(WEB_ADDRESS, ' ').replace(NAMED_PLACEHOLDER, ' '),
+  )
 }
 
 /**

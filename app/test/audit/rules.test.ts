@@ -718,6 +718,21 @@ describe('glossary terms in markup', () => {
     expect(terms('page', 'See https://wordpress.org/ or this page')).toHaveLength(1)
   })
 
+  // On nine Turkish reviews 26 cleared entries missed a term only in here, such
+  // as "name" in {{customer_name}}.
+  it('does not find a term in a placeholder or in code', () => {
+    expect(terms('name', 'Dear {{customer_name}}, your order is ready.')).toEqual([])
+    expect(terms('link', 'Join: {link}')).toEqual([])
+    expect(terms('name', 'Hello ###USER_NAME###')).toEqual([])
+    expect(terms('gallery', 'Exclude <code>shivweb-image-gallery/js</code> there.')).toEqual([])
+    expect(terms('gallery', 'Use <code class="x">[gallery\n ids="1"]</code>.')).toEqual([])
+  })
+
+  it('still finds a term in the text around a placeholder or code', () => {
+    expect(terms('name', 'The name is {name}.')).toHaveLength(1)
+    expect(terms('gallery', '<code>a</code> gallery <code>b</code>')).toHaveLength(1)
+  })
+
   it('leaves a comparison sign alone', () => {
     expect(terms('items', 'Show when items < 5 and pages > 2')).toHaveLength(1)
   })

@@ -15,6 +15,7 @@ Entries say what changed. For why and how, read the commit.
 - `review` no longer settles a translation from the memory when a mistake or pattern in the locale's rules file matches it, nor repairs an untranslated entry with a memory wording that one matches.
 - The glossary check no longer reports a term that the source has only inside a longer glossary term the translation uses, such as "post" in "post type".
 - `review` applies the locale's fix patterns to a memory wording it writes over an untranslated entry.
+- The glossary check and the glossary terms given to the AI no longer include terms found only in a placeholder or `<code>`, such as "name" in `{{customer_name}}`.
 
 ## [1.13.0] - 2026-12-24
 
