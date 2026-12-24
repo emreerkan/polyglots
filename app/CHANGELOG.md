@@ -15,6 +15,10 @@ Entries say what changed. For why and how, read the commit.
 - `polyglots fetch` and the Fetch screen take core, meta and app projects, by path (`wp/dev`, `meta/forums`) or URL. `wp/dev` brings all the parts of core.
 - A locale's rules file can list other forms of a glossary translation that count as using it, in `glossaryForms`. It needs `schema: 4`. The rules builder edits it.
 
+### Changed
+
+- `cheerio`, whose HTML parser has open security advisories, is replaced by `htmlparser2` and `css-select`.
+
 ### Fixed
 
 - A review no longer replaces a setting marked "Do not translate", such as a font name, with a wording from the translation memory.

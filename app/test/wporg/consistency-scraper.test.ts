@@ -52,6 +52,12 @@ describe('parseConsistencyHtml', () => {
     expect(parseConsistencyHtml(fixture('consistency-empty-tr.html'))).toEqual([])
   })
 
+  // HTML lets a table leave out <tbody>, and the parser does not add one.
+  it('reads a table written without a tbody', () => {
+    const row = '<tr><td><div class="string">Foo</div></td><td><div class="string">Fu</div></td></tr>'
+    expect(parseConsistencyHtml(`<table class="consistency-table">${row}</table>`)).toEqual([{ translation: 'Fu', count: 1 }])
+  })
+
   it('returns [] for garbage input', () => {
     expect(parseConsistencyHtml('')).toEqual([])
     expect(parseConsistencyHtml('<html><body><p>nope</p></body></html>')).toEqual([])

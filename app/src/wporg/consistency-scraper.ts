@@ -1,5 +1,5 @@
-import { load } from 'cheerio'
 import type { ConsistencyEntry, ConsistencyScope, Locale } from '../types.js'
+import { findAll, findFirst, parseHtml, textOf } from './html.js'
 import { fetchHtml } from './http.js'
 
 const CONSISTENCY_ENDPOINT = 'https://translate.wordpress.org/consistency/'
@@ -16,18 +16,16 @@ export function buildConsistencyUrl(text: string, locale: Locale, scope: Consist
 }
 
 export function parseConsistencyHtml(html: string): ConsistencyEntry[] {
-  const $ = load(html)
   const counts = new Map<string, number>()
 
-  $('table.consistency-table tbody tr').each((_, row) => {
-    const cells = $(row).children('td')
-    if (cells.length < 2) return
-
-    const translation = cells.eq(1).find('.string').first().text().trim()
-    if (!translation) return
+  for (const row of findAll('table.consistency-table tr', parseHtml(html))) {
+    const [, target] = findAll(':scope > td', row)
+    const string = target && findFirst('.string', target)
+    const translation = string ? textOf(string).trim() : ''
+    if (!translation) continue
 
     counts.set(translation, (counts.get(translation) ?? 0) + 1)
-  })
+  }
 
   return [...counts]
     .map(([translation, count]) => ({ translation, count }))

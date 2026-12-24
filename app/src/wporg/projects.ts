@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio'
+import { findAll, findFirst, parseHtml, textOf } from './html.js'
 import { localeFileTag, resolveLocale, splitLocale } from './locales.js'
 import type { Locale } from '../types.js'
 
@@ -145,24 +145,24 @@ const count = (text: string): number => Number.parseInt(text.replace(/[^\d]/g, '
  * link is the path the export is built from and the label is display text.
  */
 export function readSubProjects(html: string, type: DirectoryType): SubProject[] {
-  const $ = cheerio.load(html)
   const rows: SubProject[] = []
-  $('tr').each((_, tr) => {
-    const href = $(tr).find('td.set-name a').attr('href')
-    if (!href) return
+  for (const tr of findAll('tr', parseHtml(html))) {
+    const href = findFirst('td.set-name a', tr)?.attribs.href
+    if (!href) continue
+    const stat = (name: string) => count(textOf(findAll(`td.stats.${name}`, tr)))
     // /projects/<type>/<slug>[/<branch>]/<locale>/<set>/: a plugin has a branch
     // segment and a theme does not, and the set is whatever the run is in.
     const path = new RegExp(
       type === 'wp-plugins' ? '/projects/wp-plugins/[^/]+/([^/]+)/[^/]+/[^/]+/' : '/projects/wp-themes/[^/]+/[^/]+/[^/]+/',
     ).exec(href)
-    if (!path) return
+    if (!path) continue
     rows.push({
       branch: type === 'wp-plugins' ? path[1] : undefined,
-      untranslated: count($(tr).find('td.stats.untranslated').text()),
-      waiting: count($(tr).find('td.stats.waiting').text()),
-      fuzzy: count($(tr).find('td.stats.fuzzy').text()),
+      untranslated: stat('untranslated'),
+      waiting: stat('waiting'),
+      fuzzy: stat('fuzzy'),
     })
-  })
+  }
   return rows
 }
 
