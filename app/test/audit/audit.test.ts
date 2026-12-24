@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { AuditEntry, GlossaryEntry } from '../../src/types.js'
 import { AgentError, buildAgentArgs, readAgentOutput } from '../../src/agent/run.js'
@@ -6,6 +8,7 @@ import { auditEntries } from '../../src/audit/audit.js'
 import { createRunControl } from '../../src/run-control.js'
 import { buildAuditPrompt } from '../../src/audit/prompt.js'
 import { mapAuditResults } from '../../src/audit/schema.js'
+import { configDir } from '../../src/paths.js'
 import { useLocaleFixture } from '../locale-fixture.js'
 
 // The Turkish entries here are reviewed under the Turkish rules file, which is
@@ -933,6 +936,10 @@ describe('auditEntries deciding from the memory', () => {
   const ok = (batch: { id: number }[]) => batch.map((c) => ({ id: c.id, problem: false, categories: [], reason: 'ok' }))
   const memoryOf = (pairs: [string, string][]) => new Map(pairs.map(([s, t]) => [tmKey(s), [t]]))
   const exactFor = (sources: string[]) => new Set(sources.map((s) => tmKey(s)))
+  const rejectWording = () => {
+    mkdirSync(join(configDir(), 'locales'), { recursive: true })
+    writeFileSync(join(configDir(), 'locales', 'tr_TR.yaml'), 'mistakes:\n  - wrong: önizle\n    right: ön izle\n')
+  }
 
   it('never sends an entry identical to its approved translation to the model', async () => {
     const adjudicate = vi.fn(async (batch: { id: number; key: string }[]) => ok(batch))
@@ -999,6 +1006,38 @@ describe('auditEntries deciding from the memory', () => {
       ...base(),
       tm: memoryOf([['Sidebar', 'Yan menü']]),
       memoryExact: exactFor(['Sidebar']),
+      adjudicate,
+    })
+
+    expect(adjudicate).toHaveBeenCalledTimes(1)
+    expect(verdicts[0]!.repairedBy).not.toBe('memory')
+  })
+
+  /**
+   * The team's rules file speaks for the locale as the glossary does: a
+   * wording is added to `mistakes` because the team no longer accepts it, and
+   * the strings approved before that are exactly the ones the memory holds.
+   */
+  it('does not let the approval overrule a mistake in the rules file', async () => {
+    rejectWording()
+    const settled = { tm: memoryOf([['Preview', 'Önizle']]), memoryExact: exactFor(['Preview']) }
+    const adjudicate = vi.fn(async (batch: { id: number; key: string }[]) => ok(batch))
+    await auditEntries({ entries: [entry('old', 'Preview', 'Önizle')], ...base(), ...settled, adjudicate })
+    expect(adjudicate).toHaveBeenCalledTimes(1)
+
+    const [rulesOnly] = await auditEntries({ entries: [entry('old', 'Preview', 'Önizle')], ...base({ noAi: true }), ...settled })
+    expect(rulesOnly).toMatchObject({ needsReview: true })
+    expect(rulesOnly!.findings.map((f) => f.message)).toEqual(['"önizle" -> "ön izle"'])
+  })
+
+  it('does not repair from a memory wording the rules file rejects', async () => {
+    rejectWording()
+    const adjudicate = vi.fn(async (batch: { id: number; key: string }[]) => ok(batch))
+    const verdicts = await auditEntries({
+      entries: [entry('a', 'Preview', 'Preview')],
+      ...base(),
+      tm: memoryOf([['Preview', 'Önizle']]),
+      memoryExact: exactFor(['Preview']),
       adjudicate,
     })
 

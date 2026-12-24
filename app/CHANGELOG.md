@@ -10,6 +10,10 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+### Fixed
+
+- `review` no longer settles a translation from the memory when a mistake or pattern in the locale's rules file matches it, nor repairs an untranslated entry with a memory wording that one matches.
+
 ## [1.13.0] - 2026-12-24
 
 ### Added
