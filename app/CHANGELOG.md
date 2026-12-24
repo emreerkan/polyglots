@@ -10,6 +10,8 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-24
+
 ### Added
 
 - `polyglots fetch` and the Fetch screen take core, meta and app projects, by path (`wp/dev`, `meta/forums`) or URL. `wp/dev` brings all the parts of core.
