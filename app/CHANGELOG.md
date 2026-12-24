@@ -16,6 +16,7 @@ Entries say what changed. For why and how, read the commit.
 - The glossary check no longer reports a term that the source has only inside a longer glossary term the translation uses, such as "post" in "post type".
 - `review` applies the locale's fix patterns to a memory wording it writes over an untranslated entry.
 - The glossary check and the glossary terms given to the AI no longer include terms found only in a placeholder or `<code>`, such as "name" in `{{customer_name}}`.
+- A plural glossary row, such as "Likes", no longer applies to a source with only the singular when that has its own row, and a plural source accepts the singular row's wording.
 
 ## [1.13.0] - 2026-12-24
 

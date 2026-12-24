@@ -808,17 +808,22 @@ export interface GlossaryMatch {
 // matcher runs for every row on every entry. Keyed on the array, which a
 // context holds for its whole life. Not on the locale: a source term is
 // English, and lowers by English rules in every locale.
-const LOWERED = new WeakMap<readonly GlossaryEntry[], Array<{ item: GlossaryEntry; term: string; forms: string[] }>>()
+interface LoweredTerms {
+  rows: Array<{ item: GlossaryEntry; term: string; forms: string[] }>
+  terms: ReadonlySet<string>
+}
+const LOWERED = new WeakMap<readonly GlossaryEntry[], LoweredTerms>()
 
-function loweredTerms(ctx: RuleContext): Array<{ item: GlossaryEntry; term: string; forms: string[] }> {
+function loweredTerms(ctx: RuleContext): LoweredTerms {
   const cached = LOWERED.get(ctx.glossary)
   if (cached) return cached
-  const terms = ctx.glossary.map((item) => {
+  const rows = ctx.glossary.map((item) => {
     const term = lowerSource(item.sourceTerm)
     return { item, term, forms: termForms(term) }
   })
-  LOWERED.set(ctx.glossary, terms)
-  return terms
+  const lowered = { rows, terms: new Set(rows.map((row) => row.term)) }
+  LOWERED.set(ctx.glossary, lowered)
+  return lowered
 }
 
 /**
@@ -851,19 +856,31 @@ export function termForms(term: string): string[] {
 }
 
 function wordForms(word: string): string[] {
-  const forms = [word]
-  if (!/^\p{L}+$/u.test(word)) return forms
-  // Plural.
-  if (/(s|x|z|ch|sh)$/.test(word)) forms.push(`${word}es`)
-  if (/[aeiou]z$/.test(word)) forms.push(`${word}zes`)
-  if (/[^aeiou]y$/.test(word)) forms.push(`${word.slice(0, -1)}ies`)
-  if (!word.endsWith('s')) forms.push(`${word}s`)
+  if (!/^\p{L}+$/u.test(word)) return [word]
+  const forms = [word, ...pluralsOf(word)]
   // Singular.
   if (word.endsWith('ies')) forms.push(`${word.slice(0, -3)}y`)
   if (word.endsWith('zzes')) forms.push(word.slice(0, -3))
   if (/(s|x|z|ch|sh)es$/.test(word)) forms.push(word.slice(0, -2))
   if (word.endsWith('s') && !word.endsWith('ss')) forms.push(word.slice(0, -1))
   return forms
+}
+
+function pluralsOf(word: string): string[] {
+  const forms: string[] = []
+  if (/(s|x|z|ch|sh)$/.test(word)) forms.push(`${word}es`)
+  if (/[aeiou]z$/.test(word)) forms.push(`${word}zes`)
+  if (/[^aeiou]y$/.test(word)) forms.push(`${word.slice(0, -1)}ies`)
+  if (!word.endsWith('s')) forms.push(`${word}s`)
+  return forms
+}
+
+// Whether one term is the plural of the other: "likes" of "like", "post types"
+// of "post type".
+function isPluralOf(plural: string, singular: string): boolean {
+  const split = Math.max(singular.lastIndexOf(' '), singular.lastIndexOf('-')) + 1
+  const head = singular.slice(0, split)
+  return plural.startsWith(head) && pluralsOf(singular.slice(split)).includes(plural.slice(head.length))
 }
 
 // The source text glossary terms are looked for in.
@@ -894,16 +911,27 @@ function glossarySource(msgid: string): string {
  *
  * Terms shorter than three characters are skipped, and matching is on a whole
  * word, so `list` is not found inside `listen`.
+ *
+ * A row for a plural does not speak for the singular when the singular has a
+ * row of its own. The tr glossary has like = "beğeni" and Likes = "beğeniler",
+ * and every string with "like" was asked for the plural too. The other way
+ * round both rows are listed: a language that keeps the noun singular after a
+ * number writes "%d likes" with the singular row's wording.
+ *
+ * Given a plural entry's msgid_plural, its terms are listed as well, since the
+ * rule checks the other forms against that wording.
  */
-export function glossaryMatches(msgid: string, ctx: RuleContext): GlossaryMatch[] {
-  const source = glossarySource(msgid)
+export function glossaryMatches(msgid: string, ctx: RuleContext, msgidPlural?: string): GlossaryMatch[] {
+  const source = glossarySource(msgidPlural === undefined ? msgid : `${msgid}\n${msgidPlural}`)
   const byTerm = new Map<string, GlossaryMatch>()
-  for (const { item, term, forms } of loweredTerms(ctx)) {
+  const { rows, terms } = loweredTerms(ctx)
+  for (const { item, term, forms } of rows) {
     if (term.length < 3) continue
     // The substring test first: hasWord builds a regex, and this runs for
     // every glossary row on every entry, which on a real glossary and file
     // was seconds of a run spent compiling patterns for terms not present.
-    if (!forms.some((form) => source.includes(form) && hasWord(source, form))) continue
+    const written = forms.filter((form) => source.includes(form) && hasWord(source, form))
+    if (written.every((form) => terms.has(form) && isPluralOf(term, form))) continue
     const found = byTerm.get(term) ?? { term: item.sourceTerm, translations: [], rows: [] }
     // Compared under NFC, so a translation stored in both encodings is listed
     // once; the first spelling stored is the one kept. Rows follow the same
@@ -1040,6 +1068,22 @@ function insideUsedTerm(msgid: string, missed: GlossaryMatch, used: readonly Glo
   return !forms.some((form) => hasWord(rest, form))
 }
 
+/**
+ * Whether a missed term's other number is there in the translation instead.
+ *
+ * "%d likes" finds both like and Likes. Turkish writes "%d beğeni", which is the
+ * singular row's wording and right, so a plural row is answered by its singular.
+ * The singular row is answered by the plural one only where the source has no
+ * singular: in "Likes on posts you like" each word is asked for on its own.
+ */
+function otherNumberUsed(msgid: string, missed: GlossaryMatch, used: readonly GlossaryMatch[]): boolean {
+  const term = lowerSource(missed.term)
+  return used.some((match) => {
+    const other = lowerSource(match.term)
+    return isPluralOf(term, other) || (isPluralOf(other, term) && !hasWord(glossarySource(msgid), term))
+  })
+}
+
 const glossary: Rule = (entry, ctx) => {
   const text = entry.msgstr.find(Boolean)
   if (!text) return []
@@ -1056,7 +1100,7 @@ const glossary: Rule = (entry, ctx) => {
       listed.some((t) => ctx.glossaryForms?.get(t)?.some((form) => form.test(target)))
     ;(isUsed ? used : missed).push(match)
   }
-  const reported = missed.filter((match) => !insideUsedTerm(entry.msgid, match, used))
+  const reported = missed.filter((match) => !insideUsedTerm(entry.msgid, match, used) && !otherNumberUsed(entry.msgid, match, used))
   if (reported.length === 0) return []
   // Shown as stored, matched by alternative: the message is what a reviewer
   // and the model read, and the GTE's own wording is the clearer of the two.

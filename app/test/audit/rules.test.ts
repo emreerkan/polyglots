@@ -624,6 +624,39 @@ describe('glossary terms inside longer ones', () => {
 })
 
 /**
+ * The tr glossary has rows for both numbers of some words, and Turkish keeps a
+ * noun singular after a number.
+ */
+describe('glossary rows for a singular and its plural', () => {
+  const glossary: GlossaryEntry[] = [
+    { locale: 'tr', sourceTerm: 'like', translation: 'beğeni', partOfSpeech: 'noun' },
+    { locale: 'tr', sourceTerm: 'Likes', translation: 'beğeniler', partOfSpeech: 'noun' },
+    { locale: 'tr', sourceTerm: 'members', translation: 'üyeler', partOfSpeech: 'noun' },
+  ]
+  const messages = (msgid: string, msgstr: string) => {
+    const e = entry(msgid, msgstr)
+    return runRules(e, buildRuleContext({ locale: 'tr', glossary, nplurals: 2, entries: [e] }))
+      .filter((f) => f.rule === 'glossary')
+      .map((f) => f.message)
+  }
+
+  it('does not ask for the plural where the source has the singular', () => {
+    expect(messages('Add a like', 'Bir beğeni ekle')).toEqual([])
+    expect(messages('Add a like', 'Bir oy ekle')).toEqual(['glossary term not used: "like" -> "beğeni"'])
+  })
+
+  it('accepts the singular wording for a plural source', () => {
+    expect(messages('%d likes', '%d beğeni')).toEqual([])
+    expect(messages('%d likes', '%d beğeniler')).toEqual([])
+    expect(messages('%d likes', '%d oy')).toHaveLength(1)
+  })
+
+  it('still finds a singular through a plural row that stands alone', () => {
+    expect(messages('This member', 'Bu kişi')).toEqual(['glossary term not used: "members" -> "üyeler"'])
+  })
+})
+
+/**
  * A glossary row names one form of a term, and English sources use the
  * others. On a Masteriyo run with "course", "quiz", "attempt", "highlights"
  * and "add-on" in the tr glossary, "All Courses", "Export quizzes",
