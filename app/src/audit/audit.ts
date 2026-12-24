@@ -268,7 +268,13 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
       // A glossary miss or a team rule counts against it too, for the reason
       // above: here the tool would be the one writing the replaced wording
       // into the file.
-      const after = runRules({ ...entry, msgstr: decision.text }, ctx)
+      //
+      // The fix patterns are applied first, as they are to a submission. They
+      // are never reported as findings, so a wording one of them replaces would
+      // pass this check and be written in as the memory has it.
+      const corrected = applyFixPatterns({ msgid: entry.msgid, msgstr: decision.text }, ctx.customPatterns ?? [], ctx.locale)
+      const text = corrected?.forms ?? decision.text
+      const after = runRules({ ...entry, msgstr: text }, ctx)
       if (!after.some((f) => f.severity === 'error' || speaksForTeam(f))) {
         verdicts.set(entry.key, {
           key: entry.key,
@@ -276,9 +282,10 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
           findings: [
             ...findings.filter((f) => f.rule !== 'untranslated' && f.rule !== 'repaired'),
             { rule: 'untranslated', severity: 'error', message: 'left in English; replaced with the approved translation' },
+            ...(corrected ? [{ rule: 'repaired', severity: 'suspect' as const, message: `locale rule: ${corrected.notes.join('; ')}` }] : []),
           ],
           reason: 'left in English; the locale already approved a translation of this string',
-          text: decision.text,
+          text,
           repairedBy: 'memory',
         })
         memoryRepaired += 1

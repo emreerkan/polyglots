@@ -1045,6 +1045,27 @@ describe('auditEntries deciding from the memory', () => {
     expect(verdicts[0]!.repairedBy).not.toBe('memory')
   })
 
+  /**
+   * A fix pattern is never reported as a finding, only applied, so the check on
+   * the memory's wording cannot see one it matches.
+   */
+  it('applies the fix patterns to a memory wording before writing it', async () => {
+    mkdirSync(join(configDir(), 'locales'), { recursive: true })
+    writeFileSync(
+      join(configDir(), 'locales', 'tr_TR.yaml'),
+      'patterns:\n  - find: Önizle\n    level: fix\n    replace: Ön izle\n',
+    )
+    const [verdict] = await auditEntries({
+      entries: [entry('a', 'Preview', 'Preview')],
+      ...base({ noAi: true }),
+      tm: memoryOf([['Preview', 'Önizle']]),
+      memoryExact: exactFor(['Preview']),
+    })
+
+    expect(verdict).toMatchObject({ problem: true, repairedBy: 'memory', text: ['Ön izle'] })
+    expect(verdict!.findings.find((f) => f.rule === 'repaired')?.message).toMatch(/^locale rule: .*Ön izle/)
+  })
+
   it('repairs an entry left in English without asking the model', async () => {
     const adjudicate = vi.fn(async (batch: { id: number; key: string }[]) => ok(batch))
     const verdicts = await auditEntries({
