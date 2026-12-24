@@ -135,7 +135,7 @@ export function createDraftChecker(opts: DraftCheckerOptions): DraftChecker {
       return { drafts: fixed.forms, checks: automatedChecks(findings(unit, fixed.forms)) }
     },
     terms(unit) {
-      return glossaryMatches(unit.msgid, ctx)
+      return glossaryMatches(unit.msgid, ctx, unit.msgidPlural)
     },
     glossary(unit, forms) {
       return runRules(asEntry(unit, forms), glossaryCtx)

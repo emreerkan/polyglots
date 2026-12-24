@@ -17,6 +17,7 @@ Entries say what changed. For why and how, read the commit.
 - `review` applies the locale's fix patterns to a memory wording it writes over an untranslated entry.
 - The glossary check and the glossary terms given to the AI no longer include terms found only in a placeholder or `<code>`, such as "name" in `{{customer_name}}`.
 - A plural glossary row, such as "Likes", no longer applies to a source with only the singular when that has its own row, and a plural source accepts the singular row's wording.
+- The HTML, punctuation, line break, glossary, title case and other text checks read every plural form, not only the first, and compare each with the source for its number.
 
 ## [1.13.0] - 2026-12-24
 

@@ -1351,3 +1351,64 @@ describe('rules measured against approved work', () => {
     })
   })
 })
+
+/**
+ * A plural entry has a source per number and a form per number, and most rules
+ * read the first form against the singular only.
+ */
+describe('rules over every plural form', () => {
+  const TR = 'nplurals=2; plural=(n > 1);'
+  const RU = 'nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);'
+  const found = (forms: string[], msgid: string, msgidPlural: string, header: string | undefined = TR, glossary = GLOSSARY) => {
+    const e = entry(msgid, forms, { msgidPlural })
+    const distribution = pluralDistribution(header, forms.length)
+    const ctx = buildRuleContext({
+      locale: 'tr',
+      glossary,
+      nplurals: forms.length,
+      entries: [e],
+      ...(distribution ? { pluralDistribution: distribution } : {}),
+    })
+    return runRules(e, ctx)
+  }
+
+  it('checks the tags of a later form', () => {
+    const [finding] = found(['<b>%d</b> dosya', '%d dosya'], '<b>%d</b> file', '<b>%d</b> files')
+    expect(finding).toEqual({ rule: 'html', severity: 'error', message: 'HTML tags differ from the source: <b> (msgstr[1])' })
+  })
+
+  it('checks a later form against the plural source', () => {
+    expect(found(['Bir dosya:', '%d dosya.'], 'One file:', '%d files.')).toEqual([])
+    expect(found(['Bir dosya:', '%d dosya'], 'One file:', '%d files.').map((f) => f.rule)).toEqual(['punctuation'])
+  })
+
+  // Turkish shows the first form for 0 too, and Russian for 21, so it may be
+  // written after either source.
+  it('takes either source for the form that serves one', () => {
+    expect(found(['%d dosya.', '%d dosya.'], '%d file', '%d files.')).toEqual([])
+    expect(found(['%d a.', '%d b.', '%d c.'], '%d file', '%d files.', RU)).toEqual([])
+  })
+
+  it('names a fault every form has once', () => {
+    expect(found(['%d dosya', '%d dosya'], '<b>%d</b> file', '<b>%d</b> files').map((f) => f.message)).toEqual([
+      'HTML tags differ from the source: <b>',
+    ])
+  })
+
+  it('checks glossary terms in a later form', () => {
+    expect(found(['%d kitap', '%d eser'], '%d book', '%d books').map((f) => f.message)).toEqual(['glossary term not used: "book" -> "kitap"'])
+    expect(found(['%d kitap', '%d kitap'], '%d book', '%d books')).toEqual([])
+  })
+
+  it('reports a later form left in English', () => {
+    expect(found(['%d dosya', '%d files'], '%d file', '%d files').map((f) => f.rule)).toEqual(['untranslated'])
+  })
+
+  // The repair gives a form one source's edges, so the rule may not then ask
+  // for the other's.
+  it('accepts the edges of either source on every form', () => {
+    expect(found(['%d dosya', '%d dosya '], '%d file', '%d files ')).toEqual([])
+    expect(found(['%d dosya', '%d dosya'], '%d file', '%d files ')).toEqual([])
+    expect(found(['%d dosya', ' %d dosya'], '%d file', '%d files ').map((f) => f.rule)).toEqual(['whitespace'])
+  })
+})

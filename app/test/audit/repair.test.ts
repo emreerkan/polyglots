@@ -136,6 +136,13 @@ describe('judgeFix', () => {
  * for the model.
  */
 describe('repairMechanically and escaping', () => {
+  it('leaves a form that follows the plural source as it is', () => {
+    const plural = { ...entry('%d file', ['%d dosya', '"%d" dosya ']), msgidPlural: '"%d" files ' }
+    expect(repairMechanically(plural)).toBeUndefined()
+    const escaped = { ...entry('%d file', ['%d dosya', '%d \\" dosya']), msgidPlural: '%d \\" files' }
+    expect(repairMechanically(escaped)).toBeUndefined()
+  })
+
   const entry = (msgid: string, msgstr: string[]) => ({
     key: msgid, msgid, msgstr, comments: [], references: [], fuzzy: false,
   })

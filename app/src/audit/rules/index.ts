@@ -431,12 +431,13 @@ const pluralCount: Rule = (entry, ctx) => {
   ]
 }
 
+// Any form may have the edges of either source. repairMechanically gives them
+// all one source's, and asking for the other's afterwards would be an error
+// nobody can clear.
 const whitespace: Rule = (entry) => {
-  const text = entry.msgstr.find(Boolean)
-  if (!text) return []
-  const lead = (v: string) => /^\s*/.exec(v)![0]
-  const trail = (v: string) => /\s*$/.exec(v)![0]
-  if (lead(entry.msgid) === lead(text) && trail(entry.msgid) === trail(text)) return []
+  const edges = (v: string) => `${/^\s*/.exec(v)![0]}\0${/\s*$/.exec(v)![0]}`
+  const expected = [entry.msgid, ...(entry.msgidPlural === undefined ? [] : [entry.msgidPlural])].map(edges)
+  if (entry.msgstr.filter(Boolean).every((text) => expected.includes(edges(text)))) return []
   return [
     {
       rule: 'whitespace',
@@ -447,8 +448,8 @@ const whitespace: Rule = (entry) => {
 }
 
 const untranslated: Rule = (entry) => {
-  const text = entry.msgstr.find(Boolean)
-  if (!text || text !== entry.msgid) return []
+  const text = entry.msgstr.find((form) => form !== '' && (form === entry.msgid || form === entry.msgidPlural))
+  if (!text) return []
   // Keeping an address is often right, but some sites have a page per language,
   // and only a person can tell. So it is still reported, with what to look for:
   // "identical to the source" reads as a mistake and names nothing to check.
@@ -472,12 +473,13 @@ const untranslated: Rule = (entry) => {
  */
 const escaped = (value: string): number => (value.match(/\\"/g) ?? []).length
 
+// Either source's count will do for any form, as with the edges above.
 const escaping: Rule = (entry) => {
-  const text = entry.msgstr.find(Boolean)
-  if (!text) return []
   const source = escaped(entry.msgid)
-  const target = escaped(text)
-  if (source === target) return []
+  const expected = [source, ...(entry.msgidPlural === undefined ? [] : [escaped(entry.msgidPlural)])]
+  const wrong = entry.msgstr.find((form) => form !== '' && !expected.includes(escaped(form)))
+  if (wrong === undefined) return []
+  const target = escaped(wrong)
   return [
     {
       rule: 'escaping',
@@ -1306,22 +1308,69 @@ const nameOrder: Rule = (entry, ctx) => {
   return message === undefined ? [] : [{ rule: 'name-order', severity: 'suspect', message }]
 }
 
+// Rules whose message is a list repair.ts reads item by item, where a note on
+// the end would become part of the last item.
+const LISTED_IN_MESSAGE = new Set(['glossary', 'apostrophe', 'title-case'])
+
+/**
+ * Runs a rule that compares one text with one source over every plural form.
+ *
+ * Read the first form against the singular alone, a tag lost from msgstr[1] or
+ * a wrong term in it was never seen. The catalogue's formula says which source a
+ * form answers to, as translate.wordpress.org reads it: the form that serves 1
+ * the singular, the others the plural.
+ *
+ * The form for 1 may follow the plural instead, because it seldom serves 1
+ * alone: Turkish shows it for 0 and Russian for 21. It is held to the source it
+ * comes closer to. Without a formula the first form is the one for 1.
+ */
+const perForm = (rule: Rule): Rule => (entry, ctx) => {
+  const plural = entry.msgidPlural
+  if (plural === undefined) return rule(entry, ctx)
+  const { msgidPlural: _, ...single } = entry
+  const formForOne = ctx.pluralDistribution?.formForOne ?? 0
+  const filled = entry.msgstr.flatMap((text, form) => (text ? [{ text, form }] : []))
+  const forms = filled.map(({ text, form }) => {
+    const against = (msgid: string) => rule({ ...single, msgid, msgstr: [text] }, ctx)
+    const findings = against(plural)
+    if (form !== formForOne || findings.length === 0) return { form, findings }
+    const singular = against(entry.msgid)
+    return { form, findings: singular.length <= findings.length ? singular : findings }
+  })
+  const merged = new Map<string, { finding: Finding; forms: number[] }>()
+  for (const { form, findings } of forms) {
+    for (const finding of findings) {
+      const key = `${finding.rule}\0${finding.message}`
+      const seen = merged.get(key) ?? { finding, forms: [] }
+      seen.forms.push(form)
+      merged.set(key, seen)
+    }
+  }
+  // Named only when some forms are right, and never on a skipped locale rule,
+  // which is no fault of a form.
+  return [...merged.values()].map(({ finding, forms: at }) =>
+    at.length === filled.length || LISTED_IN_MESSAGE.has(finding.rule) || finding.rule === CUSTOM_RULE
+      ? finding
+      : { ...finding, message: `${finding.message} (${at.map((form) => `msgstr[${form}]`).join(', ')})` },
+  )
+}
+
 const RULES: Array<{ name: string; run: Rule }> = [
   { name: 'placeholder', run: placeholder },
-  { name: 'html', run: html },
+  { name: 'html', run: perForm(html) },
   { name: 'plural-count', run: pluralCount },
   { name: 'whitespace', run: whitespace },
   { name: 'invisible', run: (entry, ctx) => invisibleFindings(entry.msgid, entry.msgstr, ctx.locale, entry.msgidPlural) },
   { name: 'untranslated', run: untranslated },
   { name: 'escaping', run: escaping },
-  { name: 'punctuation', run: punctuation },
-  { name: 'punctuation', run: sentenceEnd },
-  { name: 'line-breaks', run: lineBreaks },
-  { name: 'ampersand', run: ampersand },
-  { name: 'number-format', run: numberFormat },
-  { name: 'title-case', run: titleCase },
-  { name: 'glossary', run: glossary },
-  { name: 'apostrophe', run: apostrophe },
+  { name: 'punctuation', run: perForm(punctuation) },
+  { name: 'punctuation', run: perForm(sentenceEnd) },
+  { name: 'line-breaks', run: perForm(lineBreaks) },
+  { name: 'ampersand', run: perForm(ampersand) },
+  { name: 'number-format', run: perForm(numberFormat) },
+  { name: 'title-case', run: perForm(titleCase) },
+  { name: 'glossary', run: perForm(glossary) },
+  { name: 'apostrophe', run: perForm(apostrophe) },
   { name: 'inconsistent', run: inconsistent },
   { name: 'tm-conflict', run: tmConflict },
   { name: 'date-format', run: dateFormat },

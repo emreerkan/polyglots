@@ -34,8 +34,12 @@ function edges(value: string): { lead: string; trail: string; body: string } {
 // Only the direction that can be computed: a backslash the source does not have
 // is dropped, while a translation that lost an escape the source carries is left
 // for the model, since nothing here knows where the backslash belonged.
+//
+// A form of a plural entry may follow msgid_plural instead, whose edges and
+// escapes can differ, so one that already does is left alone.
 export function repairMechanically(entry: AuditEntry): string[] | undefined {
   const source = edges(entry.msgid)
+  const plural = entry.msgidPlural === undefined ? undefined : edges(entry.msgidPlural)
   let changed = false
 
   const repaired = entry.msgstr.map((form) => {
@@ -44,10 +48,11 @@ export function repairMechanically(entry: AuditEntry): string[] | undefined {
     // blank the entry.
     if (form.trim() === '') return form
     const target = edges(form)
-    const body = matchSourceEscaping(entry.msgid, target.body)
-    if (target.lead === source.lead && target.trail === source.trail && body === target.body) return form
+    const body = matchSourceEscaping(`${entry.msgid}${entry.msgidPlural ?? ''}`, target.body)
+    const { lead, trail } = plural && target.lead === plural.lead && target.trail === plural.trail ? plural : source
+    if (target.lead === lead && target.trail === trail && body === target.body) return form
     changed = true
-    return `${source.lead}${body}${source.trail}`
+    return `${lead}${body}${trail}`
   })
 
   return changed ? repaired : undefined

@@ -318,7 +318,7 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
     // A setting the code reads takes no glossary term or memory wording: the
     // translator comment decides its value, and "kapalı" for "off" is exactly
     // the mistake a glossary match would invite.
-    const terms = control ? [] : glossaryFor(entry.msgid, ctx)
+    const terms = control ? [] : glossaryFor(entry.msgid, ctx, entry.msgidPlural)
     const memory = control ? undefined : opts.tm?.get(key)
     candidates.push({
       id: 0,
