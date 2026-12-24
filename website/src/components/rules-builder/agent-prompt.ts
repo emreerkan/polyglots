@@ -41,7 +41,7 @@ export function agentPrompt({ wp, language, templateUrl, builderUrl }: AgentProm
     '3. Write the file.',
     '',
     'Rules for the file:',
-    '- The first line is `schema: 2`, or `schema: 3` when the file uses `dateTime` or `names`, or names `date-format` or `name-order` in `rules`. Schema 3 needs polyglots 1.2 or later.',
+    '- The first line is `schema: 2`, or `schema: 3` when the file uses `dateTime` or `names`, or names `date-format` or `name-order` in `rules`, or `schema: 4` when it uses `glossaryForms`. Schema 3 needs polyglots 1.2 or later, and schema 4 needs 1.13 or later.',
     `- Use only these top-level keys: ${code(keys)}.`,
     `- \`rules.enable\` and \`rules.disable\` take only these names: ${code(BUILT_IN_RULES)}. On by default: ${code(UNIVERSAL_RULES)}. Off unless enabled: ${code(optIn)}.`,
     `- \`guidance\` is at most ${n(GUIDANCE_LIMIT)} characters, \`capitalization\` at most ${n(CAPITALIZATION_LIMIT)}, and each of \`register.audit\` and \`register.translate\` at most ${n(REGISTER_LIMIT)}.`,
@@ -53,6 +53,7 @@ export function agentPrompt({ wp, language, templateUrl, builderUrl }: AgentProm
     '- Use `sentenceEnd` only for a script whose sentences do not end with a full stop.',
     "- `dateTime` has `clock` (`24h` or `12h`), `order` (`dmy`, `mdy` or `ymd`) and `formats`, which maps a common English PHP date format to the locale's, such as `'F j, Y': 'j F Y'`. Each suggested format must keep every part of the date and agree with `clock` and `order`.",
     '- `names` has one key, `order`: `given-first` or `family-first`, which name the language writes first. Leave it out unless I say.',
+    '- `glossaryForms` maps a translation, exactly as our glossary has it, to a list of its other forms that count as using it, such as the imperative of a verb: `onaylamak: [onayla]`. Each form is found at the start of a word, whatever follows it, and has at least 3 letters. Use it only for terms I name.',
     '',
     `Answer with the whole file in one yaml code block, and nothing after it. I will paste it into the rules builder at ${builderUrl}, which checks it, and save it as ${file}.`,
   ].join('\n');

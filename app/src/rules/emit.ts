@@ -29,6 +29,12 @@ export interface BuilderPattern {
   note: string
 }
 
+export interface BuilderGlossaryForms {
+  // The translation as the glossary has it.
+  wording: string
+  forms: string[]
+}
+
 export interface BuilderState {
   // The WordPress code, as in tr_TR; empty before one is picked.
   locale: string
@@ -45,6 +51,9 @@ export interface BuilderState {
   sentenceEnd: { answers: { text: string; source: string }[]; unmarked: boolean; notEnding: string }
   dateTime: { clock: '' | '12h' | '24h'; order: '' | 'dmy' | 'mdy' | 'ymd'; formats: { source: string; target: string }[] }
   names: { order: '' | 'given-first' | 'family-first' }
+  // Rows rather than the file's object: two rows can hold the same wording,
+  // or none, while someone types.
+  glossaryForms: BuilderGlossaryForms[]
 }
 
 export function emptyBuilderState(locale: string): BuilderState {
@@ -63,6 +72,7 @@ export function emptyBuilderState(locale: string): BuilderState {
     sentenceEnd: { answers: [], unmarked: false, notEnding: '' },
     dateTime: { clock: '', order: '', formats: [] },
     names: { order: '' },
+    glossaryForms: [],
   }
 }
 
@@ -106,6 +116,7 @@ export function stateFromRules(rules: LocaleRules, locale: string): BuilderState
       formats: Object.entries(rules.dateTime?.formats ?? {}).map(([source, target]) => ({ source, target })),
     },
     names: { order: rules.names?.order ?? '' },
+    glossaryForms: Object.entries(rules.glossaryForms ?? {}).map(([wording, forms]) => ({ wording, forms: [...forms] })),
   }
 }
 
@@ -125,6 +136,7 @@ const SECTION_COMMENTS: Record<string, string> = {
   sentenceEnd: ' How a sentence ends in this script, for the punctuation check.',
   dateTime: ' The clock, the date order and the usual date formats, for the date-format check.',
   names: ' Whether a person\'s given name or family name comes first, for the name-order check.',
+  glossaryForms: ' Other forms of a glossary translation that count as using it, found at the start of a word.',
 }
 
 const filled = (s: string) => s.trim() !== ''
@@ -141,12 +153,20 @@ function contents(state: BuilderState): Record<string, unknown> {
     ...(state.dateTime.order === '' ? {} : { order: state.dateTime.order }),
     ...(formats.length === 0 ? {} : { formats: Object.fromEntries(formats.map((f) => [f.source.trim(), f.target.trim()])) }),
   }
+  // Two rows for one wording are joined, since the file can hold it only once.
+  const glossaryForms = new Map<string, string[]>()
+  for (const row of state.glossaryForms) {
+    const wording = row.wording.trim()
+    const forms = list(row.forms)
+    if (wording === '' || forms.length === 0) continue
+    glossaryForms.set(wording, [...new Set([...(glossaryForms.get(wording) ?? []), ...forms])])
+  }
   // The lowest schema the file needs, and never below 2, which every
   // released polyglots reads. Declaring the highest this app knows, as it
   // once did, would have made polyglots 1.1 refuse every file the builder
   // wrote from the day schema 3 existed, whatever was in it.
   const needs3 = Object.keys(dateTime).length > 0 || state.names.order !== '' || [...enable, ...disable].some((name) => SCHEMA_3_RULES.includes(name))
-  const out: Record<string, unknown> = { schema: needs3 ? 3 : 2 }
+  const out: Record<string, unknown> = { schema: glossaryForms.size > 0 ? 4 : needs3 ? 3 : 2 }
   if (enable.length > 0 || disable.length > 0) out.rules = { enable, disable }
   if (state.glossaryStemRatio !== null) out.glossaryStemRatio = state.glossaryStemRatio
   if (state.formality !== '') out.formality = state.formality
@@ -208,6 +228,7 @@ function contents(state: BuilderState): Record<string, unknown> {
   if (Object.keys(sentenceEnd).length > 0) out.sentenceEnd = sentenceEnd
   if (Object.keys(dateTime).length > 0) out.dateTime = dateTime
   if (state.names.order !== '') out.names = { order: state.names.order }
+  if (glossaryForms.size > 0) out.glossaryForms = Object.fromEntries(glossaryForms)
   return out
 }
 
@@ -227,6 +248,11 @@ function style(node: Node | null | undefined, key?: string, insideAnswers = fals
         pair.key.type = 'QUOTE_SINGLE'
         pair.value!.type = 'QUOTE_SINGLE'
       }
+      return
+    }
+    // Keyed by the team's own words, so no name in FLOW_KEYS can match them.
+    if (key === 'glossaryForms') {
+      for (const pair of node.items as Pair<Scalar, Node>[]) if (isSeq(pair.value)) pair.value.flow = true
       return
     }
     for (const pair of node.items as Pair<Scalar, Node>[]) style(pair.value, String(pair.key.value), insideAnswers || key === 'answers')

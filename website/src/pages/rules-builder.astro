@@ -214,7 +214,7 @@ const initialPrompt = agentPrompt({ wp: '', language: '', ...agentUrls });
 
       <section data-step="4" aria-labelledby="rb-s4" hidden>
         <h2 id="rb-s4">Advanced</h2>
-        <p class="help">Patterns and how a sentence ends. Most locales need neither.</p>
+        <p class="help">Patterns, how a sentence ends, and glossary matching. Most locales need none of these.</p>
         <details data-advanced>
           <summary>Show the advanced settings</summary>
           <h3>Patterns</h3>
@@ -256,6 +256,10 @@ const initialPrompt = agentPrompt({ wp: '', language: '', ...agentUrls });
             <input id="rb-ratio" type="number" min="0.05" max="1" step="0.05" placeholder="0.7" data-bind="glossaryStemRatio" />
             <p class="help">Between 0 and 1. Leave it empty for the default, 0.7.</p>
           </div>
+          <p class="label">Other forms of a glossary translation</p>
+          <p class="help"><span>Forms that count as using the glossary, such as a verb’s imperative: <code>onaylamak</code> → <code>onayla</code>. Each is found at the start of a word, whatever follows it, and has at least 3 letters. The file then needs polyglots 1.13 or later.</span></p>
+          <ol class="rows" data-list="glossaryForms"></ol>
+          <button type="button" class="btn" data-add="glossaryForms">Add a glossary translation</button>
         </details>
       </section>
 

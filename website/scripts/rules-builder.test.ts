@@ -313,6 +313,7 @@ test('agent prompt: names the locale, the file, the template and every key the s
   // A file with dateTime or names is refused under schema 2, so an agent
   // told only "schema: 2" would write a file the builder then rejects.
   assert.match(prompt, /`schema: 3` when the file uses `dateTime` or `names`/)
+  assert.match(prompt, /`schema: 4` when it uses `glossaryForms`/)
   assert.match(prompt, /`given-first` or `family-first`/)
   assert.match(prompt, /`24h` or `12h`/)
 })
@@ -327,7 +328,7 @@ test('agent prompt: without a locale it asks the agent to find out which one', a
 test('template: every section of the rules file, for no locale in particular', async () => {
   const { rulesTemplate } = await import('../src/lib/rules-template.js')
   const text = rulesTemplate()
-  for (const key of ['schema: 2', 'rules:', 'glossaryStemRatio', 'properNouns', 'mistakes', 'patterns', 'guidance', 'capitalization', 'register', 'formality', 'sentenceEnd', 'notSource', 'dateTime:', 'names:']) {
+  for (const key of ['schema: 2', 'rules:', 'glossaryStemRatio', 'properNouns', 'mistakes', 'patterns', 'guidance', 'capitalization', 'register', 'formality', 'sentenceEnd', 'notSource', 'dateTime:', 'names:', 'glossaryForms:']) {
     assert.ok(text.includes(key), `template lacks ${key}`)
   }
   assert.match(text, /^# polyglots rules for <wp_code>$/m)
@@ -372,6 +373,32 @@ test('formats: a row is checked as the schema checks it', async () => {
   // Half-typed rows say nothing until both sides are there.
   assert.equal(formatProblem({ source: '', target: '' }, {}), '')
   assert.equal(formatProblem({ source: 'F j, Y', target: '' }, {}), '')
+})
+
+test('glossary forms: a row is checked as the schema checks it', async () => {
+  const { glossaryFormsProblem } = await import('../src/components/rules-builder/match.js')
+  assert.equal(glossaryFormsProblem({ wording: 'onaylamak', forms: ['onayla'] }), '')
+  assert.equal(glossaryFormsProblem({ wording: 'etmek', forms: ['ede', 'et'] }), '"et" is shorter than 3 letters.')
+  // The file leaves such a row out, so it is not wrong yet.
+  assert.equal(glossaryFormsProblem({ wording: '', forms: ['et'] }), '')
+  assert.equal(glossaryFormsProblem({ wording: 'etmek', forms: ['', ' '] }), '')
+})
+
+test('store: glossary forms survive a reload, and work saved before them still opens', () => {
+  const glossaryForms = [{ wording: 'onaylamak', forms: ['onayla'] }]
+  const kept = restoreSaved({ step: 4, state: { locale: 'tr_TR', glossaryForms } })
+  assert.deepEqual(kept.state.glossaryForms, glossaryForms)
+  assert.deepEqual(restoreSaved({ step: 0, state: { glossaryForms: [{ forms: ['x'] }, { wording: 'a', forms: 'b' }] } }).state.glossaryForms, [
+    { wording: 'a', forms: [] },
+  ])
+  assert.deepEqual(restoreSaved({ step: 0, state: { locale: 'tr_TR' } }).state.glossaryForms, [])
+})
+
+test('paste: a file with glossary forms keeps them', async () => {
+  const { stateFromPasted } = await import('../src/components/rules-builder/paste.js')
+  const result = stateFromPasted('schema: 4\nglossaryForms:\n  हटाएँ: [हटा]\n', 'hi_IN')
+  assert.ok('state' in result)
+  assert.deepEqual(parseRulesText(emitRulesYaml(result.state), 'hi_IN.yaml').glossaryForms, { हटाएँ: ['हटा'] })
 })
 
 // ---- Invite links: ?locale=de_DE&ref=invite loads the draft by itself ---------

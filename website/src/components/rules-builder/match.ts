@@ -1,6 +1,6 @@
-import type { PatternLevel } from '../../../../app/src/rules/schema.js';
+import { localeRulesSchema, type PatternLevel } from '../../../../app/src/rules/schema.js';
 import { dateFormatProblems, isDateFormat } from '../../../../app/src/audit/rules/date-format.js';
-import type { BuilderPattern, BuilderState } from '../../../../app/src/rules/emit.js';
+import type { BuilderGlossaryForms, BuilderPattern, BuilderState } from '../../../../app/src/rules/emit.js';
 
 // What the live tester runs for one sample: which mistakes and patterns apply
 // to the sample's source, and the regex work each one needs, mirroring
@@ -131,4 +131,17 @@ export function formatProblem(f: { source: string; target: string }, d: { clock?
   const rules = { ...(d.clock ? { clock: d.clock } : {}), ...(d.order ? { order: d.order } : {}) };
   const problem = dateFormatProblems(source, target, rules)[0];
   return problem ? `The date-format check reports: ${problem.message}` : '';
+}
+
+/**
+ * What a glossary-forms row would be refused for, in the schema's own words:
+ * it measures a form without the marks the glossary check ignores, which a
+ * length test here would not. A row with a side still empty says nothing; the
+ * file leaves such a row out.
+ */
+export function glossaryFormsProblem(row: BuilderGlossaryForms): string {
+  const forms = row.forms.map((f) => f.trim()).filter((f) => f !== '');
+  if (row.wording.trim() === '' || forms.length === 0) return '';
+  const checked = localeRulesSchema.safeParse({ schema: 4, glossaryForms: { [row.wording]: forms } });
+  return checked.success ? '' : `${checked.error.issues[0]!.message}.`;
 }

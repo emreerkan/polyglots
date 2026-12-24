@@ -1,4 +1,4 @@
-import { emitRulesYaml, emptyBuilderState, type BuilderMistake, type BuilderPattern, type BuilderState } from '../../../../app/src/rules/emit.js';
+import { emitRulesYaml, emptyBuilderState, type BuilderGlossaryForms, type BuilderMistake, type BuilderPattern, type BuilderState } from '../../../../app/src/rules/emit.js';
 
 // The builder keeps the person's work in localStorage, so a reload, a closed
 // tab or a failed share never loses it. What comes back is whatever an older
@@ -38,6 +38,11 @@ function pattern(o: Record<string, unknown>): BuilderPattern | undefined {
   };
 }
 
+function glossaryRow(o: Record<string, unknown>): BuilderGlossaryForms | undefined {
+  if (typeof o.wording !== 'string') return undefined;
+  return { wording: o.wording, forms: strings(o.forms) };
+}
+
 function state(raw: unknown): BuilderState {
   const empty = emptyBuilderState('');
   if (!isObject(raw)) return empty;
@@ -70,6 +75,7 @@ function state(raw: unknown): BuilderState {
       formats: rows(dates.formats, (o) => (typeof o.source === 'string' ? { source: o.source, target: str(o.target) } : undefined)),
     },
     names: { order: names.order === 'given-first' || names.order === 'family-first' ? names.order : '' },
+    glossaryForms: rows(raw.glossaryForms, glossaryRow),
   };
 }
 

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { emitRulesYaml, emptyBuilderState, stateFromRules, type BuilderState } from '../../src/rules/emit.js'
 import { parseRulesText } from '../../src/rules/parse.js'
 import { parseLocaleRules } from '../../src/rules/load.js'
+import { localeRulesSchema } from '../../src/rules/schema.js'
+import { parse as parseYaml } from 'yaml'
 
 // The published tr_TR file, copied from polyglots-data (locales/tr_TR/rules.yaml
 // at 2fc967a). Unlike tr_TR.yaml, which is the old pack and nothing else, this
@@ -94,6 +96,68 @@ describe('emitRulesYaml', () => {
   it('keeps the dateTime of the rules it started from', () => {
     const before = parse("schema: 3\ndateTime:\n  clock: 24h\n  formats:\n    'M j': 'j M'\n")
     expect(parse(emitRulesYaml(stateFromRules(before, 'tr_TR')))).toEqual(before)
+  })
+
+  // A key the builder does not hold is lost on "Start from the published
+  // rules", and the file that comes out is valid, so nobody is told. That
+  // happened with glossaryForms, so a key added to the schema fails here
+  // until this file has it and the builder carries it.
+  it('keeps every section the schema has', () => {
+    const every = [
+      'schema: 4',
+      'rules: { enable: [title-case], disable: [untranslated] }',
+      'glossaryStemRatio: 0.6',
+      'properNouns: { always: [Ankara], dateOnly: [Pazartesi] }',
+      'mistakes: [{ wrong: herşey, right: her şey }]',
+      "patterns: [{ find: '\\s{2,}', level: hint, note: One space }]",
+      'guidance: Buttons are verbs.',
+      'capitalization: "- Sentence case.\\n"',
+      'register: { audit: a, translate: b }',
+      'formality: formal',
+      'sentenceEnd: { unmarked: true }',
+      'dateTime: { clock: 24h }',
+      'names: { order: family-first }',
+      'glossaryForms: { onaylamak: [onayla] }',
+    ].join('\n')
+    expect(Object.keys(parseYaml(every)).sort()).toEqual(Object.keys(localeRulesSchema.shape).sort())
+    const before = parse(every)
+    expect(parse(emitRulesYaml(stateFromRules(before, 'tr_TR')))).toEqual(before)
+  })
+
+  it('writes glossary forms as the docs do, under the schema they need', () => {
+    const yaml = emitRulesYaml({
+      ...emptyBuilderState('tr_TR'),
+      glossaryForms: [
+        { wording: 'onaylamak', forms: ['onayla'] },
+        { wording: ' kırpmak ', forms: ['kırp', ' kırpı ', ''] },
+      ],
+    })
+    expect(yaml).toMatch(/^schema: 4$/m)
+    expect(yaml).toContain('glossaryForms:\n  onaylamak: [onayla]\n  kırpmak: [kırp, kırpı]\n')
+  })
+
+  // An object holds a key once, so the first of two rows for one translation
+  // would go missing without a word.
+  it('joins two rows for the same glossary translation', () => {
+    const yaml = emitRulesYaml({
+      ...emptyBuilderState(''),
+      glossaryForms: [
+        { wording: 'kırpmak', forms: ['kırp'] },
+        { wording: 'kırpmak ', forms: ['kırpı', 'kırp'] },
+      ],
+    })
+    expect(parse(yaml).glossaryForms).toEqual({ kırpmak: ['kırp', 'kırpı'] })
+  })
+
+  it('leaves out a glossary row with a side still empty, and the schema it would need', () => {
+    const yaml = emitRulesYaml({
+      ...emptyBuilderState(''),
+      glossaryForms: [
+        { wording: 'onaylamak', forms: [' '] },
+        { wording: ' ', forms: ['onayla'] },
+      ],
+    })
+    expect(parse(yaml)).toEqual({ schema: 2, patterns: [] })
   })
 
   it('writes an empty builder as a valid file that sets nothing', () => {

@@ -60,7 +60,8 @@ The [rules builder](https://ada.tools/polyglots/rules-builder/) writes a
 rules file for you, step by step, without YAML or regular expressions:
 the locale, the built-in checks, formality and register, capitalization,
 guidance and proper nouns, common mistakes, and, behind an advanced
-section, patterns and sentence ends. Every step can be skipped.
+section, patterns, sentence ends and glossary matching. Every step can be
+skipped.
 
 ```
 polyglots rules builder [locale]
@@ -103,8 +104,8 @@ creating it first if needed. The new file spells out what the code already
 does for that locale, commented out, with an example of every section. A file
 that sets nothing changes nothing.
 
-The app's **Locale rules** screen edits every section too, in the rules
-builder's order, and keeps the comments you wrote in the file.
+The app's **Locale rules** screen edits every section but `glossaryForms`,
+in the rules builder's order, and keeps the comments you wrote in the file.
 
 ```yaml
 # The rules format version. polyglots refuses a file newer than it reads.
@@ -275,8 +276,8 @@ Every section is optional.
   different word, such as "Kabul et", is still reported, and the finding names
   the glossary's own form. Where the glossary has several translations in one
   row, separated by a comma or a slash, use the one the form belongs to. The
-  AI prompts do not change. The app's Locale rules screen has no field for
-  this section, and keeps it when it saves the file.
+  AI prompts do not change. The rules builder has fields for this section. The
+  app's Locale rules screen has none, and keeps it when it saves the file.
 
 Check a file after editing it:
 

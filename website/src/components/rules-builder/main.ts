@@ -5,7 +5,7 @@ import type { LocaleRules } from '../../../../app/src/rules/schema.js';
 import { intlTag, localeDisplayName, resolveLocale } from '../../../../app/src/wporg/locales.js';
 import { agentPrompt } from './agent-prompt.js';
 import { debounce } from './debounce.js';
-import { checksFor, compiles, formatProblem, patternProblem, type Check } from './match.js';
+import { checksFor, compiles, formatProblem, glossaryFormsProblem, patternProblem, type Check } from './match.js';
 import { nounPlaceholders } from './placeholders.js';
 import { probeProblem } from './probe.js';
 import { RULE_EXAMPLES } from './rule-copy.js';
@@ -23,7 +23,7 @@ import { PATTERN_BUDGET_MS, RegexRunner } from './tester.js';
 // raw.githubusercontent.com answers with CORS headers; release assets are
 // not reliably CORS-enabled, so the published file is read from main.
 
-type ListName = 'mistakes' | 'patterns' | 'answers' | 'formats';
+type ListName = 'mistakes' | 'patterns' | 'answers' | 'formats' | 'glossaryForms';
 
 const $ = <T extends Element = HTMLElement>(root: ParentNode, selector: string) => root.querySelector<T & Element>(selector)!;
 const $$ = <T extends Element = HTMLElement>(root: ParentNode, selector: string) => [...root.querySelectorAll<T & Element>(selector)];
@@ -251,7 +251,8 @@ export function start(): void {
       const item = list[Number(row.dataset.row)] as unknown as Record<string, unknown> | undefined;
       if (!item) return;
       const field = target.dataset.field;
-      item[field] = target instanceof HTMLInputElement && target.type === 'checkbox' ? target.checked : target.value;
+      if (field === 'forms') item[field] = target.value.split(',').map((f) => f.trim());
+      else item[field] = target instanceof HTMLInputElement && target.type === 'checkbox' ? target.checked : target.value;
       if (field === 'mode' || field === 'level') updatePatternRow(row);
       showRowError(row);
       changed();
@@ -421,6 +422,14 @@ export function start(): void {
         removeButton(`Remove format ${i + 1}`, { 'data-remove': list, 'data-index': String(i) }),
         el('p', { class: 'row-error', 'data-row-error': '', 'aria-live': 'polite' }),
       );
+    } else if (list === 'glossaryForms') {
+      const g = state.glossaryForms[i]!;
+      li.append(
+        field(i, list, 'wording', 'Glossary translation', g.wording),
+        field(i, list, 'forms', 'Forms, comma-separated', g.forms.join(', ')),
+        removeButton(`Remove glossary translation ${i + 1}`, { 'data-remove': list, 'data-index': String(i) }),
+        el('p', { class: 'row-error', 'data-row-error': '', 'aria-live': 'polite' }),
+      );
     } else {
       const a = state.sentenceEnd.answers[i]!;
       li.append(
@@ -450,6 +459,9 @@ export function start(): void {
     } else if (li.dataset.list === 'formats') {
       const f = state.dateTime.formats[i];
       if (f) problem = formatProblem(f, state.dateTime);
+    } else if (li.dataset.list === 'glossaryForms') {
+      const g = state.glossaryForms[i];
+      if (g) problem = glossaryFormsProblem(g);
     }
     out.textContent = problem;
   }
@@ -477,6 +489,7 @@ export function start(): void {
       else if (name === 'patterns') {
         state.patterns.push({ mode: 'text', value: '', level: 'hint', replace: '', ignoreCase: false, whenSource: '', whenNotSource: '', note: '' });
       } else if (name === 'formats') state.dateTime.formats.push({ source: '', target: '' });
+      else if (name === 'glossaryForms') state.glossaryForms.push({ wording: '', forms: [] });
       else state.sentenceEnd.answers.push({ text: '', source: '' });
       drawList(name);
       const rows = $$(lists.get(name)!, 'li');
@@ -747,7 +760,7 @@ export function start(): void {
     drawLists();
     // Open the advanced section when what was loaded uses it, so nothing in
     // the file is hidden from the person who is about to edit it.
-    if (state.patterns.length > 0 || state.sentenceEnd.answers.length > 0 || state.sentenceEnd.unmarked || state.sentenceEnd.notEnding !== '') {
+    if (state.glossaryForms.length > 0 || state.patterns.length > 0 || state.sentenceEnd.answers.length > 0 || state.sentenceEnd.unmarked || state.sentenceEnd.notEnding !== '') {
       $<HTMLDetailsElement>(form, '[data-advanced]').open = true;
     }
     changed();
