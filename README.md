@@ -166,6 +166,29 @@ Thank you to everyone who has improved polyglots:
     [#77](https://github.com/emreerkan/polyglots/pull/77));
   - a Hindi translation of the statistics page
     ([#78](https://github.com/emreerkan/polyglots/pull/78)).
+- [Mayank Majeji](https://github.com/mayankmajeji):
+  - core, meta and app projects in `fetch`, by path or URL, with `wp/dev`
+    bringing all the parts of core
+    ([#98](https://github.com/emreerkan/polyglots/issues/98),
+    [#101](https://github.com/emreerkan/polyglots/pull/101));
+  - `glossaryForms` in the rules file, for other forms of a glossary
+    translation that count as using it, such as a verb's imperative
+    ([#99](https://github.com/emreerkan/polyglots/issues/99),
+    [#102](https://github.com/emreerkan/polyglots/pull/102));
+  - a setting marked "Do not translate", such as a font name, left alone when
+    the memory repairs untranslated strings
+    ([#90](https://github.com/emreerkan/polyglots/issues/90),
+    [#94](https://github.com/emreerkan/polyglots/pull/94));
+  - the glossary check no longer looking for terms inside web addresses
+    ([#91](https://github.com/emreerkan/polyglots/issues/91),
+    [#95](https://github.com/emreerkan/polyglots/pull/95));
+  - a web address kept as it is reported with what to check, and accepted when
+    the memory has the same address approved
+    ([#92](https://github.com/emreerkan/polyglots/issues/92),
+    [#96](https://github.com/emreerkan/polyglots/pull/96));
+  - a message that says which Node.js is needed when it is too old
+    ([#93](https://github.com/emreerkan/polyglots/issues/93),
+    [#97](https://github.com/emreerkan/polyglots/pull/97)).
 
 ## License
 
