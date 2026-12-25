@@ -1,7 +1,7 @@
 import { text } from 'node:stream/consumers'
 import { localReviewBatchSize } from '../review/local.js'
 import { batchAdvice } from '../agent/providers.js'
-import { defaultOutDir, type fetchProjects, type resolveProjects, type Fetched, type Resolution } from '../commands/fetch.js'
+import { fetchOutDir, type fetchProjects, type resolveProjects, type Fetched, type Resolution } from '../commands/fetch.js'
 import { describeChecked, describeDownload, describeResolution, endOfResolution, waitNotice, type ProjectEnd } from '../commands/fetch-report.js'
 import { loadSecrets } from '../config.js'
 import { loadLocaleRules } from '../rules/load.js'
@@ -82,7 +82,7 @@ export async function runFetch(cli: FetchCli, names: string[], flags: FetchFlags
         ? localReviewBatchSize(config.batchSize)
         : config.batchSize
   cli.onReportFacts?.({ batchSize, parallel })
-  const outDir = flags.outDir ?? defaultOutDir()
+  const outDir = flags.outDir ?? fetchOutDir(config)
   const review = status === 'waiting'
 
   // A pasted list arrives on stdin; a terminal on stdin means nobody piped one.

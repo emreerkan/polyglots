@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { ReactElement } from 'react'
 import { render as inkRender, type Instance } from 'ink'
 import { vi } from 'vitest'
-import { loadConfig, saveConfig, loadSecrets, saveSecret } from '../../src/config.js'
+import { loadConfig, saveConfig, unsetConfig, loadSecrets, saveSecret } from '../../src/config.js'
 import type { Fetched, Ready, Resolution } from '../../src/commands/fetch.js'
 import type { SplitOptions } from '../../src/commands/split.js'
 import type { StatsOptions } from '../../src/commands/stats.js'
@@ -404,6 +404,7 @@ export function fakeCommands(overrides: Partial<TuiCommands> = {}): TuiCommands 
     ),
     loadConfig,
     saveConfig,
+    unsetConfig,
     loadSecrets,
     saveSecret,
     ...memoryTuiState(),

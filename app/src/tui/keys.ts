@@ -149,8 +149,9 @@ export const KEYS = {
   },
   interface: {
     move: { keys: '↑↓', does: 'move', match: vertical },
-    toggle: { keys: 'space  enter', does: 'toggle, or the next size', match: any(enter, space) },
+    toggle: { keys: 'space  enter', does: 'toggle, the next size, or choose a folder', match: any(enter, space) },
     change: { keys: '←→', does: 'change the batch size', match: horizontal },
+    unset: { keys: 'backspace', does: 'save fetched files where polyglots runs again', match: erase },
   },
   replyTemplates: {
     move: { keys: '↑↓', does: 'choose a template', match: vertical },
@@ -620,7 +621,7 @@ export const SCREENS: Record<ScreenId, ScreenKeys> = {
   'local-models': { shown: [KEYS.localModels.recheck, KEYS.localModels.choose], more: [KEYS.localModels.move] },
   'configure-keys': { shown: [fields.saveKey], more: [finished.close] },
   setup: { shown: [KEYS.wizard.choose, KEYS.wizard.skip], more: [KEYS.wizard.move, KEYS.localeSearch.move] },
-  interface: { shown: [KEYS.interface.move, KEYS.interface.toggle, KEYS.interface.change] },
+  interface: { shown: [KEYS.interface.move, KEYS.interface.toggle, KEYS.interface.change], more: [KEYS.interface.unset, picker.sort] },
   'usage-stats': { shown: [KEYS.usageStats.toggle, KEYS.usageStats.move, KEYS.usageStats.reset] },
 }
 

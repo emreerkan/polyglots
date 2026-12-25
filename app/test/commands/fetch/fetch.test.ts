@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { defaultOutDir, fetchProjects, resolveProjects } from '../../../src/commands/fetch.js'
+import { fetchOutDir, fetchProjects, resolveProjects } from '../../../src/commands/fetch.js'
 import { describeChecked } from '../../../src/commands/fetch-report.js'
 import type { HttpGet } from '../../../src/wporg/http.js'
 import { exportUrl, localePageUrl, parseProjectLines, projectApiUrl } from '../../../src/wporg/projects.js'
@@ -420,8 +420,18 @@ describe('fetchProjects', () => {
     expect(results.map((r) => r.state)).toEqual(['failed', 'fetched'])
   })
 
-  it('defaults to the Downloads folder the rest of the workflow uses', () => {
-    expect(defaultOutDir()).toMatch(/Downloads[/\\]polyglots$/)
+  // It was ~/Downloads/polyglots for everyone, a folder one person works in.
+  it('saves in the folder polyglots runs in, unless the config names another', () => {
+    expect(fetchOutDir({}, '/work/here')).toBe('/work/here')
+    expect(fetchOutDir({})).toBe(process.cwd())
+    expect(fetchOutDir({ fetchDir: resolve('/exports') }, '/work/here')).toBe(resolve('/exports'))
+  })
+
+  // config set stores a full path, but config.json can be edited by hand.
+  it('reads ~ and an empty value in a config edited by hand', () => {
+    expect(fetchOutDir({ fetchDir: '~/exports' }, '/work/here')).toBe(join(homedir(), 'exports'))
+    expect(fetchOutDir({ fetchDir: '~' }, '/work/here')).toBe(homedir())
+    expect(fetchOutDir({ fetchDir: '  ' }, '/work/here')).toBe('/work/here')
   })
 })
 

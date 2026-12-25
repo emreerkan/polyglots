@@ -52,7 +52,7 @@ function mount(overrides: Partial<TuiCommands> = {}, onBack: () => void = () => 
   const commands = fakeCommands({ resolveProjects, fetchProjects, ...overrides })
   const view = render(
     <CommandsProvider value={commands}>
-      <Fetch onBack={onBack} />
+      <Fetch cwd="/work/here" onBack={onBack} />
     </CommandsProvider>,
   )
   return { ...view, commands }
@@ -127,6 +127,37 @@ describe('Fetch list', () => {
     view.stdin.write(keys.enter)
     await tick(20)
     expect(view.lastFrame()).not.toMatch(/What to get/)
+  })
+})
+
+describe('Fetch folder', () => {
+  async function savedTo() {
+    const asked = vi.fn(fetchProjects)
+    const view = mount({ fetchProjects: asked })
+    await enterList(view, ['koji'])
+    await chooseAndResolve(view, 'waiting')
+    await toOptions(view)
+    const options = flat(view.lastFrame())
+    // Enter on each of the four options moves on; on the fifth it starts.
+    for (let i = 0; i < 5; i++) {
+      view.stdin.write(keys.enter)
+      await tick()
+    }
+    await waitFor(() => asked.mock.calls.length > 0)
+    return { options, outDir: asked.mock.calls[0]![1].outDir }
+  }
+
+  it('saves in the folder the app runs in, and says so first', async () => {
+    const { options, outDir } = await savedTo()
+    expect(options).toContain('Saves to /work/here')
+    expect(outDir).toBe('/work/here')
+  })
+
+  it('saves in the folder from the config once one is set', async () => {
+    saveConfig({ fetchDir: '/exports' })
+    const { options, outDir } = await savedTo()
+    expect(options).toContain('Saves to /exports')
+    expect(outDir).toBe('/exports')
   })
 })
 

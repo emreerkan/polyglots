@@ -282,6 +282,9 @@ export interface PolyglotsConfig {
   // since there is no default model an arbitrary server can be assumed to hold.
   openaiCompatible: LocalServerSettings
   batchSize: number
+  // Absent means the folder polyglots runs in. Where fetch saves its exports
+  // when --out-dir is not given (fetchOutDir in src/commands/fetch.ts).
+  fetchDir?: string
   consistencyTtlDays: number
   // Where config add-name used to keep names, per locale. They now live in
   // each locale's rules file; this is read only to move them there

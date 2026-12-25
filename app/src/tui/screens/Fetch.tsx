@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Box, Text } from 'ink'
 import { providerLabel } from '../local.js'
-import { defaultOutDir, projectInput, type Ready, type Resolution } from '../../commands/fetch.js'
+import { fetchOutDir, projectInput, type Ready, type Resolution } from '../../commands/fetch.js'
 import { describeResolution, endOfResolution, waitNotice, type ProjectEnd } from '../../commands/fetch-report.js'
 import type { Locale } from '../../types.js'
 import { parseProjectLines, type FetchStatus } from '../../wporg/projects.js'
@@ -17,6 +17,8 @@ import { useTypingWhile } from '../input.js'
 import { useFooterStage } from '../footer-stage.js'
 
 export interface FetchProps {
+  // The folder the app runs in, where the exports go unless fetchDir is set.
+  cwd: string
   // Opens setup at the locale step; see NeedsLocale.
   onSetup?: () => void
   onBack: () => void
@@ -55,9 +57,10 @@ export function Fetch(props: FetchProps) {
   return <FetchInLocale {...props} locale={locale} />
 }
 
-function FetchInLocale({ onBack, locale }: FetchProps & { locale: Locale }) {
+function FetchInLocale({ cwd, onBack, locale }: FetchProps & { locale: Locale }) {
   const commands = useCommands()
   const { config, error: configError } = useConfig()
+  const outDir = fetchOutDir(config, cwd)
   const [stage, setStage] = useState<Stage>('list')
   const [lines, setLines] = useState<string[]>([])
   const [current, setCurrent] = useState('')
@@ -134,7 +137,7 @@ function FetchInLocale({ onBack, locale }: FetchProps & { locale: Locale }) {
     const fetched = await commands.fetchProjects(ready, {
       locale,
       status,
-      outDir: defaultOutDir(),
+      outDir,
       signal: controller.signal,
       onWait: (ms) => onWait(waitNotice(ms)),
       onProgress: (e) => setDownloads((rows) => downloadRows(rows, e)),
@@ -294,10 +297,10 @@ function FetchInLocale({ onBack, locale }: FetchProps & { locale: Locale }) {
           noun={{ one: 'project', many: 'projects' }}
           inputs={resolutions.map((r) => r.input)}
           prepare={prepare}
-          preparing={<Downloads rows={downloads} onStop={stopAndLeave} />}
+          preparing={<Downloads rows={downloads} outDir={outDir} onStop={stopAndLeave} />}
           preparingKeys
           locale={{ fixed: locale }}
-          after={`Saves to ${defaultOutDir()}`}
+          after={`Saves to ${outDir}`}
           onLeave={onBack}
           leaveHint="esc back to menu"
           onBack={onBack}
@@ -310,7 +313,7 @@ function FetchInLocale({ onBack, locale }: FetchProps & { locale: Locale }) {
 
 // The downloads, while BatchRun prepares the run. It binds its own q and
 // escape (preparingKeys), so leaving asks first here as it does on the check.
-function Downloads({ rows, onStop }: { rows: ProgressRow[]; onStop: () => void }) {
+function Downloads({ rows, outDir, onStop }: { rows: ProgressRow[]; outDir: string; onStop: () => void }) {
   const [confirming, setConfirming] = useState(false)
   useKeys({
     fetchAbort: {
@@ -324,7 +327,7 @@ function Downloads({ rows, onStop }: { rows: ProgressRow[]; onStop: () => void }
       <ProjectProgress title="Downloading exports" rows={rows} working="downloading..." />
       {confirming ? (
         <>
-          <Text color="yellow">Stop the downloads and go back to the menu? Exports already saved stay in {defaultOutDir()}.</Text>
+          <Text color="yellow">Stop the downloads and go back to the menu? Exports already saved stay in {outDir}.</Text>
           <Hint>y stop · n keep going</Hint>
         </>
       ) : (

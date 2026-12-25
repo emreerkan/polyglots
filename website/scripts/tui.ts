@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { App } from '../../app/src/tui/App.js'
 import type { TuiCommands } from '../../app/src/tui/commands.js'
-import { loadConfig, saveConfig } from '../../app/src/config.js'
+import { loadConfig, saveConfig, unsetConfig } from '../../app/src/config.js'
 import { DEFAULT_TUI_STATE, parseTuiState, type TuiState } from '../../app/src/tui/state.js'
 import { ansiToHtml, ansiToText } from './ansi.js'
 import type { TuiClock, TuiDriver, TuiScenario } from './tui-demos.js'
@@ -66,6 +66,7 @@ const COMMANDS = {
   fetchProjects: true,
   loadConfig: true,
   saveConfig: true,
+  unsetConfig: true,
   loadSecrets: true,
   saveSecret: true,
   discoverAgents: true,
@@ -171,8 +172,8 @@ const START = Date.UTC(2026, 8, 14, 9, 30)
 
 export async function recordTui(scenario: TuiScenario): Promise<TuiDemo> {
   // The folder the app is started in, which the file picker names on its
-  // "Browsing" line. Shown on the page as ~/Downloads/polyglots, where fetch
-  // saves, rather than as the temporary path of whatever machine ran the
+  // "Browsing" line. Shown on the page as ~/Downloads/polyglots rather
+  // than as the temporary path of whatever machine ran the
   // build. The swap happens on the drawn screen, after Ink has laid it out,
   // so the real path has to be no longer than the line: under /tmp it is,
   // where the snapshot's sandbox under macOS's per-user temporary folder
@@ -286,6 +287,7 @@ async function recordIn(scenario: TuiScenario, root: string): Promise<TuiDemo> {
     ...refuseUnfaked(scenario.name),
     loadConfig,
     saveConfig,
+    unsetConfig,
     loadSecrets: () => ({}),
     ...memoryState(scenario.tuiState ?? DEFAULT_TUI_STATE),
     ...scenario.commands(clock, drive),

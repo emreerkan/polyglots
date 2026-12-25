@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import React from 'react'
 import { App } from '../../src/tui/App.js'
 import { loadConfig, saveConfig } from '../../src/config.js'
@@ -140,5 +143,52 @@ describe('App settings: default batch size', () => {
     stdin.write(keys.right)
     await tick()
     expect(loadConfig().batchSize).toBe(25)
+  })
+})
+
+describe('App settings: folder for fetched files', () => {
+  async function open() {
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'polyglots-cwd-')))
+    mkdirSync(join(cwd, 'exports'))
+    const state = memoryTuiState({ ...DEFAULT_TUI_STATE, wizard: { ...DEFAULT_TUI_STATE.wizard, dismissed: true } })
+    const view = render(<App cwd={cwd} commands={fakeCommands({ ...state })} />, { columns: 200, rows: 50 })
+    await waitForText(() => flat(view.lastFrame()), 'Translate a .po file')
+    view.stdin.write('c')
+    await waitForText(() => flat(view.lastFrame()), 'App settings')
+    view.stdin.write('s')
+    await waitForText(() => flat(view.lastFrame()), 'Folder for fetched files')
+    for (let i = 0; i < 3; i++) view.stdin.write(keys.down)
+    await tick()
+    return { ...view, cwd }
+  }
+
+  it('is the folder the app runs in until one is chosen, and backspace goes back to it', async () => {
+    const { stdin, lastFrame, cwd } = await open()
+    expect(flat(lastFrame())).toContain('Folder for fetched files: the folder polyglots runs in')
+    stdin.write(keys.enter)
+    await waitForText(() => flat(lastFrame()), 'use this folder')
+    expect(flat(lastFrame())).toContain(`Browsing ${cwd}`)
+    // Past "use this folder" and "..", into exports, and then that folder.
+    stdin.write(keys.down)
+    await tick()
+    stdin.write(keys.down)
+    await tick()
+    stdin.write(keys.enter)
+    await waitForText(() => flat(lastFrame()), `Browsing ${join(cwd, 'exports')}`)
+    stdin.write(keys.enter)
+    await waitForText(() => flat(lastFrame()), `Folder for fetched files: ${join(cwd, 'exports')}`)
+    expect(loadConfig().fetchDir).toBe(join(cwd, 'exports'))
+    stdin.write('\u007f')
+    await waitForText(() => flat(lastFrame()), 'Folder for fetched files: the folder polyglots runs in')
+    expect(loadConfig().fetchDir).toBeUndefined()
+  })
+
+  it('leaves the picker with escape, changing nothing and staying on the screen', async () => {
+    const { stdin, lastFrame } = await open()
+    stdin.write(keys.enter)
+    await waitForText(() => flat(lastFrame()), 'use this folder')
+    stdin.write(keys.esc)
+    await waitForText(() => flat(lastFrame()), 'Default batch size')
+    expect(loadConfig().fetchDir).toBeUndefined()
   })
 })

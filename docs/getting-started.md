@@ -149,8 +149,9 @@ and app projects go by their path: `wp/dev`, `wp/dev/admin`, `meta/forums`,
 `apps/ios/dev`. A core release such as `wp/dev` brings all its parts that have
 strings to get: Administration, Network Admin, and Continents & Cities, each as
 a file of its own. Any other path, `wp/dev/admin` included, fetches that project
-only. A list can also be piped in, one per line. The files land in `~/Downloads/polyglots` unless you pass
-`--out-dir`.
+only. A list can also be piped in, one per line. The files land in the folder you run it from. Pass
+`--out-dir` for another folder once, or set one for every fetch with
+`polyglots config set fetchDir ~/translations`.
 
 A plugin brings its readme too, as a file of its own, when the readme has
 strings to get: the readme is part of what a contributor submits, and it is

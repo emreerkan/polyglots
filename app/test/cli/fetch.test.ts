@@ -304,6 +304,16 @@ describe('fetch', () => {
     expect(r.stdout).toContain('in <a href="">plugin</a> and another')
   })
 
+  it('saves in the current folder, then in fetchDir once set, and --out-dir wins', async () => {
+    const wporg = fakeWporg()
+    const deps = { ...wporg, reviewFile: async (opts: ReviewOptions) => reviewSummary(opts.file) }
+    await run(['fetch', 'koji', '--get', 'waiting'], deps)
+    await writeFile(join(home, 'config', 'config.json'), JSON.stringify({ defaultLocale: 'tr', fetchDir: join(home, 'exports') }))
+    await run(['fetch', 'koji', '--get', 'waiting'], deps)
+    await run(['fetch', 'koji', '--get', 'waiting', '--out-dir', home], deps)
+    expect(wporg.fetchOpts.map((o) => o.outDir)).toEqual([process.cwd(), join(home, 'exports'), home])
+  })
+
   it('passes --force through to the download for translate', async () => {
     const wporg = fakeWporg()
     await run(['fetch', 'koji', '--get', 'untranslated', '--out-dir', home, '--force'], {

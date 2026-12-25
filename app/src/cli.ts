@@ -11,7 +11,7 @@ import { editGlossary, editorReadyLine } from './commands/glossary-edit.js'
 import { exportGlossary } from './commands/glossary-export.js'
 import { importedLine, importGlossaryCsv } from './commands/glossary-import.js'
 import { exportTm, type TmExportFormat } from './commands/tm-export.js'
-import { fetchProjects, resolveProjects } from './commands/fetch.js'
+import { fetchOutDir, fetchProjects, fullPath, resolveProjects } from './commands/fetch.js'
 import { runFetch, type FetchFlags } from './cli/fetch.js'
 import { runLint, type LintFlags } from './cli/lint.js'
 import { CONFIG_FILE } from './lint/config.js'
@@ -789,8 +789,9 @@ function resolveBatchSize(config: PolyglotsConfig, flag: string | undefined): nu
 // updateCheck too: absent means on, so it is not written into every config.
 // debug likewise, absent meaning off, and problemReports, absent meaning ask.
 // autoSyncGlossary, absent meaning off, is the app's alone, but kept here so
-// it is set and listed the way every other on/off key is.
-const CONFIG_KEYS = ['defaultLocale', ...Object.keys(DEFAULT_CONFIG), 'usageStats', 'updateCheck', 'debug', 'problemReports', 'autoSyncGlossary'] as Array<
+// it is set and listed the way every other on/off key is. fetchDir, absent
+// meaning the current folder.
+const CONFIG_KEYS = ['defaultLocale', ...Object.keys(DEFAULT_CONFIG), 'usageStats', 'updateCheck', 'debug', 'problemReports', 'autoSyncGlossary', 'fetchDir'] as Array<
   keyof PolyglotsConfig
 >
 // The parts of the two local server settings, settable on their own. Dotted
@@ -903,6 +904,10 @@ function coerceConfigValue(key: keyof PolyglotsConfig, raw: string): PolyglotsCo
       if (value === 'off' || value === 'false') return false
       throw new UsageError(`${key} must be on or off, got "${raw}"`)
     }
+    // Stored as a full path: a relative one would name another folder on every
+    // run started somewhere else.
+    case 'fetchDir':
+      return fullPath(raw)
     case 'problemReports': {
       const value = raw.trim().toLowerCase()
       if (value === 'ask' || value === 'never') return value
@@ -940,6 +945,7 @@ function formatConfigValue(key: keyof PolyglotsConfig, value: PolyglotsConfig[ke
     return servers.length === 0 ? '(none)' : servers.join(', ')
   }
   if (key === 'defaultLocale' && value === undefined) return '(not set)'
+  if (key === 'fetchDir') return value === undefined || String(value).trim() === '' ? '(the current folder)' : String(value)
   if (key === 'usageStats') return value === true ? 'on' : value === false ? 'off' : '(not asked; off)'
   if (key === 'updateCheck') return value === false ? 'off' : 'on'
   if (key === 'debug' || key === 'autoSyncGlossary') return value === true ? 'on' : 'off'
@@ -1099,9 +1105,10 @@ async function configSet(cli: Cli, key: string, raw: string): Promise<void> {
   }
   if (!isConfigKey(key)) throw new UsageError(`Unknown config key "${key}"; expected one of ${SETTABLE_KEYS}`)
   // An empty locale is no locale: each file's Language header decides again.
-  if (key === 'defaultLocale' && raw.trim() === '') {
-    unsetConfig('defaultLocale')
-    cli.out(okLine(cli.ui.out, 'defaultLocale unset'))
+  // An empty fetchDir is the current folder again.
+  if ((key === 'defaultLocale' || key === 'fetchDir') && raw.trim() === '') {
+    unsetConfig(key)
+    cli.out(okLine(cli.ui.out, `${key} unset`))
     return
   }
   const saved = saveConfig({ [key]: coerceConfigValue(key, raw) })
@@ -1638,7 +1645,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
     .description('Fetch themes, plugins, core, meta and app projects from translate.wordpress.org and review or translate every one')
     .option('--get <status>', 'waiting (waiting and fuzzy strings, reviewed) or untranslated (translated)')
     .option('--parallel <n>', `Projects to run at once, 1 to 8 (default: 1)`)
-    .option('--out-dir <dir>', 'Where to save the exports (default: ~/Downloads/polyglots)')
+    .option('--out-dir <dir>', `Where to save the exports (default: ${shown.fetchDir?.trim() ? fetchOutDir(shown) : 'the current folder'})`)
     .option('--force', 'With --get untranslated, replace a file that already exists instead of keeping it')
     .option('--no-readme', "Fetch a plugin's code only, not its readme as well")
     .option('--locale <locale>', `Locale (${localeDefaultHelp(shown)})`)

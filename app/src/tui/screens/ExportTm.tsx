@@ -1,4 +1,3 @@
-import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { useState } from 'react'
 import { Box, Text } from 'ink'
@@ -15,6 +14,8 @@ import { TextInput } from '../input.js'
 import type { Locale } from '../../types.js'
 
 export interface ExportTmProps {
+  // The folder the app runs in, where the file goes unless another is chosen.
+  cwd: string
   // Opens setup at the locale step; see NeedsLocale.
   onSetup?: () => void
   onBack: () => void
@@ -25,7 +26,7 @@ const FORMATS: TmExportFormat[] = ['tmx', 'po']
 const pad = (n: number) => String(n).padStart(2, '0')
 
 // Dated by the local day, so two exports a week apart sit side by side in
-// Downloads instead of the later one silently replacing the earlier.
+// one folder instead of the later one silently replacing the earlier.
 export function defaultTmName(format: TmExportFormat, now: Date = new Date()): string {
   const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
   return `polyglots-tm-${day}.${format}`
@@ -46,8 +47,8 @@ function target(dir: string, name: string, format: TmExportFormat): string {
  * keys entries by source and context, so alternatives are collapsed to the
  * most recent, and the count left behind is reported rather than lost quietly.
  *
- * The file lands in Downloads, where everything else this tool hands the
- * person goes. Only the format the person picked decides the format: a typed
+ * The file lands in the folder the app runs in, as the statistics page does,
+ * and tab chooses another. Only the format the person picked decides the format: a typed
  * name with the other extension does not switch it behind their back.
  */
 export function ExportTm(props: ExportTmProps) {
@@ -66,12 +67,12 @@ export function ExportTm(props: ExportTmProps) {
   return <ExportTmInLocale {...props} locale={locale} />
 }
 
-function ExportTmInLocale({ onBack, locale }: ExportTmProps & { locale: Locale }) {
+function ExportTmInLocale({ cwd, onBack, locale }: ExportTmProps & { locale: Locale }) {
   const commands = useCommands()
   const { error: configError } = useConfig()
   const [stage, setStage] = useState<'format' | 'target'>('format')
   const [format, setFormat] = useState<TmExportFormat>('tmx')
-  const [dir, setDir] = useState(join(homedir(), 'Downloads'))
+  const [dir, setDir] = useState(cwd)
   const [name, setName] = useState('')
   const [picking, setPicking] = useState(false)
   const task = useTask<ExportTmResult>()

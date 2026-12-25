@@ -104,6 +104,9 @@ const configSchema = z.object({
     .object({ baseUrl: z.string().min(1), model: z.string().min(1), contextLength })
     .default({ baseUrl: DEFAULT_QWEN_BASE_URL, model: DEFAULT_QWEN_MODEL }),
   batchSize: z.number().int().positive(),
+  // Optional and never defaulted: absent means the folder polyglots runs in,
+  // which is not one folder a default could name.
+  fetchDir: z.string().optional(),
   consistencyTtlDays: z.number().int().nonnegative(),
   properNouns: z.record(z.string(), z.array(z.string())).optional(),
   // Defaulted rather than required, so a config written before discovery
@@ -212,9 +215,10 @@ export function configuredLocale(config: PolyglotsConfig): Locale | undefined {
 
 /**
  * Removes a key from config.json, for a setting whose absence means
- * something: no defaultLocale lets each file's Language header decide.
+ * something: no defaultLocale lets each file's Language header decide, and
+ * no fetchDir saves in the folder polyglots runs in.
  */
-export function unsetConfig(key: 'defaultLocale' | 'properNouns'): PolyglotsConfig {
+export function unsetConfig(key: 'defaultLocale' | 'properNouns' | 'fetchDir'): PolyglotsConfig {
   const { [key]: _gone, ...rest } = readConfigFile()
   const merged = validate({ ...DEFAULT_CONFIG, ...rest })
   writePrivate(configFile(), JSON.stringify(rest, null, 2) + '\n')

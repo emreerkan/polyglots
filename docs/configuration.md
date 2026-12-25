@@ -22,6 +22,7 @@ polyglots config set batchSize 50
 | `codex.effort` | not set | Codex's reasoning effort: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` or `ultra`. Not every model takes every value. When unset, your codex config's `model_reasoning_effort` applies, as written, then codex's own default. An empty value removes it. |
 | `wporgUsername` | empty | Your translate.wordpress.org login. Used only to link the requester message to the contributor's strings. |
 | `batchSize` | `25` | Entries per batch sent to the reviewer or draft engine. `--batch-size` overrides it for one run. Also under **Configuration › App settings** in the app. |
+| `fetchDir` | not set | The folder `fetch` saves in. When unset, the folder polyglots runs in. `--out-dir` overrides it for one run, and `config set fetchDir ""` unsets it. Also under **Configuration › App settings** in the app. |
 | `consistencyTtlDays` | `30` | How long a translate.wordpress.org consistency lookup is cached before it is asked again. |
 | `localServerKind` | `ollama` | Which local server the `local` engine and reviewer use: `ollama` or `openai-compatible`. |
 | `ollama.baseUrl` | `http://localhost:11434` | Where Ollama listens. |

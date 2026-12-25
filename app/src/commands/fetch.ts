@@ -1,7 +1,7 @@
 import { access, mkdir, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
-import type { Locale } from '../types.js'
+import { join, resolve } from 'node:path'
+import type { Locale, PolyglotsConfig } from '../types.js'
 import { httpGet, type HttpGet, type HttpResponse } from '../wporg/http.js'
 import {
   exportUrl,
@@ -127,8 +127,25 @@ const refusedReason = (url: string, status: number, refusals: number) =>
     ? `rate limited by translate.wordpress.org (${refusals} refusals); try again in a few minutes`
     : `GET ${url} answered ${status}`
 
-export function defaultOutDir(): string {
-  return join(homedir(), 'Downloads', 'polyglots')
+/**
+ * Where the exports go: fetchDir from the config, else the folder polyglots
+ * runs in, as review and translate work in it and the file picker opens there.
+ *
+ * It was ~/Downloads/polyglots for everyone. That is one person's habit, and
+ * on a server with no Downloads folder it made one.
+ */
+export function fetchOutDir(config: Pick<PolyglotsConfig, 'fetchDir'>, cwd: string = process.cwd()): string {
+  const dir = config.fetchDir?.trim() ?? ''
+  return dir === '' ? cwd : fullPath(dir, cwd)
+}
+
+/**
+ * A folder as typed, as a full path. ~ is expanded here because the shell does
+ * not always: Command Prompt never does, and neither does JSON.
+ */
+export function fullPath(dir: string, cwd: string = process.cwd()): string {
+  const typed = dir.trim()
+  return /^~(?=$|[\\/])/.test(typed) ? join(homedir(), typed.slice(1)) : resolve(cwd, typed)
 }
 
 // How the line was written, for the tables. A resolved slug says less than the

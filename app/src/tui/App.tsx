@@ -813,13 +813,13 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
       case 'review':
         return <Review cwd={cwd} onBack={back} />
       case 'fetch':
-        return <Fetch onBack={back} onSetup={openLocaleSetup} />
+        return <Fetch cwd={cwd} onBack={back} onSetup={openLocaleSetup} />
       case 'split':
         return <Split cwd={cwd} onBack={back} />
       case 'import-tm':
         return <ImportTm cwd={cwd} onBack={back} onSetup={openLocaleSetup} />
       case 'export-tm':
-        return <ExportTm onBack={back} onSetup={openLocaleSetup} />
+        return <ExportTm cwd={cwd} onBack={back} onSetup={openLocaleSetup} />
       case 'stats':
         return <Stats cwd={cwd} onBack={back} />
       case 'sync-glossary':
@@ -837,7 +837,7 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
       case 'about':
         return <About onBack={back} />
       case 'interface':
-        return <Interface onBack={back} />
+        return <Interface cwd={cwd} onBack={back} />
       case 'usage-stats':
         return <UsageStats onBack={back} />
       case 'setup':

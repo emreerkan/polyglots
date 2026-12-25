@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import React from 'react'
 import { saveConfig } from '../../src/config.js'
@@ -25,14 +24,12 @@ afterEach(async () => {
 function mount(commands = fakeCommands(), onBack: () => void = () => undefined) {
   return render(
     <CommandsProvider value={commands}>
-      <ExportTm onBack={onBack} />
+      <ExportTm cwd={CWD} onBack={onBack} />
     </CommandsProvider>,
   )
 }
 
-// Read per test, not at import: the setup points the home folder at each
-// test's own temporary home, which does not exist yet when this file loads.
-const downloads = () => join(homedir(), 'Downloads')
+const CWD = join('/work', 'here')
 
 describe('defaultTmName', () => {
   it('dates the file and names it for the format', () => {
@@ -43,7 +40,7 @@ describe('defaultTmName', () => {
 })
 
 describe('ExportTm', () => {
-  it('writes TMX to Downloads by default, with the configured locale', async () => {
+  it('writes TMX to the folder the app runs in by default, with the configured locale', async () => {
     saveConfig({ defaultLocale: 'de' })
     const commands = fakeCommands()
     const view = mount(commands)
@@ -54,7 +51,7 @@ describe('ExportTm', () => {
     view.stdin.write(keys.enter)
     await waitForText(view.lastFrame, /Exported 120 entries/)
     const opts = vi.mocked(commands.exportTm).mock.calls[0]![0] as ExportTmOptions
-    expect(opts).toEqual({ locale: 'de', file: join(downloads(), defaultTmName('tmx')), format: 'tmx' })
+    expect(opts).toEqual({ locale: 'de', file: join(CWD, defaultTmName('tmx')), format: 'tmx' })
   })
 
   // config set stores the slug, but a config.json edited by hand or written
@@ -100,7 +97,7 @@ describe('ExportTm', () => {
     await waitForText(view.lastFrame, /Exported/)
     expect(flat(view.lastFrame())).toMatch(/7 alternative wordings .* not carried/)
     const opts = vi.mocked(commands.exportTm).mock.calls[0]![0] as ExportTmOptions
-    expect(opts).toMatchObject({ file: join(downloads(), defaultTmName('po')), format: 'po' })
+    expect(opts).toMatchObject({ file: join(CWD, defaultTmName('po')), format: 'po' })
   })
 
   it('shows why an export failed', async () => {

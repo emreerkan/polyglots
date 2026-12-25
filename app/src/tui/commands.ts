@@ -18,7 +18,7 @@ import { openJobsDb } from '../jobs/db.js'
 import { localeDataCounts, removeLocaleData } from '../locale-data.js'
 import { runningRunCount, stopOwnRuns } from '../jobs/runs.js'
 import { sendReport, type SendResult } from '../report/send.js'
-import { DEFAULT_CONFIG, loadConfig, saveConfig, loadSecrets, saveSecret } from '../config.js'
+import { DEFAULT_CONFIG, loadConfig, saveConfig, unsetConfig, loadSecrets, saveSecret } from '../config.js'
 import type { Locale, PolyglotsConfig, ReviewEvent, ReviewSummary } from '../types.js'
 import { glossaryCount, hasLocaleRules, localeConfigured, memoryCount } from './setup.js'
 import { loadTuiState, saveTuiState } from './state.js'
@@ -43,6 +43,7 @@ export interface TuiCommands {
   fetchProjects: typeof fetchProjects
   loadConfig: typeof loadConfig
   saveConfig: typeof saveConfig
+  unsetConfig: typeof unsetConfig
   loadSecrets: typeof loadSecrets
   saveSecret: typeof saveSecret
   discoverAgents: typeof discoverAgents
@@ -104,6 +105,7 @@ export const defaultCommands: TuiCommands = {
   fetchProjects,
   loadConfig,
   saveConfig,
+  unsetConfig,
   loadSecrets,
   saveSecret,
   discoverAgents,

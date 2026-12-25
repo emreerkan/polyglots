@@ -13,6 +13,12 @@ Entries say what changed. For why and how, read the commit.
 ### Added
 
 - App settings has a default batch size, which every review and translation starts with (`batchSize` in the configuration).
+- App settings has a folder for fetched files (`fetchDir` in the configuration). Empty means the folder polyglots runs in.
+
+### Changed
+
+- `fetch`, and Fetch in the app, save in the folder polyglots runs in instead of `~/Downloads/polyglots`. Set `fetchDir` to keep the old folder.
+- Export Translation Memory in the app starts at the folder polyglots runs in instead of `~/Downloads`.
 
 ### Fixed
 

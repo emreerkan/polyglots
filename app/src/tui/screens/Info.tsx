@@ -1,6 +1,8 @@
+import { existsSync } from 'node:fs'
 import { useState } from 'react'
 import { Box, Text } from 'ink'
 import { batchAdvice } from '../../agent/providers.js'
+import { fetchOutDir } from '../../commands/fetch.js'
 import { DEFAULT_CONFIG } from '../../config.js'
 import { configDir, dataDir } from '../../paths.js'
 import { localReviewBatchSize } from '../../review/local.js'
@@ -8,6 +10,7 @@ import { TOKENS } from '../../ui/tokens.js'
 import { VERSION } from '../../version.js'
 import { batchSizeChoices } from '../batch-size.js'
 import { errorMessage, useCommands } from '../commands.js'
+import { FilePicker } from '../components/FilePicker.js'
 import { useBackKeys } from '../hooks/useBackKeys.js'
 import { useKeys } from '../hooks/useKeys.js'
 import { GLOBAL_KEYS, SCREEN_KEYS } from '../keys.js'
@@ -107,11 +110,13 @@ export function About({ onBack }: { onBack: () => void }) {
 // config.json), so that it is set and listed with polyglots config like every
 // other on/off key, though only the app acts on it. The default batch size is
 // a config key too, and the commands use it as well; it is offered here
-// because the run forms each start from it and none of them saves it.
+// because the run forms each start from it and none of them saves it. So is
+// the folder fetch saves in, which its screen shows and cannot change.
 type Setting =
   | { in: 'app'; key: keyof TuiState['settings']; label: string; note: string }
   | { in: 'config'; key: 'autoSyncGlossary'; label: string; note: string }
   | { in: 'batch'; key: 'batchSize'; label: string; note: string }
+  | { in: 'folder'; key: 'fetchDir'; label: string; note: string }
 
 const SETTINGS: Setting[] = [
   {
@@ -132,9 +137,15 @@ const SETTINGS: Setting[] = [
     label: 'Default batch size',
     note: 'How many entries go to the AI in one call. Every review and translation starts with it, commands included, and a run can still use another. Kept in the config as batchSize.',
   },
+  {
+    in: 'folder',
+    key: 'fetchDir',
+    label: 'Folder for fetched files',
+    note: 'Where Fetch saves the files it downloads, commands included. Kept in the config as fetchDir.',
+  },
 ]
 
-export function Interface({ onBack }: { onBack: () => void }) {
+export function Interface({ cwd, onBack }: { cwd: string; onBack: () => void }) {
   const commands = useCommands()
   const glyphs = useGlyphs()
   const [state, setState] = useState<TuiState>(() => commands.loadTuiState())
@@ -159,7 +170,7 @@ export function Interface({ onBack }: { onBack: () => void }) {
   const [sizes] = useState(() => batchSizeChoices(config.batchSize))
   const [at, setAt] = useState(0)
   const [error, setError] = useState<string>()
-  const isOn = (setting: Exclude<Setting, { in: 'batch' }>): boolean => (setting.in === 'config' ? autoSync : state.settings[setting.key])
+  const isOn = (setting: Extract<Setting, { in: 'app' | 'config' }>): boolean => (setting.in === 'config' ? autoSync : state.settings[setting.key])
   const setSize = (pick: (index: number) => number) => {
     try {
       // From the file rather than the render: two presses can come before
@@ -173,7 +184,18 @@ export function Interface({ onBack }: { onBack: () => void }) {
       setError(errorMessage(err))
     }
   }
-  useBackKeys(onBack)
+  const [picking, setPicking] = useState(false)
+  const setFolder = (dir: string | undefined) => {
+    setPicking(false)
+    try {
+      setConfig(dir === undefined ? commands.unsetConfig('fetchDir') : commands.saveConfig({ fetchDir: dir }))
+      setError(undefined)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+  const chosenFolder = config.fetchDir?.trim() ? fetchOutDir(config, cwd) : undefined
+  useBackKeys(picking ? () => setPicking(false) : onBack)
   useKeys({
     interface: {
       move: (_input, key) => (key.upArrow ? setAt((a) => Math.max(0, a - 1)) : setAt((a) => Math.min(SETTINGS.length - 1, a + 1))),
@@ -181,6 +203,10 @@ export function Interface({ onBack }: { onBack: () => void }) {
         const setting = SETTINGS[at]!
         if (setting.in === 'batch') {
           setSize((i) => (i + 1) % sizes.length)
+          return
+        }
+        if (setting.in === 'folder') {
+          setPicking(true)
           return
         }
         if (setting.in === 'config') {
@@ -215,9 +241,24 @@ export function Interface({ onBack }: { onBack: () => void }) {
         }
       },
       change: SETTINGS[at]!.in === 'batch' ? (_input, key) => setSize((i) => (key.leftArrow ? Math.max(0, i - 1) : Math.min(sizes.length - 1, i + 1))) : undefined,
+      unset: SETTINGS[at]!.in === 'folder' && chosenFolder !== undefined ? () => setFolder(undefined) : undefined,
     },
-  })
+  }, { isActive: !picking })
   const advice = batchAdvice(config.reviewProvider, config.batchSize)
+  if (picking) {
+    return (
+      <Box flexDirection="column">
+        <Text {...TOKENS.heading.ink}>App settings · where should fetched files go?</Text>
+        <FilePicker dir={chosenFolder !== undefined && existsSync(chosenFolder) ? chosenFolder : cwd} extensions={[]} chooseDir onPick={setFolder} />
+        <Hint>enter to use the highlighted folder · esc to go back</Hint>
+      </Box>
+    )
+  }
+  const line = (s: Setting): string => {
+    if (s.in === 'batch') return `    ${s.label}: ${config.batchSize} entries`
+    if (s.in === 'folder') return `    ${s.label}: ${chosenFolder ?? 'the folder polyglots runs in'}`
+    return `[${isOn(s) ? 'x' : ' '}] ${s.label}`
+  }
   return (
     <Box flexDirection="column">
       <Text {...TOKENS.heading.ink}>App settings</Text>
@@ -226,12 +267,13 @@ export function Interface({ onBack }: { onBack: () => void }) {
       {SETTINGS.map((s, i) => (
         <Box key={s.key} flexDirection="column">
           <Text>
-            <Text {...TOKENS.accent.ink}>{i === at ? glyphs.next : ' '}</Text> {s.in === 'batch' ? `    ${s.label}: ${config.batchSize} entries` : `[${isOn(s) ? 'x' : ' '}] ${s.label}`}
+            <Text {...TOKENS.accent.ink}>{i === at ? glyphs.next : ' '}</Text> {line(s)}
           </Text>
           <Text {...TOKENS.muted.ink} wrap="wrap">
             {'      '}
             {s.note}
           </Text>
+          {s.in === 'folder' && i === at && <Hint>{`      enter to choose${chosenFolder === undefined ? '' : ' · backspace for the folder polyglots runs in'}`}</Hint>}
           {s.in === 'batch' && config.reviewProvider === 'local' && (
             <Text {...TOKENS.muted.ink}>{'      '}The local reviewer uses {localReviewBatchSize(config.batchSize)}: its context holds no more.</Text>
           )}
