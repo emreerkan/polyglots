@@ -222,6 +222,12 @@ export function rulesMaintained(manifest: Manifest, locale: Locale): boolean {
   })
 }
 
+/** Whether polyglots-data lists rules for the locale at all, and if so whether the locale's team maintains them. */
+export function rulesPublished(manifest: Manifest, locale: Locale): 'maintained' | 'draft' | 'none' {
+  if (rulesMaintained(manifest, locale)) return 'maintained'
+  return manifest.rules.some((row) => typeof row === 'object' && row !== null && (row as { slug?: unknown }).slug === locale) ? 'draft' : 'none'
+}
+
 /** Whether the locale has a rules file. An invalid one still counts: it exists, and its screen says what is wrong. */
 export function hasLocaleRules(locale: Locale): boolean {
   try {

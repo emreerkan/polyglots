@@ -84,19 +84,58 @@ describe('LocaleRules: opening on the current locale', () => {
     await waitFor(() => overviewRows(view.lastFrame())[0]?.includes('Fetch from polyglots-data') === true)
   })
 
-  it('leaves the fetch row in place for draft rules or an offline manifest', async () => {
-    const draft = { ...fakeCommands().dataClient, manifest: vi.fn(async () => manifestWith({ rules: [rulesEntry({ status: 'draft' })] })) }
-    const one = mount(undefined, { dataClient: draft })
-    await waitForText(one.lastFrame, /Built-in rules/)
-    await waitFor(() => (draft.manifest as ReturnType<typeof vi.fn>).mock.calls.length > 0)
+  it('offers draft rules without selecting them', async () => {
+    const dataClient = { ...fakeCommands().dataClient, manifest: vi.fn(async () => manifestWith({ rules: [rulesEntry({ status: 'draft' })] })) }
+    const view = mount(undefined, { dataClient })
+    await waitForText(view.lastFrame, /Fetch from polyglots-data\s+draft/)
+    expect(view.lastFrame()).toMatch(/❯ Built-in rules/)
+    view.stdin.write(keys.up)
+    await waitForText(view.lastFrame, /❯ Fetch from polyglots-data/)
+  })
+
+  it('says there is no data for the locale, and does not let the row be selected', async () => {
+    const view = mount()
+    await waitForText(view.lastFrame, /Fetch from polyglots-data\s+no data for tr_TR/)
+    view.stdin.write(keys.up)
     await tick()
-    expect(overviewRows(one.lastFrame())[0]).toContain('Built-in rules')
-    const offline = { ...fakeCommands().dataClient, manifest: vi.fn(async () => Promise.reject(new Error('offline'))) }
-    const two = mount(undefined, { dataClient: offline })
-    await waitForText(two.lastFrame, /Built-in rules/)
+    expect(view.lastFrame()).toMatch(/❯ Built-in rules/)
+  })
+
+  // Offline is not "no data": trying again is the way out, so enter still
+  // does that.
+  it('says it could not connect, and leaves the row there to try again', async () => {
+    const dataClient = { ...fakeCommands().dataClient, manifest: vi.fn(async () => Promise.reject(new Error('offline'))) }
+    const view = mount(undefined, { dataClient })
+    await waitForText(view.lastFrame, /Fetch from polyglots-data\s+could not connect/)
+    expect(view.lastFrame()).toMatch(/❯ Built-in rules/)
+    view.stdin.write(keys.up)
+    await waitForText(view.lastFrame, /❯ Fetch from polyglots-data/)
+  })
+
+  it('checks a locale typed at the prompt too', async () => {
+    unsetConfig('defaultLocale')
+    const dataClient = { ...fakeCommands().dataClient, manifest: vi.fn(async () => manifestWith({ rules: [rulesEntry()] })) }
+    const view = mount(undefined, { dataClient })
+    await waitForText(view.lastFrame, 'Locale:')
+    view.stdin.write('tr')
     await tick()
-    expect(overviewRows(two.lastFrame())[0]).toContain('Built-in rules')
-    expect(flat(two.lastFrame())).not.toContain('offline')
+    view.stdin.write(keys.enter)
+    await waitForText(view.lastFrame, '❯ Fetch from polyglots-data')
+  })
+
+  it('holds the place of the row while it checks, so nothing moves when the answer comes', async () => {
+    let resolve!: (m: ReturnType<typeof manifestWith>) => void
+    const dataClient = { ...fakeCommands().dataClient, manifest: vi.fn(() => new Promise<ReturnType<typeof manifestWith>>((r) => (resolve = r))) }
+    const view = mount(undefined, { dataClient })
+    await waitForText(view.lastFrame, 'Checking polyglots-data')
+    const rowOf = (text: string) => view.lastFrame().split('\n').findIndex((l) => l.includes(text))
+    const before = [rowOf('Checking polyglots-data'), rowOf('Built-in rules'), rowOf('Copy to another')]
+    view.stdin.write(keys.up)
+    await tick()
+    expect(view.lastFrame()).toMatch(/❯ Built-in rules/)
+    resolve(manifestWith({ rules: [rulesEntry()] }))
+    await waitForText(view.lastFrame, 'Fetch from polyglots-data')
+    expect([rowOf('Fetch from polyglots-data'), rowOf('Built-in rules'), rowOf('Copy to another')]).toEqual(before)
   })
 
   it('keeps the cursor on its section when the fetch row moves', async () => {
@@ -1001,13 +1040,5 @@ describe('LocaleRules: the overview in groups', () => {
     ])
     // Only setup has something to finish.
     expect(view.lastFrame()).not.toContain('Finish setup')
-  })
-
-  it('says "Build your own rules" with nothing published, and keeps the fetch row', async () => {
-    const view = mount()
-    await openLocale(view)
-    expect(lines(view.lastFrame())).toContain('Build your own rules:')
-    expect(view.lastFrame()).not.toContain('Or build')
-    expect(view.lastFrame()).toContain('Fetch from polyglots-data')
   })
 })

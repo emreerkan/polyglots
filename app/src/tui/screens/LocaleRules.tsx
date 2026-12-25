@@ -17,10 +17,11 @@ import { Form } from '../components/Form.js'
 import { MultilineInput } from '../components/MultilineInput.js'
 import { copyRules } from '../../cli/rules.js'
 import { tryRules, type TryResult } from '../../rules/try.js'
-import { glossaryRows, rulesMaintained } from '../setup.js'
+import { glossaryRows, rulesPublished } from '../setup.js'
 import { configuredLocale } from '../../config.js'
 import type { GlossaryEntry } from '../../types.js'
 import { useKeys } from '../hooks/useKeys.js'
+import { useSpinner } from '../hooks/useSpinner.js'
 import { useGlyphs } from '../theme.js'
 import { TOKENS } from '../../ui/tokens.js'
 import { useTask, type TaskState } from '../hooks/useTask.js'
@@ -92,17 +93,19 @@ interface RowGroup {
 // someone who only wanted their team's rules had to read all of it to see
 // that the first row was enough.
 //
-// Fetching leads when polyglots-data holds maintained rules for the locale:
-// for someone whose file is missing or stale it is the step they want. With
-// none it is still offered, since a draft can be fetched too, but as an
-// aside. Finishing is a row only in the setup wizard, where esc was the one
-// way on and read as giving up on the step.
-const overviewGroups = (maintained: boolean, inSetup: boolean): RowGroup[] => [
-  ...(maintained ? [{ rows: ['fetch' as Stage] }] : []),
-  { title: maintained ? 'Or build your own rules:' : 'Build your own rules:', rows: SECTION_STAGE },
-  { rows: maintained ? ['try'] : ['try', 'fetch'] },
+// The published file leads, and its row is there from the first frame, saying
+// that polyglots-data is being checked. It used to go in when the answer
+// came, which pushed the whole list down under someone reading it, and with
+// nothing published it sat near the bottom without saying so. Finishing is a
+// row only in the setup wizard, where esc was the one way on and read as
+// giving up on the step.
+const overviewGroups = (inSetup: boolean): RowGroup[] => [
+  { rows: ['fetch'] },
+  { title: 'Or build your own rules:', rows: SECTION_STAGE },
+  { rows: ['try'] },
   { title: 'When finished:', rows: ['copy', 'builder', ...(inSetup ? ['finish' as Stage] : [])] },
 ]
+type Published = 'checking' | 'maintained' | 'draft' | 'none' | 'offline'
 // What the overview offers for a file that does not parse: the two ways to a
 // valid one that do not start from its contents. Editing would start from a
 // value the file does not hold, and saving it would write over whatever the
@@ -305,15 +308,16 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
   // left unsaved, and the wizard moved on without asking about it, because
   // the unsaved-changes prompt belongs to esc and the move on is a timer.
   const [leaving, setLeaving] = useState(false)
-  // The highlighted section, not its index: the fetch row can move to the
-  // front after the screen is drawn, and an index would then slide the
-  // highlight onto a neighbour the person never chose. Undefined until they
-  // move or open something, which keeps it on whatever row is first, the
-  // fetch row included when it appears under someone still reading. An enter
-  // pressed as it lands opens the fetch instead of the section, which costs
-  // nothing: it only shows what would change, and writes on y alone.
+  // The highlighted section, not its index: the fetch row can be chosen only
+  // once the check has answered, and an index would then slide the highlight
+  // onto a neighbour the person never chose. Undefined until they move or
+  // open something, so it goes to the fetch row when the answer is that
+  // there are rules to fetch. An enter pressed as it lands opens the fetch
+  // instead of the section, which costs nothing: it only shows what would
+  // change, and writes on y alone.
   const [section, setSection] = useState<Stage>()
-  const [maintained, setMaintained] = useState(false)
+  const [published, setPublished] = useState<Published>('checking')
+  const spinner = useSpinner(published === 'checking' && stage === 'overview')
   const [ruleCursor, setRuleCursor] = useState(0)
   const [nounCursor, setNounCursor] = useState(0)
   const [registerCursor, setRegisterCursor] = useState(0)
@@ -337,15 +341,22 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
   const savable = dirty || (draft !== undefined && !draft.exists)
   const id = draft?.locale ?? broken?.locale ?? ''
   const rulesPath = draft?.path ?? broken?.path
-  const groups = overviewGroups(maintained, onWritten !== undefined)
-  const rows = broken ? REPAIR_STAGE : groups.flatMap((g) => g.rows)
-  const current = section !== undefined && rows.includes(section) ? section : rows[0]!
+  const groups = overviewGroups(onWritten !== undefined)
+  // Offline keeps its row: trying again is the way out of it. A file that
+  // does not parse keeps it as well, whatever the answer.
+  const fetchable = published !== 'checking' && published !== 'none'
+  const rows = broken ? REPAIR_STAGE : groups.flatMap((g) => g.rows).filter((r) => r !== 'fetch' || fetchable)
+  // Where the highlight is until the person chooses: on the published file
+  // when the locale's team maintains one. A draft or a failed check is
+  // offered, not suggested.
+  const initial = !broken && published !== 'maintained' ? SECTION_STAGE[0]! : rows[0]!
+  const current = section !== undefined && rows.includes(section) ? section : initial
   const cursor = rows.indexOf(current)
   // Derived inside the updater: two arrow presses can arrive before a render,
   // and an index read from the render would drop the second.
   const moveCursor = (by: number) =>
     setSection((s) => {
-      const from = s !== undefined && rows.includes(s) ? rows.indexOf(s) : 0
+      const from = s !== undefined && rows.includes(s) ? rows.indexOf(s) : rows.indexOf(initial)
       return rows[Math.min(Math.max(0, from + by), rows.length - 1)]
     })
 
@@ -385,23 +396,27 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
   }
 
   // A configured locale opens at once: asking for the locale the header
-  // already shows was a step with one answer. The manifest is read once for
-  // that locale, in the background, so the overview is drawn first and
-  // reorders if the answer is yes. A failed read leaves the order alone.
+  // already shows was a step with one answer.
   const startLocale = configuredLocale(config)
   useEffect(() => {
-    if (startLocale === undefined) return
-    open(startLocale)
+    if (startLocale !== undefined) open(startLocale)
+    // Once per mounted locale: App remounts the screen when the locale changes.
+  }, [])
+
+  // The manifest is read in the background, once the locale is known, so the
+  // overview is drawn first and its fetch row filled in after.
+  useEffect(() => {
+    if (id === '') return
     let wanted = true
+    setPublished('checking')
     commands.dataClient.manifest().then(
-      (manifest) => wanted && setMaintained(rulesMaintained(manifest, startLocale)),
-      () => undefined,
+      (manifest) => wanted && setPublished(rulesPublished(manifest, id)),
+      () => wanted && setPublished('offline'),
     )
     return () => {
       wanted = false
     }
-    // Once per mounted locale: App remounts the screen when the locale changes.
-  }, [])
+  }, [id])
 
   // The notice a write leaves. In the wizard it is also the step's ending,
   // so it carries the tick and says the step is done: a bare "Saved" under a
@@ -595,8 +610,8 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
   const builderUrl = rulesBuilderUrl(wpCodeOf(id) ?? id)
   const openSection = () => {
     const next = rows[cursor]!
-    // Opening a row chooses it, so the way back is to that row even when it
-    // was the first and the fetch row has since gone in above it.
+    // Opening a row chooses it, so the way back is to that row even when the
+    // check has since found rules to fetch.
     setSection(next)
     if (next === 'finish') {
       leave()
@@ -741,7 +756,9 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
       case 'copy':
         return 'Copy to another locale'
       case 'fetch':
-        return 'Fetch from polyglots-data'
+        return published === 'checking'
+          ? `Checking polyglots-data ${spinner}`
+          : `Fetch from polyglots-data${published === 'maintained' ? '' : `  ${published === 'draft' ? 'draft' : published === 'offline' ? 'could not connect' : `no data for ${wpCodeOf(id) ?? id}`}`}`
       case 'builder':
         return 'Open the rules builder in your browser'
       case 'finish':
@@ -806,7 +823,7 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
               {group.rows.map((row, i) => (
                 <ScrollTarget key={row} active={current === row}>
                   {i === 0 && group.title !== undefined && <Text>{group.title}</Text>}
-                  <Text>{`${marker(current === row)}${sectionLabel(row)}`}</Text>
+                  <Text dimColor={!rows.includes(row)}>{`${marker(current === row)}${sectionLabel(row)}`}</Text>
                 </ScrollTarget>
               ))}
             </Box>

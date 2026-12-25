@@ -10,7 +10,7 @@ import { LocaleRules } from '../../src/tui/screens/LocaleRules.js'
 import { RULES_WRITTEN_DELAY, Wizard } from '../../src/tui/screens/Wizard.js'
 import type { SetupStatus } from '../../src/tui/setup.js'
 import { LOCALE_STEPS } from '../../src/tui/state.js'
-import { ESC_DELAY, cleanup, fakeCommands, flat, keys, makeHome, render, rulesEntry, tick, waitForText, type Home } from './helpers.js'
+import { ESC_DELAY, cleanup, fakeCommands, flat, keys, makeHome, manifestWith, render, rulesEntry, tick, waitForText, type Home } from './helpers.js'
 
 let home: Home
 
@@ -56,12 +56,11 @@ function mountWizard(overrides: Partial<TuiCommands> = {}) {
 
 type View = ReturnType<typeof mountWizard>
 
+const listed = () => ({ ...fakeCommands().dataClient, manifest: vi.fn(async () => manifestWith({ rules: [rulesEntry()] })) })
+
 async function fetchAndWrite(view: View) {
   await waitForText(view.lastFrame, /Built-in rules/)
-  for (let i = 0; i < 20 && !/❯ Fetch from polyglots-data/.test(view.lastFrame()); i++) {
-    view.stdin.write(keys.down)
-    await tick()
-  }
+  await waitForText(view.lastFrame, '❯ Fetch from polyglots-data')
   view.stdin.write(keys.enter)
   await waitForText(view.lastFrame, 'guidance changed:')
   view.stdin.write('y')
@@ -85,7 +84,7 @@ describe('the wizard rules step after a write', () => {
   })
 
   it('does the same after writing a fetched file', async () => {
-    const view = mountWizard({ planRulesFetch: vi.fn(async () => plan()), writeRulesFetch: writesFile })
+    const view = mountWizard({ dataClient: listed(), planRulesFetch: vi.fn(async () => plan()), writeRulesFetch: writesFile })
     await fetchAndWrite(view)
     await waitForText(view.lastFrame, '✓ Wrote tr_TR.yaml. Locale rules are set up.')
     expect(view.onDone).not.toHaveBeenCalled()
@@ -95,6 +94,7 @@ describe('the wizard rules step after a write', () => {
 
   it('shows a failed write and stays on the step', async () => {
     const view = mountWizard({
+      dataClient: listed(),
       planRulesFetch: vi.fn(async () => plan()),
       writeRulesFetch: vi.fn(async () => {
         throw new Error('disk full')

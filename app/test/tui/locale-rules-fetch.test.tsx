@@ -8,7 +8,7 @@ import { localeRulesFile } from '../../src/rules/load.js'
 import { CommandsProvider, type TuiCommands } from '../../src/tui/commands.js'
 import { LocaleRules } from '../../src/tui/screens/LocaleRules.js'
 import { App } from '../../src/tui/App.js'
-import { ESC_DELAY, cleanup, fakeCommands, flat, keys, makeHome, openFromHome, render, rulesEntry, tick, waitFor, waitForText, type Home } from './helpers.js'
+import { ESC_DELAY, cleanup, fakeCommands, flat, keys, makeHome, openFromHome, render, manifestWith, rulesEntry, tick, waitFor, waitForText, type Home } from './helpers.js'
 
 let home: Home
 
@@ -37,7 +37,9 @@ function plan(patch: Partial<RulesFetchPlan> = {}): RulesFetchPlan {
 }
 
 function mount(overrides: Partial<TuiCommands> = {}, onBack: () => void = () => undefined) {
-  const commands = fakeCommands(overrides)
+  // Listed, so the row can be chosen; without an entry it says no data.
+  const dataClient = { ...fakeCommands().dataClient, manifest: vi.fn(async () => manifestWith({ rules: [rulesEntry()] })) }
+  const commands = fakeCommands({ dataClient, ...overrides })
   const view = render(
     <CommandsProvider value={commands}>
       <LocaleRules onBack={onBack} />
@@ -55,7 +57,7 @@ async function openFetch(view: View) {
 
 async function selectFetch(view: View) {
   for (let i = 0; i < 14 && !/❯ Fetch from polyglots-data/.test(view.lastFrame()); i++) {
-    view.stdin.write(keys.down)
+    view.stdin.write(keys.up)
     await tick()
   }
   expect(view.lastFrame()).toMatch(/❯ Fetch from polyglots-data/)
@@ -162,8 +164,10 @@ describe('LocaleRules: fetch from polyglots-data', () => {
   // made against that file: fetching would drop them without a word.
   it('refuses while there are unsaved edits', async () => {
     const view = mount({ planRulesFetch: vi.fn(async () => plan()) })
-    await waitForText(view.lastFrame, /Built-in rules/)
+    await waitForText(view.lastFrame, '❯ Fetch from polyglots-data')
     // Formality, then ↓ to choose formal: an unsaved edit.
+    view.stdin.write(keys.down)
+    await tick()
     view.stdin.write(keys.down)
     await tick()
     view.stdin.write(keys.enter)
@@ -182,7 +186,8 @@ describe('LocaleRules: fetch from polyglots-data', () => {
   // on; a summary is as long as the file's prompt text and can run to pages.
   it('scrolls a summary longer than the screen with the arrow keys', async () => {
     const summary = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`)
-    const commands = fakeCommands({ planRulesFetch: vi.fn(async () => plan({ summary })) })
+    const dataClient = { ...fakeCommands().dataClient, manifest: vi.fn(async () => manifestWith({ rules: [rulesEntry()] })) }
+    const commands = fakeCommands({ dataClient, planRulesFetch: vi.fn(async () => plan({ summary })) })
     const view = render(<App commands={commands} />, { columns: 80, rows: 24 })
     await tick()
     await openFromHome(view.stdin, 'locale-rules')
