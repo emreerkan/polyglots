@@ -11,6 +11,7 @@ import {
   type ProbeResult,
 } from '../../src/agent/discover.js'
 import { configuredModel, MCP_TOOLS, resolveAgentBin } from '../../src/agent/providers.js'
+import { childEnv } from '../../src/agent/run.js'
 
 // Everything here runs against a temp directory of fake executables and an env
 // whose PATH is only that directory, plus a temp home. The real PATH, the real
@@ -141,6 +142,15 @@ describe('findOnPath', () => {
     expect(findOnPath('claude', { PATH: binDir, PATHEXT: '.com;.exe;.bat;.cmd' }, 'win32')).toBe(join(binDir, 'claude.cmd'))
     expect(findOnPath(join(binDir, 'claude'), { PATHEXT: '.cmd' }, 'win32')).toBe(join(binDir, 'claude.cmd'))
     expect(findOnPath('claude.cmd', { PATH: binDir }, 'win32')).toBe(join(binDir, 'claude.cmd'))
+  })
+
+  // Command Prompt and PowerShell name it Path. process.env answers to any
+  // case there, but childEnv hands over a plain copy, which does not, so
+  // every agent on Windows was "not on PATH" however it was installed.
+  it('finds a binary on Windows when the variable is named Path', () => {
+    script(binDir, 'agy.exe')
+    expect(findOnPath('agy', childEnv({ Path: binDir, PathExt: '.exe' }), 'win32')).toBe(join(binDir, 'agy.exe'))
+    expect(findOnPath('agy.exe', { Path: binDir }, 'darwin')).toBeUndefined()
   })
 
   it('returns undefined on a miss', () => {

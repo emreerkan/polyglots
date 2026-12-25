@@ -2,6 +2,18 @@ import { spawn } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 
+// Windows ignores the case of a variable's name, and both Command Prompt and
+// PowerShell call this one Path. process.env follows Windows there, but only
+// itself: any copy of it is an ordinary object, and childEnv, which every
+// caller here goes through, makes one. env.PATH on that copy is undefined, so
+// no agent was ever found from either terminal. The tests all passed a
+// literal PATH and could not see it.
+function variable(env: NodeJS.ProcessEnv, name: string, platform: NodeJS.Platform): string | undefined {
+  if (env[name] !== undefined || platform !== 'win32') return env[name]
+  const key = Object.keys(env).find((k) => k.toUpperCase() === name)
+  return key === undefined ? undefined : env[key]
+}
+
 /**
  * Where a binary would be run from, by scanning PATH the way the shell does.
  *
@@ -15,7 +27,7 @@ import { delimiter, join } from 'node:path'
  */
 export function findOnPath(bin: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): string | undefined {
   const exts =
-    platform === 'win32' && !/\.[^\\/.]+$/.test(bin) ? (env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : ['']
+    platform === 'win32' && !/\.[^\\/.]+$/.test(bin) ? (variable(env, 'PATHEXT', platform) ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : ['']
   const sep = platform === 'win32' ? ';' : delimiter
   const executable = (path: string): boolean => {
     try {
@@ -30,7 +42,7 @@ export function findOnPath(bin: string, env: NodeJS.ProcessEnv, platform: NodeJS
   if (bin.includes('/') || (platform === 'win32' && bin.includes('\\'))) {
     return exts.map((ext) => bin + ext).find(executable)
   }
-  for (const dir of (env.PATH ?? '').split(sep)) {
+  for (const dir of (variable(env, 'PATH', platform) ?? '').split(sep)) {
     if (!dir) continue
     const found = exts.map((ext) => join(dir, bin + ext)).find(executable)
     if (found) return found
