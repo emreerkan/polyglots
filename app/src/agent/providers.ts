@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { docsUrl } from '../docs-links.js'
-import type { PolyglotsConfig, ReviewChoice, ReviewProvider } from '../types.js'
+import type { Locale, PolyglotsConfig, ReviewChoice, ReviewProvider } from '../types.js'
 import { excerpt } from '../logs/excerpt.js'
 import {
   CODEX_DISABLED_FEATURES,
@@ -74,6 +74,10 @@ export interface AgentRunOptions {
   // not at all from us (claude), so a value here is ignored by their argv.
   // A string because a config.toml effort reaches it unchecked (agentModel).
   effort?: string
+  // The run's locale, put in the agent's environment for the lookup server it
+  // starts (spawnAgent). Only antigravity needs it: the others are handed
+  // mcp.json, which names the locale itself.
+  locale?: Locale
   cwd?: string
   timeoutMs?: number
   killGraceMs?: number
@@ -387,7 +391,8 @@ const antigravity: ProviderSpec = {
    *
    * No MCP flags either. antigravity has no per-invocation equivalent of
    * --mcp-config, so the server is registered with it once and the tools are
-   * permitted by allow-rules in its settings. That is the setup documented in
+   * permitted by allow-rules in its settings. The one thing a run has to tell
+   * the server, its locale, goes through the environment (spawnAgent). That is the setup documented in
    * notes/antigravity.md, and without it every tool call is silently denied and
    * the run returns no structured output.
    */

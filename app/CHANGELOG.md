@@ -42,12 +42,15 @@ Entries say what changed. For why and how, read the commit.
 
 - `cheerio`, whose HTML parser has open security advisories, is replaced by `htmlparser2` and `css-select`.
 - `setup` and `doctor` print the exact `agy mcp add` command and the missing allow-rules for antigravity, filled in for this machine and locale; `setup --json` carries them as `fixSteps`. They also say when the tools are registered for another locale.
+- `setup` and `doctor` print the exact `agy mcp add` command and the missing allow-rules for antigravity, filled in for this machine; `setup --json` carries them as `fixSteps`.
 - `setup --configure-agent`, `setup`'s question in a terminal, and `a` in the app's wizard and Check AI agents register the polyglots tools with agy and add the missing allow-rules to its `settings.json`, keeping a backup.
 - Getting started and the AI page say how to install Node.js on Windows, macOS and Linux, and what to do about PowerShell's disabled scripts and npm's `EACCES`. A new page covers Claude Code.
 - With no agent ready, the wizard's reviewer step asks which account you have (Claude, Google, ChatGPT) and shows that agent's install and sign-in commands for your OS; `r` checks again and `q` quits. It links a guide for each agent and comes before the No AI choice. `doctor` prints the same for a configured agent whose CLI is missing.
 
 ### Changed
 
+- antigravity's tools are registered once for every locale, and each run passes its own. A registration that names a locale is reported by `setup`, `doctor` and the app, and before a run in another locale; register once more to remove it.
+- With antigravity, a run takes its locale from the file's `Language` header when none is set, as with the other agents.
 - Locale rules shows its list in groups, says while it checks polyglots-data and when it has no data for the locale, selects the fetch when there are published rules, and has a Finish setup row in the wizard.
 - The AI page covers installing Node, an agent CLI and its sign-in, and antigravity's setup with the person's yes; its Never list forbids widening antigravity's permissions.
 - antigravity counts as not set up when agy's MCP config or `settings.json` is missing or empty (as agy leaves it on a fresh machine), instead of usable.

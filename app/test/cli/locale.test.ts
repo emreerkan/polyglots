@@ -249,24 +249,13 @@ describe('the Language header', () => {
     expect(review.locales).toEqual(['de'])
   })
 
-  // Antigravity's lookup server is registered once and reads its locale from
-  // POLYGLOTS_LOCALE or config when it starts; it never hears the locale a run
-  // read from a header, and would answer glossary and memory lookups in
-  // another language.
-  it('does not take the header for an Antigravity review, which its lookup server never hears', async () => {
+  // Its lookup server is registered once, outside any run, but agy starts it
+  // with the run's own environment, which carries the locale.
+  it('takes the header for an Antigravity review too', async () => {
     await setConfig({ reviewProvider: 'antigravity' })
     const file = await poFile('x-sv.po', 'sv_SE')
     const review = fakeReview()
-    expect(await run(['review', file], { reviewFile: review.fn })).toBe(2)
-    expect(stderr.text).toMatch(/Antigravity/)
-    expect(review.locales).toEqual([])
-  })
-
-  it('still takes the header for an Antigravity setup when no agent runs', async () => {
-    await setConfig({ reviewProvider: 'antigravity' })
-    const file = await poFile('x-sv.po', 'sv_SE')
-    const review = fakeReview()
-    expect(await run(['review', file, '--no-ai'], { reviewFile: review.fn })).toBe(0)
+    expect(await run(['review', file], { reviewFile: review.fn })).toBe(0)
     expect(review.locales).toEqual(['sv'])
   })
 

@@ -61,8 +61,8 @@ the missing permission.
 polyglots makes both changes for you, but only when you say yes.
 
 **In the app.** The setup wizard's reviewer step and Check AI agents show
-three rows for antigravity: agy found, the tools registered for your locale,
-and the tools allowed. Press `a`. The app shows what it will change, and `y`
+three rows for antigravity: agy found, the tools registered, and the tools
+allowed. Press `a`. The app shows what it will change, and `y`
 or enter makes the changes; `n` or esc leaves everything as it was.
 
 **On the command line.** Run setup for your locale (`de` here stands for
@@ -100,14 +100,16 @@ What polyglots changes, and what it leaves alone:
   (see the note on version managers below). It says so, and you register
   the tools yourself with a stable path.
 
-Run the same setup again when you change locale: the tools are registered
-for one locale, and setup says when that is not the one you asked for.
+The tools are registered once, for every locale: each run tells them its own.
+Earlier versions put one locale into the registration, and every lookup then
+answers in that one. Setup, `polyglots doctor` and the app say when yours has
+one, and register the tools again without it.
 
 ## Set it up yourself
 
 If you prefer to make the changes by hand, run
 `polyglots setup --locale de --provider antigravity` and answer no, or run
-`polyglots doctor` with your locale set. Both print the two changes with every
+`polyglots doctor`. Both print the two changes with every
 path filled in for this machine. Copy them as printed: the commands work in
 Terminal, PowerShell and Command Prompt alike. The rest of this section says
 what they are.
@@ -130,20 +132,18 @@ command, each in double quotes, all on one line. On macOS or Linux it looks
 like this:
 
 ```
-agy mcp add --env POLYGLOTS_LOCALE=de polyglots "/usr/local/bin/node" "/usr/local/lib/node_modules/polyglots/dist/mcp/server.js"
+agy mcp add polyglots "/usr/local/bin/node" "/usr/local/lib/node_modules/polyglots/dist/mcp/server.js"
 ```
 
 On Windows, in PowerShell or Command Prompt:
 
 ```
-agy mcp add --env POLYGLOTS_LOCALE=de polyglots "C:\Program Files\nodejs\node.exe" "C:\Users\you\AppData\Roaming\npm\node_modules\polyglots\dist\mcp\server.js"
+agy mcp add polyglots "C:\Program Files\nodejs\node.exe" "C:\Users\you\AppData\Roaming\npm\node_modules\polyglots\dist\mcp\server.js"
 ```
 
-- The options come before the name `polyglots`; `agy` rejects them after it.
-- `POLYGLOTS_LOCALE` is the locale the lookups use. Antigravity has no way to
-  pass it per run, so run the command again if you change locale. For the
-  same reason, a review with Antigravity never takes its locale from the
-  file's `Language` header: set `defaultLocale` or pass `--locale`.
+- Do not add a locale. Each run passes its own, and one in the registration
+  would win over it. In your own antigravity sessions the tools use your
+  `defaultLocale`.
 - If you use a Node version manager (nvm, fnm, asdf), the Node path may be
   one that only exists while that terminal is open. Use the stable path of
   the Node installation instead; with fnm it is

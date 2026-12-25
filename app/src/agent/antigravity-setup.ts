@@ -30,11 +30,10 @@ import { childEnv } from './run.js'
 // the launch is passed in so a test or a website demo gets the same text on
 // every machine.
 
-export type ServerState = 'ok' | 'missing' | 'stale-locale' | 'unknown'
+export type ServerState = 'ok' | 'missing' | 'pinned-locale' | 'unknown'
 
 export interface AntigravityPlanInput {
   home: string
-  locale: Locale
   // What would start the server: serverLaunch() in src/mcp/config.ts.
   launch: { command: string; args: string[] }
   platform: NodeJS.Platform
@@ -49,7 +48,7 @@ export interface AntigravityPlan {
     detail?: string
     // The whole command, `agy` first. Display it with commandLine.
     argv: string[]
-    // The locale the existing registration passes, when it is another one.
+    // The locale the existing registration names, when it names one.
     registeredLocale?: string
     // Set when what argv registers will stop existing: a Node that lives as
     // long as this shell, or a polyglots run from npx's cache. Either way the
@@ -92,9 +91,8 @@ const PER_SHELL = /[\\/](?:fnm_multishells|shims)[\\/]/
 const NPX_CACHE = /[\\/]_npx[\\/]/
 
 export function antigravityPlan(input: AntigravityPlanInput): AntigravityPlan {
-  const locale = normalizeLocale(input.locale)
   const node = stableNode(input.launch.command, input.realpath ?? realpathSync)
-  const argv = ['agy', 'mcp', 'add', '--env', `POLYGLOTS_LOCALE=${locale}`, 'polyglots', node.path, ...input.launch.args]
+  const argv = ['agy', 'mcp', 'add', 'polyglots', node.path, ...input.launch.args]
   const cached = input.launch.args.find((arg) => NPX_CACHE.test(arg))
   const warnings = [
     ...(node.warning === undefined ? [] : [node.warning(input.platform)]),
@@ -104,7 +102,7 @@ export function antigravityPlan(input: AntigravityPlanInput): AntigravityPlan {
   ]
   return {
     server: {
-      ...serverState(input.home, locale),
+      ...serverState(input.home),
       argv,
       ...(warnings.length === 0 ? {} : { launchWarning: warnings.join(' ') }),
     },
@@ -112,23 +110,37 @@ export function antigravityPlan(input: AntigravityPlanInput): AntigravityPlan {
   }
 }
 
-function serverState(home: string, locale: string): Pick<AntigravityPlan['server'], 'state' | 'detail' | 'registeredLocale'> {
+function serverState(home: string): Pick<AntigravityPlan['server'], 'state' | 'detail' | 'registeredLocale'> {
   const reading = antigravityServerSetup(home)
   // No mcp_config.json is a fresh agy with nothing registered, not a file we
   // could not make sense of.
   if (reading.absent) return { state: 'missing', detail: 'the polyglots MCP server is not registered' }
   if (reading.state !== 'ok') return { state: reading.state, ...(reading.detail === undefined ? {} : { detail: reading.detail }) }
-  // A registration without the variable is left alone: the server then takes
-  // defaultLocale, which may well be this locale, and there is nothing to
-  // compare.
-  if (reading.locale !== undefined && normalizeLocale(reading.locale) !== locale) {
+  // Earlier versions registered the tools with a locale, believing agy had no
+  // way to pass one per run. It does, its own environment (see spawnAgent),
+  // but a value in the registration wins over that one, so a run in any other
+  // locale would look up the wrong glossary. The same locale is flagged too:
+  // it is right today and wrong at the first --locale.
+  if (reading.locale !== undefined) {
     return {
-      state: 'stale-locale',
-      detail: `the polyglots MCP server is registered for ${reading.locale}, not ${locale}`,
+      state: 'pinned-locale',
+      detail: `the polyglots MCP server is registered for ${reading.locale} only`,
       registeredLocale: reading.locale,
     }
   }
   return { state: 'ok' }
+}
+
+/**
+ * What to say before a run whose lookups would answer in another locale,
+ * because an older registration names one. Said rather than refused: the
+ * prompt still carries the right glossary terms and exact memory matches, and
+ * a run stopped over an old registration is worse than one that says so.
+ */
+export function pinnedLocaleWarning(home: string, locale: Locale): string | undefined {
+  const registered = antigravityServerSetup(home).locale
+  if (registered === undefined || normalizeLocale(registered) === normalizeLocale(locale)) return undefined
+  return `Antigravity's polyglots tools are registered for one locale, so its lookups answer in ${registered}, not ${locale}. To fix it once for every locale: polyglots setup --locale ${locale} --provider antigravity`
 }
 
 function rulesState(home: string): AntigravityPlan['rules'] {
@@ -191,14 +203,13 @@ export function antigravityFixSteps(plan: AntigravityPlan): FixStep[] {
   const { server, rules } = plan
   if (server.state === 'missing') {
     steps.push({ title: 'Register the polyglots tools with agy:', command: commandLine(server.argv) })
-  } else if (server.state === 'stale-locale') {
-    const locale = server.argv.find((a) => a.startsWith('POLYGLOTS_LOCALE='))?.slice('POLYGLOTS_LOCALE='.length) ?? ''
+  } else if (server.state === 'pinned-locale') {
     steps.push({
-      title: `Register the polyglots tools again, for ${locale} (they are registered for ${server.registeredLocale}):`,
+      title: `Register the polyglots tools again, for every locale (they are registered for ${server.registeredLocale} only):`,
       command: commandLine(server.argv),
     })
   }
-  if ((server.state === 'missing' || server.state === 'stale-locale') && server.launchWarning !== undefined) {
+  if ((server.state === 'missing' || server.state === 'pinned-locale') && server.launchWarning !== undefined) {
     steps.push({ title: server.launchWarning })
   }
   if (rules.state === 'missing' && rules.missing.length > 0) {
@@ -221,9 +232,9 @@ export function antigravityFixSteps(plan: AntigravityPlan): FixStep[] {
 //
 // The server is registered through agy itself, never by writing
 // mcp_config.json: that file is shared with the other Gemini tools, and its
-// format is agy's to change. agy mcp add is "add or update" by name, so a
-// registration for another locale or another Node is replaced by the same one
-// command and no remove is needed first. The rules are merged into
+// format is agy's to change. agy mcp add replaces the whole entry of that
+// name, its env included, so a registration that names a locale or another
+// Node is replaced by the same one command and no remove is needed first. The rules are merged into
 // settings.json by hand, since agy has no command for them; the merge adds
 // the missing allow-rules and nothing else, and keeps a copy of the file it
 // changed.
@@ -263,7 +274,7 @@ export function localApplyDeps(home: string, env: NodeJS.ProcessEnv = process.en
 
 async function applyServer(plan: AntigravityPlan, deps: AntigravityApplyDeps): Promise<AntigravityApplyResult['server']> {
   const { server } = plan
-  if (server.state !== 'missing' && server.state !== 'stale-locale') {
+  if (server.state !== 'missing' && server.state !== 'pinned-locale') {
     return { state: 'skipped', ...(server.state === 'unknown' && server.detail !== undefined ? { detail: server.detail } : {}) }
   }
   // Registered, a Node that disappears with this shell, or a server.js in

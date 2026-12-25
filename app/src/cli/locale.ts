@@ -66,20 +66,8 @@ export async function resolveFileLocale(
   raw: string | undefined,
   config: PolyglotsConfig,
   files: string[],
-  opts: { antigravity?: boolean } = {},
 ): Promise<FileLocale> {
   if (raw !== undefined || config.defaultLocale !== undefined) return { locale: requireLocale(raw, config) }
-  // Antigravity's lookup server is registered once, outside any run, and
-  // takes its locale from POLYGLOTS_LOCALE or config when it starts. A locale
-  // read from a header never reaches it, so its glossary and memory lookups
-  // would answer in whatever language it was started with. Passing the run's
-  // locale through the prompt would fix that, at the cost of every cached
-  // verdict; refusing the header costs one flag.
-  if (opts.antigravity) {
-    throw new UsageError(
-      `With Antigravity reviewing, the locale has to come from --locale or defaultLocale: its lookup server never hears a locale read from the file. ${noLocaleMessage({ flag: true })}`,
-    )
-  }
   const declared: string[] = []
   for (const file of files) {
     const language = (await loadPo(file)).headers['Language']?.trim()

@@ -90,10 +90,7 @@ export function Translate({ cwd, onBack }: TranslateProps) {
   // Where the picker opens: the screen's cwd at first, then the folder of the
   // file just finished once `a` asks for another.
   const [pickDir, setPickDir] = useState(cwd)
-  // Antigravity's lookup server takes its locale from config when it starts
-  // and never hears one read from a file (resolveFileLocale says why), so the
-  // header is not offered for it.
-  const headerAllowed = config.defaultLocale === undefined && config.reviewProvider !== 'antigravity'
+  const headerAllowed = config.defaultLocale === undefined
   const [batchSize, setBatchSize] = useState(initialBatchSize(config))
   // Draft keys hold only the source, so mode all on a file translated before
   // took every draft from the cache and changed nothing. This is the way to
@@ -395,10 +392,7 @@ export function Translate({ cwd, onBack }: TranslateProps) {
             {!typing && headerLocale !== undefined && locale.trim() !== '' && resolvedLocale(locale) !== headerLocale && (
               <Text color="yellow">  The file's Language header says {headerLocale}.</Text>
             )}
-            {locale.trim() === '' && config.reviewProvider === 'antigravity' && config.defaultLocale === undefined && (
-              <Text color="yellow">  With Antigravity reviewing, type the locale: its lookup server never hears one read from the file.</Text>
-            )}
-            {locale.trim() === '' && !(config.reviewProvider === 'antigravity' && config.defaultLocale === undefined) && (
+            {locale.trim() === '' && (
               <Text color="yellow">  No locale set: type the one you translate into, or choose it once in Setup.</Text>
             )}
             </>

@@ -67,8 +67,8 @@ Work in this order.
    does only what is still missing. If any step has `fixSteps`, stop and go
    through [Setting up antigravity](#setting-up-antigravity) first, even
    when `ready` is true: a `done` step can still carry them, for example
-   tools registered for another locale, which would look up the wrong
-   glossary. If `ready` is false, stop and give the person the `fix` of each
+   tools an earlier version registered for one locale, which would look up
+   the wrong glossary in any other. If `ready` is false, stop and give the person the `fix` of each
    required step that is not `done`, or its `fixSteps`. A `missing` step
    that is not required needs no action: mention it in one line (no key means
    only `translate` is unavailable; no published rules means the built-in

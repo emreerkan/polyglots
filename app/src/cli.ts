@@ -515,9 +515,7 @@ interface ReviewFlags {
 async function runTranslate(cli: Cli, patterns: string[], flags: TranslateFlags): Promise<number> {
   const files = expandFileArgs(patterns)
   const config = cli.config()
-  const { locale, fromHeader } = await resolveFileLocale(flags.locale, config, files, {
-    antigravity: config.reviewProvider === 'antigravity',
-  })
+  const { locale, fromHeader } = await resolveFileLocale(flags.locale, config, files)
   if (fromHeader) cli.err(hintLine(cli.ui.err, headerLocaleNotice(locale)))
   loadLocaleRules(locale)
   warnUniversalOnly(cli, locale)
@@ -651,15 +649,11 @@ async function runTranslate(cli: Cli, patterns: string[], flags: TranslateFlags)
 async function runReviewMany(cli: Cli, files: string[], flags: ReviewFlags): Promise<number> {
   const parallel = parseParallel(flags.parallel)
   const config = cli.config()
-  const antigravity = config.reviewProvider === 'antigravity' && flags.ai !== false
   const localeOf = new Map<string, Locale>()
   if (flags.locale !== undefined || config.defaultLocale !== undefined) {
-    const { locale } = await resolveFileLocale(flags.locale, config, files, { antigravity })
+    const { locale } = await resolveFileLocale(flags.locale, config, files)
     for (const file of files) localeOf.set(file, locale)
   } else {
-    // Asked with no files first, so Antigravity's refusal reads as it does for
-    // one file rather than being pinned on whichever file came first.
-    if (antigravity) await resolveFileLocale(undefined, config, [], { antigravity })
     for (const file of files) {
       try {
         localeOf.set(file, (await resolveFileLocale(undefined, config, [file])).locale)
@@ -1271,17 +1265,15 @@ async function runSetupCommand(
 
 // Read from the home the agent itself reads, which in a test is the temp one
 // the suite points HOME at, and with the server this very install would start.
-function agyPlan(locale: Locale) {
-  return antigravityPlan({ home: homedir(), locale, launch: serverLaunch(), platform: process.platform })
+function agyPlan() {
+  return antigravityPlan({ home: homedir(), launch: serverLaunch(), platform: process.platform })
 }
 
 // What doctor says antigravity still needs, only for an agy that is
-// installed: registering tools with one that is not there cannot work. The
-// command names a locale, and doctor has no --locale, so without a
-// defaultLocale there is nothing to fill in and setup is named instead.
-function doctorAgySteps(a: AgentStatus, locale: Locale | undefined): FixStep[] | undefined {
-  if (a.provider !== 'antigravity' || a.path === undefined || locale === undefined) return undefined
-  const steps = antigravityFixSteps(agyPlan(locale))
+// installed: registering tools with one that is not there cannot work.
+function doctorAgySteps(a: AgentStatus): FixStep[] | undefined {
+  if (a.provider !== 'antigravity' || a.path === undefined) return undefined
+  const steps = antigravityFixSteps(agyPlan())
   return steps.length === 0 ? undefined : steps
 }
 
@@ -1341,13 +1333,12 @@ async function runDoctor(cli: Cli, flags: { json?: boolean; live?: boolean }): P
   const ok = local
     ? 'check' in local && local.check.state === 'installed'
     : mine !== undefined && mine.usable && (!live || mine.live?.ok === true)
-  const locale = cli.config().defaultLocale
   // Install and sign-in first, then antigravity's own setup: an agy that is
   // signed out and not set up needs both, in that order.
   const install = new Map(agents.map((a) => [a, doctorInstallSteps(a, configured)] as const))
   const agySteps = new Map(
     agents.map((a) => {
-      const steps = [...install.get(a)!, ...(doctorAgySteps(a, locale) ?? [])]
+      const steps = [...install.get(a)!, ...(doctorAgySteps(a) ?? [])]
       return [a, steps.length === 0 ? undefined : steps] as const
     }),
   )
@@ -1386,8 +1377,6 @@ async function runDoctor(cli: Cli, flags: { json?: boolean; live?: boolean }): P
         const hint = installHint(a.provider, process.platform)
         cli.out(hintLine(p, `  Then run polyglots doctor again, in a new terminal if it is still not found. Other ways to install, and help: ${hint.page}`))
       }
-    } else if (a.provider === 'antigravity' && a.path !== undefined && locale === undefined && a.setup.state !== 'ok') {
-      cli.out(hintLine(p, 'For the exact commands: polyglots setup --locale <locale> --provider antigravity'))
     }
     if (a.approvesCommands) {
       cli.out(warnLine(p, `antigravity runs every shell command without asking (toolPermission is always-proceed), so a string in a reviewed file can run one; see ${docsUrl('antigravity')}`))
@@ -1847,9 +1836,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
       parseParallel(flags.parallel)
       const target = files[0]
       const config = cli.config()
-      const { locale, fromHeader } = await resolveFileLocale(flags.locale, config, [target!], {
-        antigravity: config.reviewProvider === 'antigravity' && flags.ai !== false,
-      })
+      const { locale, fromHeader } = await resolveFileLocale(flags.locale, config, [target!])
       if (fromHeader) cli.err(hintLine(cli.ui.err, headerLocaleNotice(locale)))
       // Before anything else: a review must not run on rules the person
       // believes are in force when the file that says so cannot be read.

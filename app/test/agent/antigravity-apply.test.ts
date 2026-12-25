@@ -29,8 +29,8 @@ function agyMcp(content: unknown): void {
   writeFileSync(join(home, '.gemini', 'config', 'mcp_config.json'), JSON.stringify(content))
 }
 
-const plan = (locale = 'de', launch = { command: node, args: [server] }) =>
-  antigravityPlan({ home, locale, launch, platform: 'linux', realpath: (p) => p })
+const plan = (launch = { command: node, args: [server] }) =>
+  antigravityPlan({ home, launch, platform: 'linux', realpath: (p) => p })
 
 function deps(over: Partial<AntigravityApplyDeps> = {}) {
   const exec = vi.fn<ProbeExec>(async () => ({ code: 0, stdout: '', stderr: '', timedOut: false }))
@@ -56,29 +56,29 @@ afterEach(() => {
 describe('applyAntigravitySetup: the server', () => {
   it('runs the planned agy mcp add with the found agy, and reports it done', async () => {
     const d = deps()
-    const result = await applyAntigravitySetup(plan('de_DE'), d)
+    const result = await applyAntigravitySetup(plan(), d)
     expect(d.exec).toHaveBeenCalledTimes(1)
     const [bin, args, opts] = d.exec.mock.calls[0]!
     expect(bin).toBe('/opt/bin/agy')
-    expect(args).toEqual(['mcp', 'add', '--env', 'POLYGLOTS_LOCALE=de-de', 'polyglots', node, server])
+    expect(args).toEqual(['mcp', 'add', 'polyglots', node, server])
     expect(opts.env).toEqual({ PATH: '/opt/bin' })
     expect(result.server.state).toBe('done')
   })
 
-  // agy mcp add is "add or update": it replaces the entry of the same name,
-  // so a registration for another locale needs no remove first.
-  it('registers again over a stale locale with the one add', async () => {
+  // agy mcp add replaces the whole entry of the same name, its env included
+  // (tried on 1.6.4), so the locale in it goes with no remove first.
+  it('registers again over a registration that names a locale, with the one add', async () => {
     agyMcp({ mcpServers: { polyglots: { command: node, args: [server], env: { POLYGLOTS_LOCALE: 'tr' } } } })
     const d = deps()
-    const result = await applyAntigravitySetup(plan('de'), d)
+    const result = await applyAntigravitySetup(plan(), d)
     expect(d.exec.mock.calls.map((c) => c[1].slice(0, 2))).toEqual([['mcp', 'add']])
     expect(result.server.state).toBe('done')
   })
 
-  it('runs nothing when the server is registered for this locale', async () => {
-    agyMcp({ mcpServers: { polyglots: { command: node, args: [server], env: { POLYGLOTS_LOCALE: 'de' } } } })
+  it('runs nothing when the server is registered without a locale', async () => {
+    agyMcp({ mcpServers: { polyglots: { command: node, args: [server] } } })
     const d = deps()
-    const result = await applyAntigravitySetup(plan('de'), d)
+    const result = await applyAntigravitySetup(plan(), d)
     expect(d.exec).not.toHaveBeenCalled()
     expect(result.server.state).toBe('skipped')
   })
@@ -95,7 +95,7 @@ describe('applyAntigravitySetup: the server', () => {
   it('does not register a per-shell Node, and says why', async () => {
     const perShell = join(root, 'fnm_multishells', '123_456', 'bin', 'node')
     const d = deps()
-    const p = antigravityPlan({ home, locale: 'de', launch: { command: perShell, args: [server] }, platform: 'linux', realpath: (x) => x })
+    const p = antigravityPlan({ home, launch: { command: perShell, args: [server] }, platform: 'linux', realpath: (x) => x })
     const result = await applyAntigravitySetup(p, d)
     expect(d.exec).not.toHaveBeenCalled()
     expect(result.server.state).toBe('failed')
@@ -105,7 +105,7 @@ describe('applyAntigravitySetup: the server', () => {
   it('does not register a polyglots run from the npx cache, and says to install it', async () => {
     const cached = join(root, '.npm', '_npx', '0a1b2c', 'node_modules', 'polyglots', 'dist', 'mcp', 'server.js')
     const d = deps()
-    const result = await applyAntigravitySetup(plan('de', { command: node, args: [cached] }), d)
+    const result = await applyAntigravitySetup(plan({ command: node, args: [cached] }), d)
     expect(d.exec).not.toHaveBeenCalled()
     expect(result.server.state).toBe('failed')
     expect(result.server.detail).toContain('npm install -g polyglots')

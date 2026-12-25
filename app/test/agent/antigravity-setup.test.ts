@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { antigravityFixSteps, antigravityPlan, commandLine } from '../../src/agent/antigravity-setup.js'
+import { antigravityFixSteps, antigravityPlan, commandLine, pinnedLocaleWarning } from '../../src/agent/antigravity-setup.js'
 import { ANTIGRAVITY_RULES } from '../../src/agent/providers.js'
 
 // Every case builds its own home under the system temp folder. The real
@@ -25,12 +25,12 @@ function agyMcp(content: unknown): void {
   writeFileSync(join(home, '.gemini', 'config', 'mcp_config.json'), typeof content === 'string' ? content : JSON.stringify(content))
 }
 
-const registered = (env: Record<string, string> = { POLYGLOTS_LOCALE: 'de' }) => ({
+const registered = (env: Record<string, string> = {}) => ({
   mcpServers: { polyglots: { command: node, args: [server], env } },
 })
 
-const plan = (locale = 'de', over: Partial<Parameters<typeof antigravityPlan>[0]> = {}) =>
-  antigravityPlan({ home, locale, launch: { command: node, args: [server] }, platform: 'linux', ...over })
+const plan = (over: Partial<Parameters<typeof antigravityPlan>[0]> = {}) =>
+  antigravityPlan({ home, launch: { command: node, args: [server] }, platform: 'linux', ...over })
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'polyglots-agy-plan-'))
@@ -49,7 +49,7 @@ afterEach(() => {
 
 describe('antigravityPlan: the server', () => {
   it('builds the agy command from the launch, options before the name', () => {
-    expect(plan('de_DE').server.argv).toEqual(['agy', 'mcp', 'add', '--env', 'POLYGLOTS_LOCALE=de-de', 'polyglots', node, server])
+    expect(plan().server.argv).toEqual(['agy', 'mcp', 'add', 'polyglots', node, server])
   })
 
   it('is missing when nothing is registered, including a home with no Gemini folder at all', () => {
@@ -83,34 +83,45 @@ describe('antigravityPlan: the server', () => {
     expect(plan().server.state).toBe('unknown')
   })
 
-  it('is ok when registered for the same locale, spelled either way', () => {
-    agyMcp(registered({ POLYGLOTS_LOCALE: 'pt_BR' }))
-    expect(plan('pt-br').server.state).toBe('ok')
-  })
-
-  // The tools take their default locale from POLYGLOTS_LOCALE, and agy has no
-  // way to pass another per run, so a registration made for one locale quietly
-  // looks up another's glossary.
-  it('is stale-locale when registered for another locale, and names it', () => {
-    agyMcp(registered({ POLYGLOTS_LOCALE: 'tr' }))
-    const p = plan('de')
-    expect(p.server.state).toBe('stale-locale')
-    expect(p.server.registeredLocale).toBe('tr')
-    expect(p.server.argv).toContain('POLYGLOTS_LOCALE=de')
-  })
-
-  it('does not call a registration without POLYGLOTS_LOCALE stale', () => {
-    agyMcp(registered({}))
+  it('is ok when registered without a locale, which each run then gives', () => {
+    agyMcp(registered())
     expect(plan().server.state).toBe('ok')
+  })
+
+  // A value in the registration wins over the one agy hands down from the
+  // run, so any locale there, this one included, answers for every other run.
+  it.each(['tr', 'de'])('is pinned-locale when the registration names %s, and names it', (registeredFor) => {
+    agyMcp(registered({ POLYGLOTS_LOCALE: registeredFor }))
+    const p = plan()
+    expect(p.server.state).toBe('pinned-locale')
+    expect(p.server.registeredLocale).toBe(registeredFor)
+    expect(p.server.argv.join(' ')).not.toContain('POLYGLOTS_LOCALE')
+  })
+})
+
+describe('pinnedLocaleWarning', () => {
+  it('names both locales when the registration is for another one', () => {
+    agyMcp(registered({ POLYGLOTS_LOCALE: 'tr' }))
+    const warning = pinnedLocaleWarning(home, 'de')
+    expect(warning).toContain('in tr, not de')
+    expect(warning).toContain('polyglots setup --locale de --provider antigravity')
+  })
+
+  it('is quiet for the same locale spelled either way, for none, and for no file', () => {
+    expect(pinnedLocaleWarning(home, 'de')).toBeUndefined()
+    agyMcp(registered({ POLYGLOTS_LOCALE: 'pt_BR' }))
+    expect(pinnedLocaleWarning(home, 'pt-br')).toBeUndefined()
+    agyMcp(registered())
+    expect(pinnedLocaleWarning(home, 'de')).toBeUndefined()
   })
 })
 
 describe('antigravityPlan: the Node path', () => {
   it('warns when Node runs from an fnm per-shell folder it cannot resolve away', () => {
     const shell = join(root, 'fnm_multishells', '123_456', 'bin', 'node')
-    const p = plan('de', { launch: { command: shell, args: [server] }, realpath: (x) => x })
+    const p = plan({ launch: { command: shell, args: [server] }, realpath: (x) => x })
     expect(p.server.launchWarning).toMatch(/only while/)
-    expect(p.server.argv[6]).toBe(shell)
+    expect(p.server.argv[4]).toBe(shell)
   })
 
   it('registers the resolved installation instead when the per-shell path is a link to it', () => {
@@ -119,8 +130,8 @@ describe('antigravityPlan: the Node path', () => {
     writeFileSync(join(install, 'bin', 'node'), '')
     mkdirSync(join(root, 'fnm_multishells'))
     symlinkSync(install, join(root, 'fnm_multishells', '123_456'))
-    const p = plan('de', { launch: { command: join(root, 'fnm_multishells', '123_456', 'bin', 'node'), args: [server] } })
-    expect(p.server.argv[6]).toMatch(/node-versions[\\/]v24\.1\.0[\\/]installation[\\/]bin[\\/]node$/)
+    const p = plan({ launch: { command: join(root, 'fnm_multishells', '123_456', 'bin', 'node'), args: [server] } })
+    expect(p.server.argv[4]).toMatch(/node-versions[\\/]v24\.1\.0[\\/]installation[\\/]bin[\\/]node$/)
     expect(p.server.launchWarning).toBeUndefined()
   })
 
@@ -135,7 +146,7 @@ describe('antigravityPlan: the Node path', () => {
     ['macOS and Linux', ['', 'Users', 'x', '.npm', '_npx', '0a1b2c', 'node_modules', 'polyglots', 'dist', 'mcp', 'server.js'].join('/')],
     ['Windows', 'C:\\Users\\x\\AppData\\Local\\npm-cache\\_npx\\0a1b2c\\node_modules\\polyglots\\dist\\mcp\\server.js'],
   ])('warns when polyglots runs from the npx cache, on %s', (_name, cached) => {
-    const p = plan('de', { launch: { command: node, args: [cached] } })
+    const p = plan({ launch: { command: node, args: [cached] } })
     expect(p.server.launchWarning).toContain('npm install -g polyglots')
     const steps = antigravityFixSteps(p)
     expect(steps.map((s) => s.title).join('\n')).toContain('npm install -g polyglots')
@@ -144,7 +155,7 @@ describe('antigravityPlan: the Node path', () => {
   it('says both when Node is per-shell and polyglots is from the npx cache', () => {
     const shell = join(root, 'fnm_multishells', '123_456', 'bin', 'node')
     const cached = join(root, '_npx', 'abc', 'node_modules', 'polyglots', 'dist', 'mcp', 'server.js')
-    const p = plan('de', { launch: { command: shell, args: [cached] }, realpath: (x) => x })
+    const p = plan({ launch: { command: shell, args: [cached] }, realpath: (x) => x })
     expect(p.server.launchWarning).toMatch(/only while/)
     expect(p.server.launchWarning).toContain('npm install -g polyglots')
   })
@@ -198,25 +209,24 @@ describe('antigravityFixSteps', () => {
   it('gives the command and the JSON, filled in', () => {
     const steps = antigravityFixSteps(plan())
     expect(steps).toHaveLength(2)
-    expect(steps[0]!.command).toBe(`agy mcp add --env POLYGLOTS_LOCALE=de polyglots "${node}" "${server}"`)
+    expect(steps[0]!.command).toBe(`agy mcp add polyglots "${node}" "${server}"`)
     expect(steps[1]!.file).toBe(settingsFile())
     expect(steps[1]!.json).toContain('mcp(polyglots/tm_lookup)')
     expect(steps.map((s) => s.command ?? '').join(' ')).not.toContain('$(')
   })
 
-  it('says why the tools are registered again for a stale locale', () => {
+  it('says why the tools are registered again when a locale is in the registration', () => {
     agyMcp(registered({ POLYGLOTS_LOCALE: 'tr' }))
     agySettings({ permissions: { allow: [...ANTIGRAVITY_RULES] } })
-    const steps = antigravityFixSteps(plan('de'))
+    const steps = antigravityFixSteps(plan())
     expect(steps).toHaveLength(1)
     expect(steps[0]!.title).toContain('tr')
-    expect(steps[0]!.title).toContain('de')
-    expect(steps[0]!.command).toContain('POLYGLOTS_LOCALE=de')
+    expect(steps[0]!.command).toBe(`agy mcp add polyglots "${node}" "${server}"`)
   })
 
   it('adds the Node warning as a step of its own', () => {
     const shell = join(root, 'fnm_multishells', '1_2', 'bin', 'node')
-    const steps = antigravityFixSteps(plan('de', { launch: { command: shell, args: [server] }, realpath: (x) => x }))
+    const steps = antigravityFixSteps(plan({ launch: { command: shell, args: [server] }, realpath: (x) => x }))
     expect(steps.some((s) => /only while/.test(s.title) && s.command === undefined)).toBe(true)
   })
 })

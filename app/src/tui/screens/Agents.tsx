@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Box, Text } from 'ink'
 import type { AgentStatus } from '../../agent/discover.js'
 import { agentModel, codexChoiceText } from '../../agent/providers.js'
-import { CODEX_EFFORTS, configuredLocale, DEFAULT_CONFIG } from '../../config.js'
+import { CODEX_EFFORTS, DEFAULT_CONFIG } from '../../config.js'
 import type { PolyglotsConfig } from '../../types.js'
 import { errorMessage, useCommands } from '../commands.js'
 import { AntigravitySetup } from '../components/AntigravitySetup.js'
@@ -95,7 +95,6 @@ export function Agents({ agents, checking, error, onRecheck, onBack }: AgentsPro
     },
   })
   const codexText = codexChoiceText(agentModel('codex', config))
-  const locale = configuredLocale(config)
   return (
     <Box flexDirection="column">
       <Text bold>AI agents</Text>
@@ -120,11 +119,8 @@ export function Agents({ agents, checking, error, onRecheck, onBack }: AgentsPro
               {'  '}note: {note}
             </Text>
           ))}
-          {a.provider === 'antigravity' && a.path !== undefined && locale !== undefined && (
-            <AntigravitySetup agent={a} locale={locale} onApplied={onRecheck} onAsking={setAsking} />
-          )}
-          {a.provider === 'antigravity' && a.path !== undefined && locale === undefined && (
-            <Text dimColor>  Choose a locale to see what antigravity still needs for it.</Text>
+          {a.provider === 'antigravity' && a.path !== undefined && (
+            <AntigravitySetup agent={a} onApplied={onRecheck} onAsking={setAsking} />
           )}
         </Box>
       ))}

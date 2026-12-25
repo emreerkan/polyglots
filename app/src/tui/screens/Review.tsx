@@ -82,8 +82,7 @@ export function Review({ cwd, onBack }: ReviewProps) {
   const [file, setFile] = useState('')
   // With a locale configured there is no field: the header names the locale
   // on every screen and l changes it. A field here was a second, per-screen
-  // switch, and one Antigravity's lookup server never heard, since it starts
-  // with the configured locale: a typed nl was answered from the tr memory.
+  // switch.
   const configured = configuredLocale(config)
   // Empty with no locale configured, and then filled from the picked file's
   // Language header when that names one locale for certain (headerLocaleOf).
@@ -104,10 +103,7 @@ export function Review({ cwd, onBack }: ReviewProps) {
   // Where the picker opens: the screen's cwd at first, then the folder of the
   // file just finished once `a` asks for another.
   const [pickDir, setPickDir] = useState(cwd)
-  // Antigravity's lookup server takes its locale from config when it starts
-  // and never hears one read from a file (resolveFileLocale says why), so the
-  // header is not offered for it.
-  const headerAllowed = config.defaultLocale === undefined && config.reviewProvider !== 'antigravity'
+  const headerAllowed = config.defaultLocale === undefined
   // With no review provider there is no AI to choose, so rules-only is fixed
   // on rather than offered: a toggle that could be turned off would start a
   // run that reaches for an agent nobody set up.
@@ -353,10 +349,7 @@ export function Review({ cwd, onBack }: ReviewProps) {
             {!typing && headerLocale !== undefined && locale.trim() !== '' && resolvedLocale(locale) !== headerLocale && (
               <Text color="yellow">  The file's Language header says {headerLocale}.</Text>
             )}
-            {locale.trim() === '' && config.reviewProvider === 'antigravity' && config.defaultLocale === undefined && (
-              <Text color="yellow">  With Antigravity reviewing, type the locale: its lookup server never hears one read from the file.</Text>
-            )}
-            {locale.trim() === '' && !(config.reviewProvider === 'antigravity' && config.defaultLocale === undefined) && (
+            {locale.trim() === '' && (
               <Text color="yellow">  No locale set: type the one you translate into, or choose it once in Setup.</Text>
             )}
             </>

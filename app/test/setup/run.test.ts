@@ -22,7 +22,7 @@ import type { AntigravityApplyResult, AntigravityPlan, FixStep } from '../../src
 // A plan with everything in place unless a test says otherwise. The real one
 // reads agy's files under a home; these tests are about which step carries it.
 const agyPlan = (over: { server?: Partial<AntigravityPlan['server']>; rules?: Partial<AntigravityPlan['rules']> } = {}): AntigravityPlan => ({
-  server: { state: 'ok', argv: ['agy', 'mcp', 'add', '--env', 'POLYGLOTS_LOCALE=tr', 'polyglots', '/opt/node', '/opt/server.js'], ...over.server },
+  server: { state: 'ok', argv: ['agy', 'mcp', 'add', 'polyglots', '/opt/node', '/opt/server.js'], ...over.server },
   rules: { state: 'ok', missing: [], file: '/h/.gemini/antigravity-cli/settings.json', json: '{}', ...over.rules },
 })
 
@@ -59,7 +59,7 @@ function deps(
     }),
     providerChosen: () => over.chosen ?? false,
     discoverAgents: vi.fn(async () => over.agents ?? [agent('claude', true)]),
-    antigravityPlan: vi.fn((_locale: string) => over.plan ?? agyPlan()),
+    antigravityPlan: vi.fn(() => over.plan ?? agyPlan()),
     syncGlossary: vi.fn(async () => ({ entries: 10, kept: 0, removed: [] })),
     dataClient: { manifest: async () => emptyManifest, download: vi.fn() } as unknown as DataClient,
     confirmMemory: vi.fn(async () => undefined),
@@ -180,9 +180,9 @@ describe('runSetup: provider', () => {
       const report = await runSetup({ locale: 'tr', yes: true }, d)
       const s = step(report.steps, 'provider')
       expect(s.state).toBe('missing')
-      expect(d.antigravityPlan).toHaveBeenCalledWith('tr')
+      expect(d.antigravityPlan).toHaveBeenCalled()
       expect(s.fixSteps?.map((f) => f.command ?? f.file)).toEqual([
-        'agy mcp add --env POLYGLOTS_LOCALE=tr polyglots "/opt/node" "/opt/server.js"',
+        'agy mcp add polyglots "/opt/node" "/opt/server.js"',
         '/h/.gemini/antigravity-cli/settings.json',
       ])
       expect(typeof s.fix).toBe('string')
@@ -195,15 +195,15 @@ describe('runSetup: provider', () => {
       expect(s.fixSteps).toHaveLength(2)
     })
 
-    it('stays ready with a stale locale, and says how to register again', async () => {
-      const plan = agyPlan({ server: { state: 'stale-locale', registeredLocale: 'de' } })
+    it('stays ready with a locale in the registration, and says how to register again', async () => {
+      const plan = agyPlan({ server: { state: 'pinned-locale', registeredLocale: 'de' } })
       const { d } = deps({ chosen: true, config: { reviewProvider: 'antigravity' }, agents: [agent('antigravity', true)], plan })
       const report = await runSetup({ locale: 'tr', yes: true }, d)
       const s = step(report.steps, 'provider')
       expect(s.state).toBe('done')
       expect(report.ready).toBe(true)
       expect(s.fixSteps?.[0]?.title).toContain('de')
-      expect(s.fixSteps?.[0]?.command).toContain('POLYGLOTS_LOCALE=tr')
+      expect(s.fixSteps?.[0]?.command).not.toContain('POLYGLOTS_LOCALE')
     })
 
     // Consent, as for the memory: true applies, false and no answer print

@@ -101,7 +101,7 @@ export interface TuiCommands {
   // What antigravity still needs for a locale, and the changes that make it,
   // for the wizard's reviewer step and the agents screen. Handed in so no
   // test, and no website demo, reads a ~/.gemini, writes into one or runs agy.
-  antigravityPlan: (locale: Locale) => AntigravityPlan
+  antigravityPlan: () => AntigravityPlan
   applyAntigravitySetup: (plan: AntigravityPlan) => Promise<AntigravityApplyResult>
 }
 
@@ -153,7 +153,7 @@ export const defaultCommands: TuiCommands = {
   removeLocaleData,
   checkProvider: () => checkConfigured(defaultExec),
   sendReport: (body) => sendReport(fetch, body),
-  antigravityPlan: (locale) => antigravityPlan({ home: homedir(), locale, launch: serverLaunch(), platform: process.platform }),
+  antigravityPlan: () => antigravityPlan({ home: homedir(), launch: serverLaunch(), platform: process.platform }),
   applyAntigravitySetup: (plan) => applyAntigravitySetup(plan, localApplyDeps(homedir())),
 }
 

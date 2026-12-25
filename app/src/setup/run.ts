@@ -54,8 +54,8 @@ export interface SetupDeps {
   /** Whether config.json names a reviewProvider itself, rather than leaving the default. */
   providerChosen: () => boolean
   discoverAgents: (opts: { refresh: true; account: true }) => Promise<AgentStatus[]>
-  /** What antigravity still needs for this locale (src/agent/antigravity-setup.ts). */
-  antigravityPlan: (locale: Locale) => AntigravityPlan
+  /** What antigravity still needs (src/agent/antigravity-setup.ts). */
+  antigravityPlan: () => AntigravityPlan
   syncGlossary: (opts: { locale: Locale }) => Promise<SyncGlossaryResult>
   dataClient: DataClient
   /** True to fetch, false when the person said no, undefined when nobody can be asked. */
@@ -163,7 +163,7 @@ function agySteps(choice: Choice, opts: SetupOptions, deps: SetupDeps): { plan?:
   // not installed gets no steps here: installing it comes first.
   const installed = choice.agents.some((a) => a.provider === 'antigravity' && a.path !== undefined)
   if (choice.about !== 'antigravity' || !installed) return { steps: [] }
-  const plan = deps.antigravityPlan(opts.locale)
+  const plan = deps.antigravityPlan()
   return { plan, steps: antigravityFixSteps(plan) }
 }
 

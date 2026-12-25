@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -115,5 +115,37 @@ describe('spawnAgent working folder', () => {
     const bin = fakeAgent()
     const [a, b] = await Promise.all([1, 2].map(() => spawnAgent([], 'prompt', { provider: 'claude', bin, mcpConfigPath: '' })))
     expect(a!.stdout).not.toBe(b!.stdout)
+  })
+})
+
+// antigravity's lookup server is registered once and has no per-run flag, but
+// agy starts it with agy's own environment (seen on 1.6.4), so the run's
+// locale goes there. Without it every lookup answered in the locale the
+// person had set the tools up with.
+describe('spawnAgent locale', () => {
+  let dir: string
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'polyglots-agent-locale-'))
+  })
+  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+  function printsLocale(): string {
+    const bin = join(dir, 'agent')
+    writeFileSync(
+      bin,
+      ['#!/usr/bin/env node', "process.stdin.resume(); process.stdin.on('end', () => process.stdout.write(String(process.env.POLYGLOTS_LOCALE)))"].join('\n'),
+    )
+    chmodSync(bin, 0o755)
+    return bin
+  }
+
+  it("gives the agent the run's locale, over one in the environment", async () => {
+    vi.stubEnv('POLYGLOTS_LOCALE', 'tr')
+    try {
+      const { stdout } = await spawnAgent([], 'prompt', { provider: 'antigravity', bin: printsLocale(), mcpConfigPath: '', locale: 'de_DE' })
+      expect(stdout).toBe('de-de')
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

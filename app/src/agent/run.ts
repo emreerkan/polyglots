@@ -14,6 +14,8 @@ import {
   type ProviderSpec,
 } from './providers.js'
 import { excerpt } from '../logs/excerpt.js'
+import { MCP_ENV } from '../mcp/config.js'
+import { normalizeLocale } from '../tmx/parse.js'
 
 export {
   AgentError,
@@ -227,6 +229,12 @@ export function spawnAgent(argv: string[], prompt: string, opts: AgentRunOptions
     // takes the process down with it, still leaves what it was asked.
     if (stem) saveDebug(`${stem}.prompt.txt`, (path) => writeFileSync(path, prompt))
     const env = childEnv(process.env)
+    // For antigravity, whose lookup server is registered once and takes no
+    // flag per run. agy starts it with its own environment (seen on 1.6.4,
+    // headless and with --sandbox), so this is where a run says its locale.
+    // It used to be written into the registration, and a run with another
+    // --locale then looked everything up in the registered one, unsaid.
+    if (opts.locale !== undefined) env[MCP_ENV.locale] = normalizeLocale(opts.locale)
     const plan = agentSpawnPlan(command, argv, env, process.platform)
     // A caller's own folder is kept, and is the caller's to clear.
     const workDir = opts.cwd === undefined ? makeWorkDir() : undefined

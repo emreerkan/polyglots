@@ -1,8 +1,10 @@
 import { mkdir, rm } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { groupFor, OTHER_GROUP } from '../review/message.js'
 import { agentEngineLabel, agentModel as resolveAgentModel, agentSpawnModel, type AgentRunOptions } from '../agent/providers.js'
+import { pinnedLocaleWarning } from '../agent/antigravity-setup.js'
 import { gateRun, hasProviderCheck, ProviderRefusal, quotaRecheck, type ProviderCheck } from '../agent/agy-check.js'
 import { defaultExec } from '../agent/discover.js'
 import type { ProbeExec } from '../agent/providers.js'
@@ -466,6 +468,12 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
         total: all.length,
         reviewable: reviewable.length,
       })
+
+      if (agent === 'antigravity' && !noAi) {
+        // An older registration names one locale, which wins over the run's.
+        const pinned = pinnedLocaleWarning(homedir(), opts.locale)
+        if (pinned !== undefined) warn(pinned)
+      }
 
       // Nothing reads it on --no-ai or for a local model, which has no MCP.
       const mcpConfigPath =

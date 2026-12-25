@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync, readdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { translateFile, type TranslateOptions } from '../../../src/commands/translate.js'
 import { openJobsDb } from '../../../src/jobs/db.js'
@@ -59,6 +60,20 @@ function base(overrides: Partial<TranslateOptions> = {}): TranslateOptions {
 }
 
 describe('translateFile: the provider check', () => {
+  // An older setup wrote one locale into agy's registration, which wins over
+  // the run's: its lookups would answer in Turkish and nothing would say so.
+  it('warns when the tools are registered for another locale', async () => {
+    const config = join(homedir(), '.gemini', 'config')
+    mkdirSync(config, { recursive: true })
+    writeFileSync(
+      join(config, 'mcp_config.json'),
+      JSON.stringify({ mcpServers: { polyglots: { command: 'node', args: ['server.js'], env: { POLYGLOTS_LOCALE: 'nl' } } } }),
+    )
+    const warned: string[] = []
+    await translateFile(base({ onWarn: (l) => warned.push(l) }))
+    expect(warned.filter((l) => l.includes('in nl, not tr'))).toHaveLength(1)
+  })
+
   it('stops before the first review when signed out, and ends the run stopped', async () => {
     const review = fakeReview()
     const refused = translateFile(base({ review, preflight: Promise.resolve<ProviderCheck>({ signIn: { state: 'signed-out', ms: 2 }, at: Date.now() }) }))

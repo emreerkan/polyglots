@@ -122,10 +122,10 @@ describe('polyglots setup', () => {
     const json = await run(['setup', '--locale', 'de', '--yes', '--json'])
     expect(json.code).toBe(1)
     const provider = (JSON.parse(json.stdout) as { steps: Array<{ step: string; fixSteps?: Array<{ command?: string; json?: string }> }> }).steps.find((s) => s.step === 'provider')!
-    expect(provider.fixSteps?.[0]?.command).toContain(`agy mcp add --env POLYGLOTS_LOCALE=de polyglots "${process.execPath}"`)
+    expect(provider.fixSteps?.[0]?.command).toContain(`agy mcp add polyglots "${process.execPath}"`)
     expect(provider.fixSteps?.[1]?.json).toContain('mcp(polyglots/glossary_lookup)')
     const text = await run(['setup', '--locale', 'de', '--yes'])
-    expect(text.stdout).toContain('agy mcp add --env POLYGLOTS_LOCALE=de polyglots')
+    expect(text.stdout).toContain('agy mcp add polyglots')
     expect(text.stdout).toContain(join('.gemini', 'antigravity-cli', 'settings.json'))
   })
 

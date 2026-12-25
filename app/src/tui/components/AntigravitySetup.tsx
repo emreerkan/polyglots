@@ -8,7 +8,6 @@ import {
   type AntigravityPlan,
 } from '../../agent/antigravity-setup.js'
 import type { AgentStatus } from '../../agent/discover.js'
-import type { Locale } from '../../types.js'
 import { TOKENS } from '../../ui/tokens.js'
 import { errorMessage, useCommands } from '../commands.js'
 import { useKeys } from '../hooks/useKeys.js'
@@ -27,7 +26,6 @@ import { Hint } from './Hint.js'
 export interface AntigravitySetupProps {
   // discovery's antigravity, which says whether agy is installed at all.
   agent: AgentStatus
-  locale: Locale
   // After an apply: discovery runs again, since it decides whether
   // antigravity is usable now.
   onApplied: () => void
@@ -49,7 +47,7 @@ const WHOLE = 'polyglots doctor prints it whole, to copy.'
 
 type Phase = { kind: 'idle' } | { kind: 'asking' } | { kind: 'applying' } | { kind: 'applied'; lines: string[]; failed: boolean }
 
-export function AntigravitySetup({ agent, locale, onApplied, onAsking, onlyWhenNeeded = false, marginTop = 0 }: AntigravitySetupProps) {
+export function AntigravitySetup({ agent, onApplied, onAsking, onlyWhenNeeded = false, marginTop = 0 }: AntigravitySetupProps) {
   const commands = useCommands()
   const glyphs = useGlyphs()
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
@@ -58,11 +56,11 @@ export function AntigravitySetup({ agent, locale, onApplied, onAsking, onlyWhenN
   const [epoch, setEpoch] = useState(0)
   const reading = useMemo((): { plan?: AntigravityPlan; error?: string } => {
     try {
-      return { plan: commands.antigravityPlan(locale) }
+      return { plan: commands.antigravityPlan() }
     } catch (err) {
       return { error: errorMessage(err) }
     }
-  }, [commands, locale, agent, epoch])
+  }, [commands, agent, epoch])
   const { plan } = reading
   const steps = plan === undefined ? [] : antigravityFixSteps(plan)
   const asking = phase.kind === 'asking'
@@ -107,14 +105,14 @@ export function AntigravitySetup({ agent, locale, onApplied, onAsking, onlyWhenN
   if (plan === undefined) return null
 
   if (asking) {
-    const server = plan.server.state === 'missing' || plan.server.state === 'stale-locale'
+    const server = plan.server.state === 'missing' || plan.server.state === 'pinned-locale'
     const rules = plan.rules.state === 'missing' && plan.rules.missing.length > 0
     return (
       <Box flexDirection="column" marginTop={marginTop}>
         <Text bold>This will:</Text>
         {server && (
           <>
-            <Text>  {glyphs.bullet} run this, which registers the polyglots tools with agy for {locale}:</Text>
+            <Text>  {glyphs.bullet} run this, which registers the polyglots tools with agy:</Text>
             <Box paddingLeft={6}>
               <CommandText command={commandLine(plan.server.argv)} indent={6} whole={WHOLE} />
             </Box>
@@ -144,18 +142,18 @@ export function AntigravitySetup({ agent, locale, onApplied, onAsking, onlyWhenN
   )
   const { server, rules } = plan
   const serverText =
-    server.state === 'ok' ? 'yes' : server.state === 'stale-locale' ? `for ${server.registeredLocale}, not ${locale}` : (server.detail ?? server.state)
+    server.state === 'ok' ? 'yes' : server.state === 'pinned-locale' ? `for ${server.registeredLocale} only, not for every locale` : (server.detail ?? server.state)
   const rulesText = rules.state === 'ok' ? 'yes' : (rules.detail ?? rules.state)
   return (
     <Box flexDirection="column" marginTop={marginTop}>
       {row(true, 'agy found', agent.path)}
-      {row(server.state === 'ok' ? true : server.state === 'unknown' ? undefined : false, `Tools registered for ${locale}`, serverText)}
-      {(server.state === 'missing' || server.state === 'stale-locale') && (
+      {row(server.state === 'ok' ? true : server.state === 'unknown' ? undefined : false, 'Tools registered', serverText)}
+      {(server.state === 'missing' || server.state === 'pinned-locale') && (
         <Box paddingLeft={6}>
           <CommandText command={commandLine(server.argv)} indent={6} whole={WHOLE} />
         </Box>
       )}
-      {(server.state === 'missing' || server.state === 'stale-locale') && server.launchWarning !== undefined && (
+      {(server.state === 'missing' || server.state === 'pinned-locale') && server.launchWarning !== undefined && (
         <Text {...TOKENS.warn.ink}>      {server.launchWarning}</Text>
       )}
       {row(rules.state === 'ok' ? true : rules.state === 'unknown' ? undefined : false, 'Tools allowed', rulesText)}

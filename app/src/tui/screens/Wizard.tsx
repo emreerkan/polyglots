@@ -366,12 +366,6 @@ export function Wizard({ start, steps, status, agents, onRecord, onRecheck, onQu
     // "no review agent is ready". Its remaining setup is shown under the list
     // instead, with the key that makes it.
     const agy = (agents ?? []).find((a) => a.provider === 'antigravity' && a.path !== undefined)
-    let locale: string | undefined
-    try {
-      locale = configuredLocale(commands.loadConfig())
-    } catch {
-      locale = undefined
-    }
     // Above the list, not under it. With no agent ready the list holds only
     // No AI, and as the first thing on the screen, under a line about what is
     // installed, it read as the only way on: the account question below it
@@ -412,8 +406,8 @@ export function Wizard({ start, steps, status, agents, onRecord, onRecheck, onQu
           onSkip={skip}
           paused={asking}
         />
-        {agy !== undefined && locale !== undefined && (
-          <AntigravitySetup agent={agy} locale={locale} onApplied={() => onRecheck?.()} onAsking={setAsking} onlyWhenNeeded marginTop={1} />
+        {agy !== undefined && (
+          <AntigravitySetup agent={agy} onApplied={() => onRecheck?.()} onAsking={setAsking} onlyWhenNeeded marginTop={1} />
         )}
       </Box>
     )

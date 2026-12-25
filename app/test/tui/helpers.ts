@@ -472,8 +472,8 @@ export function fakeCommands(overrides: Partial<TuiCommands> = {}): TuiCommands 
     // Never a real ~/.gemini and never agy: antigravity set up, so a test that
     // does not care sees no setup rows to act on, and an apply that refuses,
     // so one that reaches it without faking it sees an error, not a change.
-    antigravityPlan: vi.fn((locale: string) => ({
-      server: { state: 'ok' as const, argv: ['agy', 'mcp', 'add', '--env', `POLYGLOTS_LOCALE=${locale}`, 'polyglots', '/opt/node', '/opt/server.js'] },
+    antigravityPlan: vi.fn(() => ({
+      server: { state: 'ok' as const, argv: ['agy', 'mcp', 'add', 'polyglots', '/opt/node', '/opt/server.js'] },
       rules: { state: 'ok' as const, missing: [], file: '/home/.gemini/antigravity-cli/settings.json', json: '{}' },
     })),
     applyAntigravitySetup: vi.fn(async () => {

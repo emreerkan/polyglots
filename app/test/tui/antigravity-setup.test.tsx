@@ -27,7 +27,7 @@ afterEach(async () => {
 const FILE = '/h/.gemini/antigravity-cli/settings.json'
 
 const planOf = (over: { server?: Partial<AntigravityPlan['server']>; rules?: Partial<AntigravityPlan['rules']> } = {}): AntigravityPlan => ({
-  server: { state: 'ok', argv: ['agy', 'mcp', 'add', '--env', 'POLYGLOTS_LOCALE=tr', 'polyglots', '/opt/node', '/opt/server.js'], ...over.server },
+  server: { state: 'ok', argv: ['agy', 'mcp', 'add', 'polyglots', '/opt/node', '/opt/server.js'], ...over.server },
   rules: { state: 'ok', missing: [], file: FILE, json: '{}', ...over.rules },
 })
 
@@ -71,12 +71,12 @@ describe("antigravity's setup on the agents screen", () => {
     const frame = flat(lastFrame())
     expect(frame).toContain('agy found')
     expect(frame).toContain('/opt/bin/agy')
-    expect(frame).toContain('Tools registered for tr')
-    expect(frame).toContain('agy mcp add --env POLYGLOTS_LOCALE=tr polyglots "/opt/node" "/opt/server.js"')
+    expect(frame).toContain('Tools registered')
+    expect(frame).toContain('agy mcp add polyglots "/opt/node" "/opt/server.js"')
     expect(frame).toContain(FILE)
     expect(frame).toContain('"mcp(polyglots/tm_lookup)"')
     expect(frame).toContain('a set antigravity up')
-    expect(commands.antigravityPlan).toHaveBeenCalledWith('tr')
+    expect(commands.antigravityPlan).toHaveBeenCalled()
   })
 
   it('shows what will change on a, applies on y, and checks again', async () => {
@@ -196,7 +196,7 @@ describe("antigravity's command on a narrow screen", () => {
       state: 'missing',
       detail: 'the polyglots MCP server is not registered',
       argv: [
-        'agy', 'mcp', 'add', '--env', 'POLYGLOTS_LOCALE=tr', 'polyglots',
+        'agy', 'mcp', 'add', 'polyglots',
         'C:\\Program Files\\nodejs\\node.exe',
         'C:\\Users\\Locale Representative\\AppData\\Roaming\\npm\\node_modules\\polyglots\\dist\\mcp\\server.js',
       ],

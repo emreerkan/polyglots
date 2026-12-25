@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync, readdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { openDb, replaceGlossary } from '../../../src/storage/index.js'
@@ -105,6 +105,20 @@ describe('reviewFile: the provider check', () => {
       ...overrides,
     })
   }
+
+  // An older setup wrote one locale into agy's registration, which wins over
+  // the run's: its lookups would answer in Turkish and nothing would say so.
+  it('warns when the tools are registered for another locale', async () => {
+    const config = join(homedir(), '.gemini', 'config')
+    mkdirSync(config, { recursive: true })
+    writeFileSync(
+      join(config, 'mcp_config.json'),
+      JSON.stringify({ mcpServers: { polyglots: { command: 'node', args: ['server.js'], env: { POLYGLOTS_LOCALE: 'nl' } } } }),
+    )
+    const warned: string[] = []
+    await run({ onWarn: (l) => warned.push(l) })
+    expect(warned.filter((l) => l.includes('in nl, not tr'))).toHaveLength(1)
+  })
 
   it('stops before the first batch when signed out, as a refusal and not a fault', async () => {
     const adjudicate = vi.fn(clearAll)

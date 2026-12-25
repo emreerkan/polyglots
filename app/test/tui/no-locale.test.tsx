@@ -125,11 +125,9 @@ describe('the header locale in Review', () => {
     expect(flat(view.lastFrame())).toMatch(/From the file's Language header/)
   })
 
-  it('does not prefill from the header for Antigravity, whose lookup server never hears it', async () => {
+  it('says so for Antigravity too, which is given the locale of each run', async () => {
     const view = await pick({ reviewProvider: 'antigravity' })
-    await tick(50)
-    expect(flat(view.lastFrame())).not.toMatch(/Locale: +sv\b/)
-    expect(flat(view.lastFrame())).toMatch(/Antigravity/)
+    await waitForText(() => flat(view.lastFrame()), /Locale: +sv\b/)
   })
 })
 

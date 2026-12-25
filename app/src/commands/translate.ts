@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import type Database from 'better-sqlite3'
 import { fuzzyTotal } from './translate-counts.js'
 import { controlSpec } from '../audit/control.js'
@@ -9,6 +10,7 @@ import { chunk } from '../batch.js'
 import type { RunControl } from '../run-control.js'
 import { loadConfig, loadSecrets } from '../config.js'
 import { agentEngineLabel, agentModel, agentSpawnModel, type AgentModel, type AgentRunOptions, type ProbeExec } from '../agent/providers.js'
+import { pinnedLocaleWarning } from '../agent/antigravity-setup.js'
 import { gateRun, hasProviderCheck, ProviderRefusal, quotaRecheck, type ProviderCheck } from '../agent/agy-check.js'
 import { defaultExec } from '../agent/discover.js'
 import {
@@ -797,6 +799,11 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
                 opts.localChat ?? createLocalChat(localReview, { idleTimeoutMs: localIdleTimeoutMs(settings) }),
                 reviewEngine,
               ) : reviewBatch)
+        if (reviewAgent === 'antigravity' && !memoryOnly) {
+          // An older registration names one locale, which wins over the run's.
+          const pinned = pinnedLocaleWarning(homedir(), locale)
+          if (pinned !== undefined) warn(pinned)
+        }
         // A local reviewer has no MCP, so nothing would read the file, and with
         // no reviewer there is nothing to start it.
         const mcpConfigPath =

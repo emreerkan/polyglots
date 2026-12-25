@@ -218,10 +218,6 @@ export function BatchRun(props: BatchRunProps) {
 
   const field = fields[focus]!
   const typing = shown === 'options' && (field === 'locale' || field === 'requester')
-  // Antigravity's lookup server never hears a locale read from a file
-  // (resolveFileLocale says why), so with it reviewing an empty field cannot
-  // start: the per-file reading is exactly what it cannot follow.
-  const antigravity = config.reviewProvider === 'antigravity'
   const perFile = localeField && typed.trim() === ''
 
   const localeOf = (): ((file: string) => Promise<Locale>) | undefined => {
@@ -233,7 +229,6 @@ export function BatchRun(props: BatchRunProps) {
       const normalized = resolveLocale(typed)?.id ?? normalizeLocale(typed)
       return async () => normalized
     }
-    if (antigravity) return undefined
     // The configured locale is set aside: an emptied field asks for each
     // file's own, and resolveFileLocale would otherwise answer with config.
     const headerOnly = { ...config, defaultLocale: undefined }
@@ -503,10 +498,7 @@ export function BatchRun(props: BatchRunProps) {
                 <Text>{perFile ? 'per file' : typed}</Text>
               )}
             </Box>
-            {perFile && !antigravity && <Text dimColor>  Each file in the locale its Language header names. Type one to use it for every file.</Text>}
-            {perFile && antigravity && (
-              <Text color="yellow">  With Antigravity reviewing, type the locale: its lookup server never hears one read from a file.</Text>
-            )}
+            {perFile && <Text dimColor>  Each file in the locale its Language header names. Type one to use it for every file.</Text>}
           </>
         )}
         {offersRequester && (

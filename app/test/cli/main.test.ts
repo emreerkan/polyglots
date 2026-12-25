@@ -1260,7 +1260,7 @@ describe('doctor', () => {
       const d = harness()
       await d.run(['doctor'], { discoverAgents: fakeDiscover([agent('claude'), agyUnset]).fn })
       expect(d.stdout.text).toMatch(/antigravity[^\n]*\n(?:.*\n)*?\s+1\. Register the polyglots tools with agy:/)
-      expect(d.stdout.text).toContain(`agy mcp add --env POLYGLOTS_LOCALE=de polyglots "${process.execPath}"`)
+      expect(d.stdout.text).toContain(`agy mcp add polyglots "${process.execPath}"`)
       expect(d.stdout.text).toContain('mcp(polyglots/tm_lookup)')
     })
 
@@ -1274,12 +1274,11 @@ describe('doctor', () => {
       expect('fixSteps' in out.agents.find((a) => a.provider === 'claude')!).toBe(false)
     })
 
-    it('names setup --locale when there is no locale to fill in', async () => {
+    it('prints them with no locale set, which they do not need', async () => {
       await writeFile(join(home, 'config', 'config.json'), '{}')
       const h = harness()
       await h.run(['doctor'], { discoverAgents: fakeDiscover([agent('claude'), agyUnset]).fn })
-      expect(h.stdout.text).toContain('polyglots setup --locale <locale> --provider antigravity')
-      expect(h.stdout.text).not.toContain('agy mcp add')
+      expect(h.stdout.text).toContain(`agy mcp add polyglots "${process.execPath}"`)
     })
 
     it('prints nothing for an agy that is not installed', async () => {

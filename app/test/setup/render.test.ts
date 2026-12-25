@@ -15,7 +15,7 @@ const report = (): SetupReport => ({
       detail: 'antigravity: not set up',
       fix: 'polyglots doctor',
       fixSteps: [
-        { title: 'Register the polyglots tools with agy:', command: 'agy mcp add --env POLYGLOTS_LOCALE=tr polyglots "/opt/node" "/opt/server.js"' },
+        { title: 'Register the polyglots tools with agy:', command: 'agy mcp add polyglots "/opt/node" "/opt/server.js"' },
         { title: 'Allow the three polyglots tools:', file: '/h/settings.json', json: '{\n  "permissions": {}\n}' },
       ],
     },
@@ -26,7 +26,7 @@ describe('setup output with fix steps', () => {
   it('prints each step, its command, its file and its JSON, instead of the bare fix', () => {
     const text = renderSetupText(report(), plainPainter).join('\n')
     expect(text).toContain('1. Register the polyglots tools with agy:')
-    expect(text).toContain('agy mcp add --env POLYGLOTS_LOCALE=tr polyglots "/opt/node" "/opt/server.js"')
+    expect(text).toContain('agy mcp add polyglots "/opt/node" "/opt/server.js"')
     expect(text).toContain('2. Allow the three polyglots tools:')
     expect(text).toContain('/h/settings.json')
     expect(text).toMatch(/^\s+"permissions": \{\}$/m)
