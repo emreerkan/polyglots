@@ -142,6 +142,40 @@ describe('the wizard rules step after a write', () => {
   })
 })
 
+describe('Finish setup in the wizard rules step', () => {
+  const toFinish = async (view: View) => {
+    for (let i = 0; i < 20 && !/❯ Finish setup/.test(view.lastFrame()); i++) {
+      view.stdin.write(keys.down)
+      await tick()
+    }
+    expect(view.lastFrame()).toMatch(/❯ Finish setup/)
+    view.stdin.write(keys.enter)
+    await tick()
+  }
+
+  it('ends the step', async () => {
+    const view = mountWizard()
+    await waitForText(view.lastFrame, /Built-in rules/)
+    await toFinish(view)
+    expect(view.onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks about unsaved changes first', async () => {
+    const view = mountWizard()
+    await waitForText(view.lastFrame, /❯ Built-in rules/)
+    view.stdin.write(keys.enter)
+    await waitForText(view.lastFrame, 'space toggle')
+    view.stdin.write(' ')
+    await tick()
+    view.stdin.write(keys.esc)
+    await tick(ESC_DELAY)
+    await waitForText(view.lastFrame, 'unsaved changes')
+    await toFinish(view)
+    await waitForText(view.lastFrame, 'd discard and leave')
+    expect(view.onDone).not.toHaveBeenCalled()
+  })
+})
+
 describe('LocaleRules from the menu after a write', () => {
   it('stays on the screen, with the plain notice', async () => {
     const onBack = vi.fn()

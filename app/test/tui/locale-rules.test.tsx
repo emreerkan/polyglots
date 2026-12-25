@@ -116,14 +116,36 @@ describe('LocaleRules: opening on the current locale', () => {
 })
 
 describe('LocaleRules: cursor stability', () => {
-  it('keeps the highlight on its section when the answer comes before any move', async () => {
+  const pending = () => {
     let resolve!: (m: ReturnType<typeof manifestWith>) => void
     const dataClient = { ...fakeCommands().dataClient, manifest: vi.fn(() => new Promise<ReturnType<typeof manifestWith>>((r) => (resolve = r))) }
+    return { dataClient, answer: () => resolve(manifestWith({ rules: [rulesEntry()] })) }
+  }
+
+  it('moves the highlight to the fetch row when it appears before any move', async () => {
+    const { dataClient, answer } = pending()
     const view = mount(undefined, { dataClient })
     await waitForText(view.lastFrame, /❯ Built-in rules/)
-    resolve(manifestWith({ rules: [rulesEntry()] }))
-    await waitFor(() => /❯ Built-in rules/.test(view.lastFrame() ?? '') && /Fetch from polyglots-data\s+\S*\s*❯ Built-in rules/.test(flat(view.lastFrame())))
-    expect(view.lastFrame()).not.toMatch(/❯ Fetch from polyglots-data/)
+    answer()
+    await waitForText(view.lastFrame, '❯ Fetch from polyglots-data')
+    expect(view.lastFrame()).not.toMatch(/❯ Built-in rules/)
+  })
+
+  // Built-in rules is where the highlight starts, so having opened it is the
+  // only sign that it was chosen.
+  it('leaves it on a section already opened, when the answer comes meanwhile', async () => {
+    const { dataClient, answer } = pending()
+    const view = mount(undefined, { dataClient })
+    await waitForText(view.lastFrame, /❯ Built-in rules/)
+    view.stdin.write(keys.enter)
+    await waitForText(view.lastFrame, 'space toggle')
+    answer()
+    await tick()
+    expect(view.lastFrame()).toContain('space toggle')
+    view.stdin.write(keys.esc)
+    await tick(ESC_DELAY)
+    await waitForText(view.lastFrame, /❯ Built-in rules/)
+    expect(view.lastFrame()).toContain('Fetch from polyglots-data')
   })
 
   it('moves two rows for two arrow presses with no render between them', async () => {
@@ -954,5 +976,38 @@ describe('LocaleRules: dates and times, and name order', () => {
     const rules = await saveAndLoad(view)
     expect(rules.names).toBeUndefined()
     expect(rules.dateTime).toBeUndefined()
+  })
+})
+
+describe('LocaleRules: the overview in groups', () => {
+  const lines = (frame: string) => frame.split('\n').map((l) => l.trim())
+
+  it('sets the published rules apart from building your own, and what comes after', async () => {
+    const dataClient = { ...fakeCommands().dataClient, manifest: vi.fn(async () => manifestWith({ rules: [rulesEntry()] })) }
+    const view = mount(undefined, { dataClient })
+    await waitForText(view.lastFrame, '❯ Fetch from polyglots-data')
+    const rows = lines(view.lastFrame())
+    const at = (start: string) => rows.findIndex((r) => r.startsWith(start))
+    const fetch = at('❯ Fetch from polyglots-data')
+    expect(rows.slice(fetch + 1, fetch + 3)).toEqual(['', 'Or build your own rules:'])
+    expect(rows[fetch + 3]).toMatch(/^Built-in rules/)
+    expect(rows[at('Glossary match') + 1]).toBe('')
+    expect(rows[at('Glossary match') + 2]).toMatch(/^Try the rules/)
+    expect(rows.slice(at('Try the rules') + 1, at('Try the rules') + 5)).toEqual([
+      '',
+      'When finished:',
+      'Copy to another locale',
+      'Open the rules builder in your browser',
+    ])
+    // Only setup has something to finish.
+    expect(view.lastFrame()).not.toContain('Finish setup')
+  })
+
+  it('says "Build your own rules" with nothing published, and keeps the fetch row', async () => {
+    const view = mount()
+    await openLocale(view)
+    expect(lines(view.lastFrame())).toContain('Build your own rules:')
+    expect(view.lastFrame()).not.toContain('Or build')
+    expect(view.lastFrame()).toContain('Fetch from polyglots-data')
   })
 })

@@ -62,6 +62,7 @@ type Stage =
   | 'copy'
   | 'fetch'
   | 'builder'
+  | 'finish'
   | 'leave'
 
 // In the rules builder's order, so a person who has used one finds each
@@ -80,10 +81,27 @@ const SECTION_STAGE: Stage[] = [
   'dateTime',
   'names',
   'ratio',
-  'try',
-  'copy',
-  'fetch',
-  'builder',
+]
+
+interface RowGroup {
+  title?: string
+  rows: Stage[]
+}
+// The overview's rows, in the groups it draws. One list of sixteen gave the
+// published file, the editors and what to do afterwards the same weight, and
+// someone who only wanted their team's rules had to read all of it to see
+// that the first row was enough.
+//
+// Fetching leads when polyglots-data holds maintained rules for the locale:
+// for someone whose file is missing or stale it is the step they want. With
+// none it is still offered, since a draft can be fetched too, but as an
+// aside. Finishing is a row only in the setup wizard, where esc was the one
+// way on and read as giving up on the step.
+const overviewGroups = (maintained: boolean, inSetup: boolean): RowGroup[] => [
+  ...(maintained ? [{ rows: ['fetch' as Stage] }] : []),
+  { title: maintained ? 'Or build your own rules:' : 'Build your own rules:', rows: SECTION_STAGE },
+  { rows: maintained ? ['try'] : ['try', 'fetch'] },
+  { title: 'When finished:', rows: ['copy', 'builder', ...(inSetup ? ['finish' as Stage] : [])] },
 ]
 // What the overview offers for a file that does not parse: the two ways to a
 // valid one that do not start from its contents. Editing would start from a
@@ -290,7 +308,10 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
   // The highlighted section, not its index: the fetch row can move to the
   // front after the screen is drawn, and an index would then slide the
   // highlight onto a neighbour the person never chose. Undefined until they
-  // move, which keeps it on whatever row is first.
+  // move or open something, which keeps it on whatever row is first, the
+  // fetch row included when it appears under someone still reading. An enter
+  // pressed as it lands opens the fetch instead of the section, which costs
+  // nothing: it only shows what would change, and writes on y alone.
   const [section, setSection] = useState<Stage>()
   const [maintained, setMaintained] = useState(false)
   const [ruleCursor, setRuleCursor] = useState(0)
@@ -316,11 +337,8 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
   const savable = dirty || (draft !== undefined && !draft.exists)
   const id = draft?.locale ?? broken?.locale ?? ''
   const rulesPath = draft?.path ?? broken?.path
-  // Fetching leads when polyglots-data holds maintained rules for the locale:
-  // for someone whose file is missing or stale it is the step they want, and
-  // buried among a dozen editors it was easy to miss. The other rows keep
-  // their order so a person who knows the screen finds them where they were.
-  const rows = broken ? REPAIR_STAGE : maintained ? ['fetch' as Stage, ...SECTION_STAGE.filter((s) => s !== 'fetch')] : SECTION_STAGE
+  const groups = overviewGroups(maintained, onWritten !== undefined)
+  const rows = broken ? REPAIR_STAGE : groups.flatMap((g) => g.rows)
   const current = section !== undefined && rows.includes(section) ? section : rows[0]!
   const cursor = rows.indexOf(current)
   // Derived inside the updater: two arrow presses can arrive before a render,
@@ -351,10 +369,7 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
       setDraft(opened)
       setValue(opened.value)
       setError(undefined)
-      // Pinned, not left to default to the first row: the first row changes
-      // when the manifest says the rules are maintained, and an enter pressed
-      // while reading must open what was highlighted, not what moved under it.
-      setSection(SECTION_STAGE[0])
+      setSection(undefined)
       setStage('overview')
     } catch (err) {
       setError(errorText(err))
@@ -580,6 +595,13 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
   const builderUrl = rulesBuilderUrl(wpCodeOf(id) ?? id)
   const openSection = () => {
     const next = rows[cursor]!
+    // Opening a row chooses it, so the way back is to that row even when it
+    // was the first and the fetch row has since gone in above it.
+    setSection(next)
+    if (next === 'finish') {
+      leave()
+      return
+    }
     if (next === 'fetch') openFetch()
     if (next === 'builder') {
       // The address is shown either way: over SSH no browser opens, and the
@@ -722,6 +744,8 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
         return 'Fetch from polyglots-data'
       case 'builder':
         return 'Open the rules builder in your browser'
+      case 'finish':
+        return 'Finish setup'
       default:
         return section
     }
@@ -774,11 +798,18 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
           {/* Followed, as the rule list is: with dateTime and names the list
               is taller than a 24-row terminal, and a body with no target to
               follow kept whatever offset the last screen left, hiding the
-              title on the way back and the cursor on the way down. */}
-          {rows.map((row, i) => (
-            <ScrollTarget key={row} active={cursor === i}>
-              <Text>{`${marker(cursor === i)}${sectionLabel(row)}`}</Text>
-            </ScrollTarget>
+              title on the way back and the cursor on the way down. A
+              group's title is inside its first row's target, so going up to
+              that row brings the title back with it. */}
+          {groups.map((group, g) => (
+            <Box key={group.rows[0]} flexDirection="column" marginTop={g === 0 ? 0 : 1}>
+              {group.rows.map((row, i) => (
+                <ScrollTarget key={row} active={current === row}>
+                  {i === 0 && group.title !== undefined && <Text>{group.title}</Text>}
+                  <Text>{`${marker(current === row)}${sectionLabel(row)}`}</Text>
+                </ScrollTarget>
+              ))}
+            </Box>
           ))}
           {dirty && (
             <Text color="yellow">

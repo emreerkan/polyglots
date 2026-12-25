@@ -48,6 +48,7 @@ Entries say what changed. For why and how, read the commit.
 
 ### Changed
 
+- Locale rules shows its list in groups, selects **Fetch from polyglots-data** when published rules are found, and has a Finish setup row in the wizard.
 - The AI page covers installing Node, an agent CLI and its sign-in, and antigravity's setup with the person's yes; its Never list forbids widening antigravity's permissions.
 - antigravity counts as not set up when agy's MCP config or `settings.json` is missing or empty (as agy leaves it on a fresh machine), instead of usable.
 - antigravity's signed-out message says to run `agy login`.
