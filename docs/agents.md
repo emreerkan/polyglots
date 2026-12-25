@@ -30,7 +30,16 @@ Work in this order.
    each one before the next, and stop at the first that is missing: tell the
    person what to do, and wait.
    - **Node.js 24 or later.** `node --version`. If it is missing or older,
-     send the person to https://nodejs.org to install the LTS version.
+     give the person the command for their system: on Windows, in
+     PowerShell, `winget install OpenJS.NodeJS.LTS`; on macOS with Homebrew,
+     `brew install node`; otherwise the LTS installer from
+     https://nodejs.org/en/download. Then they open a new terminal. If
+     PowerShell answers `npm` or `polyglots` with "running scripts is
+     disabled on this system", they can run
+     `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, which lets their
+     own Windows user run local scripts, or use Command Prompt instead. Say
+     what it changes and let them run it. More, with the `EACCES` error:
+     https://ada.tools/polyglots/docs/getting-started/#install-nodejs
    - **polyglots.** `polyglots --version`. If it is missing,
      `npm install -g polyglots`.
    - **An agent CLI**: `claude` (Claude Code), `agy` (the Antigravity CLI) or

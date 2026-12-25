@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Box, Text } from 'ink'
 import type { AgentStatus } from '../../agent/discover.js'
+import { docsUrl } from '../../docs-links.js'
 import { ACCOUNTS, hintPlatform, installHint, installSteps } from '../../agent/install-hints.js'
 import { TOKENS } from '../../ui/tokens.js'
 import { useKeys } from '../hooks/useKeys.js'
@@ -15,6 +16,10 @@ import { Hint } from './Hint.js'
 // idea there is a command to install. So the question is put in their terms,
 // which account they have, and the answer is the vendor's own install and
 // sign-in commands for this platform, from src/agent/install-hints.ts.
+//
+// Each agent's page on polyglots' own site is linked as well. The commands
+// are enough when they work; the page is for when they do not, and for
+// someone who would rather read in a browser than in a terminal.
 
 const PLATFORM_NAME = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' } as const
 
@@ -35,6 +40,7 @@ export function AgentHelp({ agents, platform, checking = false, onRecheck }: Age
     },
   })
   const width = Math.max(...agents.map((a) => a.provider.length))
+  const labelWidth = Math.max(...ACCOUNTS.map((a) => a.label.length))
   const account = chosen === undefined ? undefined : ACCOUNTS[chosen]
   const hint = account === undefined ? undefined : installHint(account.provider, platform)
   const agent = account === undefined ? undefined : agents.find((a) => a.provider === account.provider)
@@ -60,6 +66,19 @@ export function AgentHelp({ agents, platform, checking = false, onRecheck }: Age
           </Text>
         ))}
       </Text>
+      {account === undefined && (
+        <Box flexDirection="column" marginTop={1}>
+          <Text>Press its number for the steps here, or follow the guide in your browser:</Text>
+          {ACCOUNTS.map((a) => (
+            <Text key={a.label}>
+              {'  '}
+              {a.label.padEnd(labelWidth)}
+              {'  '}
+              <Text {...TOKENS.muted.ink}>{docsUrl(a.provider)}</Text>
+            </Text>
+          ))}
+        </Box>
+      )}
       {hint !== undefined && account !== undefined && (
         <Box flexDirection="column" marginTop={1}>
           <Text bold>
@@ -83,9 +102,11 @@ export function AgentHelp({ agents, platform, checking = false, onRecheck }: Age
             </Box>
           ))}
           {steps.length > 0 && (
-            // The installers add their folder to the PATH of new terminals,
-            // not to this one, so a re-check from an app started before the
-            // install can still miss it. Said here rather than left for the
+            // An installer adds its folder to the PATH of new terminals at
+            // most, not to this one, so a re-check from an app started before
+            // the install can still miss it. Claude Code's on Windows only
+            // prints that the folder is missing from the PATH, which is what
+            // the guide under these steps is for. Said here rather than left for the
             // person to find out from a re-check that changes nothing.
             <Box paddingLeft={2}>
               <Text>{steps.length + 1}. </Text>
@@ -94,6 +115,9 @@ export function AgentHelp({ agents, platform, checking = false, onRecheck }: Age
               </Box>
             </Box>
           )}
+          <Box paddingLeft={2}>
+            <Text>The guide, with help when it is not found: {docsUrl(account.provider)}</Text>
+          </Box>
           <Box paddingLeft={2}>
             <Text {...TOKENS.muted.ink}>Other ways to install, and help: {hint.page}</Text>
           </Box>

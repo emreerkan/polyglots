@@ -370,10 +370,24 @@ export function Wizard({ start, steps, status, agents, onRecord, onRecheck, chec
     } catch {
       locale = undefined
     }
+    // Above the list, not under it. With no agent ready the list holds only
+    // No AI, and as the first thing on the screen, under a line about what is
+    // installed, it read as the only way on: the account question below it
+    // went unseen.
+    const noneReady = agents !== undefined && agents.length > 0 && !agents.some((a) => a.usable)
     body = (
       <Box flexDirection="column">
+        {noneReady && (
+          <Box marginBottom={1}>
+            <AgentHelp agents={agents} platform={platform} {...(checking === undefined ? {} : { checking })} {...(onRecheck === undefined ? {} : { onRecheck })} />
+          </Box>
+        )}
         <PickStep
-          intro="Who reviews submissions. Only what is installed and signed in is listed."
+          intro={
+            noneReady
+              ? 'Or go on without AI. You can choose an agent later, in Configuration.'
+              : 'Who reviews submissions. Only what is installed and signed in is listed.'
+          }
           options={offeredProviders(agents, servers)}
           waiting={agents === undefined || servers === undefined}
           empty="No review agent is ready. Check AI agents in Configuration says what each one is missing."
@@ -396,9 +410,6 @@ export function Wizard({ start, steps, status, agents, onRecord, onRecheck, chec
           onSkip={skip}
           paused={asking}
         />
-        {agents !== undefined && agents.length > 0 && !agents.some((a) => a.usable) && (
-          <AgentHelp agents={agents} platform={platform} {...(checking === undefined ? {} : { checking })} {...(onRecheck === undefined ? {} : { onRecheck })} />
-        )}
         {agy !== undefined && locale !== undefined && (
           <AntigravitySetup agent={agy} locale={locale} onApplied={() => onRecheck?.()} onAsking={setAsking} onlyWhenNeeded marginTop={1} />
         )}

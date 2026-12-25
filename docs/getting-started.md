@@ -8,9 +8,71 @@ editor you use for them (Poedit, Lokalize, Virtaal, a text editor) before
 anything goes back to GlotPress. polyglots never uploads anything
 to translate.wordpress.org; see [what leaves your machine](#what-leaves-your-machine).
 
+## Install Node.js
+
+polyglots runs on Node.js 24 or later. Node.js includes `npm`, the command
+that installs polyglots. To see whether you have it, run `node --version` in
+a terminal. If it prints v24 or higher, go to [Install](#install).
+
+**Windows.** Open the Start menu, type PowerShell and open it. Then run:
+
+```
+winget install OpenJS.NodeJS.LTS
+```
+
+If `winget` is not found, download the Windows Installer (`.msi`) of the LTS
+version from [nodejs.org](https://nodejs.org/en/download) and run it.
+
+**macOS.** If you use [Homebrew](https://brew.sh), run:
+
+```
+brew install node
+```
+
+Otherwise download the macOS installer (`.pkg`) of the LTS version from
+[nodejs.org](https://nodejs.org/en/download) and run it.
+
+**Linux.** Follow [nodejs.org](https://nodejs.org/en/download). Your
+distribution's own package may be older than version 24.
+
+Then open a new terminal window, because the old one does not know the new
+commands, and check both:
+
+```
+node --version
+npm --version
+```
+
+### If Windows says "running scripts is disabled on this system"
+
+Windows PowerShell blocks scripts by default, and `npm` and `polyglots` are
+started by small scripts. Allow them for your Windows user:
+
+```
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+Scripts on your computer can then run; scripts downloaded from the internet
+still need a trusted signature. If you do not want to change this, use
+Command Prompt instead of PowerShell: it does not have this limit.
+
+### If `npm install -g` fails with `EACCES`
+
+On macOS and Linux, npm may try to install into a system folder you cannot
+write to. Do not use `sudo`. Give npm a folder of your own, then open a new
+terminal window and install again. On macOS:
+
+```
+npm config set prefix ~/.local
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zprofile
+```
+
+On Linux, use `~/.profile` instead of `~/.zprofile`, and sign out and in
+again.
+
 ## Install
 
-You need Node.js 24 or later, from [nodejs.org](https://nodejs.org).
+With [Node.js](#install-nodejs) in place:
 
 ```
 npm install -g polyglots
@@ -76,8 +138,9 @@ polyglots doctor
 `doctor` sends no prompt. `polyglots doctor --live` also sends one short
 prompt to each agent, which counts as a request on a metered plan.
 
-To use antigravity, follow [its setup](antigravity.md) first. Codex needs
-only an install and a sign-in; see [codex](codex.md). To review or draft with
+Claude Code and Codex need only an install and a sign-in; see
+[Claude Code](claude.md) and [codex](codex.md). To use antigravity, follow
+[its setup](antigravity.md) first. To review or draft with
 a model on your own machine, see [local models](local-models.md).
 
 ## Set your locale

@@ -71,6 +71,27 @@ describe('the reviewer step with no agent ready', () => {
     expect(frame).toContain('3 ChatGPT')
   })
 
+  // "No AI" was the only row in the list, first on the screen, and read as the
+  // only way on. The guides are on polyglots' own site, one per agent, and the
+  // help comes before the list.
+  it('links a guide for each agent, above the list that offers only No AI', async () => {
+    const { lastFrame } = mount(nothing())
+    await waitForText(lastFrame, 'Or go on without AI')
+    const frame = flat(lastFrame())
+    for (const page of ['claude', 'antigravity', 'codex']) expect(frame).toContain(`https://ada.tools/polyglots/docs/${page}/`)
+    expect(frame.indexOf('Which account do you have?')).toBeLessThan(frame.indexOf('Or go on without AI'))
+  })
+
+  it("keeps only the chosen account's guide once one is chosen", async () => {
+    const { lastFrame, stdin } = mount(nothing(), { platform: 'win32' })
+    await waitForText(lastFrame, 'Which account do you have?')
+    stdin.write('1')
+    await waitForText(lastFrame, 'claude auth login')
+    const frame = flat(lastFrame())
+    expect(frame).toContain('https://ada.tools/polyglots/docs/claude/')
+    expect(frame).not.toContain('https://ada.tools/polyglots/docs/codex/')
+  })
+
   it("shows the chosen account's install and sign-in steps for Windows", async () => {
     const { lastFrame, stdin } = mount(nothing(), { platform: 'win32' })
     await waitForText(lastFrame, 'Which account do you have?')

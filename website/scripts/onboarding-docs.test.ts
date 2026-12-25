@@ -87,3 +87,25 @@ test('the agent runbook acts on fixSteps even when setup says ready', () => {
   const step = section(read('docs/agents.md'), 'Start here').split('\n2. **Set it up.**')[1]?.split('\n3. ')[0] ?? ''
   assert.ok(/fixSteps[^.]*even\s+when\s+`ready`\s+is\s+true/.test(step), 'step 2 does not say to act on fixSteps when ready is true')
 })
+
+// Someone with no development experience stops at "npm is not recognized",
+// and then at PowerShell refusing npm's own script. Both were met on the
+// first Windows machine this was tried on, or expected there.
+test('getting started and the agent runbook give the commands that install Node.js', () => {
+  const node = section(read('docs/getting-started.md'), 'Install Node.js')
+  const agents = section(read('docs/agents.md'), 'Start here')
+  for (const [name, text] of [['getting started', node], ['the runbook', agents]] as const) {
+    for (const part of ['winget install OpenJS.NodeJS.LTS', 'brew install node', 'new terminal', 'running scripts is disabled', 'Set-ExecutionPolicy -Scope CurrentUser RemoteSigned']) {
+      assert.ok(text.replace(/\s+/g, ' ').includes(part), `${name} does not mention ${part}`)
+    }
+  }
+  assert.ok(node.includes('EACCES'), 'getting started does not cover the EACCES error')
+  assert.ok(read('website/src/components/Install.astro').includes('getting-started/#install-nodejs'), 'the install box does not link to the Node.js steps')
+})
+
+test('every agent the wizard links to has a page', () => {
+  for (const page of ['claude', 'antigravity', 'codex']) {
+    assert.ok(/^# /m.test(read(`docs/${page}.md`)), `docs/${page}.md has no title`)
+  }
+  assert.ok(read('docs/claude.md').includes('claude auth login'))
+})
