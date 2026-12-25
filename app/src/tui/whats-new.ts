@@ -13,6 +13,7 @@ import { isNewer } from '../update/index.js'
 // flags, and a patch like "the entry table is no longer written" is right
 // there and noise here.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
+  unreleased: ['Set your default batch size in App settings'],
   '1.13.0': ['Fetch takes WordPress core, meta and apps'],
   '1.12.0': ['One reply for a plugin and its readme'],
   '1.11.0': [

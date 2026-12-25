@@ -79,3 +79,66 @@ describe('App settings: automatic glossary sync', () => {
     await waitForText(() => flat(lastFrame()), '[x] Sync a changed glossary by itself')
   })
 })
+
+// The key was in config.json all along, and the app offered no way to it: a
+// person who always reviews 100 at a time changed it on every run's form.
+describe('App settings: default batch size', () => {
+  async function open(patch: Parameters<typeof saveConfig>[0] = {}) {
+    saveConfig(patch)
+    const view = app()
+    await waitForText(() => flat(view.lastFrame()), 'Translate a .po file')
+    view.stdin.write('c')
+    await waitForText(() => flat(view.lastFrame()), 'App settings')
+    view.stdin.write('s')
+    await waitForText(() => flat(view.lastFrame()), 'Default batch size')
+    view.stdin.write(keys.down)
+    view.stdin.write(keys.down)
+    await tick()
+    return view
+  }
+
+  it('steps through the sizes the run forms offer, and saves each to the config', async () => {
+    const { stdin, lastFrame, state } = await open()
+    expect(flat(lastFrame())).toContain('Default batch size: 25 entries')
+    stdin.write(keys.right)
+    stdin.write(keys.right)
+    stdin.write(keys.right)
+    await waitForText(() => flat(lastFrame()), 'Default batch size: 100 entries')
+    expect(loadConfig().batchSize).toBe(100)
+    // The last size is the last: → again does not wrap to 10.
+    stdin.write(keys.right)
+    await tick()
+    expect(loadConfig().batchSize).toBe(100)
+    stdin.write(keys.left)
+    await waitForText(() => flat(lastFrame()), 'Default batch size: 75 entries')
+    expect(JSON.stringify(state.saveTuiState.mock.calls)).not.toContain('batchSize')
+  })
+
+  it('goes round with enter, and keeps a size of the person’s own in the list', async () => {
+    const { stdin, lastFrame } = await open({ batchSize: 80 })
+    stdin.write(keys.enter)
+    await waitForText(() => flat(lastFrame()), 'Default batch size: 100 entries')
+    stdin.write(keys.enter)
+    await waitForText(() => flat(lastFrame()), 'Default batch size: 10 entries')
+    stdin.write(keys.left)
+    await tick()
+    for (let i = 0; i < 4; i++) stdin.write(keys.right)
+    await waitForText(() => flat(lastFrame()), 'Default batch size: 80 entries')
+  })
+
+  it('says when the size costs antigravity more, as the run forms do', async () => {
+    const { stdin, lastFrame } = await open({ reviewProvider: 'antigravity' })
+    expect(flat(lastFrame())).not.toContain('Raise the batch size')
+    stdin.write(keys.left)
+    await waitForText(() => flat(lastFrame()), 'Raise the batch size')
+  })
+
+  it('leaves the size alone while another setting is highlighted', async () => {
+    const { stdin } = await open()
+    stdin.write(keys.up)
+    await tick()
+    stdin.write(keys.right)
+    await tick()
+    expect(loadConfig().batchSize).toBe(25)
+  })
+})

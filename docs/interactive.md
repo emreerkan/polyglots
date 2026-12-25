@@ -286,7 +286,7 @@ again once stopped.
 | `m` | Local models | Finds model servers on this machine, such as Ollama or LM Studio, and chooses the drafting model. See [Local models](local-models.md). |
 | `k` | Configure API keys | Stores your DeepL and OpenAI keys. A key set in your environment wins over a saved one. |
 | `w` | Setup wizard | The six setup steps, from wherever you left them. |
-| `s` | App settings | Settings for what only the app does: printing the last output path after you quit, and syncing a changed glossary by itself (see [Home](#home); kept in the configuration as `autoSyncGlossary`). |
+| `s` | App settings | Printing the last output path after you quit, syncing a changed glossary by itself (see [Home](#home); kept in the configuration as `autoSyncGlossary`), and the default batch size every review and translation starts with (kept as `batchSize`; `←→` changes it). |
 | `u` | Usage statistics | Shows exactly what would be shared for the website's totals, and turns it on or off. Below it, whether to offer [problem reports](usage-statistics.md#problem-reports). See [Usage statistics](usage-statistics.md). |
 
 Everything set here is the same configuration the commands read; see

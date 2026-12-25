@@ -10,6 +10,10 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+### Added
+
+- App settings has a default batch size, which every review and translation starts with (`batchSize` in the configuration).
+
 ### Fixed
 
 - On Windows, an installed agent (`claude`, `agy`, `codex`) is found from Command Prompt and PowerShell. It was always reported as not on the PATH.

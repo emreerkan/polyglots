@@ -1,8 +1,12 @@
 import { useState } from 'react'
 import { Box, Text } from 'ink'
+import { batchAdvice } from '../../agent/providers.js'
+import { DEFAULT_CONFIG } from '../../config.js'
 import { configDir, dataDir } from '../../paths.js'
+import { localReviewBatchSize } from '../../review/local.js'
 import { TOKENS } from '../../ui/tokens.js'
 import { VERSION } from '../../version.js'
+import { batchSizeChoices } from '../batch-size.js'
 import { errorMessage, useCommands } from '../commands.js'
 import { useBackKeys } from '../hooks/useBackKeys.js'
 import { useKeys } from '../hooks/useKeys.js'
@@ -101,10 +105,13 @@ export function About({ onBack }: { onBack: () => void }) {
 // Where a setting is kept. Most live in tui.json, which only the app reads.
 // The automatic glossary sync is a config key instead (autoSyncGlossary in
 // config.json), so that it is set and listed with polyglots config like every
-// other on/off key, though only the app acts on it.
+// other on/off key, though only the app acts on it. The default batch size is
+// a config key too, and the commands use it as well; it is offered here
+// because the run forms each start from it and none of them saves it.
 type Setting =
   | { in: 'app'; key: keyof TuiState['settings']; label: string; note: string }
   | { in: 'config'; key: 'autoSyncGlossary'; label: string; note: string }
+  | { in: 'batch'; key: 'batchSize'; label: string; note: string }
 
 const SETTINGS: Setting[] = [
   {
@@ -118,6 +125,12 @@ const SETTINGS: Setting[] = [
     key: 'autoSyncGlossary',
     label: 'Sync a changed glossary by itself',
     note: 'Only when wp.org says it changed, no run is going, and no local edit would be removed. Otherwise home asks. Kept in the config as autoSyncGlossary.',
+  },
+  {
+    in: 'batch',
+    key: 'batchSize',
+    label: 'Default batch size',
+    note: 'How many entries go to the AI in one call. Every review and translation starts with it, commands included, and a run can still use another. Kept in the config as batchSize.',
   },
 ]
 
@@ -134,15 +147,42 @@ export function Interface({ onBack }: { onBack: () => void }) {
       return false
     }
   })
+  const [config, setConfig] = useState(() => {
+    try {
+      return commands.loadConfig()
+    } catch {
+      return DEFAULT_CONFIG
+    }
+  })
+  // The run forms' own ladder, fixed when the screen opens, so a size of the
+  // person's own is still there to step back to after they step off it.
+  const [sizes] = useState(() => batchSizeChoices(config.batchSize))
   const [at, setAt] = useState(0)
   const [error, setError] = useState<string>()
-  const isOn = (setting: Setting): boolean => (setting.in === 'config' ? autoSync : state.settings[setting.key])
+  const isOn = (setting: Exclude<Setting, { in: 'batch' }>): boolean => (setting.in === 'config' ? autoSync : state.settings[setting.key])
+  const setSize = (pick: (index: number) => number) => {
+    try {
+      // From the file rather than the render: two presses can come before
+      // one, and the second would repeat the first.
+      const index = sizes.indexOf(commands.loadConfig().batchSize)
+      const size = sizes[pick(index)]
+      if (size === undefined) return
+      setConfig(commands.saveConfig({ batchSize: size }))
+      setError(undefined)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
   useBackKeys(onBack)
   useKeys({
     interface: {
       move: (_input, key) => (key.upArrow ? setAt((a) => Math.max(0, a - 1)) : setAt((a) => Math.min(SETTINGS.length - 1, a + 1))),
       toggle: () => {
         const setting = SETTINGS[at]!
+        if (setting.in === 'batch') {
+          setSize((i) => (i + 1) % sizes.length)
+          return
+        }
         if (setting.in === 'config') {
           // saveConfig merges the patch onto the file as it is now, so this
           // flips the one key and keeps whatever else was set since.
@@ -174,22 +214,28 @@ export function Interface({ onBack }: { onBack: () => void }) {
           setError(errorMessage(err))
         }
       },
+      change: SETTINGS[at]!.in === 'batch' ? (_input, key) => setSize((i) => (key.leftArrow ? Math.max(0, i - 1) : Math.min(sizes.length - 1, i + 1))) : undefined,
     },
   })
+  const advice = batchAdvice(config.reviewProvider, config.batchSize)
   return (
     <Box flexDirection="column">
       <Text {...TOKENS.heading.ink}>App settings</Text>
-      <Text {...TOKENS.muted.ink}>What only the app does. Saved in {tuiStateFile()} unless a setting says otherwise.</Text>
+      <Text {...TOKENS.muted.ink}>How the app behaves. Saved in {tuiStateFile()} unless a setting says otherwise.</Text>
       <Text> </Text>
       {SETTINGS.map((s, i) => (
         <Box key={s.key} flexDirection="column">
           <Text>
-            <Text {...TOKENS.accent.ink}>{i === at ? glyphs.next : ' '}</Text> [{isOn(s) ? 'x' : ' '}] {s.label}
+            <Text {...TOKENS.accent.ink}>{i === at ? glyphs.next : ' '}</Text> {s.in === 'batch' ? `    ${s.label}: ${config.batchSize} entries` : `[${isOn(s) ? 'x' : ' '}] ${s.label}`}
           </Text>
           <Text {...TOKENS.muted.ink} wrap="wrap">
             {'      '}
             {s.note}
           </Text>
+          {s.in === 'batch' && config.reviewProvider === 'local' && (
+            <Text {...TOKENS.muted.ink}>{'      '}The local reviewer uses {localReviewBatchSize(config.batchSize)}: its context holds no more.</Text>
+          )}
+          {s.in === 'batch' && advice !== undefined && <Text {...TOKENS.warn.ink}>{'      '}{advice}</Text>}
         </Box>
       ))}
       {error && <Text {...TOKENS.error.ink}>Could not save that: {error}</Text>}
