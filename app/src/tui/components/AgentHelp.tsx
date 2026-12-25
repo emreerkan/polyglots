@@ -29,14 +29,17 @@ export interface AgentHelpProps {
   // While discovery runs again after r.
   checking?: boolean
   onRecheck?: () => void
+  // The app's own quit, which asks first while a run is going.
+  onQuit?: () => void
 }
 
-export function AgentHelp({ agents, platform, checking = false, onRecheck }: AgentHelpProps) {
+export function AgentHelp({ agents, platform, checking = false, onRecheck, onQuit }: AgentHelpProps) {
   const [chosen, setChosen] = useState<number | undefined>(undefined)
   useKeys({
     agentHelp: {
       account: (input) => setChosen(Number(input) - 1),
       recheck: checking || onRecheck === undefined ? undefined : () => onRecheck(),
+      quit: onQuit === undefined ? undefined : () => onQuit(),
     },
   })
   const width = Math.max(...agents.map((a) => a.provider.length))
@@ -111,7 +114,7 @@ export function AgentHelp({ agents, platform, checking = false, onRecheck }: Age
             <Box paddingLeft={2}>
               <Text>{steps.length + 1}. </Text>
               <Box>
-                <Text>Press r here to check again. If it is still not found, quit polyglots, open a new terminal window and start polyglots again.</Text>
+                <Text>Press r here to check again. If it is still not found, press q to quit polyglots, open a new terminal window and start polyglots again.</Text>
               </Box>
             </Box>
           )}
@@ -123,7 +126,7 @@ export function AgentHelp({ agents, platform, checking = false, onRecheck }: Age
           </Box>
         </Box>
       )}
-      {checking ? <Text {...TOKENS.muted.ink}>Checking again…</Text> : <Hint>1 2 3 say which account · r check again</Hint>}
+      {checking ? <Text {...TOKENS.muted.ink}>Checking again…</Text> : <Hint>1 2 3 say which account · r check again · q quit</Hint>}
     </Box>
   )
 }

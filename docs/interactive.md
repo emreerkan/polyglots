@@ -119,7 +119,7 @@ it waits until the window is taller.
 | `ctrl+k` or `:` | Go to any screen. Type to filter, arrows to choose, `enter` to go. |
 | `l` | Change the locale, from any screen with a frame except the setup wizard. Not while you type into a field. |
 | `esc` | Back. |
-| `q` | Back one level; quits from home; stops a run. |
+| `q` | Back one level; quits from home, and from setup's reviewer step when no agent is ready; stops a run. |
 | `ctrl+c` | Quit. If a run is going it asks first; a second `ctrl+c` quits. |
 | `x` | Stops the statistics server while it serves, from any screen. |
 | `page up` / `page down` | Scroll a screen taller than the window. |

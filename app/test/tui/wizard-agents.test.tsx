@@ -3,10 +3,11 @@ import React from 'react'
 import { DEFAULT_CONFIG, saveConfig } from '../../src/config.js'
 import type { AgentStatus } from '../../src/agent/discover.js'
 import { CommandsProvider, type TuiCommands } from '../../src/tui/commands.js'
+import { App } from '../../src/tui/App.js'
 import { Wizard } from '../../src/tui/screens/Wizard.js'
 import { setupStatus } from '../../src/tui/setup.js'
 import { DEFAULT_TUI_STATE } from '../../src/tui/state.js'
-import { agentStatus, cleanup, fakeCommands, flat, makeHome, render, tick, unusableAgent, waitForText, type Home } from './helpers.js'
+import { agentStatus, cleanup, ESC_DELAY, fakeCommands, flat, keys, makeHome, memoryTuiState, render, tick, unusableAgent, waitForText, type Home } from './helpers.js'
 
 // The reviewer step when no agent is usable: what was found, which account
 // the person has, and the install and sign-in steps for that account on this
@@ -30,6 +31,7 @@ const nothing = (): AgentStatus[] => [
 
 function mount(agents: AgentStatus[], opts: { platform?: NodeJS.Platform; checking?: boolean; commands?: TuiCommands } = {}) {
   const onRecheck = vi.fn()
+  const onQuit = vi.fn()
   const status = setupStatus({
     config: { ...DEFAULT_CONFIG, defaultLocale: 'tr' },
     secrets: {},
@@ -49,13 +51,14 @@ function mount(agents: AgentStatus[], opts: { platform?: NodeJS.Platform; checki
         agents={agents}
         onRecord={() => undefined}
         onRecheck={onRecheck}
+        onQuit={onQuit}
         onDone={() => undefined}
         {...(opts.platform === undefined ? {} : { platform: opts.platform })}
         {...(opts.checking === undefined ? {} : { checking: opts.checking })}
       />
     </CommandsProvider>,
   )
-  return { ...view, onRecheck }
+  return { ...view, onRecheck, onQuit }
 }
 
 describe('the reviewer step with no agent ready', () => {
@@ -139,6 +142,20 @@ describe('the reviewer step with no agent ready', () => {
     await waitForText(checking.lastFrame, 'Checking again')
   })
 
+  // The steps end by telling the person to quit and start again, and the only
+  // key that quit was ctrl+c, which nobody new to a terminal knows and the
+  // screen did not say.
+  it('quits on q, and names the key where it says to quit', async () => {
+    const { lastFrame, stdin, onQuit } = mount(nothing(), { platform: 'win32' })
+    await waitForText(lastFrame, 'q quit')
+    stdin.write('1')
+    await waitForText(lastFrame, 'press q to quit polyglots')
+    expect(onQuit).not.toHaveBeenCalled()
+    stdin.write('q')
+    await tick()
+    expect(onQuit).toHaveBeenCalledTimes(1)
+  })
+
   // The No AI row is still there, and enter still picks it: the account
   // question takes digits, not the arrows or enter.
   it('keeps No AI choosable with enter', async () => {
@@ -178,5 +195,23 @@ describe('an install command wider than the screen', () => {
     expect(at).toBeGreaterThanOrEqual(0)
     expect(lines[at + 1]).not.toMatch(/iex|install\.ps1/)
     expect(flat(lastFrame())).toContain('Shortened to fit the screen: copy it whole from https://developers.openai.com/codex')
+  })
+})
+
+describe('q on the reviewer step, in the whole app', () => {
+  it('leaves polyglots', async () => {
+    const onExit = vi.fn()
+    const state = memoryTuiState(structuredClone(DEFAULT_TUI_STATE))
+    const commands = fakeCommands({ ...state, discoverAgents: async () => nothing(), discoverModels: async () => [] })
+    const { lastFrame, stdin } = render(<App commands={commands} onExit={onExit} />)
+    await waitForText(lastFrame, 'Setup')
+    if (flat(lastFrame()).includes('Step 1 of 6')) {
+      stdin.write(keys.esc)
+      await tick(ESC_DELAY)
+    }
+    await waitForText(lastFrame, 'q quit')
+    stdin.write('q')
+    await tick()
+    expect(onExit).toHaveBeenCalledTimes(1)
   })
 })

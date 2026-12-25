@@ -44,7 +44,7 @@ Entries say what changed. For why and how, read the commit.
 - `setup` and `doctor` print the exact `agy mcp add` command and the missing allow-rules for antigravity, filled in for this machine and locale; `setup --json` carries them as `fixSteps`. They also say when the tools are registered for another locale.
 - `setup --configure-agent`, `setup`'s question in a terminal, and `a` in the app's wizard and Check AI agents register the polyglots tools with agy and add the missing allow-rules to its `settings.json`, keeping a backup.
 - Getting started and the AI page say how to install Node.js on Windows, macOS and Linux, and what to do about PowerShell's disabled scripts and npm's `EACCES`. A new page covers Claude Code.
-- With no agent ready, the wizard's reviewer step asks which account you have (Claude, Google, ChatGPT) and shows that agent's install and sign-in commands for your OS; `r` checks again. It links a guide for each agent and comes before the No AI choice. `doctor` prints the same for a configured agent whose CLI is missing.
+- With no agent ready, the wizard's reviewer step asks which account you have (Claude, Google, ChatGPT) and shows that agent's install and sign-in commands for your OS; `r` checks again and `q` quits. It links a guide for each agent and comes before the No AI choice. `doctor` prints the same for a configured agent whose CLI is missing.
 
 ### Changed
 

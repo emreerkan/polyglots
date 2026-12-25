@@ -202,10 +202,15 @@ export const KEYS = {
   },
   // The wizard's reviewer step when no agent is ready. Digits for the
   // account, not the arrows and enter, which still choose from the list
-  // above it: No AI stays one enter away for someone who wants no agent.
+  // below it: No AI stays one enter away for someone who wants no agent.
+  // q quits here rather than going back, which esc does by skipping: a new
+  // install is found only by a terminal opened after it, so quitting is one
+  // of the steps on screen, and ctrl+c is not a key to expect a newcomer to
+  // know.
   agentHelp: {
     account: { keys: '1  2  3', does: 'say which account you have: Claude, Google or ChatGPT', match: char('1', '2', '3') },
     recheck: { keys: 'r', does: 'look again for installed agents', match: char('r') },
+    quit: { keys: 'q', does: 'quit, to start again in a new terminal after an install', match: char('q') },
   },
   localModels: {
     recheck: { keys: 'r', does: 're-check', match: char('r') },
@@ -650,6 +655,7 @@ export const SCREENS: Record<ScreenId, ScreenKeys> = {
       KEYS.localeSearch.move,
       KEYS.agentHelp.account,
       KEYS.agentHelp.recheck,
+      KEYS.agentHelp.quit,
       KEYS.agentSetup.apply,
       KEYS.agentSetupConfirm.yes,
       KEYS.agentSetupConfirm.no,

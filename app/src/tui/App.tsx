@@ -850,6 +850,7 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
             {...(agents === undefined ? {} : { agents })}
             onRecord={record}
             onRecheck={() => check(true)}
+            onQuit={requestQuit}
             checking={checking}
             onAdvance={() => {
               syncLocale()

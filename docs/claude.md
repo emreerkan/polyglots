@@ -54,7 +54,7 @@ polyglots doctor
 
 ## If `claude` is not found
 
-First quit polyglots, open a new terminal window and try again. A window that
+First quit polyglots (`q` on that step), open a new terminal window and try again. A window that
 was open before the install does not know the new command.
 
 On Windows, the installer may say that its folder is not in your `PATH`. Add

@@ -75,6 +75,8 @@ export interface WizardProps {
   // Whether that discovery is still running, so the reviewer step can say so
   // instead of showing the last answer as if it were the new one.
   checking?: boolean
+  // Quits the app, from the reviewer step's help, whose steps say to.
+  onQuit?: () => void
   // Which vendor commands the reviewer step offers. The running platform,
   // except in a test.
   platform?: NodeJS.Platform
@@ -266,7 +268,7 @@ function MemoryWait({ onSkip }: { onSkip: () => void }) {
 // enough not to feel like waiting.
 export const RULES_WRITTEN_DELAY = 750
 
-export function Wizard({ start, steps, status, agents, onRecord, onRecheck, checking, platform = process.platform, onAdvance, onDone }: WizardProps) {
+export function Wizard({ start, steps, status, agents, onRecord, onRecheck, onQuit, checking, platform = process.platform, onAdvance, onDone }: WizardProps) {
   const commands = useCommands()
   const [step, setStep] = useState<WizardStep>(start)
   // Inside the keys step: once an engine is picked, its own screen follows.
@@ -379,7 +381,7 @@ export function Wizard({ start, steps, status, agents, onRecord, onRecheck, chec
       <Box flexDirection="column">
         {noneReady && (
           <Box marginBottom={1}>
-            <AgentHelp agents={agents} platform={platform} {...(checking === undefined ? {} : { checking })} {...(onRecheck === undefined ? {} : { onRecheck })} />
+            <AgentHelp agents={agents} platform={platform} {...(checking === undefined ? {} : { checking })} {...(onRecheck === undefined ? {} : { onRecheck })} {...(onQuit === undefined || asking ? {} : { onQuit })} />
           </Box>
         )}
         <PickStep
