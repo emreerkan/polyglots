@@ -62,6 +62,7 @@ import { loadPo } from './po/po-file.js'
 import { headerLocaleNotice, localeDefaultHelp, requireLocale, resolveFileLocale } from './cli/locale.js'
 import { parseParallel, printBatchEnd, runBatchJobs, startProviderCheck, type BatchCli } from './cli/batch.js'
 import { buildReport } from './review/message.js'
+import { addInstallDirs } from './agent/install-dirs.js'
 import { agentBinOverride, agentEngineLabel, agentModel, batchAdvice, codexBelowMinimum, codexHint, isReviewProvider, MIN_CODEX_VERSION } from './agent/providers.js'
 import { defaultExec, discoverAgents, type AgentStatus } from './agent/discover.js'
 import { checkConfigured, ProviderRefusal, type ProviderCheck } from './agent/agy-check.js'
@@ -1378,11 +1379,12 @@ async function runDoctor(cli: Cli, flags: { json?: boolean; live?: boolean }): P
     const fixSteps = agySteps.get(a)
     if (fixSteps !== undefined) {
       for (const line of fixStepLines(p, fixSteps, 2)) cli.out(line)
-      // A CLI that was just installed is on the PATH of new terminals only,
-      // so doctor run again from this one would still not find it.
+      // The installers' own folders are searched as well as the PATH
+      // (install-dirs.ts), so this terminal usually will do. One installed
+      // elsewhere, by npm or Homebrew, is on the PATH of new terminals only.
       if (a.path === undefined && install.get(a)!.length > 0) {
         const hint = installHint(a.provider, process.platform)
-        cli.out(hintLine(p, `  Then open a new terminal and run polyglots doctor again. Other ways to install, and help: ${hint.page}`))
+        cli.out(hintLine(p, `  Then run polyglots doctor again, in a new terminal if it is still not found. Other ways to install, and help: ${hint.page}`))
       }
     } else if (a.provider === 'antigravity' && a.path !== undefined && locale === undefined && a.setup.state !== 'ok') {
       cli.out(hintLine(p, 'For the exact commands: polyglots setup --locale <locale> --provider antigravity'))
@@ -2423,6 +2425,10 @@ function isEntryPoint(): boolean {
 
 if (isEntryPoint()) {
   ignoreClosedPipe([process.stdout, process.stderr])
+  // As bin.ts does, for an install linked straight to this file. Not inside
+  // main, which tests and the website's demos call with an environment of
+  // their own making.
+  addInstallDirs(process.env, process.platform, homedir())
   process.exitCode = await main(process.argv.slice(2))
 }
 

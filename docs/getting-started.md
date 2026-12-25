@@ -97,8 +97,9 @@ You do not need to know these steps in advance. The app's setup wizard
 checks them, and when no agent is ready it asks which account you have and
 shows that agent's install and sign-in commands for your system. On the
 command line, `polyglots setup` says what is missing and `polyglots doctor`
-prints the commands for your reviewer. An installer changes your `PATH` only for new
-terminal windows, so open a new one after it before you run polyglots again.
+prints the commands for your reviewer. An agent's command
+works only in a terminal window opened after its install, so open a new one to
+sign in.
 
 Then run `polyglots` with nothing after it. That opens the interactive app,
 which walks you through the setup below in a wizard and does everything else

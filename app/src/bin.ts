@@ -13,6 +13,8 @@ const { engines } = createRequire(import.meta.url)('../package.json') as { engin
 const problem = nodeVersionProblem(process.versions.node, engines.node)
 if (problem === undefined) {
   const { ignoreClosedPipe } = await import('./closed-pipe.js')
+  const { addInstallDirs } = await import('./agent/install-dirs.js')
+  addInstallDirs(process.env, process.platform, (await import('node:os')).homedir())
   const { main } = await import('./cli.js')
   ignoreClosedPipe([process.stdout, process.stderr])
   process.exitCode = await main(process.argv.slice(2))

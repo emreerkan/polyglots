@@ -51,9 +51,9 @@ Work in this order.
      person's answer the reviewer: `polyglots config set reviewProvider
      <claude|antigravity|codex>` (Claude, Google and ChatGPT, in that order;
      their answer is the yes this setting needs). Give the person the install
-     command to run. It changes the `PATH` only for new terminals, so after
-     it, they open a new one before polyglots can find the CLI. A shell you
-     started before the install does not see it either.
+     command to run. polyglots finds the CLI where its installer puts it, but
+     the command works by name only in a terminal opened after the install,
+     so they open a new one to sign in.
    - **Signed in.** `polyglots doctor` also says when the agent is signed
      out, and prints its sign-in command (`claude auth login`, `agy login`
      or `codex login`). The sign-in opens a browser, so the person runs it,

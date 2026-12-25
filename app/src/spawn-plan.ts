@@ -8,10 +8,9 @@ import { delimiter, join } from 'node:path'
 // caller here goes through, makes one. env.PATH on that copy is undefined, so
 // no agent was ever found from either terminal. The tests all passed a
 // literal PATH and could not see it.
-function variable(env: NodeJS.ProcessEnv, name: string, platform: NodeJS.Platform): string | undefined {
-  if (env[name] !== undefined || platform !== 'win32') return env[name]
-  const key = Object.keys(env).find((k) => k.toUpperCase() === name)
-  return key === undefined ? undefined : env[key]
+export function variableKey(env: NodeJS.ProcessEnv, name: string, platform: NodeJS.Platform): string {
+  if (env[name] !== undefined || platform !== 'win32') return name
+  return Object.keys(env).find((k) => k.toUpperCase() === name) ?? name
 }
 
 /**
@@ -27,7 +26,7 @@ function variable(env: NodeJS.ProcessEnv, name: string, platform: NodeJS.Platfor
  */
 export function findOnPath(bin: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): string | undefined {
   const exts =
-    platform === 'win32' && !/\.[^\\/.]+$/.test(bin) ? (variable(env, 'PATHEXT', platform) ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : ['']
+    platform === 'win32' && !/\.[^\\/.]+$/.test(bin) ? (env[variableKey(env, 'PATHEXT', platform)] ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : ['']
   const sep = platform === 'win32' ? ';' : delimiter
   const executable = (path: string): boolean => {
     try {
@@ -42,7 +41,7 @@ export function findOnPath(bin: string, env: NodeJS.ProcessEnv, platform: NodeJS
   if (bin.includes('/') || (platform === 'win32' && bin.includes('\\'))) {
     return exts.map((ext) => bin + ext).find(executable)
   }
-  for (const dir of (variable(env, 'PATH', platform) ?? '').split(sep)) {
+  for (const dir of (env[variableKey(env, 'PATH', platform)] ?? '').split(sep)) {
     if (!dir) continue
     const found = exts.map((ext) => join(dir, bin + ext)).find(executable)
     if (found) return found

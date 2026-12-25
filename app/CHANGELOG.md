@@ -57,6 +57,8 @@ Entries say what changed. For why and how, read the commit.
 
 ### Fixed
 
+- An agent is found where its own installer puts it, so `r` in the wizard finds one installed a moment ago, and Claude Code on Windows is found though its installer leaves the PATH alone.
+- On Windows, an installed agent (`claude`, `agy`, `codex`) is found from Command Prompt and PowerShell. It was always reported as not on the PATH.
 - A review no longer replaces a setting marked "Do not translate", such as a font name, with a wording from the translation memory.
 - The glossary check no longer looks for terms inside web addresses, such as "plugin" in `https://wordpress.org/plugins/%s/`.
 - On a Node.js older than 24, `polyglots` says which version it needs instead of stopping with a SyntaxError.

@@ -17,12 +17,12 @@ describe('install hints', () => {
     expect(Object.keys(INSTALL_HINTS).sort()).toEqual([...PROVIDERS].sort())
   })
 
-  // The bash pipe is useless in PowerShell, where most Windows people land,
-  // and the PowerShell one is useless in bash.
-  it('gives Windows a PowerShell command and the others a shell one', () => {
-    expect(installHint('claude', 'win32').install.command).toBe('irm https://claude.ai/install.ps1 | iex')
+  // The bash pipe is useless on Windows. A bare irm is useless in Command
+  // Prompt, so the Windows line starts PowerShell itself and runs in either.
+  it('gives Windows a command for PowerShell and Command Prompt, and the others a shell one', () => {
+    expect(installHint('claude', 'win32').install.command).toBe('powershell -ExecutionPolicy ByPass -c "irm https://claude.ai/install.ps1 | iex"')
     expect(installHint('claude', 'darwin').install.command).toBe('curl -fsSL https://claude.ai/install.sh | bash')
-    expect(installHint('antigravity', 'win32').install.command).toBe('irm https://antigravity.google/cli/install.ps1 | iex')
+    expect(installHint('antigravity', 'win32').install.command).toBe('powershell -ExecutionPolicy ByPass -c "irm https://antigravity.google/cli/install.ps1 | iex"')
     expect(installHint('antigravity', 'linux').install.command).toBe('curl -fsSL https://antigravity.google/cli/install.sh | bash')
     expect(installHint('codex', 'win32').install.command).toContain('irm https://chatgpt.com/codex/install.ps1 | iex')
     expect(installHint('codex', 'darwin').install.command).toBe('curl -fsSL https://chatgpt.com/codex/install.sh | sh')
@@ -48,9 +48,9 @@ describe('installSteps', () => {
   it('says install, then sign in, for a CLI that is not found, naming the desktop app', () => {
     const steps = installSteps(installHint('antigravity', 'win32'), unusableAgent('antigravity', 'agy not on PATH'))
     expect(steps).toHaveLength(2)
-    expect(steps[0]!.title).toContain('PowerShell')
+    expect(steps[0]!.title).toContain('In PowerShell or Command Prompt, run:')
     expect(steps[0]!.title).toContain('desktop app')
-    expect(steps[0]!.command).toBe('irm https://antigravity.google/cli/install.ps1 | iex')
+    expect(steps[0]!.command).toBe('powershell -ExecutionPolicy ByPass -c "irm https://antigravity.google/cli/install.ps1 | iex"')
     expect(steps[1]!.command).toBe('agy login')
   })
 

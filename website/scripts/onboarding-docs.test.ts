@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { INSTALL_HINTS } from '../../app/src/agent/install-hints.js'
 
 // The pages a newcomer, or the agent helping them, reads first. Each of them
 // once said `npm install -g polyglots` as if that were the whole job, and the
@@ -108,4 +109,15 @@ test('every agent the wizard links to has a page', () => {
     assert.ok(/^# /m.test(read(`docs/${page}.md`)), `docs/${page}.md has no title`)
   }
   assert.ok(read('docs/claude.md').includes('claude auth login'))
+})
+
+test("each agent's page has the install commands the app shows", () => {
+  // The app shortens a command to fit a narrow window and sends the person to
+  // this page for the whole of it.
+  for (const [provider, hint] of Object.entries(INSTALL_HINTS)) {
+    const blocks = codeBlocks(read(`docs/${provider}.md`)).join('\n')
+    for (const command of [hint.windows.command, hint.unix.command, hint.signIn.command]) {
+      assert.ok(blocks.includes(command), `docs/${provider}.md does not have: ${command}`)
+    }
+  }
 })

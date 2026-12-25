@@ -10,10 +10,10 @@ provide the `claude` command, so having the app is not enough.
 
 ## Install it
 
-On Windows, in PowerShell:
+On Windows, in PowerShell or Command Prompt:
 
 ```
-irm https://claude.ai/install.ps1 | iex
+powershell -ExecutionPolicy ByPass -c "irm https://claude.ai/install.ps1 | iex"
 ```
 
 On macOS or Linux, in a terminal:
@@ -54,8 +54,9 @@ polyglots doctor
 
 ## If `claude` is not found
 
-First quit polyglots (`q` on that step), open a new terminal window and try again. A window that
-was open before the install does not know the new command.
+polyglots also looks in the folder Claude Code's installer uses, so it can find
+`claude` when your terminal cannot. For your terminal, open a new window first:
+one that was open before the install does not know the new command.
 
 On Windows, the installer may say that its folder is not in your `PATH`. Add
 the folder with these two lines in PowerShell:

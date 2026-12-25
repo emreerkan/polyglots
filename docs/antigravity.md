@@ -6,9 +6,8 @@ two changes to its own configuration, made once, before it can review.
 polyglots can make them for you; this page says how, what they are, and how
 to make them yourself.
 
-You need the Antigravity CLI itself first: the `agy` command, installed from
-[antigravity.google](https://antigravity.google/docs/getting-started) and
-signed in with `agy login`. The Antigravity and Gemini desktop apps do not
+You need the Antigravity CLI itself first: the `agy` command, installed and
+signed in as [below](#install-it). The Antigravity and Gemini desktop apps do not
 include it. With no agent ready, the app's setup wizard shows the install and
 sign-in commands for your system, and so does `polyglots doctor` when
 antigravity is your reviewer.
@@ -18,6 +17,29 @@ When it is set up, switch to it from the menu, or:
 ```
 polyglots config set reviewProvider antigravity
 ```
+
+## Install it
+
+On Windows, in PowerShell or Command Prompt:
+
+```
+powershell -ExecutionPolicy ByPass -c "irm https://antigravity.google/cli/install.ps1 | iex"
+```
+
+On macOS or Linux, in a terminal:
+
+```
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+```
+
+Then open a new terminal window and sign in with your Google account:
+
+```
+agy login
+```
+
+Other ways to install it are on
+[Antigravity's own page](https://antigravity.google/docs/getting-started).
 
 ## Why antigravity needs setup
 

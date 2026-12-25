@@ -5,8 +5,22 @@ translations, next to Claude Code and the Antigravity CLI. Codex needs no
 setup beyond installing it and signing in. polyglots hands it the lookup tools
 on every run, so there is nothing to register and no settings file to edit.
 
+To install it on Windows, in PowerShell or Command Prompt:
+
 ```
-npm install -g @openai/codex
+powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"
+```
+
+On macOS or Linux, in a terminal:
+
+```
+curl -fsSL https://chatgpt.com/codex/install.sh | sh
+```
+
+Or with npm on any system: `npm install -g @openai/codex`. Then open a new
+terminal window, sign in and choose it:
+
+```
 codex login
 polyglots config set reviewProvider codex
 ```

@@ -100,16 +100,15 @@ export function AgentHelp({ agents, platform, checking = false, onRecheck, onQui
               <Text>{i + 1}. </Text>
               <Box flexDirection="column">
                 <Text>{step.title}</Text>
-                {step.command !== undefined && <CommandText command={step.command} indent={5} whole={`copy it whole from ${hint.page}`} />}
+                {step.command !== undefined && <CommandText command={step.command} indent={5} whole={`copy it whole from ${docsUrl(hint.provider)}`} />}
               </Box>
             </Box>
           ))}
           {steps.length > 0 && (
-            // An installer adds its folder to the PATH of new terminals at
-            // most, not to this one, so a re-check from an app started before
-            // the install can still miss it. Claude Code's on Windows only
-            // prints that the folder is missing from the PATH, which is what
-            // the guide under these steps is for. Said here rather than left for the
+            // The installers' own folders are searched as well as the PATH
+            // (install-dirs.ts), so r is usually enough. An agent installed
+            // some other way is on the PATH of new terminals only, which an
+            // app started before the install cannot see. Said here rather than left for the
             // person to find out from a re-check that changes nothing.
             <Box paddingLeft={2}>
               <Text>{steps.length + 1}. </Text>

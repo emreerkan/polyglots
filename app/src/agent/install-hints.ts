@@ -17,10 +17,15 @@ import type { AgentStatus } from './discover.js'
 // the date it was read. Nothing here is guessed: a vendor that documents no
 // command for a platform would get its page instead. One command per
 // platform, the vendor's recommended one, because a list of four ways to
-// install is a question the person cannot answer. Windows gets the
-// PowerShell form, since PowerShell is the terminal Windows opens by default;
-// the vendors' Command Prompt forms are kept for the website, which has room
-// for both.
+// install is a question the person cannot answer.
+//
+// On Windows that one line has to run in PowerShell and in Command Prompt.
+// The vendors give a line for each, and the PowerShell one, a bare irm, is
+// an unknown command in the other. Which of them the person has open can
+// only be guessed from the processes above this one, and a guess is wrong for
+// someone who opens a new window to run it. So the PowerShell line is wrapped
+// in powershell -c, as OpenAI writes its own: the vendor's script, unchanged,
+// from either.
 
 export type HintPlatform = 'darwin' | 'win32' | 'linux'
 
@@ -36,8 +41,6 @@ export interface InstallHint {
   product: string
   bin: string
   install: InstallCommand
-  // Other documented forms on the same platform, not shown in the app.
-  alternatives: InstallCommand[]
   // The vendor's install page, for every other way and for help.
   page: string
   signIn: { command: string; note: string }
@@ -52,16 +55,15 @@ interface Entry {
   desktopNote: string
   unix: InstallCommand
   windows: InstallCommand
-  windowsAlternatives?: InstallCommand[]
 }
 
 const BASH = 'Terminal'
-const POWERSHELL = 'PowerShell'
+const WINDOWS = 'PowerShell or Command Prompt'
 
 export const INSTALL_HINTS: Record<ReviewProvider, Entry> = {
   // https://code.claude.com/docs/en/setup (read 2026-12-23): the native
-  // installer for macOS, Linux and WSL, irm for PowerShell, and the .cmd for
-  // Command Prompt. The page says to sign in by running claude; claude auth
+  // installer for macOS, Linux and WSL, and irm for PowerShell, wrapped here
+  // (see above). The page says to sign in by running claude; claude auth
   // login is the same sign-in without opening a session, and is what
   // polyglots' own signed-out message already names.
   claude: {
@@ -71,10 +73,7 @@ export const INSTALL_HINTS: Record<ReviewProvider, Entry> = {
     signIn: { command: 'claude auth login', note: 'and follow the browser prompts, with your Claude account' },
     desktopNote: 'The Claude desktop app does not include it.',
     unix: { shell: BASH, command: 'curl -fsSL https://claude.ai/install.sh | bash' },
-    windows: { shell: POWERSHELL, command: 'irm https://claude.ai/install.ps1 | iex' },
-    windowsAlternatives: [
-      { shell: 'Command Prompt', command: 'curl -fsSL https://claude.ai/install.cmd -o install.cmd && install.cmd && del install.cmd' },
-    ],
+    windows: { shell: WINDOWS, command: 'powershell -ExecutionPolicy ByPass -c "irm https://claude.ai/install.ps1 | iex"' },
   },
   // https://antigravity.google/docs/getting-started (read 2026-12-23): the
   // installer puts agy in ~/.local/bin, or AppData\Local\agy\bin on Windows.
@@ -87,13 +86,7 @@ export const INSTALL_HINTS: Record<ReviewProvider, Entry> = {
     signIn: { command: 'agy login', note: 'and sign in with your Google account in the browser' },
     desktopNote: 'The Antigravity and Gemini desktop apps do not include it.',
     unix: { shell: BASH, command: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' },
-    windows: { shell: POWERSHELL, command: 'irm https://antigravity.google/cli/install.ps1 | iex' },
-    windowsAlternatives: [
-      {
-        shell: 'Command Prompt',
-        command: 'curl -fsSL https://antigravity.google/cli/install.cmd -o install.cmd && install.cmd && del install.cmd',
-      },
-    ],
+    windows: { shell: WINDOWS, command: 'powershell -ExecutionPolicy ByPass -c "irm https://antigravity.google/cli/install.ps1 | iex"' },
   },
   // https://developers.openai.com/codex/cli (read 2026-12-23) for the macOS
   // and Linux installer; the Windows line is the README's at
@@ -107,7 +100,7 @@ export const INSTALL_HINTS: Record<ReviewProvider, Entry> = {
     signIn: { command: 'codex login', note: 'and sign in with your ChatGPT account in the browser' },
     desktopNote: 'The ChatGPT and Codex desktop apps do not include it.',
     unix: { shell: BASH, command: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' },
-    windows: { shell: POWERSHELL, command: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"' },
+    windows: { shell: WINDOWS, command: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"' },
   },
 }
 
@@ -131,7 +124,6 @@ export function installHint(provider: ReviewProvider, platform: NodeJS.Platform)
     product: e.product,
     bin: e.bin,
     install: windows ? e.windows : e.unix,
-    alternatives: windows ? (e.windowsAlternatives ?? []) : [],
     page: e.page,
     signIn: e.signIn,
     desktopNote: e.desktopNote,
