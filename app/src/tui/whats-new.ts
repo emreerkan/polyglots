@@ -13,7 +13,7 @@ import { isNewer } from '../update/index.js'
 // flags, and a patch like "the entry table is no longer written" is right
 // there and noise here.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
-  unreleased: [
+  '1.14.0': [
     'Setup installs and connects your AI for you',
     'Fetch saves where you start polyglots',
     'App settings: default batch size, fetch folder',

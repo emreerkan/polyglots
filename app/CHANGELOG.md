@@ -10,6 +10,8 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-26
+
 ### Added
 
 - `setup` and `doctor` print the exact `agy mcp add` command and the missing allow-rules for antigravity, filled in for this machine; `setup --json` carries them as `fixSteps`.
