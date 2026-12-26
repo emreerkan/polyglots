@@ -50,7 +50,20 @@ export interface Manifest {
   generated: string
   tm: unknown[]
   rules: unknown[]
+  // The list of core, meta and app projects, unjudged like the entries above:
+  // read it through findProjectList.
+  projects?: unknown
 }
+
+export interface ProjectListEntry {
+  url: string
+  bytes: number
+  sha512: string
+  schema: number
+}
+
+/** The newest projects.json this client reads. */
+export const PROJECT_LIST_SCHEMA = 1
 
 /**
  * Every refusal the data commands make: a manifest too new, a locale it does
@@ -108,6 +121,13 @@ const rulesEntry = z.object({
   maintainers: z.array(z.string()),
 })
 
+const projectListEntry = z.object({
+  url: z.string().min(1),
+  bytes: z.number().int().nonnegative(),
+  sha512: z.string().regex(/^[0-9a-f]{128}$/i),
+  schema: z.number().int().positive(),
+})
+
 // Only the top level. Validating every entry here made one locale's bad
 // entry (a third status, a mistyped hash) refuse the whole manifest, so tm
 // fetch de failed naming rules.7, a locale nobody asked for. A shipped client
@@ -124,6 +144,7 @@ const manifestShape = z.object({
   generated: z.string(),
   tm: z.array(z.unknown()).default([]),
   rules: z.array(z.unknown()).default([]),
+  projects: z.unknown().optional(),
 })
 
 export function parseManifest(json: unknown): Manifest {
@@ -157,6 +178,17 @@ export function findEntry<T extends { slug: string; locale: string }>(list: read
   if (!entry) throw missingEntry(list.map((e) => e.slug), slug)
   checkWpCode(entry.locale, slug)
   return entry
+}
+
+/** The entry for the list of core, meta and app projects, validated. */
+export function findProjectList(manifest: Manifest): ProjectListEntry {
+  if (manifest.projects === undefined) throw new DataError('The polyglots-data manifest has no project list.')
+  const parsed = projectListEntry.safeParse(manifest.projects)
+  if (!parsed.success) throw new DataError('The project list entry in the polyglots-data manifest is not valid; refusing it.')
+  if (parsed.data.schema > PROJECT_LIST_SCHEMA) {
+    throw new DataError(`The project list is schema ${parsed.data.schema}; this polyglots reads up to ${PROJECT_LIST_SCHEMA}. Update polyglots.`)
+  }
+  return parsed.data
 }
 
 /** The tm entry for a locale, its whole shape validated. */

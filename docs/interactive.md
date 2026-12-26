@@ -77,7 +77,7 @@ and press `enter`.
 |---|---|---|
 | `r` | Review a submitted .po | Checks a submission with your locale's rules and the review agent, repairs what it can, and writes the problems to a file. See [Reviewing submissions](review.md). |
 | `t` | Translate a .po file | Fills untranslated entries from your translation memory first, then machine drafts, and marks drafts fuzzy for you to check. See [Translating](translate.md). |
-| `f` | Fetch from translate.wordpress.org | Downloads the waiting or untranslated strings for a list of projects, and can review or translate each file as it arrives. |
+| `f` | Fetch from translate.wordpress.org | Downloads the waiting or untranslated strings for the projects you find by name or list, and can review or translate each file as it arrives. |
 | `s` | Review statistics | Serves your statistics page from this machine while the app runs, and can write a copy to keep. |
 | `o` | Tools | Split a large `.po` into parts, import translation memory from a file or fetch your locale's from polyglots-data, export it. |
 | `c` | Configuration | Glossary, locale rules, agents, local models, API keys, the setup wizard and App settings. |
@@ -256,9 +256,12 @@ A requester typed in the options fills every reply; left empty, each reply
 keeps `{username}` for you to fill in. `a` is not offered after a batch. The
 command line does the same with `polyglots review a.po b.po --parallel 2`.
 
-Fetch adds two stages at the front: type the projects, one per line, as
-slugs or translate.wordpress.org addresses (`enter` on an empty line, or
-`ctrl+d`, when the list is done), then choose waiting or untranslated strings
+Fetch adds two stages at the front. First the list of projects: type part of
+a name and pick from what it finds with `↑↓` and `enter`. It searches plugins,
+themes, and WordPress core, meta and app projects, and leaves out what is on
+the list already. A slug, a path such as `wp/dev`, a translate.wordpress.org
+address or a pasted list works too, and the last row always adds the text just
+as you typed it. `enter` on an empty line, or `ctrl+d`, ends the list. Then choose waiting or untranslated strings
 and let it check the list. It shows which projects have work and which have
 none before anything is downloaded. A plugin's readme comes as a line of its
 own when it has strings to get; `r` on the same step turns that off.

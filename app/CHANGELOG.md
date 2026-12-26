@@ -10,6 +10,10 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+### Added
+
+- Fetch in the app finds plugins, themes, and core, meta and app projects by name.
+
 ## [1.14.0] - 2026-12-26
 
 ### Added

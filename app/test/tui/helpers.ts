@@ -380,6 +380,11 @@ export function fakeCommands(overrides: Partial<TuiCommands> = {}): TuiCommands 
     resolveProjects: vi.fn(async (refs: ProjectRef[], opts: { status: FetchStatus }) =>
       refs.map((r): Resolution => ({ input: r.slug, state: 'ready', type: 'wp-themes', slug: r.slug, count: opts.status === 'waiting' ? 5 : 3 })),
     ),
+    // Finds nothing, and never asks a directory.
+    projectSearch: {
+      kept: vi.fn(() => undefined),
+      search: vi.fn(async () => ({ listed: [], plugins: [], themes: [], failed: [] })),
+    },
     fetchProjects: vi.fn(async (ready: Ready[], opts: { outDir: string }) =>
       ready.map((p): Fetched => ({ input: p.input, state: 'fetched', file: join(opts.outDir, `${p.type}-${p.slug}-tr.po`) })),
     ),

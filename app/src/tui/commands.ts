@@ -7,6 +7,9 @@ import { connectAgent, type ConnectOptions, type ConnectResult } from '../agent/
 import { serverLaunch } from '../mcp/config.js'
 import { checkLocalModel, discoverModels } from '../draft/discover.js'
 import { fetchProjects, resolveProjects } from '../commands/fetch.js'
+import { createProjectSearch, type ProjectSearch } from '../commands/project-search.js'
+import { loadProjectList } from '../data/project-list.js'
+import { httpGet } from '../wporg/http.js'
 import { applyGlossarySync, previewGlossarySync, syncGlossary } from '../commands/glossary-sync.js'
 import { exportTm } from '../commands/tm-export.js'
 import { importTmx } from '../commands/tm-import.js'
@@ -46,6 +49,9 @@ export interface TuiCommands {
   writeStats: typeof writeStats
   resolveProjects: typeof resolveProjects
   fetchProjects: typeof fetchProjects
+  // Fetch's search by name. One object for the life of the app, since it keeps
+  // the answers it has had.
+  projectSearch: ProjectSearch
   loadConfig: typeof loadConfig
   saveConfig: typeof saveConfig
   unsetConfig: typeof unsetConfig
@@ -115,6 +121,7 @@ export const defaultCommands: TuiCommands = {
   writeStats,
   resolveProjects,
   fetchProjects,
+  projectSearch: createProjectSearch({ http: httpGet, loadList: () => loadProjectList(dataClient) }),
   loadConfig,
   saveConfig,
   unsetConfig,

@@ -1,0 +1,129 @@
+import { searchProjectList, type ListedProject } from '../data/project-list.js'
+import { searchDirectory, type FoundProject } from '../wporg/directory-search.js'
+import type { HttpGet } from '../wporg/http.js'
+import { isPathType, type ProjectRef } from '../wporg/projects.js'
+
+export type SearchSource = 'listed' | 'plugins' | 'themes'
+
+export interface ProjectResults {
+  // Core, meta and app projects, from polyglots-data's list.
+  listed: FoundProject[]
+  plugins: FoundProject[]
+  themes: FoundProject[]
+  // The sources that did not answer. Theirs are empty above.
+  failed: SearchSource[]
+}
+
+export interface ProjectSearch {
+  /** The full answer for a `searchKey`, when this process has it already. */
+  kept(key: string): ProjectResults | undefined
+  /** Rejects only when cancelled: a source that fails is named in `failed`. */
+  search(key: string, signal: AbortSignal): Promise<ProjectResults>
+}
+
+const SOURCES: readonly SearchSource[] = ['listed', 'plugins', 'themes']
+const MIN_LENGTH = 3
+// Results wait for every source, and the list comes from GitHub in two
+// requests. Past this it is reported as not answering, and goes on loading for
+// the next search.
+const LIST_WAIT_MS = 5_000
+
+/**
+ * The text a search is asked and kept under, or undefined for text that is not
+ * one: too short to mean anything, or a path or URL, which name a project
+ * already.
+ */
+export function searchKey(text: string): string | undefined {
+  const key = text.trim().replace(/\s+/g, ' ').toLowerCase()
+  return [...key].length < MIN_LENGTH || key.includes('/') || /^https?:/.test(key) ? undefined : key
+}
+
+/**
+ * Searches for projects by name, keeping every answer for the life of the
+ * process: going back from "yoast seo" to "yoast" shows what was there. Kept
+ * per source, so a search one source failed asks only that one again.
+ *
+ * The three are asked together and answered together. Rows that arrived one
+ * source at a time would move the one under the cursor as enter was pressed.
+ */
+export function createProjectSearch(deps: { http: HttpGet; loadList: () => Promise<ListedProject[]>; listWaitMs?: number }): ProjectSearch {
+  const answers = new Map<string, Partial<Record<SearchSource, FoundProject[]>>>()
+  // Shared by every search and not cancelled with one: it is asked once.
+  let list: Promise<ListedProject[]> | undefined
+  const loaded = () => {
+    list ??= deps.loadList().catch((err: unknown) => {
+      list = undefined
+      throw err
+    })
+    return list
+  }
+  const ask: Record<SearchSource, (key: string, signal: AbortSignal) => Promise<FoundProject[]>> = {
+    listed: async (key) => searchProjectList(await inTime(loaded(), deps.listWaitMs ?? LIST_WAIT_MS), key),
+    plugins: (key, signal) => searchDirectory('wp-plugins', key, { http: deps.http, signal }),
+    themes: (key, signal) => searchDirectory('wp-themes', key, { http: deps.http, signal }),
+  }
+  const kept = (key: string): ProjectResults | undefined => {
+    const { listed, plugins, themes } = answers.get(key) ?? {}
+    return listed && plugins && themes ? { listed, plugins, themes, failed: [] } : undefined
+  }
+  return {
+    kept,
+    async search(key, signal) {
+      const known = answers.get(key) ?? {}
+      const failed: SearchSource[] = []
+      await Promise.all(
+        SOURCES.filter((source) => known[source] === undefined).map(async (source) => {
+          try {
+            const rows = await ask[source](key, signal)
+            if (!signal.aborted) answers.set(key, { ...answers.get(key), [source]: rows })
+          } catch {
+            failed.push(source)
+          }
+        }),
+      )
+      signal.throwIfAborted()
+      const { listed = [], plugins = [], themes = [] } = answers.get(key) ?? {}
+      return { listed, plugins, themes, failed: SOURCES.filter((s) => failed.includes(s)) }
+    },
+  }
+}
+
+async function inTime<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer after ${ms} ms`)), ms)
+  })
+  try {
+    return await Promise.race([work, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+const SHOWN: Record<SearchSource, number> = { listed: 3, plugins: 5, themes: 3 }
+
+const names = (ref: ProjectRef, row: FoundProject): boolean =>
+  // A bare slug is a theme or a plugin, not yet known which.
+  ref.type === undefined
+    ? !isPathType(row.type) && ref.slug === row.slug
+    : ref.type === row.type &&
+      (ref.slug === row.slug || (ref.type === 'wp' && ref.slug === 'dev' && row.slug.startsWith('dev/')))
+
+/**
+ * The rows to show, best first, without the projects already on the list.
+ *
+ * `onList` says that the text names one of those. Its row is gone, so the first
+ * one left is a different project, and enter must not take it for the one that
+ * was typed.
+ */
+export function arrangeResults(key: string, results: ProjectResults, list: readonly ProjectRef[]): { rows: FoundProject[]; onList: boolean } {
+  const text = searchKey(key) ?? key
+  const slug = text.replaceAll(' ', '-')
+  const all = [...results.listed, ...results.plugins, ...results.themes]
+  const hidden = (row: FoundProject) => list.some((ref) => names(ref, row))
+  const onList = list.some((ref) => ref.slug === slug) || all.some((row) => row.name.toLowerCase() === text && hidden(row))
+
+  const exact = [...results.plugins, ...results.themes].filter((row) => row.slug === slug && !hidden(row))
+  const rest = SOURCES.flatMap((source) => results[source].filter((row) => !hidden(row) && !exact.includes(row)).slice(0, SHOWN[source]))
+  return { rows: [...exact, ...rest], onList }
+}

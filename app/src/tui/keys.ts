@@ -234,10 +234,11 @@ export const KEYS = {
     template: { keys: 't', does: 'next reply template', match: char('t') },
   },
   fetchList: {
+    move: { keys: '↑↓', does: 'choose among the projects found', match: vertical },
     add: { keys: 'enter', does: 'add a project; on an empty line, continue', match: enter },
     done: { keys: 'ctrl+d', does: 'continue', match: (input, key) => key.ctrl && input === 'd' },
     erase: { keys: 'backspace', does: 'delete a character, then the line above', match: erase },
-    type: { keys: 'type', does: 'a slug or a translate.wordpress.org URL', match: printable },
+    type: { keys: 'type', does: 'a name to search, a slug, a path or a translate.wordpress.org URL', match: printable },
   },
   fetchGet: {
     choose: { keys: '←↑↓→  space', does: 'waiting or untranslated strings', match: any(arrows, space) },
@@ -538,6 +539,7 @@ export const SCREENS: Record<ScreenId, ScreenKeys> = {
     shown: [KEYS.fetchList.add, KEYS.fetchList.done, ...RUN],
     more: [
       KEYS.fetchList.type,
+      KEYS.fetchList.move,
       KEYS.fetchList.erase,
       KEYS.fetchGet.choose,
       KEYS.fetchGet.readme,

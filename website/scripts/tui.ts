@@ -64,6 +64,7 @@ const COMMANDS = {
   writeStats: true,
   resolveProjects: true,
   fetchProjects: true,
+  projectSearch: true,
   loadConfig: true,
   saveConfig: true,
   unsetConfig: true,
@@ -106,6 +107,7 @@ function refuseUnfaked(name: string): TuiCommands {
   // An object, not a function: a function stub would fail as "manifest is
   // not a function", which names nothing worth fixing.
   stubs.dataClient = { manifest: refuse('dataClient.manifest'), download: refuse('dataClient.download') }
+  stubs.projectSearch = { kept: refuse('projectSearch.kept'), search: refuse('projectSearch.search') }
   return stubs as unknown as TuiCommands
 }
 

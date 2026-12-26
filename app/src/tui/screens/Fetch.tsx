@@ -3,17 +3,22 @@ import { Box, Text } from 'ink'
 import { providerLabel } from '../local.js'
 import { fetchOutDir, projectInput, type Ready, type Resolution } from '../../commands/fetch.js'
 import { describeResolution, endOfResolution, waitNotice, type ProjectEnd } from '../../commands/fetch-report.js'
+import { arrangeResults } from '../../commands/project-search.js'
 import type { Locale } from '../../types.js'
+import type { FoundProject } from '../../wporg/directory-search.js'
 import { parseProjectLines, type FetchStatus } from '../../wporg/projects.js'
 import { configuredLocale } from '../../config.js'
 import { useCommands, useConfig } from '../commands.js'
 import { BatchRun, type BatchStage } from '../components/BatchRun.js'
 import { NeedsLocale } from '../components/NeedsLocale.js'
 import { ProjectProgress } from '../components/ProjectProgress.js'
+import { ProjectResults } from '../components/ProjectResults.js'
 import { checkRows, downloadRows, queuedRows, type ProgressRow } from '../fetch-progress.js'
 import { DONE_HINT, Hint } from '../components/Hint.js'
 import { useKeys } from '../hooks/useKeys.js'
+import { useProjectSearch } from '../hooks/useProjectSearch.js'
 import { useTypingWhile } from '../input.js'
+import { useSize } from '../size.js'
 import { useFooterStage } from '../footer-stage.js'
 
 export interface FetchProps {
@@ -28,6 +33,10 @@ export interface FetchProps {
 // to BatchRun, which local files marked in the review and translate pickers
 // share.
 type Stage = 'list' | 'get' | 'resolving' | 'resolved' | 'batch'
+
+// The frame and everything else on the list step: header, footer, title, the
+// two lines of the field, the spaces, the row for the typed text, the hint.
+const ROWS_AROUND_RESULTS = 14
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -171,6 +180,27 @@ function FetchInLocale({ cwd, onBack, locale }: FetchProps & { locale: Locale })
     setStage('get')
   }
   const listing = shown === 'list'
+  const { rows } = useSize()
+
+  const { results, searching } = useProjectSearch(listing ? current : '')
+  const arranged = results && arrangeResults(current, results, parseProjectLines(lines.join('\n')))
+  // In a short window the last results give way, not the field, the row that
+  // adds the text as typed or the hint under it.
+  const room = Math.max(3, rows - ROWS_AROUND_RESULTS - lines.length)
+  const found = arranged && { ...arranged, rows: arranged.rows.slice(0, room) }
+  // The row the arrows chose, for the text they chose it under: new text
+  // starts at the top again.
+  const [moved, setMoved] = useState<{ text: string; at: number } | undefined>(undefined)
+  // The last row is the text as typed. It is where a text that names a project
+  // already on the list starts, since the first result is then another one.
+  const typedRow = found ? found.rows.length : 0
+  const at = moved?.text === current ? Math.min(moved.at, typedRow) : found?.onList ? typedRow : 0
+  // The rows last shown, kept in sight while the next search runs.
+  const [lastRows, setLastRows] = useState<FoundProject[]>([])
+  useEffect(() => {
+    if (found) setLastRows(found.rows)
+    else if (!searching) setLastRows([])
+  }, [results, searching])
   // The batch's stages bind their own keys, back included, in BatchRun.
   const batch = shown === 'batch'
   const resolving = shown === 'resolving'
@@ -184,11 +214,17 @@ function FetchInLocale({ cwd, onBack, locale }: FetchProps & { locale: Locale })
       no: resolving && confirming ? () => setConfirming(false) : undefined,
     },
     fetchList: {
+      move: found
+        ? (_input, key) => {
+            const count = typedRow + 1
+            setMoved({ text: current, at: (at + (key.upArrow ? count - 1 : 1)) % count })
+          }
+        : undefined,
       add: listing
         ? () => {
             const line = current.trim()
             if (line === '') return endList(lines)
-            setLines((prev) => [...prev, line])
+            setLines((prev) => [...prev, found?.rows[at]?.path ?? line])
             setCurrent('')
           }
         : undefined,
@@ -235,15 +271,18 @@ function FetchInLocale({ cwd, onBack, locale }: FetchProps & { locale: Locale })
 
       {shown === 'list' && (
         <>
-          <Text>Projects, one per line: {'a slug, wp-plugins/<slug>, wp/dev, meta/forums, or a translate.wordpress.org URL'}</Text>
+          <Text>Projects: type a name to search, or paste a slug, a path (wp/dev) or a URL</Text>
           {lines.map((line, i) => (
             <Text key={i}>  {line}</Text>
           ))}
           <Text>
             ❯ {current}
             <Text inverse> </Text>
+            {searching && <Text dimColor>  searching…</Text>}
           </Text>
-          <Hint>enter adds a line · enter on an empty line continues · esc back to menu</Hint>
+          {found && <ProjectResults rows={found.rows} typed={current.trim()} at={at} onList={found.onList} failed={results.failed} />}
+          {searching && lastRows.length > 0 && <ProjectResults rows={lastRows} typed="" at={undefined} onList={false} failed={[]} />}
+          <Hint>{`${found ? '↑↓ choose · ' : ''}enter adds a project · enter on an empty line continues · esc back to menu`}</Hint>
         </>
       )}
 

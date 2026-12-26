@@ -6,6 +6,7 @@ import {
   DataError,
   DEFAULT_MANIFEST_URL,
   findEntry,
+  findProjectList,
   findRulesEntry,
   findRulesEntryWithNotes,
   findTmEntry,
@@ -246,5 +247,21 @@ describe('manifestUrl', () => {
     expect(manifestUrl({})).toBe(DEFAULT_MANIFEST_URL)
     expect(manifestUrl({ POLYGLOTS_DATA_URL: '' })).toBe(DEFAULT_MANIFEST_URL)
     expect(manifestUrl({ POLYGLOTS_DATA_URL: 'http://127.0.0.1:9/index.json' })).toBe('http://127.0.0.1:9/index.json')
+  })
+})
+
+describe('findProjectList', () => {
+  const entry = { url: 'https://example.invalid/projects.json', bytes: 10, sha512: 'a'.repeat(128), schema: 1, count: 2 }
+
+  it('reads the entry, and says when there is none', () => {
+    expect(findProjectList(parseManifest({ schema: 1, generated: 'x', projects: entry })).url).toBe(entry.url)
+    expect(() => findProjectList(parseManifest({ schema: 1, generated: 'x' }))).toThrow(/no project list/)
+  })
+
+  // The rest of the manifest stays readable: tm and rules fetch need nothing
+  // from this entry.
+  it('refuses a bad entry on its own, not the manifest', () => {
+    const manifest = parseManifest({ schema: 1, generated: 'x', projects: { ...entry, sha512: 'no' } })
+    expect(() => findProjectList(manifest)).toThrow(/project list.*not valid/)
   })
 })

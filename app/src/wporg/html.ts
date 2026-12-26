@@ -23,4 +23,4 @@ export const findAll = (selector: string, within: HtmlPage | HtmlElement): HtmlE
 export const findFirst = (selector: string, within: HtmlPage | HtmlElement): HtmlElement | undefined =>
   selectOne<HtmlPage | HtmlElement, HtmlElement>(selector, within) ?? undefined
 
-export const textOf = (elements: HtmlElement | HtmlElement[]): string => DomUtils.textContent(elements)
+export const textOf = (elements: HtmlPage | HtmlElement | HtmlElement[]): string => DomUtils.textContent(elements)
