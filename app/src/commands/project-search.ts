@@ -1,7 +1,8 @@
 import { searchProjectList, type ListedProject } from '../data/project-list.js'
 import { searchDirectory, type FoundProject } from '../wporg/directory-search.js'
 import type { HttpGet } from '../wporg/http.js'
-import { isPathType, type ProjectRef } from '../wporg/projects.js'
+import { isPathType, parseProjectLines, type ProjectRef } from '../wporg/projects.js'
+import type { Resolution } from './fetch.js'
 
 export type SearchSource = 'listed' | 'plugins' | 'themes'
 
@@ -126,4 +127,42 @@ export function arrangeResults(key: string, results: ProjectResults, list: reado
   const exact = [...results.plugins, ...results.themes].filter((row) => row.slug === slug && !hidden(row))
   const rest = SOURCES.flatMap((source) => results[source].filter((row) => !hidden(row) && !exact.includes(row)).slice(0, SHOWN[source]))
   return { rows: [...exact, ...rest], onList }
+}
+
+// Each is two requests to WordPress.org. A list with more lines than this not
+// found is the wrong list, not a few names to correct.
+const MAX_SUGGESTED = 5
+const SUGGESTIONS = 3
+
+const squash = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+
+/**
+ * What each project that was not found may have been meant as, by its input.
+ *
+ * Only a result that has every word of what was typed: the directory never
+ * comes back empty-handed for ordinary words, and answers "my custom plugin"
+ * with hide-my-wp. No suggestion is better than a wrong one. It does not
+ * correct a misspelling either, so one of those gets none.
+ *
+ * Nothing here fails the caller. A search that did not answer suggests nothing.
+ */
+export async function suggestProjects(resolutions: readonly Resolution[], search: ProjectSearch): Promise<Map<string, FoundProject[]>> {
+  const found = new Map<string, FoundProject[]>()
+  const list = parseProjectLines(resolutions.map((r) => r.input).join('\n'))
+  const missing = resolutions.filter((r) => r.state === 'not-found' && !/^https?:/i.test(r.input))
+  for (const { input } of missing.slice(0, MAX_SUGGESTED)) {
+    // The slug without its type or branch, and the last part of a path.
+    const slug = parseProjectLines(input)[0]?.slug.split('/').at(-1) ?? ''
+    const key = searchKey(slug.replace(/[-_]+/g, ' '))
+    if (key === undefined) continue
+    const results = await search.search(key, new AbortController().signal)
+    if (results.failed.length === SOURCES.length) break
+    const words = key.split(' ').map(squash)
+    const rows = arrangeResults(key, results, list).rows.filter((row) => {
+      const text = `${squash(row.name)} ${squash(row.slug)}`
+      return words.every((word) => text.includes(word))
+    })
+    if (rows.length > 0) found.set(input, rows.slice(0, SUGGESTIONS))
+  }
+  return found
 }

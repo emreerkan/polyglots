@@ -228,7 +228,8 @@ and app projects go by their path: `wp/dev`, `wp/dev/admin`, `meta/forums`,
 `apps/ios/dev`. A core release such as `wp/dev` brings all its parts that have
 strings to get: Administration, Network Admin, and Continents & Cities, each as
 a file of its own. Any other path, `wp/dev/admin` included, fetches that project
-only. A list can also be piped in, one per line. The files land in the folder you run it from. Pass
+only. If a project is not found, `fetch` suggests ones with a similar name.
+A list can also be piped in, one per line. The files land in the folder you run it from. Pass
 `--out-dir` for another folder once, or set one for every fetch with
 `polyglots config set fetchDir ~/translations`.
 

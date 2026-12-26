@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto'
 import { readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { arrangeResults, createProjectSearch, searchKey, type ProjectResults } from '../../src/commands/project-search.js'
+import { arrangeResults, createProjectSearch, searchKey, suggestProjects, type ProjectResults } from '../../src/commands/project-search.js'
 import type { DataClient } from '../../src/data/download.js'
+import type { Resolution } from '../../src/commands/fetch.js'
 import { loadProjectList, searchProjectList, type ListedProject } from '../../src/data/project-list.js'
 import { directoryUrl, searchDirectory, type FoundProject } from '../../src/wporg/directory-search.js'
 import type { HttpGet } from '../../src/wporg/http.js'
@@ -244,3 +245,65 @@ describe('arrangeResults', () => {
   })
 })
 
+
+describe('suggestProjects', () => {
+  const missing = (input: string): Resolution => ({ input, state: 'not-found', reason: '' })
+  const ready = (slug: string): Resolution => ({ input: slug, state: 'ready', type: 'wp-plugins', slug, count: 1 })
+  const answering = (over: Partial<ProjectResults>) => {
+    const search = vi.fn(async () => ({ listed: [], plugins: [], themes: [], failed: [], ...over }))
+    return { kept: () => undefined, search }
+  }
+  const YOAST = [plugin('wordpress-seo', 'Yoast SEO'), plugin('duplicate-post', 'Yoast Duplicate Post'), plugin('rank-math', 'Rank Math SEO')]
+
+  it('searches for each project not found, by its words, and only for those', async () => {
+    const search = answering({ plugins: YOAST })
+    const found = await suggestProjects([missing('yoast'), ready('koji')], search)
+    expect([...found.keys()]).toEqual(['yoast'])
+    expect(paths(found.get('yoast')!)).toEqual(['wp-plugins/wordpress-seo', 'wp-plugins/duplicate-post'])
+    expect(search.search).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['wp-plugins/yoast-seo', 'yoast seo'],
+    ['wp-plugins/yoast-seo/dev', 'yoast seo'],
+    ['meta/forum', 'forum'],
+    ['apps/android', 'android'],
+  ])('searches for the name in %s', async (input, text) => {
+    const search = answering({})
+    await suggestProjects([missing(input)], search)
+    expect(search.search).toHaveBeenCalledWith(text, expect.anything())
+  })
+
+  // The directory answers "my custom plugin" with hide-my-wp and my-calendar.
+  it('suggests nothing when no result has the words', async () => {
+    const found = await suggestProjects([missing('my-custom-plugin')], answering({ plugins: [plugin('hide-my-wp', 'Hide My WP'), plugin('my-calendar', 'My Calendar')] }))
+    expect(found.size).toBe(0)
+  })
+
+  it('matches a name written with other spacing', async () => {
+    const found = await suggestProjects([missing('contactform7')], answering({ plugins: [plugin('contact-form-7', 'Contact Form 7')] }))
+    expect(paths(found.get('contactform7')!)).toEqual(['wp-plugins/contact-form-7'])
+  })
+
+  it('leaves out what the list has already', async () => {
+    const found = await suggestProjects([missing('yoast'), ready('wordpress-seo')], answering({ plugins: YOAST }))
+    expect(paths(found.get('yoast')!)).toEqual(['wp-plugins/duplicate-post'])
+  })
+
+  it('gives at most three for a project', async () => {
+    const found = await suggestProjects([missing('forum')], answering({ plugins: Array.from({ length: 5 }, (_, i) => plugin(`forum-${i}`)) }))
+    expect(found.get('forum')).toHaveLength(3)
+  })
+
+  // A pasted list of the wrong thing must not become a hundred requests, nor
+  // an outage a wait of five seconds for each line.
+  it('asks for a few only, and stops when nothing answers', async () => {
+    const all = Array.from({ length: 12 }, (_, i) => missing(`missing-${i}`))
+    const up = answering({})
+    await suggestProjects(all, up)
+    expect(up.search).toHaveBeenCalledTimes(5)
+    const down = answering({ failed: ['listed', 'plugins', 'themes'] })
+    await suggestProjects(all, down)
+    expect(down.search).toHaveBeenCalledTimes(1)
+  })
+})

@@ -12,12 +12,15 @@ import { exportGlossary } from './commands/glossary-export.js'
 import { importedLine, importGlossaryCsv } from './commands/glossary-import.js'
 import { exportTm, type TmExportFormat } from './commands/tm-export.js'
 import { fetchOutDir, fetchProjects, fullPath, resolveProjects } from './commands/fetch.js'
+import { createProjectSearch, type ProjectSearch } from './commands/project-search.js'
 import { runFetch, type FetchFlags } from './cli/fetch.js'
 import { runLint, type LintFlags } from './cli/lint.js'
 import { CONFIG_FILE } from './lint/config.js'
 import { makePot } from './lint/make-pot.js'
 import { ignoreClosedPipe } from './closed-pipe.js'
 import { dataClient, type DataClient } from './data/download.js'
+import { loadProjectList } from './data/project-list.js'
+import { httpGet } from './wporg/http.js'
 import { warnAboutLocalModel, warnAboutLocalReview, warnUniversalOnly } from './cli/run-notices.js'
 import { copyRules, describeRules, editRules, NO_SUCH_FILE, noRulesFileLines, openInEditor, renderRulesReport, rulesReport, type OpenEditor } from './cli/rules.js'
 import type { ReplyUnit } from './commands/fetch-report.js'
@@ -141,6 +144,9 @@ export interface CliDeps {
   serveStats?: typeof serveStats
   resolveProjects?: typeof resolveProjects
   fetchProjects?: typeof fetchProjects
+  // Suggests a project for one fetch did not find. Injected so no test, and no
+  // website demo, asks WordPress.org's directories or polyglots-data.
+  projectSearch?: ProjectSearch
   openEditor?: OpenEditor
   runTui?: RunTui
   discoverAgents?: typeof discoverAgents
@@ -204,6 +210,7 @@ interface Cli {
   serveStats: typeof serveStats
   resolveProjects: typeof resolveProjects
   fetchProjects: typeof fetchProjects
+  projectSearch: ProjectSearch
   openEditor: OpenEditor
   runTui: RunTui
   discoverAgents: typeof discoverAgents
@@ -266,6 +273,7 @@ function createCli(deps: CliDeps): Cli {
     serveStats: deps.serveStats ?? serveStats,
     resolveProjects: deps.resolveProjects ?? resolveProjects,
     fetchProjects: deps.fetchProjects ?? fetchProjects,
+    projectSearch: deps.projectSearch ?? createProjectSearch({ http: httpGet, loadList: () => loadProjectList(deps.dataClient ?? dataClient) }),
     openEditor: deps.openEditor ?? openInEditor,
     runTui: deps.runTui ?? loadTui,
     discoverAgents: deps.discoverAgents ?? discoverAgents,
@@ -1761,6 +1769,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
             config: cli.config,
             resolveProjects: cli.resolveProjects,
             fetchProjects: cli.fetchProjects,
+            projectSearch: cli.projectSearch,
             reviewFile: cli.reviewFile,
             translate: cli.translate,
             stopRunsOnSignal: cli.stopRunsOnSignal,

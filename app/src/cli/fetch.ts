@@ -1,6 +1,7 @@
 import { text } from 'node:stream/consumers'
 import { localReviewBatchSize } from '../review/local.js'
 import { batchAdvice } from '../agent/providers.js'
+import { suggestProjects, type ProjectSearch } from '../commands/project-search.js'
 import { fetchOutDir, type fetchProjects, type resolveProjects, type Fetched, type Resolution } from '../commands/fetch.js'
 import { describeChecked, describeDownload, describeResolution, endOfResolution, waitNotice, type ProjectEnd } from '../commands/fetch-report.js'
 import { loadSecrets } from '../config.js'
@@ -12,7 +13,7 @@ import { requireLocale } from './locale.js'
 import { createFetchProgressReporter } from './fetch-progress.js'
 import type { ProgressStream } from './progress.js'
 import { warnLine } from '../ui/messages.js'
-import { table } from '../ui/layout.js'
+import { displayWidth, table } from '../ui/layout.js'
 import type { checkLocalModel } from '../draft/discover.js'
 import { localModelId, resolveLocalTarget } from '../draft/local-chat.js'
 import { warnAboutLocalModel, warnAboutLocalReview, warnUniversalOnly } from './run-notices.js'
@@ -36,6 +37,7 @@ export interface FetchCli extends BatchCli {
   progress: ProgressStream
   resolveProjects: typeof resolveProjects
   fetchProjects: typeof fetchProjects
+  projectSearch: ProjectSearch
   checkLocalModel: typeof checkLocalModel
   // Told the batch size and parallel once both are parsed, for a problem report.
   onReportFacts?: (facts: { batchSize: number; parallel: number }) => void
@@ -132,7 +134,18 @@ export async function runFetch(cli: FetchCli, names: string[], flags: FetchFlags
       readme: flags.readme !== false,
     })
     .finally(() => checking.finish())
-  for (const line of table(resolutions.map((r) => [r.input, describeResolution(r, status)]), { indent: 2 })) cli.out(line)
+  const suggested = await suggestProjects(resolutions, cli.projectSearch)
+  const lines = table(
+    resolutions.map((r) => [r.input, `${describeResolution(r, status)}${suggested.has(r.input) ? '. Did you mean:' : ''}`]),
+    { indent: 2 },
+  )
+  // Under the description, where the next line's input cannot be taken for one
+  // of them.
+  const indent = 2 + Math.max(...resolutions.map((r) => displayWidth(r.input))) + 4
+  resolutions.forEach((r, i) => {
+    cli.out(lines[i]!)
+    for (const line of table((suggested.get(r.input) ?? []).map((p) => [p.path, p.name]), { indent })) cli.out(line)
+  })
 
   const ends = new Map<string, ProjectEnd>()
   for (const r of resolutions) {

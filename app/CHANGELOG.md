@@ -13,6 +13,7 @@ Entries say what changed. For why and how, read the commit.
 ### Added
 
 - Fetch in the app finds plugins, themes, and core, meta and app projects by name.
+- `polyglots fetch` suggests projects with the same words for one it does not find.
 
 ## [1.14.0] - 2026-12-26
 

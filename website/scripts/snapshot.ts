@@ -72,6 +72,7 @@ const INJECTABLE = {
   serveStats: true,
   resolveProjects: true,
   fetchProjects: true,
+  projectSearch: true,
   openEditor: true,
   runTui: true,
   discoverAgents: true,

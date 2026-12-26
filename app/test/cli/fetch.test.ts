@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import type Database from 'better-sqlite3'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { main, type CliDeps } from '../../src/cli.js'
 import type { Fetched, Ready, Resolution } from '../../src/commands/fetch.js'
 import type { ReviewOptions } from '../../src/commands/review.js'
@@ -104,11 +104,17 @@ function fakeWporg() {
   return { resolveProjects, fetchProjects, resolved, fetchOpts }
 }
 
+// Finds nothing: a project that is not found must not search WordPress.org here.
+const projectSearch: NonNullable<CliDeps['projectSearch']> = {
+  kept: () => undefined,
+  search: async () => ({ listed: [], plugins: [], themes: [], failed: [] }),
+}
+
 async function run(argv: string[], deps: Omit<CliDeps, 'streams'> & { stdin?: ReturnType<typeof stdinWith> } = {}) {
   const stdout = sink()
   const stderr = sink()
   const { stdin, ...rest } = deps
-  const code = await main(argv, { env: {}, ...rest, streams: { stdin: stdin ?? stdinWith(undefined, false), stdout, stderr } })
+  const code = await main(argv, { env: {}, projectSearch, ...rest, streams: { stdin: stdin ?? stdinWith(undefined, false), stdout, stderr } })
   return { code, stdout: stdout.text, stderr: stderr.text }
 }
 
@@ -256,6 +262,19 @@ describe('fetch', () => {
     expect(out).toMatch(/koji .*5 waiting/)
     expect(out).toMatch(/missing .*not found/)
     expect(out).toMatch(/quiet .*nothing waiting or fuzzy/)
+  })
+
+  it('suggests projects for one that was not found, under its line', async () => {
+    const wporg = fakeWporg()
+    const search = vi.fn(async () => ({
+      listed: [],
+      plugins: [{ path: 'wp-plugins/missing-link', type: 'wp-plugins' as const, slug: 'missing-link', name: 'The Missing Link' }],
+      themes: [],
+      failed: [],
+    }))
+    const r = await run(['fetch', 'missing', 'quiet', '--get', 'waiting', '--out-dir', home], { ...wporg, projectSearch: { kept: () => undefined, search } })
+    expect(r.stdout).toContain('  missing  not found. Did you mean:\n             wp-plugins/missing-link  The Missing Link\n  quiet ')
+    expect(r.code).toBe(0)
   })
 
   it('carries on past failures and ends with the tally and exit 1', async () => {
@@ -421,6 +440,7 @@ describe('fetch, before anything is downloaded', () => {
     }
     const code = await main(argv, {
       env: {},
+      projectSearch,
       ...wporg,
       resolveProjects,
       ...deps,
