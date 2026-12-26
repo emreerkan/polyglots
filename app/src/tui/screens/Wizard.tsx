@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Text } from 'ink'
 import type { AgentStatus } from '../../agent/discover.js'
 import type { ModelServer } from '../../draft/discover.js'
-import { agentModel, codexHint } from '../../agent/providers.js'
-import { configuredLocale, DEFAULT_CONFIG } from '../../config.js'
+import { configuredLocale } from '../../config.js'
 import { TOKENS } from '../../ui/tokens.js'
 import { errorMessage, useCommands, useConfig } from '../commands.js'
 import { LocaleSearch } from '../components/LocaleSearch.js'
 import { useKeys } from '../hooks/useKeys.js'
 import { useTmListing } from '../hooks/useTmListing.js'
-import { DRAFT_ENGINES, REVIEW_PROVIDERS, type DraftEngineOption, type ProviderOption } from '../providers.js'
+import { DRAFT_ENGINES, type DraftEngineOption } from '../providers.js'
+import type { ReviewChoice } from '../../types.js'
 import { STEP_LABELS, type SetupStatus } from '../setup.js'
 import { markAsked, pushRecent, recordStep, SETUP_STEPS, type SetupStep, type TuiState } from '../state.js'
 import { useGlyphs } from '../theme.js'
@@ -19,8 +19,9 @@ import { LocaleRules } from './LocaleRules.js'
 import { LocalModels } from './LocalModels.js'
 import { SyncGlossary } from './SyncGlossary.js'
 import { Hint } from '../components/Hint.js'
-import { AntigravitySetup } from '../components/AntigravitySetup.js'
-import { AgentHelp } from '../components/AgentHelp.js'
+import { AgentConnect, CONNECT_NOTE } from '../components/AgentConnect.js'
+import { ChoiceList } from '../components/ChoiceList.js'
+import { aiChoices, needsConnecting } from '../agent-rows.js'
 
 // The setup wizard: six steps, each skippable, resumable because where it
 // stands is derived from the same facts as the header's x/6 rather than from
@@ -51,7 +52,7 @@ const USAGE_ANSWERS = [
 
 const TITLES: Record<WizardStep, string> = {
   locale: 'Locale',
-  provider: 'Review provider',
+  provider: 'AI reviewer',
   keys: 'Draft engine and API keys',
   glossary: 'Glossary sync',
   memory: 'Translation memory',
@@ -69,45 +70,20 @@ export interface WizardProps {
   agents?: AgentStatus[]
   // Records a step as chosen or skipped in tui.json. The app owns the file.
   onRecord: (patch: (state: TuiState) => TuiState) => void
-  // Runs discovery again, after antigravity's setup is applied in the
-  // reviewer step, so the list can offer it.
-  onRecheck?: () => void
-  // Whether that discovery is still running, so the reviewer step can say so
-  // instead of showing the last answer as if it were the new one.
-  checking?: boolean
-  // Quits the app, from the reviewer step's help, whose steps say to.
+  // After the AI step set an agent up, so the app asks again what is ready.
+  onConnected?: () => void
+  // Quits the app, offered when a new agent is only found from a new terminal.
   onQuit?: () => void
-  // Which vendor commands the reviewer step offers. The running platform,
-  // except in a test.
-  platform?: NodeJS.Platform
   // After each step, so the header's count catches up with a glossary
   // synced or a key saved inside the wizard.
   onAdvance?: () => void
   onDone: () => void
 }
 
-function Choice<T extends { id: string; label: string; cost: string }>({ options, at }: { options: readonly T[]; at: number }) {
-  const glyphs = useGlyphs()
-  return (
-    <Box flexDirection="column">
-      {options.map((o, i) => (
-        <Box key={o.id} flexDirection="column">
-          <Text>
-            <Text {...TOKENS.accent.ink}>{i === at ? glyphs.next : ' '}</Text> <Text bold={i === at}>{o.label}</Text>
-          </Text>
-          <Text {...TOKENS.muted.ink}>
-            {'    '}
-            {o.cost}
-          </Text>
-        </Box>
-      ))}
-    </Box>
-  )
-}
-
 // Moved to the shared search, which the locale picker uses too; re-exported so
 // what imported it from here keeps working.
 export { matchLocales } from '../components/LocaleSearch.js'
+export { aiChoices }
 
 function LocaleStep({ onChosen, onSkip }: { onChosen: (id: string, previous: string | undefined) => void; onSkip: () => void }) {
   const commands = useCommands()
@@ -148,20 +124,6 @@ function LocaleStep({ onChosen, onSkip }: { onChosen: (id: string, previous: str
   )
 }
 
-/** The providers worth offering: agents discovery found usable, the local reviewer when a server answers, and no AI once both have been asked. */
-export function offeredProviders(agents: AgentStatus[] | undefined, servers: ModelServer[] | undefined): ProviderOption[] {
-  return REVIEW_PROVIDERS.filter((p) =>
-    // Only once discovery has answered both questions. Offered earlier, it
-    // would be the only row on screen while discovery runs, and an impatient
-    // enter would turn a person with a working agent into a rules-only one.
-    p.needs === 'nothing'
-      ? agents !== undefined && servers !== undefined
-      : p.needs === 'agent'
-        ? (agents ?? []).some((a) => a.provider === p.id && a.usable)
-        : (servers ?? []).some((s) => s.state === 'up'),
-  )
-}
-
 function useServers(): ModelServer[] | undefined {
   const commands = useCommands()
   const [servers, setServers] = useState<ModelServer[] | undefined>(undefined)
@@ -183,7 +145,8 @@ function PickStep<T extends { id: string; label: string; cost: string }>({
   options,
   waiting,
   empty,
-  paused = false,
+  initial = 0,
+  note,
   onPick,
   onSkip,
 }: {
@@ -191,26 +154,35 @@ function PickStep<T extends { id: string; label: string; cost: string }>({
   options: readonly T[]
   waiting: boolean
   empty: string
-  // While another question on the step has enter and esc.
-  paused?: boolean
+  // Where the cursor starts, once there are options; below zero is the first.
+  initial?: number
+  // A line under the list about the row the cursor is on.
+  note?: (option: T) => string | undefined
   onPick: (option: T) => void
   onSkip: () => void
 }) {
-  const [at, setAt] = useState(0)
+  // Undefined until an arrow is pressed: the options can arrive after the
+  // step is drawn, and where to start is only known then.
+  const [moved, setMoved] = useState<number>()
+  const at = Math.min(moved ?? Math.max(0, initial), Math.max(0, options.length - 1))
+  const under = options[at] === undefined ? undefined : note?.(options[at])
   useKeys({
     wizard: {
-      skip: paused ? undefined : onSkip,
-      move: paused
-        ? undefined
-        : (_input, key) => (key.upArrow ? setAt((a) => Math.max(0, a - 1)) : setAt((a) => Math.min(options.length - 1, a + 1))),
-      choose: paused ? undefined : () => options[at] && onPick(options[at]),
+      skip: onSkip,
+      move: (_input, key) => setMoved(Math.min(options.length - 1, Math.max(0, at + (key.upArrow ? -1 : 1)))),
+      choose: () => options[at] && onPick(options[at]),
     },
   })
   return (
     <Box flexDirection="column">
       <Text>{intro}</Text>
       <Text> </Text>
-      {options.length > 0 ? <Choice options={options} at={Math.min(at, options.length - 1)} /> : null}
+      {options.length > 0 ? <ChoiceList options={options} at={at} /> : null}
+      {under !== undefined && (
+        <Box marginTop={1}>
+          <Text>{under}</Text>
+        </Box>
+      )}
       {waiting && <Text {...TOKENS.muted.ink}>Looking for what is installed…</Text>}
       {!waiting && options.length === 0 && <Text {...TOKENS.warn.ink}>{empty}</Text>}
     </Box>
@@ -268,7 +240,7 @@ function MemoryWait({ onSkip }: { onSkip: () => void }) {
 // enough not to feel like waiting.
 export const RULES_WRITTEN_DELAY = 750
 
-export function Wizard({ start, steps, status, agents, onRecord, onRecheck, onQuit, checking, platform = process.platform, onAdvance, onDone }: WizardProps) {
+export function Wizard({ start, steps, status, agents, onRecord, onConnected, onQuit, onAdvance, onDone }: WizardProps) {
   const commands = useCommands()
   const [step, setStep] = useState<WizardStep>(start)
   // Inside the keys step: once an engine is picked, its own screen follows.
@@ -279,8 +251,20 @@ export function Wizard({ start, steps, status, agents, onRecord, onRecheck, onQu
   // step that was never there.
   const [note, setNote] = useState<string>()
   const servers = useServers()
-  // antigravity's question in the reviewer step holds enter and esc.
-  const [asking, setAsking] = useState(false)
+  // The agent the AI step is setting up, in place of its list.
+  const [connecting, setConnecting] = useState<AgentStatus>()
+  // Reads agy's files, so once per discovery and not on every key.
+  const choices = useMemo(
+    () => aiChoices(agents, servers, (a) => needsConnecting(a, commands.antigravityPlan)),
+    [agents, servers, commands],
+  )
+  const [configured] = useState(() => {
+    try {
+      return commands.loadConfig().reviewProvider
+    } catch {
+      return undefined
+    }
+  })
   const walk = steps ?? SETUP_STEPS
   const index = step === 'usage' ? walk.length : walk.indexOf(step)
   // Asked once: an answer either way, from here or from the CLI, means the
@@ -303,6 +287,7 @@ export function Wizard({ start, steps, status, agents, onRecord, onRecheck, onQu
     written.current = undefined
     onAdvance?.()
     setEngine(undefined)
+    setConnecting(undefined)
     setError(undefined)
     setNote(undefined)
     const next = step === 'usage' ? undefined : (walk[index + 1] ?? (steps === undefined && unanswered() ? 'usage' : undefined))
@@ -361,56 +346,35 @@ export function Wizard({ start, steps, status, agents, onRecord, onRecheck, onQu
       />
     )
   } else if (step === 'provider') {
-    // An agy that is installed but not set up is not usable, so it is not
-    // offered, and the person who installed it from the docs would see only
-    // "no review agent is ready". Its remaining setup is shown under the list
-    // instead, with the key that makes it.
-    const agy = (agents ?? []).find((a) => a.provider === 'antigravity' && a.path !== undefined)
-    // Above the list, not under it. With no agent ready the list holds only
-    // No AI, and as the first thing on the screen, under a line about what is
-    // installed, it read as the only way on: the account question below it
-    // went unseen.
-    const noneReady = agents !== undefined && agents.length > 0 && !agents.some((a) => a.usable)
-    body = (
-      <Box flexDirection="column">
-        {noneReady && (
-          <Box marginBottom={1}>
-            <AgentHelp agents={agents} platform={platform} {...(checking === undefined ? {} : { checking })} {...(onRecheck === undefined ? {} : { onRecheck })} {...(onQuit === undefined || asking ? {} : { onQuit })} />
-          </Box>
-        )}
-        <PickStep
-          intro={
-            noneReady
-              ? 'Or go on without AI. You can choose an agent later, in Configuration.'
-              : 'Who reviews submissions. Only what is installed and signed in is listed.'
-          }
-          options={offeredProviders(agents, servers)}
-          waiting={agents === undefined || servers === undefined}
-          empty="No review agent is ready. Check AI agents in Configuration says what each one is missing."
-          onPick={(p) => {
-            if (!save({ reviewProvider: p.id })) return
-            record('confirmed')
-            advance()
-            // After advance, which clears the note: the hint is about the
-            // choice just made and belongs on the step that follows it.
-            if (p.id === 'codex') {
-              let config = DEFAULT_CONFIG
-              try {
-                config = commands.loadConfig()
-              } catch {
-                // An unreadable config still gets the hint, from codex's own settings.
-              }
-              setNote(codexHint(agentModel('codex', config)))
-            }
+    const chosen = (id: ReviewChoice) => {
+      if (!save({ reviewProvider: id })) return
+      record('confirmed')
+      advance()
+    }
+    body =
+      connecting !== undefined ? (
+        <AgentConnect
+          agent={connecting}
+          onReady={() => {
+            onConnected?.()
+            chosen(connecting.provider)
           }}
-          onSkip={skip}
-          paused={asking}
+          onLeave={() => setConnecting(undefined)}
+          {...(onQuit === undefined ? {} : { onQuit })}
         />
-        {agy !== undefined && (
-          <AntigravitySetup agent={agy} onApplied={() => onRecheck?.()} onAsking={setAsking} onlyWhenNeeded marginTop={1} />
-        )}
-      </Box>
-    )
+      ) : (
+        <PickStep
+          intro="Which AI should check your translations?"
+          options={choices}
+          // Enter keeps the AI chosen before, on a second walk through setup.
+          initial={choices.findIndex((c) => c.ready && c.id === configured)}
+          waiting={agents === undefined || servers === undefined}
+          empty=""
+          note={(c) => (c.id === 'antigravity' && !c.ready && c.agent?.path !== undefined ? CONNECT_NOTE : undefined)}
+          onPick={(c) => (c.ready || c.agent === undefined ? chosen(c.id) : setConnecting(c.agent))}
+          onSkip={skip}
+        />
+      )
   } else if (step === 'keys') {
     if (engine === 'deepl' || engine === 'openai') body = <ConfigureKeys onBack={advance} />
     else if (engine === 'local') body = <LocalModels onBack={advance} />

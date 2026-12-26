@@ -8,9 +8,8 @@ to make them yourself.
 
 You need the Antigravity CLI itself first: the `agy` command, installed and
 signed in as [below](#install-it). The Antigravity and Gemini desktop apps do not
-include it. With no agent ready, the app's setup wizard shows the install and
-sign-in commands for your system, and so does `polyglots doctor` when
-antigravity is your reviewer.
+include it. The app's setup wizard can install it and open the sign-in for you, and
+`polyglots doctor` prints the commands when antigravity is your reviewer.
 
 When it is set up, switch to it from the menu, or:
 
@@ -58,12 +57,13 @@ the missing permission.
 
 ## Let polyglots set it up
 
-polyglots makes both changes for you, but only when you say yes.
+polyglots makes both changes for you, but only when you choose it.
 
-**In the app.** The setup wizard's reviewer step and Check AI agents show
-three rows for antigravity: agy found, the tools registered, and the tools
-allowed. Press `a`. The app shows what it will change, and `y`
-or enter makes the changes; `n` or esc leaves everything as it was.
+**In the app.** Choose Google in the setup wizard's AI step, or on
+**Configuration › Check AI agents**. The screen says that polyglots will
+connect to Antigravity, and enter does it. When Antigravity is not installed
+or not signed in, the app does those first: it asks before it installs
+anything, and the sign-in opens in your browser.
 
 **On the command line.** Run setup for your locale (`de` here stands for
 yours):

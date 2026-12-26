@@ -93,7 +93,8 @@ const COMMANDS = {
   checkProvider: true,
   sendReport: true,
   antigravityPlan: true,
-  applyAntigravitySetup: true,
+  connectAgent: true,
+  copyText: true,
 } satisfies Record<keyof TuiCommands, true>
 
 function refuseUnfaked(name: string): TuiCommands {

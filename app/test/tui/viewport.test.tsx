@@ -3,7 +3,7 @@ import { saveConfig } from '../../src/config.js'
 import { mkdir, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { App } from '../../src/tui/App.js'
-import { cleanup, fakeCommands, flat, keys, makeHome, openFromHome, render, tick, waitFor, waitForText, type Home } from './helpers.js'
+import { agentStatus, cleanup, fakeCommands, flat, keys, makeHome, openFromHome, render, tick, waitFor, waitForText, type Home } from './helpers.js'
 import type { ReviewEvent } from '../../src/types.js'
 import type { TuiCommands } from '../../src/tui/commands.js'
 
@@ -175,11 +175,12 @@ describe('a run screen taller than the body', () => {
   })
 })
 
-// A screen with no cursor (Agents at 60x20, a review summary) has nothing for
-// the body to follow, so page up and page down move it instead.
+// Agents at 60x20, or a review summary, is read rather than walked, so page up and page down move it instead.
 describe('a tall screen with no cursor', () => {
   it('scrolls with page down and page up', async () => {
-    const view = render(<App commands={fakeCommands()} cwd={cwd} />, { columns: 60, rows: 20 })
+    // All three agents: with two, the screen is short enough to fit.
+    const discoverAgents = async () => [agentStatus('claude'), agentStatus('antigravity'), agentStatus('codex')]
+    const view = render(<App commands={fakeCommands({ discoverAgents })} cwd={cwd} />, { columns: 60, rows: 20 })
     await openFromHome(view.stdin, 'agents')
     await waitForText(() => flat(view.lastFrame()), /more below/)
     expect(flat(view.lastFrame())).not.toMatch(/more above/)

@@ -40,36 +40,22 @@ async function openAgents(stdin: { write(data: string): void }, lastFrame: () =>
 }
 
 describe('Check AI agents', () => {
-  it('shows what was found for each provider', async () => {
+  it('says of each AI only whether it is ready, and the model when known', async () => {
     const statuses: AgentStatus[] = [
       agentStatus('claude', { auth: { state: 'signed-in', detail: 'claude.ai' }, version: '2.1.292 (Claude Code)' }),
-      agentStatus('antigravity', {
-        binSource: 'POLYGLOTS_AGENT_BIN',
-        auth: { state: 'unknown', detail: 'no token file' },
-        model: 'Gemini 3.8 Flash (Medium)',
-        notes: ['binary from POLYGLOTS_AGENT_BIN', 'sign-in unknown: no token file'],
-      }),
+      agentStatus('antigravity', { model: 'Gemini 3.8 Flash (Medium)', notes: ['sign-in unknown: no token file'] }),
+      unusableAgent('codex', 'codex not on PATH'),
     ]
     const { lastFrame, stdin } = render(<App commands={fakeCommands({ discoverAgents: async () => statuses })} />)
     await openAgents(stdin, lastFrame)
     const frame = flat(lastFrame())
-    expect(frame).toContain('claude ready')
-    expect(frame).toContain('/opt/bin/claude')
-    expect(frame).toContain('2.1.292 (Claude Code)')
-    expect(frame).toContain('signed in (claude.ai)')
-    expect(frame).toContain('antigravity ready')
-    expect(frame).toContain('POLYGLOTS_AGENT_BIN')
-    expect(frame).toContain('Gemini 3.8 Flash (Medium)')
-    expect(frame).toContain('sign-in unknown: no token file')
-  })
-
-  it('names the reason an agent is unavailable', async () => {
-    const statuses = [agentStatus('claude'), unusableAgent('antigravity', 'agy not on PATH')]
-    const { lastFrame, stdin } = render(<App commands={fakeCommands({ discoverAgents: async () => statuses })} />)
-    await openAgents(stdin, lastFrame)
-    const frame = flat(lastFrame())
-    expect(frame).toContain('antigravity unavailable')
-    expect(frame).toContain('agy not on PATH')
+    expect(frame).toContain('Claude Ready.')
+    expect(frame).toContain('Google Ready.')
+    expect(frame).toContain('Model: Gemini 3.8 Flash (Medium)')
+    expect(frame).toContain('ChatGPT Not installed. polyglots can install it.')
+    expect(frame).toContain('For paths, versions and commands, run polyglots doctor in a terminal.')
+    expect(frame).not.toContain('/opt/bin')
+    expect(frame).not.toContain('token file')
   })
 
   // The menu reads the same state, so a re-check here is what it shows after.
@@ -81,11 +67,11 @@ describe('Check AI agents', () => {
     ])
     const { lastFrame, stdin } = render(<App commands={fakeCommands({ discoverAgents })} />)
     await openAgents(stdin, lastFrame)
-    expect(flat(lastFrame())).toContain('agy not on PATH')
+    expect(flat(lastFrame())).toContain('Google Not installed')
 
     installed = true
     stdin.write('r')
-    await waitForText(() => flat(lastFrame()), 'antigravity ready')
+    await waitForText(() => flat(lastFrame()), 'Google Ready')
     expect(discoverAgents).toHaveBeenLastCalledWith({ refresh: true })
 
     stdin.write(keys.esc)
@@ -106,7 +92,7 @@ describe('Check AI agents', () => {
 
     fail = false
     stdin.write('r')
-    await waitForText(() => flat(lastFrame()), 'claude ready')
+    await waitForText(() => flat(lastFrame()), 'Claude Ready')
     expect(lastFrame()).not.toContain('Could not check agents')
   })
 

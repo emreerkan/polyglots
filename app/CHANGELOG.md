@@ -12,16 +12,32 @@ Entries say what changed. For why and how, read the commit.
 
 ### Added
 
+- `setup` and `doctor` print the exact `agy mcp add` command and the missing allow-rules for antigravity, filled in for this machine; `setup --json` carries them as `fixSteps`.
+- `setup --configure-agent`, `setup`'s question in a terminal, and choosing Google in the app register the polyglots tools with agy and add the missing allow-rules to its `settings.json`, keeping a backup.
+- Getting started and the AI page say how to install Node.js on Windows, macOS and Linux, and what to do about PowerShell's disabled scripts and npm's `EACCES`. A new page covers Claude Code.
+- The wizard's AI step lists Claude, Google and ChatGPT whether or not they are ready. Choosing one installs its agent after asking, opens the sign-in in the browser and connects Antigravity, without a terminal.
+- `doctor` prints the install and sign-in commands for a configured agent whose CLI is missing.
 - App settings has a default batch size, which every review and translation starts with (`batchSize` in the configuration).
 - App settings has a folder for fetched files (`fetchDir` in the configuration). Empty means the folder polyglots runs in.
 
 ### Changed
 
+- Check AI agents shows one line per AI and sets one up on enter; paths, versions and commands are in `doctor`.
+- antigravity's tools are registered once for every locale, and each run passes its own. A registration that names a locale is reported by `setup`, `doctor` and the app, and before a run in another locale; register once more to remove it.
+- With antigravity, a run takes its locale from the file's `Language` header when none is set, as with the other agents.
+- Locale rules shows its list in groups, says while it checks polyglots-data and when it has no data for the locale, selects the fetch when there are published rules, and has a Finish setup row in the wizard.
+- The AI page covers installing Node, an agent CLI and its sign-in, and antigravity's setup with the person's yes; its Never list forbids widening antigravity's permissions.
+- antigravity counts as not set up when agy's MCP config or `settings.json` is missing or empty (as agy leaves it on a fresh machine), instead of usable.
+- antigravity's signed-out message says to run `agy login`.
+- antigravity's setup is not applied for a polyglots run through `npx`; it says to install it globally first.
+- The antigravity page puts letting polyglots do the setup first, with manual steps that also work in PowerShell; getting started and the site's install box name the agent CLI still needed after `npm install`.
 - `fetch`, and Fetch in the app, save in the folder polyglots runs in instead of `~/Downloads/polyglots`. Set `fetchDir` to keep the old folder.
 - Export Translation Memory in the app starts at the folder polyglots runs in instead of `~/Downloads`.
 
 ### Fixed
 
+- The header names the AI chosen in the setup wizard at once, not after a restart.
+- An agent is found where its own installer puts it, so the app finds one installed a moment ago, and Claude Code on Windows is found though its installer leaves the PATH alone.
 - A command no longer crashes when its output pipe closes early, as in `polyglots review a.po 2>&1 | head -3`. It finishes and keeps its exit code.
 - On Windows, an installed agent (`claude`, `agy`, `codex`) is found from Command Prompt and PowerShell. It was always reported as not on the PATH.
 - `review` no longer settles a translation from the memory when a mistake or pattern in the locale's rules file matches it, nor repairs an untranslated entry with a memory wording that one matches.
@@ -41,27 +57,9 @@ Entries say what changed. For why and how, read the commit.
 ### Changed
 
 - `cheerio`, whose HTML parser has open security advisories, is replaced by `htmlparser2` and `css-select`.
-- `setup` and `doctor` print the exact `agy mcp add` command and the missing allow-rules for antigravity, filled in for this machine and locale; `setup --json` carries them as `fixSteps`. They also say when the tools are registered for another locale.
-- `setup` and `doctor` print the exact `agy mcp add` command and the missing allow-rules for antigravity, filled in for this machine; `setup --json` carries them as `fixSteps`.
-- `setup --configure-agent`, `setup`'s question in a terminal, and `a` in the app's wizard and Check AI agents register the polyglots tools with agy and add the missing allow-rules to its `settings.json`, keeping a backup.
-- Getting started and the AI page say how to install Node.js on Windows, macOS and Linux, and what to do about PowerShell's disabled scripts and npm's `EACCES`. A new page covers Claude Code.
-- With no agent ready, the wizard's reviewer step asks which account you have (Claude, Google, ChatGPT) and shows that agent's install and sign-in commands for your OS; `r` checks again and `q` quits. It links a guide for each agent and comes before the No AI choice. `doctor` prints the same for a configured agent whose CLI is missing.
-
-### Changed
-
-- antigravity's tools are registered once for every locale, and each run passes its own. A registration that names a locale is reported by `setup`, `doctor` and the app, and before a run in another locale; register once more to remove it.
-- With antigravity, a run takes its locale from the file's `Language` header when none is set, as with the other agents.
-- Locale rules shows its list in groups, says while it checks polyglots-data and when it has no data for the locale, selects the fetch when there are published rules, and has a Finish setup row in the wizard.
-- The AI page covers installing Node, an agent CLI and its sign-in, and antigravity's setup with the person's yes; its Never list forbids widening antigravity's permissions.
-- antigravity counts as not set up when agy's MCP config or `settings.json` is missing or empty (as agy leaves it on a fresh machine), instead of usable.
-- antigravity's signed-out message says to run `agy login`.
-- antigravity's setup is not applied for a polyglots run through `npx`; it says to install it globally first.
-- The antigravity page puts letting polyglots do the setup first, with manual steps that also work in PowerShell; getting started and the site's install box name the agent CLI still needed after `npm install`.
 
 ### Fixed
 
-- An agent is found where its own installer puts it, so `r` in the wizard finds one installed a moment ago, and Claude Code on Windows is found though its installer leaves the PATH alone.
-- On Windows, an installed agent (`claude`, `agy`, `codex`) is found from Command Prompt and PowerShell. It was always reported as not on the PATH.
 - A review no longer replaces a setting marked "Do not translate", such as a font name, with a wording from the translation memory.
 - The glossary check no longer looks for terms inside web addresses, such as "plugin" in `https://wordpress.org/plugins/%s/`.
 - On a Node.js older than 24, `polyglots` says which version it needs instead of stopping with a SyntaxError.

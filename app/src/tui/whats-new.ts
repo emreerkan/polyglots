@@ -14,9 +14,9 @@ import { isNewer } from '../update/index.js'
 // there and noise here.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
   unreleased: [
-    'Set your default batch size in App settings',
+    'Setup installs and connects your AI for you',
     'Fetch saves where you start polyglots',
-    'App settings can set a folder for fetched files',
+    'App settings: default batch size, fetch folder',
   ],
   '1.13.0': ['Fetch takes WordPress core, meta and apps'],
   '1.12.0': ['One reply for a plugin and its readme'],

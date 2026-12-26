@@ -284,6 +284,15 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
     if (key !== undefined) void providerCheck.get(key)
   }
   useEffect(askProvider, [provider])
+  // After the app set an agent up. The kept answers go first: the one from
+  // launch can say signed out, it wins over discovery's below, and the person
+  // who has just signed in would be told to do it again.
+  const agentConnected = () => {
+    providerCheck.forget()
+    setAccountChecks({})
+    askProvider()
+    check(true)
+  }
   // Discovery read agy's token file; the check asked the agent, so its
   // sign-in wins.
   const agents = useMemo(
@@ -801,6 +810,7 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
             checking={checking}
             {...(agentsError === undefined ? {} : { error: agentsError })}
             onRecheck={() => check(true)}
+            onConnected={agentConnected}
             onBack={back}
           />
         )
@@ -849,11 +859,13 @@ function Shell({ cwd = process.cwd(), onExit, update, glossary: glossaryCheck, v
             status={status}
             {...(agents === undefined ? {} : { agents })}
             onRecord={record}
-            onRecheck={() => check(true)}
+            onConnected={agentConnected}
             onQuit={requestQuit}
-            checking={checking}
             onAdvance={() => {
               syncLocale()
+              // The AI step saves its own choice; the header and the provider
+              // check follow it now rather than at the next start.
+              setProvider(tryOr(() => commands.loadConfig().reviewProvider, provider))
               setSetupEpoch((e) => e + 1)
               refreshGlossary()
               refreshMemory()

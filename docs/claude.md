@@ -42,8 +42,8 @@ terminal.
 
 ## Use it in polyglots
 
-In the app, press `r` on the setup wizard's reviewer step to check again,
-then choose Claude Code. On the command line:
+In the app, choose Claude in the setup wizard's AI step. It can also install
+Claude Code and open the sign-in for you. On the command line:
 
 ```
 polyglots config set reviewProvider claude

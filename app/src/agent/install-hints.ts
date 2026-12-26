@@ -40,7 +40,11 @@ export interface InstallHint {
   // What the person would call the thing they are installing.
   product: string
   bin: string
+  // Who the installer comes from, named when the app asks to run it.
+  vendor: string
   install: InstallCommand
+  // Set when the app runs the installer itself, with nobody to answer it.
+  installEnv: Record<string, string>
   // The vendor's install page, for every other way and for help.
   page: string
   signIn: { command: string; note: string }
@@ -49,6 +53,8 @@ export interface InstallHint {
 
 interface Entry {
   product: string
+  vendor: string
+  installEnv?: Record<string, string>
   bin: string
   page: string
   signIn: { command: string; note: string }
@@ -68,6 +74,7 @@ export const INSTALL_HINTS: Record<ReviewProvider, Entry> = {
   // polyglots' own signed-out message already names.
   claude: {
     product: 'Claude Code',
+    vendor: 'Anthropic',
     bin: 'claude',
     page: 'https://code.claude.com/docs/en/setup',
     signIn: { command: 'claude auth login', note: 'and follow the browser prompts, with your Claude account' },
@@ -81,6 +88,7 @@ export const INSTALL_HINTS: Record<ReviewProvider, Entry> = {
   // agy --help lists it.
   antigravity: {
     product: 'the Antigravity CLI',
+    vendor: 'Google',
     bin: 'agy',
     page: 'https://antigravity.google/docs/getting-started',
     signIn: { command: 'agy login', note: 'and sign in with your Google account in the browser' },
@@ -95,6 +103,9 @@ export const INSTALL_HINTS: Record<ReviewProvider, Entry> = {
   // https://developers.openai.com/codex/auth.
   codex: {
     product: 'the Codex CLI',
+    vendor: 'OpenAI',
+    // The installer asks whether to start codex, on the terminal itself.
+    installEnv: { CODEX_NON_INTERACTIVE: '1' },
     bin: 'codex',
     page: 'https://developers.openai.com/codex/cli',
     signIn: { command: 'codex login', note: 'and sign in with your ChatGPT account in the browser' },
@@ -122,6 +133,8 @@ export function installHint(provider: ReviewProvider, platform: NodeJS.Platform)
   return {
     provider,
     product: e.product,
+    vendor: e.vendor,
+    installEnv: e.installEnv ?? {},
     bin: e.bin,
     install: windows ? e.windows : e.unix,
     page: e.page,

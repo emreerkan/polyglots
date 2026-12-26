@@ -2,13 +2,8 @@ import { createContext, useContext, useState } from 'react'
 import { defaultExec, discoverAgents } from '../agent/discover.js'
 import { checkConfigured, type ProviderCheck } from '../agent/agy-check.js'
 import { homedir } from 'node:os'
-import {
-  antigravityPlan,
-  applyAntigravitySetup,
-  localApplyDeps,
-  type AntigravityApplyResult,
-  type AntigravityPlan,
-} from '../agent/antigravity-setup.js'
+import { antigravityPlan, type AntigravityPlan } from '../agent/antigravity-setup.js'
+import { connectAgent, type ConnectOptions, type ConnectResult } from '../agent/connect.js'
 import { serverLaunch } from '../mcp/config.js'
 import { checkLocalModel, discoverModels } from '../draft/discover.js'
 import { fetchProjects, resolveProjects } from '../commands/fetch.js'
@@ -28,8 +23,9 @@ import { localeDataCounts, removeLocaleData } from '../locale-data.js'
 import { runningRunCount, stopOwnRuns } from '../jobs/runs.js'
 import { sendReport, type SendResult } from '../report/send.js'
 import { DEFAULT_CONFIG, loadConfig, saveConfig, unsetConfig, loadSecrets, saveSecret } from '../config.js'
-import type { Locale, PolyglotsConfig, ReviewEvent, ReviewSummary } from '../types.js'
+import type { Locale, PolyglotsConfig, ReviewEvent, ReviewProvider, ReviewSummary } from '../types.js'
 import { glossaryCount, hasLocaleRules, localeConfigured, memoryCount } from './setup.js'
+import { copyToClipboard } from './clipboard.js'
 import { loadTuiState, saveTuiState } from './state.js'
 import { openInBrowser, startStatsServer, type StartStatsServer } from './stats-server.js'
 
@@ -98,11 +94,13 @@ export interface TuiCommands {
   // Posts an encoded problem report. Handed in so no test, and no website
   // demo, reaches the reports endpoint.
   sendReport: (body: Buffer) => Promise<SendResult>
-  // What antigravity still needs for a locale, and the changes that make it,
-  // for the wizard's reviewer step and the agents screen. Handed in so no
-  // test, and no website demo, reads a ~/.gemini, writes into one or runs agy.
+  // What antigravity still needs, and the install, sign-in and connection of
+  // any agent, for the wizard's AI step and the agents screen. Handed in so no
+  // test, and no website demo, reads a ~/.gemini, runs an installer or opens
+  // a sign-in.
   antigravityPlan: () => AntigravityPlan
-  applyAntigravitySetup: (plan: AntigravityPlan) => Promise<AntigravityApplyResult>
+  connectAgent: (provider: ReviewProvider, opts: ConnectOptions) => Promise<ConnectResult>
+  copyText: (text: string) => boolean
 }
 
 export const defaultCommands: TuiCommands = {
@@ -154,7 +152,8 @@ export const defaultCommands: TuiCommands = {
   checkProvider: () => checkConfigured(defaultExec),
   sendReport: (body) => sendReport(fetch, body),
   antigravityPlan: () => antigravityPlan({ home: homedir(), launch: serverLaunch(), platform: process.platform }),
-  applyAntigravitySetup: (plan) => applyAntigravitySetup(plan, localApplyDeps(homedir())),
+  connectAgent: (provider, opts) => connectAgent(provider, opts),
+  copyText: (text) => copyToClipboard(text),
 }
 
 const CommandsContext = createContext<TuiCommands>(defaultCommands)

@@ -183,34 +183,20 @@ export const KEYS = {
     reset: { keys: 'r', does: 'forget the install id', match: char('r') },
   },
   agents: {
+    move: { keys: '↑↓', does: 'choose an AI', match: vertical },
+    setUp: { keys: 'enter', does: 'set up the chosen AI', match: enter },
     recheck: { keys: 'r', does: 're-check', match: char('r') },
     debug: { keys: 'd', does: 'turn debug mode on or off', match: char('d') },
     effort: { keys: 'e', does: "change codex's effort", match: char('e') },
   },
-  // antigravity's setup, on the agents screen and in the wizard's reviewer
-  // step. One key for both changes, since neither is any use without the
-  // other, and it only opens the question below: nothing is changed on a.
-  agentSetup: {
-    apply: { keys: 'a', does: 'set antigravity up: register the tools and allow them', match: char('a') },
-  },
-  // Asked before antigravity's configuration is changed. Its own group, so
-  // enter and esc mean only this while the question is up, and the wizard's
-  // choose and skip, and the screen's back, are switched off meanwhile.
-  agentSetupConfirm: {
-    yes: { keys: 'y  enter', does: 'make the changes', match: any(char('y'), enter) },
-    no: { keys: 'n  esc', does: 'change nothing', match: any(char('n'), esc) },
-  },
-  // The wizard's reviewer step when no agent is ready. Digits for the
-  // account, not the arrows and enter, which still choose from the list
-  // below it: No AI stays one enter away for someone who wants no agent.
-  // q quits here rather than going back, which esc does by skipping: a new
-  // install is found only by a terminal opened after it, so quitting is one
-  // of the steps on screen, and ctrl+c is not a key to expect a newcomer to
-  // know.
-  agentHelp: {
-    account: { keys: '1  2  3', does: 'say which account you have: Claude, Google or ChatGPT', match: char('1', '2', '3') },
-    recheck: { keys: 'r', does: 'look again for installed agents', match: char('r') },
-    quit: { keys: 'q', does: 'quit, to start again in a new terminal after an install', match: char('q') },
+  // An agent being installed, signed in to or connected, in the wizard's AI
+  // step and on the agents screen. It replaces the list while it is up, so its
+  // enter and esc never meet the wizard's own.
+  agentConnect: {
+    move: { keys: '↑↓', does: 'after a failed setup, choose what to do', match: vertical },
+    choose: { keys: 'enter', does: 'install the AI, or do what is chosen', match: enter },
+    copy: { keys: 'c', does: 'copy the sign-in link', match: char('c') },
+    leave: { keys: 'esc', does: 'stop setting the AI up', match: esc },
   },
   localModels: {
     recheck: { keys: 'r', does: 're-check', match: char('r') },
@@ -643,8 +629,8 @@ export const SCREENS: Record<ScreenId, ScreenKeys> = {
     ],
   },
   agents: {
-    shown: [KEYS.agents.recheck, KEYS.agents.debug, KEYS.agents.effort],
-    more: [KEYS.agentSetup.apply, KEYS.agentSetupConfirm.yes, KEYS.agentSetupConfirm.no],
+    shown: [KEYS.agents.setUp, KEYS.agents.recheck, KEYS.agents.debug, KEYS.agents.effort],
+    more: [KEYS.agents.move, KEYS.agentConnect.move, KEYS.agentConnect.choose, KEYS.agentConnect.copy, KEYS.agentConnect.leave],
   },
   'local-models': { shown: [KEYS.localModels.recheck, KEYS.localModels.choose], more: [KEYS.localModels.move] },
   'configure-keys': { shown: [fields.saveKey], more: [finished.close] },
@@ -653,12 +639,10 @@ export const SCREENS: Record<ScreenId, ScreenKeys> = {
     more: [
       KEYS.wizard.move,
       KEYS.localeSearch.move,
-      KEYS.agentHelp.account,
-      KEYS.agentHelp.recheck,
-      KEYS.agentHelp.quit,
-      KEYS.agentSetup.apply,
-      KEYS.agentSetupConfirm.yes,
-      KEYS.agentSetupConfirm.no,
+      KEYS.agentConnect.move,
+      KEYS.agentConnect.choose,
+      KEYS.agentConnect.copy,
+      KEYS.agentConnect.leave,
     ],
   },
   interface: { shown: [KEYS.interface.move, KEYS.interface.toggle, KEYS.interface.change], more: [KEYS.interface.unset, picker.sort] },

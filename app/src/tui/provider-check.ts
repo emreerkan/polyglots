@@ -29,6 +29,8 @@ export interface ProviderCheckCache {
    */
   get(key?: string): Promise<ProviderCheck | undefined>
   latest(): ProviderCheck | undefined
+  /** Drops every kept answer: a sign-in just made in the app has outdated them. */
+  forget(): void
   subscribe(listener: (check: ProviderCheck) => void): () => void
 }
 
@@ -112,6 +114,11 @@ export function createProviderCheckCache(
       return run
     },
     latest: () => newest,
+    forget() {
+      answers.clear()
+      newest = undefined
+      inflight.clear()
+    },
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)

@@ -20,11 +20,13 @@ has six steps:
 
 1. **Locale**: the language you translate into. Type a few letters (`de`,
    `pt_BR`, `nl_NL_formal`) and choose from the matches.
-2. **Review provider**: the AI agent that reviews: Claude Code, Antigravity
-   or Codex, whichever is installed and signed in on this machine, or a model
-   on your own computer (experimental), or **No AI**, which runs the rules
-   alone ([what that means](getting-started.md#using-polyglots-without-ai)).
-   Each option says what it costs.
+2. **AI reviewer**: which AI checks your translations, by the account you
+   have: Claude, Google (Antigravity) or ChatGPT (Codex). Choose one and
+   polyglots does what is missing: it installs the agent after asking, opens
+   the sign-in in your browser, and connects Antigravity. The list also has a
+   model on your own computer (experimental) when one is running, and **No
+   AI**, which runs the rules alone ([what that
+   means](getting-started.md#using-polyglots-without-ai)).
 3. **Draft engine and API keys**: what fills in untranslated strings: DeepL,
    OpenAI, a local model, or translation memory only, and the key it needs.
    Skip this if you only review.
@@ -119,7 +121,7 @@ it waits until the window is taller.
 | `ctrl+k` or `:` | Go to any screen. Type to filter, arrows to choose, `enter` to go. |
 | `l` | Change the locale, from any screen with a frame except the setup wizard. Not while you type into a field. |
 | `esc` | Back. |
-| `q` | Back one level; quits from home, and from setup's reviewer step when no agent is ready; stops a run. |
+| `q` | Back one level; quits from home; stops a run. |
 | `ctrl+c` | Quit. If a run is going it asks first; a second `ctrl+c` quits. |
 | `x` | Stops the statistics server while it serves, from any screen. |
 | `page up` / `page down` | Scroll a screen taller than the window. |
@@ -282,7 +284,7 @@ again once stopped.
 | `e` | Edit glossary | Opens your locale's glossary in the browser as a table, and keeps your changes across a sync. See [Glossary editor](glossary-editor.md). |
 | `r` | Locale rules | Edits your locale's rules: which built-in checks run, proper nouns, common mistakes, patterns, and guidance for the reviewer. `s` saves. It opens on the current locale, and asks which locale only when none is set. **Fetch from polyglots-data** comes first: it says whether polyglots-data has rules for the locale, and is already selected when a team maintains them. It shows what the published file would change and writes it on `y`. **Open the rules builder in your browser** opens the website's rules builder for the locale, and shows its address. |
 | `t` | Reply templates | Your locale's [reply templates](reply-templates.md): `e` edits one, `n` creates one from a starter, `d` deletes one, `v` previews it clean or with problems. |
-| `a` | Check AI agents | Shows whether each review agent is installed, signed in and set up for polyglots. `r` checks again. `d` turns [debug mode](review.md#debug-mode) on or off. |
+| `a` | Check AI agents | Shows whether each review agent is ready. Enter installs the chosen one, opens its sign-in and connects it, whatever is still missing. `r` checks again. Paths, versions and commands are in `polyglots doctor`. `d` turns [debug mode](review.md#debug-mode) on or off. |
 | `m` | Local models | Finds model servers on this machine, such as Ollama or LM Studio, and chooses the drafting model. See [Local models](local-models.md). |
 | `k` | Configure API keys | Stores your DeepL and OpenAI keys. A key set in your environment wins over a saved one. |
 | `w` | Setup wizard | The six setup steps, from wherever you left them. |

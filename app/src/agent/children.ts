@@ -10,12 +10,15 @@ import { spawnSync, type ChildProcess } from 'node:child_process'
 // SIGTERM while it waited on its own shutdown. So the leftovers are killed
 // with SIGKILL, on exit and on the signals: there is no time to wait for a
 // polite exit, and the one agent that needed killing would not have taken one.
-const live = new Set<ChildProcess>()
+//
+// The value says whether the child leads a process group of its own, which is
+// then killed whole: an installer is a shell with curl and more below it.
+const live = new Map<ChildProcess, boolean>()
 let hooked = false
 
-export function trackAgent(child: ChildProcess): void {
+export function trackAgent(child: ChildProcess, { group = false }: { group?: boolean } = {}): void {
   if (child.pid === undefined) return
-  live.add(child)
+  live.set(child, group)
   child.once('exit', () => live.delete(child))
   // 'exit' runs on process.exit() and on a natural end. It must stay
   // synchronous, which is why the kill below is. The signals are handled in
@@ -33,11 +36,13 @@ export function liveAgents(): number {
 
 /** Kills every agent still running. Synchronous, so it can run on exit and in a signal handler. */
 export function killAgents(): void {
-  for (const child of live) {
+  for (const [child, group] of live) {
     try {
       if (process.platform === 'win32') {
         // A child started through cmd.exe is the shell; the agent is below it.
         spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
+      } else if (group) {
+        process.kill(-child.pid!, 'SIGKILL')
       } else {
         child.kill('SIGKILL')
       }

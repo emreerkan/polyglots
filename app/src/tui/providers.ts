@@ -50,7 +50,7 @@ export const REVIEW_PROVIDERS: readonly ProviderOption[] = [
   {
     id: 'none',
     label: 'No AI',
-    cost: 'Free; nothing leaves this machine but wp.org lookups. Runs the rules only: meaning and tone are yours to judge.',
+    cost: 'Only the built-in checks; meaning and tone are yours to judge. You can add an AI later.',
     needs: 'nothing',
   },
 ]

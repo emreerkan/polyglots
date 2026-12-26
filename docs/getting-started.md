@@ -93,10 +93,9 @@ include it, so having the app is not enough. Antigravity also needs its own
 [setup](antigravity.md), which polyglots can make for you. `--no-ai` and
 `polyglots lint` need no agent at all.
 
-You do not need to know these steps in advance. The app's setup wizard
-checks them, and when no agent is ready it asks which account you have and
-shows that agent's install and sign-in commands for your system. On the
-command line, `polyglots setup` says what is missing and `polyglots doctor`
+You do not need to do these steps yourself. The app's setup wizard lists
+the AIs by account; choose yours, and it installs the agent after asking,
+opens the sign-in in your browser and connects it. On the command line, `polyglots setup` says what is missing and `polyglots doctor`
 prints the commands for your reviewer. An agent's command
 works only in a terminal window opened after its install, so open a new one to
 sign in.

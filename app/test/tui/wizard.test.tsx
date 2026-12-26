@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_CONFIG } from '../../src/config.js'
 import { App } from '../../src/tui/App.js'
 import { CommandsProvider } from '../../src/tui/commands.js'
-import { matchLocales, offeredProviders, USAGE_QUESTION, Wizard } from '../../src/tui/screens/Wizard.js'
+import { aiChoices, matchLocales, USAGE_QUESTION, Wizard } from '../../src/tui/screens/Wizard.js'
 import type { SetupStatus } from '../../src/tui/setup.js'
 import { DEFAULT_TUI_STATE, LOCALE_STEPS, type TuiState } from '../../src/tui/state.js'
 import type { PolyglotsConfig } from '../../src/types.js'
@@ -151,81 +151,6 @@ describe('the steps', () => {
     expect(saved.wizard.locales.tr).toEqual({ skipped: ['memory'], confirmed: [], asked: true })
   })
 
-  it('offers only providers that are ready, with what each costs, and saves the pick', async () => {
-    const config = configStore()
-    const commands = fakeCommands({
-      ...config,
-      ...memoryTuiState(fresh()),
-      discoverAgents: async () => [agentStatus('claude'), unusableAgent('antigravity', 'agy not on PATH')],
-      discoverModels: async () => [],
-    })
-    const { lastFrame, stdin } = render(<App commands={commands} />)
-    await waitForText(lastFrame, 'Step 1 of 6')
-    stdin.write(keys.esc)
-    await tick(ESC_DELAY)
-    await waitForText(lastFrame, 'Claude Code')
-    const frame = flat(lastFrame())
-    expect(frame).toContain('Claude subscription or API credits')
-    expect(frame).not.toContain('Antigravity')
-    expect(frame).not.toContain('Local model')
-    stdin.write(keys.enter)
-    await waitForText(lastFrame, 'Step 3 of 6')
-    expect(config.saved).toContainEqual({ reviewProvider: 'claude' })
-  })
-
-  it('offers Codex after Antigravity, with its cost, and says what it will use once chosen', async () => {
-    const config = configStore()
-    const commands = fakeCommands({
-      ...config,
-      ...memoryTuiState(fresh()),
-      discoverAgents: async () => [
-        unusableAgent('claude', 'not on PATH'),
-        agentStatus('antigravity'),
-        agentStatus('codex', { bin: 'codex', path: '/opt/bin/codex' }),
-      ],
-      discoverModels: async () => [],
-    })
-    const { lastFrame, stdin } = render(<App commands={commands} />)
-    await waitForText(lastFrame, 'Step 1 of 6')
-    stdin.write(keys.esc)
-    await tick(ESC_DELAY)
-    await waitForText(lastFrame, 'Codex')
-    const frame = flat(lastFrame())
-    expect(frame).toContain("Uses your ChatGPT plan's Codex limits.")
-    expect(frame.indexOf('Antigravity')).toBeLessThan(frame.indexOf('Codex'))
-    expect(frame.indexOf('Codex')).toBeLessThan(frame.indexOf('No AI'))
-    stdin.write(keys.down)
-    await tick()
-    stdin.write(keys.enter)
-    await waitForText(lastFrame, 'Step 3 of 6')
-    expect(config.saved).toContainEqual({ reviewProvider: 'codex' })
-    expect(flat(lastFrame())).toContain(
-      "codex will use codex's default model, effort codex's default effort. To choose another model: polyglots config set codex.model <name>",
-    )
-  })
-
-  // Someone who wants no AI has no agent to find. The choice is always on the
-  // list, last so enter on the first row still picks an agent, and it is the
-  // whole list when nothing is installed.
-  it('offers No AI even when no agent is ready, and saves it as none', async () => {
-    const config = configStore()
-    const commands = fakeCommands({
-      ...config,
-      ...memoryTuiState(fresh()),
-      discoverAgents: async () => [unusableAgent('claude', 'not on PATH'), unusableAgent('antigravity', 'agy not on PATH')],
-      discoverModels: async () => [],
-    })
-    const { lastFrame, stdin } = render(<App commands={commands} />)
-    await waitForText(lastFrame, 'Step 1 of 6')
-    stdin.write(keys.esc)
-    await tick(ESC_DELAY)
-    await waitForText(lastFrame, 'No AI')
-    expect(flat(lastFrame())).not.toContain('No review agent is ready')
-    stdin.write(keys.enter)
-    await waitForText(lastFrame, 'Step 3 of 6')
-    expect(config.saved).toContainEqual({ reviewProvider: 'none' })
-  })
-
   it('lists No AI after the agents', async () => {
     const { lastFrame, stdin } = render(<App commands={fakeCommands({ ...memoryTuiState(fresh()) })} />)
     await waitForText(lastFrame, 'Step 1 of 6')
@@ -233,7 +158,7 @@ describe('the steps', () => {
     await tick(ESC_DELAY)
     await waitForText(lastFrame, 'No AI')
     const frame = flat(lastFrame())
-    expect(frame.indexOf('Claude Code')).toBeLessThan(frame.indexOf('No AI'))
+    expect(frame.indexOf('Claude')).toBeLessThan(frame.indexOf('No AI'))
   })
 
   it('offers no draft engine, and moves straight on without a key screen', async () => {
@@ -413,17 +338,14 @@ describe('matchLocales', () => {
   })
 })
 
-describe('offeredProviders', () => {
-  it('lists usable agents and the local reviewer only with a live server', () => {
-    expect(offeredProviders([agentStatus('claude'), agentStatus('antigravity')], []).map((p) => p.id)).toEqual([
-      'claude',
-      'antigravity',
-      'none',
-    ])
-    expect(offeredProviders([], [modelServer()]).map((p) => p.id)).toEqual(['local', 'none'])
-    expect(offeredProviders(undefined, undefined)).toEqual([])
+describe('aiChoices', () => {
+  const idle = () => false
+  it('lists the agents, the local reviewer only with a live server, and No AI last', () => {
+    expect(aiChoices([agentStatus('claude'), agentStatus('antigravity')], [], idle).map((p) => p.id)).toEqual(['claude', 'antigravity', 'none'])
+    expect(aiChoices([unusableAgent('claude', 'x')], [modelServer()], idle).map((p) => p.id)).toEqual(['claude', 'local', 'none'])
     // Not while either question is still out: it would be the only row.
-    expect(offeredProviders([], undefined)).toEqual([])
-    expect(offeredProviders(undefined, [])).toEqual([])
+    expect(aiChoices(undefined, undefined, idle)).toEqual([])
+    expect(aiChoices([], undefined, idle)).toEqual([])
+    expect(aiChoices(undefined, [], idle)).toEqual([])
   })
 })
