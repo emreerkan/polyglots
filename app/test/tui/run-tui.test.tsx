@@ -10,7 +10,7 @@ import { getRun, startRun } from '../../src/jobs/runs.js'
 import { jobsDbFile } from '../../src/paths.js'
 import { createActivity } from '../../src/tui/hooks/activity.js'
 import { DEFAULT_TUI_STATE } from '../../src/tui/state.js'
-import { FakeStdin, FakeStdout, fakeCommands, keys, makeHome, memoryTuiState, tick, waitForText, type Home } from './helpers.js'
+import { FakeStdin, FakeStdout, fakeCommands, keys, makeHome, memoryTuiState, tick, waitFor, waitForText, type Home } from './helpers.js'
 
 let home: Home
 let cwd: string
@@ -397,9 +397,10 @@ describe('runTui', () => {
     const { stdin, exit, done, lastFrame } = start(commands)
     await openTranslateAndStart(stdin, lastFrame)
     await waitForText(lastFrame, /0\/2/)
-    const footer = lastFrame()!.split('\n').at(-1)!
-    expect(footer).toMatch(/p pause/)
-    expect(footer).not.toMatch(/move between fields/)
+    // The footer follows the run's first frame by one, so it is waited for.
+    const footer = () => lastFrame()!.split('\n').at(-1)!
+    await waitFor(() => /p pause/.test(footer()))
+    expect(footer()).not.toMatch(/move between fields/)
     release()
     stdin.write(CTRL_C)
     await tick()
