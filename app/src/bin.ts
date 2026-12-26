@@ -12,7 +12,9 @@ const { engines } = createRequire(import.meta.url)('../package.json') as { engin
 
 const problem = nodeVersionProblem(process.versions.node, engines.node)
 if (problem === undefined) {
+  const { ignoreClosedPipe } = await import('./closed-pipe.js')
   const { main } = await import('./cli.js')
+  ignoreClosedPipe([process.stdout, process.stderr])
   process.exitCode = await main(process.argv.slice(2))
 } else {
   console.error(problem)

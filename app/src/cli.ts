@@ -16,6 +16,7 @@ import { runFetch, type FetchFlags } from './cli/fetch.js'
 import { runLint, type LintFlags } from './cli/lint.js'
 import { CONFIG_FILE } from './lint/config.js'
 import { makePot } from './lint/make-pot.js'
+import { ignoreClosedPipe } from './closed-pipe.js'
 import { dataClient, type DataClient } from './data/download.js'
 import { warnAboutLocalModel, warnAboutLocalReview, warnUniversalOnly } from './cli/run-notices.js'
 import { copyRules, describeRules, editRules, NO_SUCH_FILE, noRulesFileLines, openInEditor, renderRulesReport, rulesReport, type OpenEditor } from './cli/rules.js'
@@ -2330,7 +2331,10 @@ function isEntryPoint(): boolean {
   }
 }
 
-if (isEntryPoint()) process.exitCode = await main(process.argv.slice(2))
+if (isEntryPoint()) {
+  ignoreClosedPipe([process.stdout, process.stderr])
+  process.exitCode = await main(process.argv.slice(2))
+}
 
 function stopOwnRunsInJobsDb(): number {
   const db = openJobsDb()
