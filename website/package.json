@@ -19,11 +19,11 @@
     "font": "sh scripts/subset-font.sh"
   },
   "dependencies": {
-    "astro": "^7.5.1"
+    "astro": "^7.5.2"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "puppeteer-core": "^26.1.0",
+    "puppeteer-core": "^26.3.0",
     "typescript": "^6.0.3"
   }
 }
