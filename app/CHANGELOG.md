@@ -15,6 +15,10 @@ Entries say what changed. For why and how, read the commit.
 - Fetch in the app finds plugins, themes, and core, meta and app projects by name.
 - `polyglots fetch` suggests projects with the same words for one it does not find.
 
+### Changed
+
+- Files polyglots writes have the comments for translators (`#.`) before the source references (`#:`), as GNU gettext's tools write them.
+
 ## [1.14.0] - 2026-12-26
 
 ### Added
