@@ -1,2 +1,6 @@
 .ui-embedded { display: block; inline-size: 100%; border: 0; }
 .ui-embedded-waiting { visibility: hidden; }
+/* What a PageHeader, the foot and the gaps around them leave of the window. In a
+   low window the page scrolls rather than the frame being of no use. */
+.ui-embedded-filling { block-size: max(24rem, calc(100dvh - 11rem)); }
+@media (width < 48rem) { .ui-embedded-filling { block-size: max(24rem, calc(100dvh - 13.5rem)); } }

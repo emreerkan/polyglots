@@ -39,7 +39,7 @@
   },
   "scripts": {
     "build": "node scripts/clean-dist.mjs && tsc && node scripts/web-build.mjs && node scripts/bin-mode.mjs",
-    "typecheck": "tsc -p tsconfig.test.json && tsc -p tsconfig.client.json && tsc -p tsconfig.web.json && tsc -p tsconfig.joined.json",
+    "typecheck": "tsc -p tsconfig.test.json && tsc -p tsconfig.client.json && tsc -p tsconfig.web.json && tsc -p tsconfig.embed.json && tsc -p tsconfig.joined.json",
     "test": "vitest run",
     "dev": "tsx src/cli.ts",
     "prepare": "npm run build",

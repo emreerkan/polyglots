@@ -290,6 +290,7 @@ function Components() {
         <Table label="Terms" limit={5} columns={[{ id: 'term', label: 'Term', render: (row) => row.term }]} rows={MANY} />
       </Panel>
       <Embedded name="sample" title="A sample document" />
+      <Embedded name="sample" title="The same, filling the window" isFilling />
       <FileDrop label="Drop a .po file here" note={taken ?? 'up to 50 MB'} buttonLabel="Choose a file" accept={['.po']} maxBytes={50 * 1024 * 1024} onFile={(file) => setTaken(file.name)} />
       <EmptyState icon={FileText} title="No file yet" action={<Button href="/fetch">Find a project</Button>}>Files you download or drop here stand in this list.</EmptyState>
     </>

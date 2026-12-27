@@ -30,6 +30,14 @@ it('says that it loads until the document is there, and is as high as that', () 
   expect(frame().style.blockSize).toBe('200px')
 })
 
+// The glossary editor: its head stays at the top while its rows scroll.
+it('is as high as the window has room when it fills it, whatever its document says', () => {
+  render(<Embedded name="glossary" title="Statistics" isFilling />)
+  expect(isWaiting()).toBe(true)
+  says({ polyglots: 'height', height: 9000 })
+  expect([isWaiting(), frame().style.blockSize, frame().className]).toEqual([false, '', 'ui-embedded ui-embedded-filling'])
+})
+
 it('listens to its own document alone, and to nothing that is no message of one', () => {
   render(<Embedded name="stats" title="Statistics" />)
   expect(frame().contentWindow).not.toBeNull()

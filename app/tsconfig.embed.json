@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // The two documents in a frame that take their code from src/stats/page and
+    // src/glossary/editor/page, and their tests. That code names types of
+    // modules that import Node's, as in tsconfig.client.json, so it cannot be in
+    // the program of the page. What is written in these folders has to see to
+    // it by itself that it uses nothing of Node's.
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "rootDir": ".",
+    "noEmit": true
+  },
+  // The last one is there from the start, since a program needs a file.
+  "include": ["web/embed/stats", "web/embed/glossary", "test/embed", "web/css.d.ts"],
+  "exclude": []
+}

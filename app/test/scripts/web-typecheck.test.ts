@@ -1,17 +1,19 @@
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..')
 
-const program = execFileSync(process.execPath, [join(ROOT, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.web.json', '--listFilesOnly'], {
-  cwd: ROOT,
-  encoding: 'utf8',
-})
-  .split('\n')
-  .filter((line) => line !== '')
-  .map((line) => relative(ROOT, line.trim()).replaceAll('\\', '/'))
+/** The files that a program has, from the folder of the app. */
+const filesOf = (config: string): string[] =>
+  execFileSync(process.execPath, [join(ROOT, 'node_modules/typescript/bin/tsc'), '-p', config, '--listFilesOnly'], { cwd: ROOT, encoding: 'utf8' })
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => relative(ROOT, line.trim()).replaceAll('\\', '/'))
+
+const program = filesOf('tsconfig.web.json')
 
 // What the page is checked with decides what its code may say. With Node's
 // types in the program, `process` and `Buffer` typecheck in a screen, and are
@@ -37,5 +39,28 @@ describe('the typecheck of the page', () => {
       'src/progress/translate.ts',
       'src/serve/api-types.ts',
     ])
+  })
+})
+
+// The two documents in a frame that take their code from src/stats/page and
+// src/glossary/editor/page. That code reaches Node's types by `import type`,
+// and one such line would let `process` pass in every screen.
+describe('the documents with code from src', () => {
+  const OWN = ['web/embed/stats', 'web/embed/glossary']
+  /** What a config says, which can have comments between its lines. */
+  const listIn = (config: string, name: string): string[] => {
+    const text = readFileSync(join(ROOT, config), 'utf8').replace(/^\s*\/\/.*$/gm, '')
+    return (JSON.parse(text) as Record<string, string[]>)[name]!
+  }
+
+  it('are the only ones that the program of the page leaves out', () => {
+    expect(listIn('tsconfig.web.json', 'exclude')).toEqual(OWN)
+  })
+
+  it('are checked by a program of their own, which npm run typecheck has', () => {
+    expect(listIn('tsconfig.embed.json', 'include')).toEqual(expect.arrayContaining([...OWN, 'test/embed']))
+    expect(listIn('tsconfig.test.json', 'exclude')).toContain('test/embed')
+    expect(JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts.typecheck).toContain('tsc -p tsconfig.embed.json')
+    expect(filesOf('tsconfig.embed.json').some((file) => file.includes('@types/node/'))).toBe(true)
   })
 })

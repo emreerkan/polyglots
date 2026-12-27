@@ -12,5 +12,7 @@
   // The page may take these two from src, and nothing else: they reach
   // nothing of Node's, which test/scripts/web-typecheck.test.ts checks.
   "include": ["web", "test/web", "src/serve/api-types.ts", "src/progress"],
-  "exclude": []
+  // Checked by tsconfig.embed.json: their code in src reaches Node's types, and
+  // would bring them into this program for every screen.
+  "exclude": ["web/embed/stats", "web/embed/glossary"]
 }

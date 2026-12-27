@@ -16,13 +16,27 @@ const css = (file: string) => withoutBlocks(read(file))
 function withoutBlocks(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, '')
 }
-/** A line of code has its comment after two slashes, which an address has too. */
-const codeOnly = (text: string) => withoutBlocks(text).replace(/(?<!:)\/\/.*$/gm, '')
+/** A line of code has its comment after two slashes, which an address has too, after its protocol or, without one, after the quote. */
+const codeOnly = (text: string) => withoutBlocks(text).replace(/(?<![:"'`])\/\/.*$/gm, '')
 
 const isUi = (file: string) => file.startsWith('ui/')
 // A document in a frame has no components around it, and brings its own
 // styles, by the same rules.
 const isEmbedded = (file: string) => file.startsWith('embed/')
+// The two that existed before the page keep their code where it is, each its
+// own. Nothing else is opened for them: CLAUDE.md says what they owe for it.
+const CODE_OF_EMBEDDED: Record<string, string> = { 'embed/stats/': 'stats/page/', 'embed/glossary/': 'glossary/editor/page/' }
+
+// What Intl.NumberFormat calls a style.
+const STYLE = /\bstyle\s*(=|:(?!\s*['"](decimal|percent|currency|unit|long|short|narrow)['"]))/.source
+// A colour by its number: a string that is nothing else, or the value of a
+// line, a function or a declaration. "See #110" is an issue, and href="#add" a
+// place in the page.
+const HEX = /#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b/.source
+const HEX_IN_CODE = new RegExp(
+  `(?<!\\bhref\\s*[=:]\\s*\\{?\\s*)['"\`]${HEX}['"\`]|\\b(solid|dashed|dotted|double)\\s+${HEX}|[\\w-]\\(\\s*${HEX}|\\b(color|background|border|fill|stroke|shadow)[\\w-]*\\s*:[^;'"\`\\n]*${HEX}`,
+  'i',
+)
 
 // Every name that CSS has for a colour, but not the two that are none:
 // transparent and currentColor.
@@ -42,7 +56,7 @@ const COLOUR = new RegExp(`#[0-9a-f]{3,8}\\b|\\b(rgb|hsl|hwb|lab|lch|oklab|oklch
 // The styles that are written in code: a value that the component is given, for
 // which no class can exist. Nothing else, and a new line here is a decision.
 const STYLES_THAT_ARE_DATA: Record<string, string[]> = {
-  'ui/Embedded.tsx': ['style={{ blockSize: `${height ?? 0}px` }}'],
+  'ui/Embedded.tsx': ['style={{ blockSize: isFilling ? undefined : `${height ?? 0}px` }}'],
   'ui/ProgressBar.tsx': ['style={{ inlineSize: `${percentage}%` }}'],
 }
 
@@ -54,17 +68,23 @@ const CODE_RULES: Record<string, (text: string, file: string) => string[]> = {
   'makes no HTML out of text': (text) =>
     matches(codeOnly(text), /dangerouslySetInnerHTML|\b(inner|outer)HTML\b|insertAdjacentHTML|document\.write|srcdoc|DOMParser|createContextualFragment|\b(set|parse)HTML\w*/i),
   'takes each icon from a file of its own': (text) => matches(codeOnly(text), /['"]lucide-react(?!\/icons\/[\w-]+['"])[^'"]*['"]/),
-  'takes nothing of the app but the types of the API and the reducers': (text) =>
-    matches(codeOnly(text), /['"](\.\.\/)+src\/(?!serve\/api-types\.js['"]|progress\/)[^'"]*['"]/),
-  'has no emoji, which each system draws in its own way': (text) => matches(text, /\p{Extended_Pictographic}/u),
+  'takes nothing of the app but the types of the API and the reducers': (text, file) => {
+    const own = Object.entries(CODE_OF_EMBEDDED).find(([folder]) => file.startsWith(folder))?.[1]
+    return matches(codeOnly(text), new RegExp(`['"](\\.\\./)+src/(?!serve/api-types\\.js['"]|progress/${own === undefined ? '' : `|${own}`})[^'"]*['"]`))
+  },
+  'has no emoji, which each system draws in its own way': (text) =>
+    // Not the signs of text among them, © ® ™ and the arrows, unless a sign
+    // after one asks for the picture.
+    matches(text, /(?![©®™ℹ‼⁉\u2190-\u21ff](?!\ufe0f))\p{Extended_Pictographic}/u),
   'has its styles in files, which only the components bring': (text, file) =>
-    isUi(file) || isEmbedded(file) ? [] : matches(codeOnly(text), /\bclassName\b|\bstyle\s*[=:]|['"][^'"]*\.css['"]|<svg\b|<style\b/),
+    isUi(file) || isEmbedded(file) ? [] : matches(codeOnly(text), new RegExp(`\\bclassName\\b|${STYLE}|['"][^'"]*\\.css['"]|<svg\\b|<style\\b`)),
   'writes no style in code but for a value that is data': (text, file) => {
     const allowed = (STYLES_THAT_ARE_DATA[file] ?? []).reduce((rest, one) => rest.replace(one, ''), codeOnly(text))
-    return matches(allowed, /\bstyle\s*[=:].*|\.style\b.*|\bcssText\b/)
+    return matches(allowed, new RegExp(`${STYLE}.*|\\.style\\b.*|\\bcssText\\b`))
   },
   'has no colour of its own': (text) => [
-    ...matches(codeOnly(text), /['"`][^'"`\n]*(#[0-9a-f]{3,8}\b|\b(rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\()[^'"`\n]*['"`]/i),
+    ...matches(codeOnly(text), HEX_IN_CODE),
+    ...matches(codeOnly(text), /['"`][^'"`\n]*\b(rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\([^'"`\n]*['"`]/i),
     // A drawing takes the colour of the words around it.
     ...matches(codeOnly(text), /\b(fill|stroke|stopColor|floodColor)=(?!["'](none|currentColor)["'])\S+/),
   ],
@@ -150,6 +170,19 @@ describe('the rules for code find', () => {
     [SCREEN, `<a href="https://wordpress.org">`],
     [SCREEN, `<a\n  className={x}\n  href={'https://wordpress.org'}>`],
     [SCREEN, `<p>${String.fromCodePoint(0x1f600)}</p>`],
+    // A sign of text that is told to be a picture.
+    [SCREEN, `<p>\u2122\ufe0f</p>`],
+    [SCREEN, `<a href="//wordpress.org/support/">`],
+    [PART, `const tone = '#add'`],
+    [PART, `const line = '1px solid #1c1b19'`],
+    [PART, `const ground = 'linear-gradient(#fff, var(--bg))'`],
+    [PART, `const look = 'color: #fff'`],
+    [PART, `const look = { style: 'color: red' }`],
+    // The one code that a document in a frame may take is its own.
+    ['embed/stats/main.ts', `import { esc } from '../../../src/glossary/editor/page/render.js'`],
+    ['embed/stats/main.ts', `import { runStats } from '../../../src/stats/query.js'`],
+    ['embed/sample/main.ts', `import { mount } from '../../../src/stats/page/client.js'`],
+    [SCREEN, `import { mount } from '../../../src/stats/page/client.js'`],
   ])('in %s: %s', (file, line) => {
     expect(Object.values(CODE_RULES).flatMap((rule) => rule(line, file))).not.toEqual([])
   })
@@ -161,6 +194,16 @@ describe('the rules for code find', () => {
     [SCREEN, `<a href="/settings">`],
     [SCREEN, `import type { RunInfo } from "../../../src/serve/api-types.js"`],
     [SCREEN, `import House from "lucide-react/icons/house"`],
+    // What Home, Statistics, Settings and About write.
+    ...[SCREEN, PART].flatMap((file) => [
+      [file, `new Intl.NumberFormat('en', { style: 'percent' })`],
+      [file, `const words = '\u00a9 2026, WordPress\u2122, English \u2194 Turkish'`],
+      [file, `const words = 'See #110'`],
+      [file, `const words = "Issue #1234"`],
+    ]),
+    [SCREEN, `<a href="#add">`],
+    ['embed/stats/main.ts', `import { mount } from '../../../src/stats/page/client.js'`],
+    ['embed/glossary/main.ts', `import { mountEditor } from "../../../src/glossary/editor/page/editor.js"`],
   ])('nothing in %s: %s', (file, line) => {
     expect(Object.values(CODE_RULES).flatMap((rule) => rule(line, file))).toEqual([])
   })

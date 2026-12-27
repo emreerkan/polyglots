@@ -105,6 +105,13 @@ function problemsOf(examples: Example[]): string[] {
   }
 }
 
+it('every fence of the README is an example that is compiled', () => {
+  // Each second one closes the one before it.
+  const fences = README.split('\n').filter((line) => /^\s*(`{3,}|~{3,})/.test(line))
+  expect([...new Set(fences.filter((_, i) => i % 2 === 0))]).toEqual(['```tsx'])
+  expect(examplesIn(README)).toHaveLength(fences.length / 2)
+})
+
 it('every example of the README compiles against the components', () => {
   const examples = examplesIn(README)
   expect(examples.length).toBeGreaterThan(25)
