@@ -165,6 +165,10 @@ describe('how a job ended', () => {
     const error = (message: unknown) => ({ type: 'error', message })
     expect(await reasonOf(error('one'), error('two'), { type: 'exit', code: 1 })).toBe('two')
     expect(await reasonOf(error('signed out'), { type: 'stopping', cause: 'refused' }, error('later'), { type: 'exit', code: 1 })).toBe('signed out')
+    // An error can hold all that an agent has printed.
+    expect(await reasonOf(error('\n  \r\n  Claude gave up.  \r\n/Users/me/a.po\n{"raw":1}'), { type: 'exit', code: 1 })).toBe('Claude gave up.')
+    expect(await reasonOf(error('x'.repeat(5000)), { type: 'exit', code: 1 })).toBe(`${'x'.repeat(300)}…`)
+    expect(await reasonOf(error('one'), error(' \n '), { type: 'exit', code: 1 })).toBe('one')
     expect(await reasonOf(error({ no: 'words' }), { type: 'exit', code: 1 })).toBeUndefined()
     expect(await reasonOf(error('one file'), { type: 'stopping' }, { type: 'exit', code: 3 })).toBeUndefined()
   })

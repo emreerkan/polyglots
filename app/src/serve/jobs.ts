@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { batchTimeLimitMs } from '../agent/providers.js'
 import { openJobsDb } from '../jobs/db.js'
 import { stopRunsOf } from '../jobs/runs.js'
+import { excerpt } from '../logs/excerpt.js'
 import { jobsDbFile } from '../paths.js'
 import { killTree } from '../spawn-plan.js'
 import type { ControlRequest, JobEvent, JobInfo, JobKind, JobState } from './api-types.js'
@@ -165,7 +166,7 @@ interface Job {
   // What the last error said, for when the job ends as failed. Of a batch that
   // stopped itself it is the one before that: why the agent refused, and not
   // what became of the files after it.
-  complaint?: string
+  complaint?: string | undefined
   // The agent that the run asks, as its `run` event names it.
   provider?: string
   // Set once the job was told to stop. The wait is counted in looks and not
@@ -313,7 +314,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
         return
       case 'error':
         job.errored = true
-        if (typeof event.message === 'string' && !job.refused) job.complaint = event.message
+        if (typeof event.message === 'string' && !job.refused) job.complaint = reasonIn(event.message) ?? job.complaint
         return
       case 'done': {
         // Not the end: a run over several files has one for each.
@@ -645,6 +646,18 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
       changeListeners.clear()
     },
   }
+}
+
+const REASON_LENGTH = 300
+
+/**
+ * What a list can say of an error: its first line that has words, cut. The
+ * whole message can be all that an agent has printed, with paths in it, and
+ * it would go to every page with every list. It is still in the events.
+ */
+function reasonIn(message: string): string | undefined {
+  const line = message.split(/\r?\n/).map((one) => one.trim()).find((one) => one !== '')
+  return line === undefined ? undefined : excerpt(line, REASON_LENGTH)
 }
 
 const asError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)))

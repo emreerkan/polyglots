@@ -147,7 +147,7 @@ export interface JobInfo {
   state: JobState
   startedAt: number
   endedAt?: number
-  // Why it failed, in the words of its last error. Only with the state failed,
+  // Why it failed: the first line of its last error, cut when it is long. Only with the state failed,
   // and not always then: a run can end without a word, and one that ended
   // under an earlier version has none here. Its `error` events have them all.
   reason?: string
