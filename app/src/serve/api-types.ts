@@ -167,9 +167,16 @@ export interface RunDetail {
   more: boolean
 }
 
-/** POST /api/runs/:id/control, which answers the JobInfo. */
+/**
+ * POST /api/runs/:id/control, which answers the JobInfo.
+ *
+ * A stop is obeyed after the batch the run is in, which can take many minutes,
+ * and nothing is lost. `end` does not wait: the run ends in a moment, and what
+ * that batch has cost so far is lost. It can follow a stop, and nothing can
+ * follow it.
+ */
 export interface ControlRequest {
-  word: 'pause' | 'resume' | 'stop'
+  word: 'pause' | 'resume' | 'stop' | 'end'
 }
 
 /**

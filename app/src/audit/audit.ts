@@ -1,6 +1,7 @@
 import { chunk } from '../batch.js'
 import { controlSpec } from './control.js'
 import type { RunControl } from '../run-control.js'
+import { BATCH_ATTEMPTS } from '../agent/providers.js'
 import { runAgent, type AgentRunOptions } from '../agent/run.js'
 import { auditSrcHash } from '../jobs/hash.js'
 import type { CachedVerdict, VerdictKey } from '../jobs/verdicts.js'
@@ -545,7 +546,7 @@ async function runBatch(
   // rather than the minutes a real batch takes. The expensive mistake is
   // skipping it.
   const attempts: FailedAttempt[] = []
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < BATCH_ATTEMPTS; attempt++) {
     const started = Date.now()
     try {
       return { results: await adjudicate(batch, agentOpts), attempts }

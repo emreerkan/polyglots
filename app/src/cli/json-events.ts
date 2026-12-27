@@ -40,6 +40,18 @@ export function openJsonEvents(target: true | string, stdout: { write(s: string)
 }
 
 /**
+ * A run has its row in jobs.db. provider is the agent a review asks, for
+ * whoever has to know how long one of its batches can take. A translate names
+ * none: it waits for its draft engine too, which has no such limit.
+ */
+export const runEvent = (id: number, file: string, provider?: string): JsonEvent => ({
+  type: 'run',
+  id,
+  file,
+  ...(provider === undefined ? {} : { provider }),
+})
+
+/**
  * The painter messages are built with while events are written: no colour, and
  * no glyph for the state, which the event's type already says. What is left
  * of warnLine or hintLine, trimmed, is the sentence alone.

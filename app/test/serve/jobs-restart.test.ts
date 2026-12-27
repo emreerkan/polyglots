@@ -137,6 +137,19 @@ describe('old jobs', () => {
   })
 })
 
+describe('without a word about how long', () => {
+  it('keeps an ended job for 14 days', async () => {
+    const first = manager()
+    const [young, old] = [says(first, { type: 'exit', code: 0 }), says(first, { type: 'exit', code: 0 })]
+    for (const { id } of [young, old]) await state(first, id, 'done')
+    const day = 24 * 60 * 60_000
+    for (const [{ id }, days] of [[young, 13.9], [old, 14.1]] as const) {
+      writeFileSync(jobFile(id), JSON.stringify({ ...savedJob(id), endedAt: Date.now() - days * day }))
+    }
+    expect(manager().list().map((job) => job.id)).toEqual([young.id])
+  })
+})
+
 describe('a server that stops', () => {
   it('starts no job while it closes, and still follows the others', async () => {
     const jobs = manager()

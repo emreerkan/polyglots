@@ -359,6 +359,19 @@ describe('the idle stop', () => {
     expect((await send(port, '/api/health')).status).toBe(200)
   })
 
+  it('waits 30 minutes when nobody says how long', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+    try {
+      await start()
+      vi.advanceTimersByTime(29 * 60_000)
+      expect(await settled(server!.done, 20)).toBe(false)
+      vi.advanceTimersByTime(3 * 60_000)
+      await server!.done
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('waits while a stream is open, and only for the streams that say so', async () => {
     const port = await start([stream], { idleMs: 150 })
     const req = request({ host: '127.0.0.1', port, path: '/api/stream', headers: session, agent: false })

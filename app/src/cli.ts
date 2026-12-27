@@ -67,7 +67,7 @@ import {
 import { createProgressReporter, createReviewProgressReporter } from './cli/progress.js'
 import { loadPo } from './po/po-file.js'
 import { headerLocaleNotice, localeDefaultHelp, requireLocale, resolveFileLocale } from './cli/locale.js'
-import { eventReporter, eventsOfItem, messagePainter, openJsonEvents, type JsonEvents } from './cli/json-events.js'
+import { eventReporter, eventsOfItem, messagePainter, openJsonEvents, runEvent, type JsonEvents } from './cli/json-events.js'
 import { batchExitCode, parseParallel, printBatchEnd, runBatchJobs, startProviderCheck, type BatchCli } from './cli/batch.js'
 import { buildReport } from './review/message.js'
 import { addInstallDirs } from './agent/install-dirs.js'
@@ -400,9 +400,9 @@ const eventsFor = (cli: Cli, file: string, of: number): JsonEvents | undefined =
 
 // A run's row in jobs.db, noted for the problem report and, with
 // --json-events, told to whoever follows the run.
-const noteRunOf = (cli: Cli, file: string, events = cli.events) => (id: number) => {
+const noteRunOf = (cli: Cli, file: string, events = cli.events, provider?: string) => (id: number) => {
   cli.noteRun(id)
-  events?.write({ type: 'run', id, file })
+  events?.write(runEvent(id, file, provider))
 }
 
 // Resolves to undefined when the interface closes without an answer (Ctrl-D, Ctrl-C in
@@ -2094,7 +2094,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
         debug: debugEnabled({ ...(flags.debug === undefined ? {} : { flag: flags.debug }), config, env: cli.env }),
         onWarn: (line) => cli.err(warnLine(cli.ui.err, line)),
         ...(preflight === undefined ? {} : { preflight }),
-        onRunStarted: noteRunOf(cli, target!),
+        onRunStarted: noteRunOf(cli, target!, cli.events, config.reviewProvider),
         onProgress: report,
       }).finally(() => {
         unwatchFile()

@@ -17,7 +17,7 @@ import { fetchTally, tallyCell } from './summaries.js'
 import { errorLine, warnLine } from '../ui/messages.js'
 import { countEntries } from '../po/count.js'
 import { formatDuration } from './progress.js'
-import { eventReporter, eventsOfItem, type JsonEvents } from './json-events.js'
+import { eventReporter, eventsOfItem, runEvent, type JsonEvents } from './json-events.js'
 
 /** What a batch on the command line needs from the CLI: fetch's and review's. */
 export interface BatchCli {
@@ -164,7 +164,7 @@ export async function runBatchJobs(
         onWarn: (line) => cli.err(warnLine(cli.ui.err, line)),
         onRunStarted: (id, file) => {
           cli.onRunStarted?.(id, file)
-          if (events) eventsOfFile(events, items, file).write({ type: 'run', id, file })
+          if (events) eventsOfFile(events, items, file).write(runEvent(id, file, opts.review ? cli.config().reviewProvider : undefined))
         },
         onProgress: lines.onProgress,
         onEvent: (e) => {

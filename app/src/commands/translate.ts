@@ -9,7 +9,7 @@ import { intlTag } from '../wporg/locales.js'
 import { chunk } from '../batch.js'
 import type { RunControl } from '../run-control.js'
 import { loadConfig, loadSecrets } from '../config.js'
-import { agentEngineLabel, agentModel, agentSpawnModel, type AgentModel, type AgentRunOptions, type ProbeExec } from '../agent/providers.js'
+import { agentEngineLabel, agentModel, agentSpawnModel, BATCH_ATTEMPTS, type AgentModel, type AgentRunOptions, type ProbeExec } from '../agent/providers.js'
 import { trustsExisting } from '../rules/guidance.js'
 import { pinnedLocaleWarning } from '../agent/antigravity-setup.js'
 import { gateRun, hasProviderCheck, ProviderRefusal, quotaRecheck, type ProviderCheck } from '../agent/agy-check.js'
@@ -839,7 +839,7 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
           // for jobs.db below: the reason used to reach the screen and nowhere else.
           let phase: 'drafting' | 'reviewing' = 'drafting'
           const attempts: Array<{ attempt: number; phase: 'drafting' | 'reviewing'; reason: string; ms: number }> = []
-          for (let attempt = 0; attempt < 2 && results === undefined; attempt++) {
+          for (let attempt = 0; attempt < BATCH_ATTEMPTS && results === undefined; attempt++) {
             const started = Date.now()
             phase = 'drafting'
             try {

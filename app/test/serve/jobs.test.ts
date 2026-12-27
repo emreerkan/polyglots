@@ -1,4 +1,4 @@
-import { appendFileSync, copyFileSync, mkdirSync, openSync, closeSync, readdirSync, renameSync, writeSync } from 'node:fs'
+import { appendFileSync, copyFileSync, mkdirSync, openSync, closeSync, readdirSync, renameSync, statSync, writeSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { dbFile } from '../../src/paths.js'
@@ -34,6 +34,12 @@ describe('a job', () => {
     expect(ended).toMatchObject({ runIds: [7], endedAt: events.at(-1)!.event.t })
     expect(savedJob(started.id)).toMatchObject({ id: started.id, kind: 'review', title: 'a.po', runIds: [7], endedAt: ended.endedAt })
     expect(errors).toEqual([])
+  })
+
+  // The events hold translations that may not be public yet.
+  it.skipIf(process.platform === 'win32')('has a folder that only this person can open, in one that is so too', () => {
+    const { id } = says(manager(), { type: 'exit', code: 0 })
+    for (const folder of [dir, join(dir, id)]) expect(statSync(folder).mode & 0o777).toBe(0o700)
   })
 
   it('gives the events after a number, and all of them without one', async () => {

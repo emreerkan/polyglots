@@ -294,6 +294,16 @@ describe('review --json-events', () => {
     expect(ending(lines)).toEqual({ type: 'exit', code: r.code })
   })
 
+  // How long a stop may take depends on the agent, and whoever ends a run that
+  // does not stop has to know. A translate waits for its drafts too.
+  it('names the agent with the run, of one file and of several, and none for a translate', async () => {
+    await config({ defaultLocale: 'tr', reviewProvider: 'antigravity' })
+    const runs = async (argv: string[]) => parse((await run([...argv, '--json-events'], { reviewFile: review, translate, checkProvider: async () => ({ signIn: { state: 'unknown', ms: 0 }, at: 0 }) })).stdout).filter((l) => l.type === 'run')
+    expect(await runs(['review', a])).toMatchObject([{ provider: 'antigravity' }])
+    expect(await runs(['review', a, b])).toMatchObject([{ provider: 'antigravity' }, { provider: 'antigravity' }])
+    for (const line of await runs(['translate', a])) expect(line).not.toHaveProperty('provider')
+  })
+
   it('reads no keys, even on a terminal', async () => {
     const r = await run(['review', a, '--no-ai', '--json-events'], { reviewFile: review }, true)
     expect(r.rawModes).toEqual([])

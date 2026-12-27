@@ -18,7 +18,7 @@ import { runKinds } from './run-kinds/index.js'
 /** How many events are read at a time. A long run has many thousands, and reading them all at once holds up every other request. */
 export const EVENTS_PAGE = 500
 
-const WORDS: readonly unknown[] = ['pause', 'resume', 'stop'] satisfies Array<ControlRequest['word']>
+const WORDS: readonly unknown[] = ['pause', 'resume', 'stop', 'end'] satisfies Array<ControlRequest['word']>
 
 export function jobOf(jobs: JobManager, id: string | undefined): JobInfo {
   const job = jobs.list().find((one) => one.id === id)
@@ -192,7 +192,7 @@ export const routes: Route[] = [
     handler: ({ params, body, services }): JobInfo => {
       const { id } = jobOf(services.jobs, params.id)
       const { word } = fieldsOf(body)
-      if (!WORDS.includes(word)) throw new ApiError(400, 'The word must be pause, resume or stop.')
+      if (!WORDS.includes(word)) throw new ApiError(400, 'The word must be pause, resume, stop or end.')
       services.jobs.control(id, word as ControlRequest['word'])
       return told(jobOf(services.jobs, id), services)
     },

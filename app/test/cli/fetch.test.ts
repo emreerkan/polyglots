@@ -564,8 +564,8 @@ describe('fetch --json-events', () => {
     expect(told).toContainEqual({ type: 'check', input: 'quiet', state: 'checked', results: [expect.objectContaining({ state: 'empty' })] })
     expect(told).toContainEqual({ type: 'download', input: 'koji', state: 'downloaded', result: { ...koji, state: 'fetched' } })
     // The whole item, on a run's own events as on the batch's.
-    expect(told).toContainEqual({ type: 'run', id: 41, file: koji.file, item: koji })
-    expect(told).toContainEqual({ type: 'run', id: 42, file: sydney.file, item: sydney })
+    expect(told).toContainEqual({ type: 'run', id: 41, file: koji.file, provider: 'claude', item: koji })
+    expect(told).toContainEqual({ type: 'run', id: 42, file: sydney.file, provider: 'claude', item: sydney })
     expect(told).toContainEqual({ type: 'done', summary: reviewSummary(sydney.file), item: sydney })
   })
 

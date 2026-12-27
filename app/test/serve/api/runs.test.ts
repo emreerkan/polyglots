@@ -220,12 +220,13 @@ describe('GET /api/runs/:id', () => {
 })
 
 describe('POST /api/runs/:id/control', () => {
-  it('passes on the three words and no other', async () => {
+  it('passes on the four words and no other', async () => {
     jobs.put({ id: 'a' })
     for (const word of ['pause', 'resume']) expect((await api.post('/api/runs/a/control', { word })).status).toBe(200)
     expect((await api.post('/api/runs/a/control', { word: 'stop' })).value).toMatchObject({ id: 'a', state: 'stopping' })
+    expect((await api.post('/api/runs/a/control', { word: 'end' })).status).toBe(200)
     for (const body of [undefined, {}, { word: 'kill' }, { word: ['stop'] }, 'stop']) expect((await api.post('/api/runs/a/control', body)).status).toBe(400)
-    expect(jobs.controlled).toEqual([['a', 'pause'], ['a', 'resume'], ['a', 'stop']])
+    expect(jobs.controlled).toEqual([['a', 'pause'], ['a', 'resume'], ['a', 'stop'], ['a', 'end']])
   })
 })
 

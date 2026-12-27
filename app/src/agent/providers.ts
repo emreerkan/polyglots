@@ -962,6 +962,19 @@ export function providerSpec(name: ReviewProvider = DEFAULT_PROVIDER): ProviderS
   return SPECS[name]
 }
 
+/** How often a batch is asked before it is given up (src/audit/audit.ts, src/commands/translate.ts). */
+export const BATCH_ATTEMPTS = 2
+
+/**
+ * How long the agent can take over one batch, every attempt included. For a
+ * name that is no agent's, or none, the longest that any of them can: whoever
+ * asks is about to end a run that may be fine.
+ */
+export function batchTimeLimitMs(provider?: string): number {
+  const names = provider !== undefined && isReviewProvider(provider) ? [provider] : PROVIDERS
+  return BATCH_ATTEMPTS * Math.max(...names.map((name) => SPECS[name].defaultTimeoutMs))
+}
+
 // Written once per distinct schema and reused, keyed by content: the two
 // schemas in this tree are module constants, so this writes two files for the
 // life of the process rather than one per batch.

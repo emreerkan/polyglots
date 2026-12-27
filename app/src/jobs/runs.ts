@@ -158,6 +158,18 @@ export function stopOwnRuns(db: Database.Database, pid: number = process.pid, no
   return ids.length
 }
 
+/**
+ * Ends these runs of a process that was ended from outside, by whoever ended
+ * it on the person's word: a process that is killed outright records nothing,
+ * and the reaper would file its runs as abandoned. Only rows that still say
+ * running, and only of that process, since a jobs.db that was deleted counts
+ * from 1 again.
+ */
+export function stopRunsOf(db: Database.Database, pid: number, runIds: readonly number[]): void {
+  const isGoing = db.prepare<[number, number], { id: number }>(`SELECT id FROM run WHERE id = ? AND pid = ? AND state = 'running'`)
+  for (const id of runIds) if (isGoing.get(id, pid)) endRun(db, id, 'stopped')
+}
+
 interface Row {
   id: number
   file: string

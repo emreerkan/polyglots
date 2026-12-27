@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -50,9 +51,14 @@ if (behaviour === 'batches') {
 } else if (behaviour === 'says') {
   // The events given as JSON, then the end the process would really have.
   for (const event of JSON.parse(rest[0]!) as Array<{ type: string }>) events.write(event)
-} else if (behaviour === 'idle' || behaviour === 'stubborn') {
-  // Never looks at the control file. The stubborn one ignores SIGTERM too.
-  if (behaviour === 'stubborn') process.on('SIGTERM', () => events.write({ type: 'warning', message: 'SIGTERM' }))
+} else if (behaviour === 'idle' || behaviour === 'stubborn' || behaviour === 'family') {
+  // Never looks at the control file. The other two ignore SIGTERM as well, and
+  // the last has a process of its own, as a run has its agents.
+  if (behaviour !== 'idle') process.on('SIGTERM', () => events.write({ type: 'warning', message: 'SIGTERM' }))
+  if (behaviour === 'family') {
+    const agent = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' })
+    events.write({ type: 'agent', pid: agent.pid })
+  }
   events.write({ type: 'ready' })
   // Not for ever, whatever the test did with it: its folder goes with the test.
   setInterval(() => {

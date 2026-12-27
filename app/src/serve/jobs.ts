@@ -1,12 +1,16 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { uptime } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { batchTimeLimitMs } from '../agent/providers.js'
+import { openJobsDb } from '../jobs/db.js'
+import { stopRunsOf } from '../jobs/runs.js'
+import { jobsDbFile } from '../paths.js'
 import { killTree } from '../spawn-plan.js'
-import type { JobEvent, JobInfo, JobKind, JobState } from './api-types.js'
+import type { ControlRequest, JobEvent, JobInfo, JobKind, JobState } from './api-types.js'
 
 // The runs started from the page.
 //
@@ -50,8 +54,14 @@ export interface JobManager {
    * the subscribers after it. For a new job it comes before start returns.
    */
   onChange(listener: (info: JobInfo) => void): () => void
-  /** Does nothing for a job that has ended or was told to stop. */
-  control(id: string, word: 'pause' | 'resume' | 'stop'): void
+  /**
+   * Passes the word on to the run, which hears it between two batches. `end`
+   * does not wait for that: the process is ended, and the batch it is in is
+   * lost. Does nothing for a job that has ended, nor for one that was told to
+   * stop, except to end it. Throws when a pause or a resume cannot be written.
+   * A stop then counts all the same, is reported, and is written again.
+   */
+  control(id: string, word: ControlRequest['word']): void
   /** How many jobs have not ended; a paused one has not. */
   running(): number
   /** From here on no job starts. The others are still followed. */
@@ -71,8 +81,8 @@ export interface JobManagerOptions {
   dir: string
   // Default: this polyglots, by cliLaunch.
   launch?: { command: string; args: string[] }
-  // How long a run has to obey a stop. It does so between two batches, and a
-  // batch can take minutes. Default 10 minutes.
+  // How long a run has to obey a stop. It does so between two batches.
+  // Default: as long as its agent can take over one, and STOP_SLACK_MS.
   stopGraceMs?: number
   // How long it then has to end after SIGTERM. Default 5 seconds.
   killAfterMs?: number
@@ -86,7 +96,9 @@ export interface JobManagerOptions {
 }
 
 const LOOK_EVERY_MS = 250
-const STOP_GRACE_MS = 10 * 60_000
+// For what a run does beside waiting for its agent: the rules, the memory and
+// the drafts before it, and what it writes after it.
+const STOP_SLACK_MS = 5 * 60_000
 const KILL_AFTER_MS = 5000
 const UNREADABLE_MS = 7000
 const PRUNE_AFTER_MS = 14 * 24 * 60 * 60_000
@@ -132,9 +144,12 @@ interface Job {
   // The run gave up by itself, which only its summary says.
   gaveUp: boolean
   errored: boolean
-  // When to end the process of a job that was told to stop, on the monotonic
-  // clock: the time a computer sleeps is no time the run had.
-  forceAt?: number
+  // The agent that the run asks, as its `run` event names it.
+  provider?: string
+  // Set once the job was told to stop. The wait is counted in looks and not
+  // read from a clock: the time a computer sleeps is no time the run had, and
+  // node's clocks, the monotonic one included, go on in it.
+  stop?: { word: 'stop' | 'end'; looks: number; isWritten: boolean }
   signalled: boolean
   // Set while the process, the one with this number, is gone and its events
   // cannot be read: since when, on the monotonic clock, and the time to give
@@ -148,7 +163,6 @@ interface Job {
 export function createJobManager(opts: JobManagerOptions): JobManager {
   const dir = resolve(opts.dir)
   const launch = opts.launch ?? cliLaunch()
-  const stopGraceMs = opts.stopGraceMs ?? STOP_GRACE_MS
   const killAfterMs = opts.killAfterMs ?? KILL_AFTER_MS
   const unreadableMs = opts.unreadableMs ?? UNREADABLE_MS
   const pruneAfterMs = opts.pruneAfterMs ?? PRUNE_AFTER_MS
@@ -207,7 +221,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     if (job.saved.ended !== undefined) return job.saved.ended
     // From the moment it was asked: a stop is not taken back, and the run may
     // be minutes from reading the word.
-    if (job.stopping || job.forceAt !== undefined) return 'stopping'
+    if (job.stopping || job.stop !== undefined) return 'stopping'
     return job.paused ? 'paused' : 'running'
   }
 
@@ -254,6 +268,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
         return
       case 'run':
         if (typeof event.id === 'number' && !job.saved.runIds.includes(event.id)) job.saved.runIds.push(event.id)
+        if (typeof event.provider === 'string') job.provider = event.provider
         return
       case 'paused':
         job.paused = true
@@ -307,8 +322,34 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     // Not asked again about one that was gone: another process can have been
     // given its number since.
     if (job.missing?.pid === pid || !isThere(job)) gone(job, pid, goneAt)
-    else if (job.forceAt !== undefined && performance.now() >= job.forceAt) force(job)
+    else if (job.stop !== undefined) {
+      if (!job.stop.isWritten) writeStop(job, job.stop)
+      job.stop.looks += 1
+      // The first look comes at any moment after the word, so it is no time yet.
+      if ((job.stop.looks - 1) * LOOK_EVERY_MS >= graceOf(job, job.stop)) force(job, job.stop)
+    }
   }
+
+  /** How long the job is still left alone, from the stop or from the last signal. */
+  function graceOf(job: Job, stop: NonNullable<Job['stop']>): number {
+    if (job.signalled) return killAfterMs
+    if (job.saved.forced || stop.word === 'end') return 0
+    return opts.stopGraceMs ?? batchTimeLimitMs(job.provider) + STOP_SLACK_MS
+  }
+
+  // Never throws: the person has asked for the end of something that costs
+  // money, and a full disk must not keep it going.
+  function writeStop(job: Job, stop: NonNullable<Job['stop']>): void {
+    try {
+      writeWord(job, stop.word)
+      stop.isWritten = true
+    } catch (err) {
+      report(job, err)
+    }
+  }
+
+  const writeWord = (job: Job, word: ControlRequest['word']): void =>
+    writeFileSync(join(folderOf(job.saved.id), CONTROL_FILE), word, { mode: 0o600 })
 
   /** Ends a job whose process, the one with this number, was not found. */
   function gone(job: Job, pid: number, goneAt: () => number): void {
@@ -316,7 +357,10 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     const readable = read(job)
     // Or its first, which name another process. That one is asked next time.
     if (job.saved.ended !== undefined || job.saved.pid !== pid) return
-    if (job.saved.forced) finish(job, 'stopped', goneAt())
+    if (job.saved.forced) {
+      recordStop(job)
+      finish(job, 'stopped', goneAt())
+    }
     else if (!readable) {
       // Its last words may be in the file. A read can fail for a moment, so
       // the job stays open for some more looks. After them it is shown as
@@ -326,8 +370,25 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     } else finish(job, job.hasBegun ? 'lost' : 'failed', job.missing?.pid === pid ? job.missing.at : goneAt())
   }
 
-  /** Ends the process of a run that did not obey a stop. */
-  function force(job: Job): void {
+  /** Writes into jobs.db that the runs of a job that was ended by force were stopped. */
+  function recordStop(job: Job): void {
+    const { pid, runIds } = job.saved
+    // With no file there is nothing to correct, and opening one makes it.
+    if (runIds.length === 0 || !existsSync(jobsDbFile())) return
+    try {
+      const db = openJobsDb()
+      try {
+        stopRunsOf(db, pid, runIds)
+      } finally {
+        db.close()
+      }
+    } catch (err) {
+      report(job, err)
+    }
+  }
+
+  /** Ends the process of a run that did not obey a stop, or was not to be waited for. */
+  function force(job: Job, stop: NonNullable<Job['stop']>): void {
     // It can have obeyed since the last look.
     read(job)
     if (job.saved.ended !== undefined) return
@@ -338,14 +399,13 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
       job.saved.forced = true
       trySave(job)
     }
-    job.forceAt = performance.now() + killAfterMs
+    const isFirst = !job.signalled
+    job.signalled = true
+    stop.looks = 0
     if (process.platform === 'win32') return killTree(pid)
-    if (!job.signalled) {
-      // The command line answers this one by recording the stop and ending
-      // the agents it started (src/jobs/stop-on-signal.ts).
-      job.signalled = true
-      return kill(pid, 'SIGTERM')
-    }
+    // The command line answers this one by recording the stop and ending the
+    // agents it started (src/jobs/stop-on-signal.ts).
+    if (isFirst) return kill(pid, 'SIGTERM')
     // Nothing answers SIGKILL, so the agents go with it. A detached process
     // leads a group, which is there as long as this one of its members is.
     if (isPid(job.launchedPid)) kill(-job.launchedPid, 'SIGKILL')
@@ -381,14 +441,15 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     jobs.set(id, job)
     if (saved.ended !== undefined) return
     try {
-      const file = join(folderOf(id), CONTROL_FILE)
-      if (readFileSync(file, 'utf8').trim() === 'stop') {
-        const waited = Math.max(0, Date.now() - statSync(file).mtimeMs)
-        job.forceAt = performance.now() + Math.max(0, stopGraceMs - waited)
-      }
+      const word = readFileSync(join(folderOf(id), CONTROL_FILE), 'utf8').trim()
+      // The whole wait once more. Nothing tells how much of the time since
+      // then the computer was asleep, and who will not wait can end the run.
+      if (word === 'stop' || word === 'end') job.stop = { word, looks: 0, isWritten: true }
     } catch {
       // Nobody has told it anything yet.
     }
+    // The server ended before the process did.
+    if (saved.forced) job.stop ??= { word: 'end', looks: 0, isWritten: true }
     // Only here is there a doubt about whose number it is. Afterwards the
     // process is seen four times a second, and a number is not given again
     // in that time.
@@ -505,11 +566,16 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
 
     control(id, word) {
       const job = jobOf(id)
+      if (job.saved.ended !== undefined) return
       // The run looks at the file once a second and sees only the last word,
       // so a pause written after a stop would undo it.
-      if (job.saved.ended !== undefined || job.forceAt !== undefined) return
-      writeFileSync(join(folderOf(id), CONTROL_FILE), word, { mode: 0o600 })
-      if (word === 'stop') job.forceAt = performance.now() + stopGraceMs
+      if (job.stop !== undefined && (word !== 'end' || job.stop.word === 'end')) return
+      if (word === 'pause' || word === 'resume') writeWord(job, word)
+      else {
+        // Before it is written, which can fail.
+        job.stop = { word, looks: 0, isWritten: false }
+        writeStop(job, job.stop)
+      }
       tellChange(job)
     },
 
