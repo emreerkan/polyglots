@@ -513,7 +513,7 @@ describe('PoFile edge cases', () => {
     const file = await loadPo(join(dirname(edgeFixture), 'sample.po'))
     await file.save(path)
     const saved = await readFile(path, 'utf8')
-    expect(saved).toContain('#: includes/admin/notices.php:18\n#. translators: %s: plugin name\n#, php-format\nmsgid "Thank you for installing %s."')
+    expect(saved).toContain('#. translators: %s: plugin name\n#: includes/admin/notices.php:18\n#, php-format\nmsgid "Thank you for installing %s."')
     expect(saved).toContain('# Keep the brand name untranslated.\n#: includes/admin/notices.php:31')
   })
 
