@@ -230,6 +230,164 @@ export interface ReplyAnswer {
   caution?: string
 }
 
+// --- Settings and About ---
+
+export type DraftEngine = 'deepl' | 'openai' | 'local' | 'none'
+
+/**
+ * What the page can change, by the names in the config. PUT /api/settings
+ * takes any number of them, saves all or none, and answers the Settings. A
+ * value goes through the checks of the command, and is refused with a 400.
+ */
+export interface SettingValues {
+  // One of GET /api/settings/locales.
+  defaultLocale: string
+  reviewProvider: SystemInfo['reviewer']
+  // One of `efforts`, or '' to leave it to the agent.
+  codexEffort: string
+  defaultDraftEngine: DraftEngine
+  batchSize: number
+  // In days.
+  consistencyTtlDays: number
+  wporgUsername: string
+  usageStats: boolean
+  problemReports: 'ask' | 'never'
+  updateCheck: boolean
+  autoSyncGlossary: boolean
+  debug: boolean
+  startAtSignIn: boolean
+}
+
+export type KeyName = 'DEEPL_API_KEY' | 'OPENAI_API_KEY'
+
+/**
+ * All that is ever said of an API key. environment: it comes from the
+ * environment that polyglots was started in, which goes before a saved one.
+ * unknown: the file with the keys cannot be read.
+ */
+export type KeyState = 'saved' | 'environment' | 'missing' | 'unknown'
+
+/** GET /api/settings */
+export interface Settings extends Omit<SettingValues, 'defaultLocale'> {
+  // Absent until the person has chosen one.
+  defaultLocale?: string
+  efforts: string[]
+  // The model that ChatGPT's agent is told to use, when the config names one.
+  // Not to be changed from here: it would be free text in a command line.
+  codexModel?: string
+  keys: Record<KeyName, KeyState>
+  // The most that the local reviewer takes in one batch, when batchSize is more.
+  batchLimit?: number
+  // A batch smaller than this costs the chosen reviewer more, and batchSize is.
+  batchAdvised?: number
+}
+
+/** GET /api/settings/locales answers a list of these. */
+export interface LocaleOption {
+  id: string
+  // In English: "Dutch (formal)".
+  name: string
+}
+
+/** PUT /api/settings/keys/:name, which answers the Settings, as DELETE does. */
+export interface KeyRequest {
+  value: string
+}
+
+/** GET /api/settings/local-model: whether the model server on this computer has the model of the config. */
+export interface LocalModelInfo {
+  // none: the config names no model.
+  state: 'installed' | 'missing' | 'unreachable' | 'none'
+  model?: string
+}
+
+/** GET /api/settings/usage */
+export interface UsageInfo {
+  // do-not-track: turned on, and the environment says not to.
+  status: 'on' | 'off' | 'unanswered' | 'do-not-track'
+  // What is sent, or would be, as JSON to read.
+  payload: string
+}
+
+/** GET /api/settings/folder, and what PUT with a FolderRequest and DELETE answer. */
+export interface FilesFolder {
+  path: string
+  // The person has not chosen one.
+  isDefault: boolean
+}
+
+/** One that GET /api/settings/folders gave out. */
+export interface FolderRequest {
+  id: string
+}
+
+/**
+ * GET /api/settings/folders?in=<id>: a folder and those in it, to choose one
+ * by. Without `in` it is the person's home folder, and there is no way out of
+ * that. As with files, the page names a folder by an id and never by a path.
+ */
+export interface FolderList {
+  id: string
+  path: string
+  // The one it is in. Absent for the home folder.
+  parent?: string
+  folders: Array<{ id: string; name: string }>
+}
+
+/** The names a new template can have. Each has a text to start from. */
+export type StarterName = 'approved' | 'declined'
+
+/**
+ * GET /api/settings/templates, for the locale of the settings, and what each
+ * of these answers:
+ *
+ * POST /api/settings/templates/:name makes it from its starter text.
+ * PUT /api/settings/templates/:name saves its text.
+ * POST /api/settings/templates/:name/reset puts the starter text back.
+ * DELETE /api/settings/templates/:name?locale=<locale> removes it.
+ *
+ * Each names the locale that the page showed, and is refused with a 409 when
+ * the settings have another by now: the text would go to the wrong team.
+ */
+export interface TemplateList {
+  // Absent, with no templates, while there is no locale.
+  locale?: string
+  templates: ReplyTemplate[]
+  // Those there is none of yet.
+  starters: StarterName[]
+}
+
+export interface ReplyTemplate {
+  name: string
+  // HTML source, and to be shown as text, as the two below.
+  text: string
+  // It says what a new one says, so there is nothing to put back.
+  isStarter: boolean
+  // The reply to somebody made up, after a review that found nothing and after one that did.
+  clean: string
+  withProblems: string
+}
+
+export interface TemplateRequest {
+  locale: string
+}
+
+export interface TemplateTextRequest extends TemplateRequest {
+  text: string
+}
+
+/** GET /api/settings/about */
+export interface AboutInfo {
+  version: string
+  settingsFolder: string
+  dataFolder: string
+}
+
+/** POST /api/settings/reveal, which answers a RevealAnswer. */
+export interface RevealRequest {
+  folder: 'settings' | 'data' | 'files'
+}
+
 // --- The event stream ---
 
 /**
