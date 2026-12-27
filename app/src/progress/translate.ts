@@ -1,6 +1,5 @@
-import type { BatchPhase } from '../cli/progress.js'
 import { fuzzyTotal } from '../commands/translate-counts.js'
-import type { TranslateEvent, TranslateSummary } from '../commands/translate.js'
+import type { BatchPhase, TranslateEvent, TranslateSummary } from './events.js'
 import { estimateRemainingMs } from './time.js'
 
 export interface ProgressState {

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,13 +26,17 @@ const TYPES = new Map([
   ['.woff2', 'font/woff2'],
 ])
 
+// What the page cannot be without. With one of them gone the document would
+// load, and be an empty or a bare window that says nothing of why.
+const NEEDED = ['index.html', 'app.js', 'app.css']
+
 /**
- * The page's files, in memory. With none in dir, as in a checkout that was
- * never built, they are built from web/ first, into a folder that is then
- * removed: dist/ belongs to `npm run build` and its guard.
+ * The page's files, in memory. When dir lacks one of those it needs, as in a
+ * checkout that was never built, they are built from web/ first, into a folder
+ * that is then removed: dist/ belongs to `npm run build` and its guard.
  */
 export async function loadAssets(dir: string = BUILT, build: (outDir: string) => Promise<void> = buildFromSource): Promise<WebAssets> {
-  if (existsSync(join(dir, 'index.html'))) return read(dir)
+  if (NEEDED.every((name) => existsSync(join(dir, name)))) return read(dir)
   const built = mkdtempSync(join(tmpdir(), 'polyglots-web-'))
   try {
     await build(built)
@@ -58,10 +62,14 @@ async function buildFromSource(outDir: string): Promise<void> {
 
 function read(dir: string): WebAssets {
   const files = new Map<string, { body: Buffer; type: string }>()
+  // The walk goes into a linked folder as into any other, and what is there
+  // is not the page's: everything read here is served to whoever opens it.
+  const root = realpathSync(dir) + sep
   for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
     const type = TYPES.get(extname(entry.name))
     if (type === undefined || !entry.isFile()) continue
     const file = join(entry.parentPath, entry.name)
+    if (!realpathSync(file).startsWith(root)) continue
     files.set(`/${relative(dir, file).split(sep).join('/')}`, { body: readFileSync(file), type })
   }
   return { index: files.get('/index.html')!.body, get: (path) => files.get(path) }

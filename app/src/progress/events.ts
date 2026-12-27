@@ -1,0 +1,187 @@
+// What a run tells whoever watches it: the events of a review and a translate,
+// and the summary each ends with.
+//
+// This file imports nothing. The web interface's page reduces the same events
+// with the same reducers, and it is checked with the browser's types: one
+// import of a command from here, though erased from the bundle, would bring
+// Node's types into that check, and page code that calls `process` would pass
+// it and fail in the browser. test/scripts/web-typecheck.test.ts holds that line.
+// src/types.ts and src/commands/translate.ts pass these on under their old
+// names.
+
+export interface ReviewSummary {
+  file: string
+  // The locale the run judged against. Carried so the requester message can
+  // tell a project's slug from the locale in the export's file name, which is
+  // otherwise ambiguous for any slug holding a hyphen.
+  locale: string
+  total: number
+  skipped: number
+  reviewed: number
+  problems: number
+  // Soft findings nothing adjudicated, only possible under --no-ai: reported for
+  // a human to glance at rather than written into the problems file.
+  needsReview: number
+  approvable: number
+  unreviewed: number
+  // Entries in batches the run never attempted, because it was stopped part way.
+  // Kept apart from `unreviewed`, which means a batch that was attempted and
+  // failed, and excluded from `approvable`: nothing looked at these, so nothing
+  // may invite the user to bulk-approve them.
+  pending: number
+  // Entries that carry a correction, whether the rules or the model made it. The
+  // rest still need a human to write something.
+  repaired: number
+  // How many entries the output file holds. Reported rather than derived, because
+  // `problems - repaired` is not it: an entry whose only fault was whitespace is
+  // written out too, and it counts as neither a problem nor a soft finding.
+  written: number
+  byRule: Record<string, number>
+  // The same findings folded into the handful of groups the requester message
+  // names, counted over the repaired entries and once per entry per group.
+  // Deliberately not derivable from `byRule`: that counts a rule firing, so an
+  // entry both a rule and the model caught appears in it twice, and summing it
+  // per group can exceed the number of entries actually fixed.
+  byGroup: Record<string, number>
+  problemsFile?: string
+  // Locale rules given up on because a regex ran past the sandbox's budget, by
+  // note or text. Absent when none was, so every other summary reads as before.
+  skippedRules?: string[]
+}
+
+/**
+ * One entry as its batch lands, for the run screens' list of recent entries.
+ *
+ * `msgid` is shortened for display (see shortMsgid) and is never the key: the
+ * key carries the msgctxt glued on with a control character, which a terminal
+ * renders as nothing at all. Nothing here reaches a prompt or a cache key.
+ */
+export type ReviewEntryOutcome = 'approved' | 'flagged' | 'repaired' | 'unreviewed'
+
+export interface ReviewEntry {
+  key: string
+  msgid: string
+  outcome: ReviewEntryOutcome
+  // The rules that fired on it, and the categories the model named. Absent
+  // rather than empty on an entry nothing fired on.
+  rules?: string[]
+}
+
+export type ReviewEvent =
+  | { type: 'start'; file: string; total: number; reviewable: number }
+  // Every entry a batch decided, emitted once per batch just before its
+  // batch-done or batch-failed. Per batch rather than per entry, so a
+  // seven-thousand-entry run is a few hundred events, not seven thousand. The
+  // CLI reporter ignores it: the line it prints is the same with or without.
+  | { type: 'entries'; index: number; entries: ReviewEntry[] }
+  // What a previous run already judged, inherited from the job store before the
+  // first batch. Resume is per entry, so without this a resumed run looks
+  // exactly like a cold one: the same header, and a bar counting from zero out
+  // of however many batches are left. `batches` is what those entries would
+  // have cost at this run's batch size, which is what makes them comparable
+  // with the batches still to run.
+  | { type: 'cached'; entries: number; batches: number }
+  // memoryApproved and memoryRepaired are what the memory settled without a
+  // model: approved word for word, or left in English where it held the
+  // approved text. Optional so an event recorded before there was a count
+  // still reads.
+  // memoryNotTrusted says the locale's rules file has the memory settle nothing,
+  // so two zeros are the setting at work and not an empty memory.
+  | { type: 'rules-done'; flagged: number; suspects: number; memoryApproved?: number; memoryRepaired?: number; memoryNotTrusted?: true }
+  // `at` lets a pure reducer measure how long each batch took, which is what the
+  // remaining-time estimate is built from.
+  | { type: 'batch-start'; index: number; of: number; size: number; at: number }
+  | { type: 'batch-done'; index: number; problems: number; at: number }
+  | { type: 'batch-failed'; index: number; size: number; reason: string; at: number }
+  | { type: 'written'; file: string }
+  // Emitted when the output file from a previous run still carries the
+  // FORMAT=2-era marker: nothing reads it back any more, so the run is
+  // starting from the top and this is the only way anyone would know.
+  | { type: 'marker-ignored'; file: string }
+  // Emitted by whichever surface owns the keyboard, not by the run itself, so a
+  // progress line can say it is parked rather than wedged.
+  //
+  // All three are intents rather than facts. The run acts on them only at a
+  // batch boundary, so between the keypress and the boundary the batch in
+  // flight carries on and the bar does not move. On a hundred-entry batch that
+  // is minutes of a screen that looks identical to one that dropped the key.
+  | { type: 'paused'; at: number }
+  | { type: 'resumed'; at: number }
+  | { type: 'stopping'; at: number }
+  | { type: 'done'; summary: ReviewSummary }
+
+/** Which of a translate batch's two long calls is running. */
+export type BatchPhase = 'drafting' | 'reviewing'
+
+/**
+ * One entry as it lands, for the run screen's list of recent entries.
+ *
+ * `memory` and `drafted` are written as they stand; `fuzzy` is written for a
+ * human to confirm, and `from` says whether the memory offered more than one
+ * approved wording or the reviewer doubted the engine's draft. `skipped` is a
+ * batch that failed and left the entry as it was. `msgid` is shortened for
+ * display, as in review's ReviewEntry.
+ */
+export type TranslateEntryOutcome = 'memory' | 'drafted' | 'fuzzy' | 'skipped'
+
+export interface TranslateEntry {
+  key: string
+  msgid: string
+  outcome: TranslateEntryOutcome
+  from?: 'memory' | 'engine'
+}
+
+export type TranslateEvent =
+  | { type: 'start'; file: string; total: number; pending: number }
+  | { type: 'tm-hit'; count: number }
+  // What the memory filled (right after tm-hit, without `index`) or what one
+  // batch drafted or skipped (just before its batch-done or batch-skipped).
+  // Once per batch, never per entry, and ignored by the CLI reporter.
+  | { type: 'entries'; index?: number; entries: TranslateEntry[] }
+  // `at` on the batch boundaries is what the remaining-time estimate is built
+  // from; see the review events, which carry it for the same reason.
+  | { type: 'batch-start'; index: number; of: number; size: number; at: number }
+  // Emitted between the two long calls in a batch. The bar cannot move inside a
+  // batch, so this and the elapsed clock are the only signs the run is alive.
+  | { type: 'batch-phase'; index: number; phase: BatchPhase; at: number }
+  | { type: 'batch-done'; index: number; translated: number; fuzzy: number; at: number }
+  | { type: 'batch-skipped'; index: number; size: number; reason: string; at: number }
+  | { type: 'warning'; message: string }
+  | { type: 'saved' }
+  // Intents, not facts: acted on at the next batch boundary. See the review
+  // events, which carry the same three for the same reason.
+  | { type: 'paused'; at: number }
+  | { type: 'resumed'; at: number }
+  | { type: 'stopping'; at: number }
+  | { type: 'done'; summary: TranslateSummary }
+
+export interface TranslateSummary {
+  file: string
+  total: number
+  pending: number
+  fromTm: number
+  translated: number
+  fuzzy: number
+  // The memory's fills written fuzzy, a part of fromTm as `fuzzy` is of
+  // `translated`. Kept apart rather than added into `fuzzy`, which the run
+  // history subtracts from `translated` for what was approvable. Absent when
+  // none was, so a run without them reads as it always has.
+  fromTmFuzzy?: number
+  skipped: number
+  // Entries whose draft was a memory match the reviewer then judged, a part of
+  // `translated`. Only for a locale whose rules file says its existing
+  // translations are to be reviewed, and absent when there was none: it says
+  // why such a run asks the model about strings the memory holds.
+  draftsFromTm?: number
+  // Entries left as they were because nothing was asked to draft them: set
+  // only by --draft-engine none, which fills from the memory alone. Absent on
+  // every other run, so their summaries read exactly as before.
+  untranslated?: number
+  // Entries a locale rule's fix pattern changed. Absent when none did, so a run
+  // on a locale without fixes reports exactly what it always has.
+  fixedByRules?: number
+  // Locale rules given up on because a regex ran past the sandbox's budget.
+  // Absent when none was.
+  skippedRules?: string[]
+  stopped?: string
+}

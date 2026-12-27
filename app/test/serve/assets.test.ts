@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,6 +14,13 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
+
+// The least there is in a folder that was built.
+function writePage(into: string, index = 'page'): void {
+  writeFileSync(join(into, 'index.html'), index)
+  writeFileSync(join(into, 'app.js'), 'script')
+  writeFileSync(join(into, 'app.css'), 'styles')
+}
 
 const text = (name: string): string => readFileSync(join(dir, name), 'utf8')
 
@@ -66,7 +73,7 @@ describe('loadAssets', () => {
   })
 
   it('serves no other file, and no path that is not exactly a file', async () => {
-    for (const name of ['index.html', 'app.js', 'app.js.map', '.DS_Store', 'notes.txt']) writeFileSync(join(dir, name), name)
+    for (const name of ['index.html', 'app.js', 'app.css', 'app.js.map', '.DS_Store', 'notes.txt']) writeFileSync(join(dir, name), name)
     const assets = await loadAssets(dir)
     for (const path of ['/app.js.map', '/.DS_Store', '/notes.txt', '/', '', 'app.js', '//app.js', '/../app.js', '/constructor']) {
       expect([path, assets.get(path)]).toEqual([path, undefined])
@@ -75,7 +82,7 @@ describe('loadAssets', () => {
 
   // A build under a running server empties the folder first.
   it('reads the folder once, and never again', async () => {
-    writeFileSync(join(dir, 'index.html'), 'old page')
+    writePage(dir, 'old page')
     writeFileSync(join(dir, 'app.js'), 'old script')
     const assets = await loadAssets(dir)
     writeFileSync(join(dir, 'index.html'), 'new page')
@@ -97,7 +104,7 @@ describe('loadAssets', () => {
     const used: string[] = []
     const build = vi.fn(async (out: string) => {
       used.push(out)
-      writeFileSync(join(out, 'index.html'), 'built')
+      writePage(out, 'built')
       if (used.length > 1) throw new Error('main.tsx:1: Unexpected "<"')
     })
     expect((await loadAssets(join(dir, 'web'), build)).index.toString()).toBe('built')
@@ -107,10 +114,44 @@ describe('loadAssets', () => {
   })
 
   it('does not build when the page is there', async () => {
-    writeFileSync(join(dir, 'index.html'), 'page')
+    writePage(dir)
     const build = vi.fn()
     await loadAssets(dir, build)
     expect(build).not.toHaveBeenCalled()
+  })
+
+  // A document without its script is an empty window, and nothing would say why.
+  it.each(['index.html', 'app.js', 'app.css'])('builds the page when %s is not there', async (name) => {
+    writePage(dir)
+    rmSync(join(dir, name))
+    const assets = await loadAssets(dir, async (out) => writePage(out, 'built'))
+    expect(assets.index.toString()).toBe('built')
+  })
+
+  // Whatever a link in the folder leads to would be served to the page, and
+  // read into memory first.
+  it('follows no link out of the folder, to a file or to a folder', async () => {
+    const page = join(dir, 'page')
+    const outside = join(dir, 'outside')
+    mkdirSync(page)
+    mkdirSync(outside)
+    writePage(page)
+    writeFileSync(join(outside, 'secret.json'), 'secret')
+    symlinkSync(join(outside, 'secret.json'), join(page, 'linked.json'))
+    symlinkSync(outside, join(page, 'linked'), 'dir')
+    const assets = await loadAssets(page)
+    expect(assets.get('/linked.json')).toBeUndefined()
+    expect(assets.get('/linked/secret.json')).toBeUndefined()
+    expect(assets.get('/app.js')).toBeDefined()
+  })
+
+  it('serves a page whose own folder is reached through a link', async () => {
+    const page = join(dir, 'page')
+    mkdirSync(join(page, 'icons'), { recursive: true })
+    writePage(page)
+    writeFileSync(join(page, 'icons', 'mark.svg'), 'mark')
+    symlinkSync(page, join(dir, 'link'), 'dir')
+    expect((await loadAssets(join(dir, 'link'))).get('/icons/mark.svg')?.body.toString()).toBe('mark')
   })
 
   // Neither the page nor esbuild: a package that was taken apart.

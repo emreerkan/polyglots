@@ -44,6 +44,7 @@ import {
   translateConfigHash,
   type DraftReview,
 } from '../jobs/index.js'
+import type { TranslateEntry, TranslateEvent, TranslateSummary } from '../progress/events.js'
 import { MCP_ENV, writeMcpConfig } from '../mcp/config.js'
 import { pruneLogs } from '../logs/paths.js'
 import { logRunEvent, openRunLog, withRunLog, type RunLog } from '../logs/run-log.js'
@@ -64,78 +65,7 @@ import type {
   TranslationUnit,
 } from '../types.js'
 
-/**
- * One entry as it lands, for the run screen's list of recent entries.
- *
- * `memory` and `drafted` are written as they stand; `fuzzy` is written for a
- * human to confirm, and `from` says whether the memory offered more than one
- * approved wording or the reviewer doubted the engine's draft. `skipped` is a
- * batch that failed and left the entry as it was. `msgid` is shortened for
- * display, as in review's ReviewEntry.
- */
-export type TranslateEntryOutcome = 'memory' | 'drafted' | 'fuzzy' | 'skipped'
-
-export interface TranslateEntry {
-  key: string
-  msgid: string
-  outcome: TranslateEntryOutcome
-  from?: 'memory' | 'engine'
-}
-
-export type TranslateEvent =
-  | { type: 'start'; file: string; total: number; pending: number }
-  | { type: 'tm-hit'; count: number }
-  // What the memory filled (right after tm-hit, without `index`) or what one
-  // batch drafted or skipped (just before its batch-done or batch-skipped).
-  // Once per batch, never per entry, and ignored by the CLI reporter.
-  | { type: 'entries'; index?: number; entries: TranslateEntry[] }
-  // `at` on the batch boundaries is what the remaining-time estimate is built
-  // from; see the review events, which carry it for the same reason.
-  | { type: 'batch-start'; index: number; of: number; size: number; at: number }
-  // Emitted between the two long calls in a batch. The bar cannot move inside a
-  // batch, so this and the elapsed clock are the only signs the run is alive.
-  | { type: 'batch-phase'; index: number; phase: 'drafting' | 'reviewing'; at: number }
-  | { type: 'batch-done'; index: number; translated: number; fuzzy: number; at: number }
-  | { type: 'batch-skipped'; index: number; size: number; reason: string; at: number }
-  | { type: 'warning'; message: string }
-  | { type: 'saved' }
-  // Intents, not facts: acted on at the next batch boundary. See the review
-  // events, which carry the same three for the same reason.
-  | { type: 'paused'; at: number }
-  | { type: 'resumed'; at: number }
-  | { type: 'stopping'; at: number }
-  | { type: 'done'; summary: TranslateSummary }
-
-export interface TranslateSummary {
-  file: string
-  total: number
-  pending: number
-  fromTm: number
-  translated: number
-  fuzzy: number
-  // The memory's fills written fuzzy, a part of fromTm as `fuzzy` is of
-  // `translated`. Kept apart rather than added into `fuzzy`, which the run
-  // history subtracts from `translated` for what was approvable. Absent when
-  // none was, so a run without them reads as it always has.
-  fromTmFuzzy?: number
-  skipped: number
-  // Entries whose draft was a memory match the reviewer then judged, a part of
-  // `translated`. Only for a locale whose rules file says its existing
-  // translations are to be reviewed, and absent when there was none: it says
-  // why such a run asks the model about strings the memory holds.
-  draftsFromTm?: number
-  // Entries left as they were because nothing was asked to draft them: set
-  // only by --draft-engine none, which fills from the memory alone. Absent on
-  // every other run, so their summaries read exactly as before.
-  untranslated?: number
-  // Entries a locale rule's fix pattern changed. Absent when none did, so a run
-  // on a locale without fixes reports exactly what it always has.
-  fixedByRules?: number
-  // Locale rules given up on because a regex ran past the sandbox's budget.
-  // Absent when none was.
-  skippedRules?: string[]
-  stopped?: string
-}
+export type { TranslateEntry, TranslateEntryOutcome, TranslateEvent, TranslateSummary } from '../progress/events.js'
 
 export interface TranslateOptions {
   file: string

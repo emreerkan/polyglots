@@ -10,7 +10,7 @@
     "noEmit": true
   },
   // The page may take these two from src, and nothing else: they reach
-  // nothing of Node's.
+  // nothing of Node's, which test/scripts/web-typecheck.test.ts checks.
   "include": ["web", "test/web", "src/serve/api-types.ts", "src/progress"],
   "exclude": []
 }

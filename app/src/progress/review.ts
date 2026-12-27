@@ -1,4 +1,4 @@
-import type { ReviewEvent, ReviewSummary } from '../types.js'
+import type { ReviewEvent, ReviewSummary } from './events.js'
 import { estimateRemainingMs } from './time.js'
 
 export interface ReviewProgressState {

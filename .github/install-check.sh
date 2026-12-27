@@ -22,6 +22,14 @@ if [ -d "$root/polyglots/node_modules/better-sqlite3/build" ]; then
 fi
 
 cd "$root/polyglots"
+# The web interface's page is built into the package and is in no source file,
+# so nothing else notices when the build or the package leaves it out.
+for file in index.html app.js app.css; do
+  if [ ! -s "dist/web/$file" ]; then
+    echo "The installed package has no dist/web/$file, so the web interface cannot open." >&2
+    exit 1
+  fi
+done
 node -e 'const Database = require("better-sqlite3"); console.log("sqlite " + new Database(":memory:").prepare("select sqlite_version() as v").get().v)'
 cd /
 POLYGLOTS_HOME="$(mktemp -d)" polyglots --version

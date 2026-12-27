@@ -1,4 +1,4 @@
-import type { TranslateSummary } from './translate.js'
+import type { TranslateSummary } from '../progress/events.js'
 
 /**
  * Every fuzzy entry a run wrote, from the engine and from the memory: what the

@@ -1,4 +1,4 @@
-import type { TranslateEvent } from '../commands/translate.js'
+import type { BatchPhase, TranslateEvent } from '../progress/events.js'
 import type { ReviewEvent } from '../types.js'
 import { UNICODE_GLYPHS, type GlyphSet } from '../ui/glyphs.js'
 import { plainPainter, type Painter } from '../ui/paint.js'
@@ -10,7 +10,7 @@ import { estimateRemainingMs, formatDuration, formatFinishTime } from '../progre
 // bundled with them, and painting a terminal line needs Node.
 export { estimateRemainingMs, formatDuration, formatFinishTime }
 
-export type BatchPhase = 'drafting' | 'reviewing'
+export type { BatchPhase }
 
 export interface ProgressState {
   file: string
