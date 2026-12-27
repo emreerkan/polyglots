@@ -10,7 +10,7 @@ import { post, send, type Reply } from './helpers.js'
 
 export interface FakeJobs extends JobManager {
   // What start was given, in order.
-  started: Array<{ kind: string; args: string[]; title: string }>
+  started: Array<{ kind: string; args: string[]; title: string; cwd?: string }>
   controlled: Array<[string, string]>
   /** Puts a job there with these events. */
   put(info: Partial<JobInfo> & { id: string }, events?: Array<Record<string, unknown>>, paths?: string[]): void
@@ -33,6 +33,7 @@ export function fakeJobs(): FakeJobs {
     return job
   }
   const held = new Map<string, string[]>()
+  const written = new Map<string, string[]>()
   let closed = false
   const fake: FakeJobs = {
     started: [],
@@ -57,15 +58,16 @@ export function fakeJobs(): FakeJobs {
       Object.assign(info, patch)
       for (const listener of onChange) listener({ ...info })
     },
-    start(kind, args, title, files = []) {
+    start(kind, args, title, { files = [], writes = [], cwd } = {}) {
       if (closed) throw new JobsClosedError()
-      fake.started.push({ kind, args, title })
+      fake.started.push({ kind, args, title, ...(cwd === undefined ? {} : { cwd }) })
       const id = `job${fake.started.length}`
       fake.put({ id, kind, title }, [], files)
+      written.set(id, writes)
       fake.change(id, {})
       return { ...of(id).info }
     },
-    holderOf: (file) => fake.list().find((job) => job.endedAt === undefined && held.get(job.id)?.includes(file)),
+    holderOf: (file) => fake.list().find((job) => job.endedAt === undefined && [...(held.get(job.id) ?? []), ...(written.get(job.id) ?? [])].includes(file)),
     pathsOf: (id) => held.get(id) ?? [],
     list: () => [...jobs.values()].map(({ info }) => ({ ...info })).sort((a, b) => b.startedAt - a.startedAt),
     events(id, after = -1, limit) {

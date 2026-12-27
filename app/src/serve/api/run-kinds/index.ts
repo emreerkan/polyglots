@@ -13,6 +13,10 @@ export interface RunPlan {
   // The files the run works on, by the paths that are in args. No other run
   // gets one of them until this one has ended.
   files: string[]
+  // The files it will write beside them, by their paths. No other run reads or
+  // writes one of them meanwhile. Empty for one that writes into its own files,
+  // or that learns only on the way what it writes, as a fetch does.
+  writes: string[]
   // What the page calls the run.
   title: string
 }

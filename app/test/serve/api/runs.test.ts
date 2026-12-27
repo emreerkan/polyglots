@@ -57,7 +57,7 @@ describe('POST /api/runs', () => {
   it('gives the command line nothing that the page wrote', async () => {
     const fileId = await idOf('--debug.po')
     await api.post('/api/runs', { kind: 'review', fileId, args: ['--debug'], title: 'x', outDir: '/tmp', '--': 1 })
-    expect(jobs.started).toEqual([{ kind: 'review', args: [join(folder, '--debug.po')], title: '--debug.po' }])
+    expect(jobs.started).toEqual([{ kind: 'review', args: [join(folder, '--debug.po')], title: '--debug.po', cwd: folder }])
     for (const body of [{ noAi: '--debug' }, { fresh: 1 }, { noAi: ['--debug'] }]) {
       expect((await api.post('/api/runs', { kind: 'review', fileId, ...body })).status).toBe(400)
     }
@@ -133,6 +133,22 @@ describe('POST /api/runs, when it cannot start', () => {
     jobs.change('job1', { state: 'done', endedAt: 1 })
     expect((await start(a)).status).toBe(200)
     expect(jobs.started).toHaveLength(3)
+  })
+
+  // Each would write over what the other reads or writes.
+  it('answers 409 for a file that a run writes, and for a run that would write one', async () => {
+    const [a, result, rules] = [await idOf('a.po'), await idOf('a-repaired.po'), await idOf('a-problems.po')]
+    const start = async (fileId: string) => {
+      const { status, value } = await api.post('/api/runs', { kind: 'review', fileId })
+      return [status, value.message]
+    }
+    expect((await start(a))[0]).toBe(200)
+    expect(await start(result)).toEqual([409, expect.stringContaining('a-repaired.po')])
+    expect((await start(rules))[0]).toBe(409)
+    jobs.change('job1', { state: 'done', endedAt: 1 })
+    expect((await start(result))[0]).toBe(200)
+    expect(await start(a)).toEqual([409, expect.stringContaining('a-repaired.po')])
+    expect(jobs.started).toHaveLength(2)
   })
 
   it.each(['a[1].po', 'a{b}.po', 'a*.po', 'a?.po'])('refuses the file %s, whose name is a pattern to the command line (N-33)', async (name) => {
@@ -310,6 +326,16 @@ describe('GET /api/runs/:id/reply', () => {
     expect((await api.get('/api/runs/a/reply?template=&requester=')).value).toEqual(value)
   })
 
+  // A fetch of one project is a batch of one, and each of its events names it.
+  it('is there for a batch of one file', async () => {
+    done('a')
+    const item = { input: 'astra', file: join(folder, 'wp-themes-astra-tr.po') }
+    jobs.put({ id: 'one', kind: 'fetch', state: 'done', endedAt: 2 }, [
+      { type: 'item-start', item }, { type: 'run', id: 1, item }, { type: 'done', summary: summary(), item }, { type: 'item-end', item, outcome: { state: 'done' } }, { type: 'exit', code: 0 },
+    ])
+    expect((await api.get('/api/runs/one/reply')).value).toEqual((await api.get('/api/runs/a/reply')).value)
+  })
+
   // N-31: the forum takes HTML, so this is its source, for the page to show as text.
   it('gives the HTML of the reply as it is, not escaped (N-31)', async () => {
     done('a')
@@ -353,11 +379,17 @@ describe('GET /api/runs/:id/reply', () => {
     expect(await message('lost')).toContain('without a result')
     jobs.put({ id: 't', kind: 'translate' }, [{ type: 'done', summary: summaryOf('a.po') }])
     expect(await message('t')).toContain('Only a review')
-    const item = { index: 0, input: 'a.po' }
-    jobs.put({ id: 'two' }, [{ type: 'done', summary: summary(), item }, { type: 'done', summary: summary(), item }])
+    const item = { input: 'a.po', file: '/a.po' }
+    const second = { input: 'b.po', file: '/b.po' }
+    const ended = { state: 'stopped', endedAt: 2 } as const
+    jobs.put({ id: 'two', ...ended }, [{ type: 'done', summary: summary(), item }, { type: 'done', summary: summary(), item: second }])
     expect(await message('two')).toContain('several files')
     // Stopped before the second had a result.
-    jobs.put({ id: 'half' }, [{ type: 'done', summary: summary(), item }])
+    const half = [{ type: 'done', summary: summary(), item }, { type: 'item-end', item, outcome: { state: 'done' } }, { type: 'item-end', item: second, outcome: { state: 'stopped' } }]
+    jobs.put({ id: 'half', ...ended }, half)
     expect(await message('half')).toContain('several files')
+    // The next file of a batch is named only when it starts.
+    jobs.put({ id: 'first' }, half.slice(0, 2))
+    expect(await message('first')).toContain('no result yet')
   })
 })

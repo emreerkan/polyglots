@@ -100,6 +100,9 @@ export interface FileInfo {
   name: string
   size: number
   modifiedAt: number
+  // Its name is one that a review gives to what it writes. Not a file to offer
+  // for a review: that would review the review.
+  isReviewOutput?: true
 }
 
 /** POST /api/files/:id/reveal. Not opened: no desktop to open the folder on. */
@@ -194,6 +197,10 @@ export interface ControlRequest {
 }
 
 /**
+ * A 409 for a run over several files, which has a reply for each requester,
+ * and while there is no result yet. A fetch of one project has one like a
+ * review.
+ *
  * GET /api/runs/:id/reply?template=<name>&requester=<wp.org name>
  *
  * message and reply are the source of a post in the WordPress.org forum: HTML

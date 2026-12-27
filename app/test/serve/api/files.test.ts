@@ -182,6 +182,15 @@ describe('the list', () => {
     expect((await list()).map(({ id }) => id)).toEqual(files.map(({ id }) => id))
   })
 
+  // Else the page offers a review of what a review wrote.
+  it('marks what a review wrote', async () => {
+    mkdirSync(folder)
+    for (const name of ['a.po', 'a-repaired.po', 'a-problems.po', 'A-Repaired.PO', 'repaired.po', 'my-problems-tr.po']) writeFileSync(join(folder, `${name === 'A-Repaired.PO' ? 'b' : ''}${name}`), '')
+    const marks = Object.fromEntries((await list()).map((file) => [file.name, file.isReviewOutput]))
+    expect(marks).toEqual({ 'a.po': undefined, 'a-repaired.po': true, 'a-problems.po': true, 'bA-Repaired.PO': true, 'repaired.po': undefined, 'my-problems-tr.po': undefined })
+    expect(Object.keys((await list()).find(({ name }) => name === 'a.po')!)).not.toContain('isReviewOutput')
+  })
+
   it.skipIf(!posix)('leaves out a link that leads out of the folder, and has one that stays inside', async () => {
     mkdirSync(folder)
     writeFileSync(join(root, 'secret.po'), 'secret')

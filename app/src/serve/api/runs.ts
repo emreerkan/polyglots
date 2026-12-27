@@ -56,7 +56,7 @@ function start({ body, services }: RequestContext): JobInfo {
   const kind = fields.kind
   // By the registry's own keys: `constructor` is a name every object has.
   if (typeof kind !== 'string' || !Object.hasOwn(runKinds, kind)) throw new ApiError(400, 'There is no such kind of run.')
-  const { args, files, title } = runKinds[kind as keyof typeof runKinds](fields, services)
+  const { args, files, writes, title } = runKinds[kind as keyof typeof runKinds](fields, services)
   for (const file of files) {
     // An upload cannot have such a name, but a file somebody put in the folder
     // can. The command line takes a file that is there by its name, and one
@@ -64,11 +64,13 @@ function start({ body, services }: RequestContext): JobInfo {
     if (GLOB_MAGIC.test(basename(file))) {
       throw new ApiError(400, `The name of ${basename(file)} has one of * ? [ ] { } in it. Rename the file and choose it again.`)
     }
-    // Both would write the same result file.
+  }
+  // Both would write the same file, or one read what the other is writing.
+  for (const file of [...files, ...writes]) {
     if (services.jobs.holderOf(file)) throw new ApiError(409, `A run already works on ${basename(file)}. Wait for it to end, or stop it.`)
   }
   try {
-    return told(services.jobs.start(kind as keyof typeof runKinds, args, title, files), services)
+    return told(services.jobs.start(kind as keyof typeof runKinds, args, title, { files, writes, cwd: services.workingFolder() }), services)
   } catch (err) {
     if (err instanceof JobsClosedError) throw new ApiError(503, 'polyglots is stopping, so no run can start. Open it again first.')
     throw err
@@ -88,20 +90,23 @@ function elsewhere(jobs: JobInfo[]): ElsewhereRun[] {
     .map((run) => ({ elsewhere: true, runId: run.id, kind: run.command, title: basename(run.file), startedAt: run.startedAt }))
 }
 
-/** The summaries a run ended with, one for each file that it finished, and whether it was given several. */
-async function resultsOf(jobs: JobManager, id: string): Promise<{ summaries: Array<Record<string, unknown>>; several: boolean }> {
+/**
+ * The summaries a run has so far, one for each file that it finished, and how
+ * many files its events name. A run over one file names none, but a fetch is
+ * always a batch, and one of a single project names one.
+ */
+async function resultsOf(jobs: JobManager, id: string): Promise<{ summaries: Array<Record<string, unknown>>; items: number }> {
   const summaries: Array<Record<string, unknown>> = []
-  let several = false
+  const items = new Set<unknown>()
   let after = -1
   for (;;) {
     const page = jobs.events(id, after, EVENTS_PAGE)
     for (const { seq, event } of page) {
       after = seq
       if (event.type === 'done') summaries.push(fieldsOf(event.summary))
-      // Only a run over several files says which one an event is about.
-      if ('item' in event) several = true
+      if ('item' in event) items.add(fieldsOf(event.item).file)
     }
-    if (page.length < EVENTS_PAGE) return { summaries, several: several || summaries.length > 1 }
+    if (page.length < EVENTS_PAGE) return { summaries, items: items.size }
     await nextTurn()
   }
 }
@@ -129,10 +134,12 @@ async function filesOf({ params, services }: RequestContext): Promise<FileInfo[]
 /** The reply to the requester, from the same functions as the terminal app's and the command line's. */
 async function replyOf({ params, query, services }: RequestContext): Promise<ReplyAnswer> {
   const job = jobOf(services.jobs, params.id)
-  const { summaries, several } = await resultsOf(services.jobs, job.id)
-  if (several) throw new ApiError(409, 'This run is over several files. Their replies are not in the web interface yet.')
+  const { summaries, items } = await resultsOf(services.jobs, job.id)
+  if (items > 1 || summaries.length > 1) throw new ApiError(409, 'This run is over several files. Their replies are not in the web interface yet.')
   const [found] = summaries
-  if (found === undefined) {
+  // The files of a batch are named as they start, so until it ends another can
+  // follow, and the reply for the first would be taken for the one of the run.
+  if (found === undefined || (items > 0 && job.endedAt === undefined)) {
     throw new ApiError(409, job.endedAt === undefined ? 'The run has no result yet.' : 'The run ended without a result, so there is no reply.')
   }
   if (!('reviewed' in found)) throw new ApiError(409, 'Only a review has a reply.')

@@ -25,17 +25,26 @@ import type { ControlRequest, JobEvent, JobInfo, JobKind, JobState } from './api
 
 export type { JobEvent, JobInfo, JobKind, JobState }
 
+export interface StartOptions {
+  /** The real paths of the files the job works on. */
+  files?: string[]
+  /** Those of the files it will write beside them, as far as they are known. */
+  writes?: string[]
+  /** The folder it runs in, which is where a fetch saves when the settings name none. Default: the server's own, which is any. */
+  cwd?: string
+}
+
 export interface JobManager {
   /**
    * Starts polyglots with these arguments. They are built from checked values
    * and never taken from the page: a flag among them would be obeyed. Throws
    * when the program cannot be started, and a JobsClosedError when the server
-   * is stopping. files are the real paths the job works on, for holderOf.
+   * is stopping.
    */
-  start(kind: JobKind, args: string[], title: string, files?: string[]): JobInfo
-  /** The job that works on this file and has not ended. */
+  start(kind: JobKind, args: string[], title: string, opts?: StartOptions): JobInfo
+  /** The job that works on this file or will write it, and has not ended. */
   holderOf(file: string): JobInfo | undefined
-  /** The files that start was given, by their paths. Never for the page, which knows files by their ids: JobInfo.files is made of these in api/runs.ts. */
+  /** The files that start was given to work on, by their paths. Never for the page, which knows files by their ids: JobInfo.files is made of these in api/runs.ts. */
   pathsOf(id: string): string[]
   /** Every job, the newest first. */
   list(): JobInfo[]
@@ -130,6 +139,7 @@ type EndState = 'done' | 'stopped' | 'failed' | 'lost'
 interface SavedJob extends Omit<JobInfo, 'state' | 'files'> {
   ended?: EndState
   files?: string[]
+  writes?: string[]
   // Set before this manager ends the process itself. Without it the job would
   // look like one that crashed.
   forced?: true
@@ -527,13 +537,13 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
   follow()
 
   return {
-    start(kind, args, title, files = []) {
+    start(kind, args, title, { files = [], writes = [], cwd } = {}) {
       if (!startsJobs) throw new JobsClosedError()
       const id = randomBytes(8).toString('hex')
       const folder = folderOf(id)
       // The events hold the person's translations, so only they may read them.
       mkdirSync(folder, { recursive: true, mode: 0o700 })
-      const job = newJob({ id, kind, title, startedAt: Date.now(), pid: 0, runIds: [], files })
+      const job = newJob({ id, kind, title, startedAt: Date.now(), pid: 0, runIds: [], files, writes })
       try {
         // Before the process: a disk that is full is found out while nothing
         // is paid for, and a server that dies right after the start leaves a
@@ -544,7 +554,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
           // The `=file` form only. The value of --json-events is optional, so
           // a bare one could take an argument for its file or be taken for one.
           [...launch.args, kind, ...args, `--json-events=${join(folder, EVENTS_FILE)}`, `--control-file=${join(folder, CONTROL_FILE)}`],
-          { detached: true, stdio: 'ignore', windowsHide: true },
+          { detached: true, stdio: 'ignore', windowsHide: true, ...(cwd === undefined ? {} : { cwd }) },
         )
         // It is told a moment later why there is no pid, and unheard it would
         // end the server.
@@ -564,7 +574,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     },
 
     holderOf(file) {
-      const holder = going().find((job) => job.saved.files?.includes(file))
+      const holder = going().find(({ saved }) => saved.files?.includes(file) || saved.writes?.includes(file))
       return holder && infoOf(holder)
     },
 

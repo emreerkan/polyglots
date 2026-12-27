@@ -1,4 +1,4 @@
-import { appendFileSync, copyFileSync, mkdirSync, openSync, closeSync, readdirSync, renameSync, statSync, writeSync } from 'node:fs'
+import { appendFileSync, copyFileSync, mkdirSync, openSync, closeSync, readdirSync, realpathSync, renameSync, statSync, writeSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { dbFile } from '../../src/paths.js'
@@ -40,6 +40,15 @@ describe('a job', () => {
   it.skipIf(process.platform === 'win32')('has a folder that only this person can open, in one that is so too', () => {
     const { id } = says(manager(), { type: 'exit', code: 0 })
     for (const folder of [dir, join(dir, id)]) expect(statSync(folder).mode & 0o777).toBe(0o700)
+  })
+
+  // A fetch saves where it runs, and a server runs wherever it was started.
+  it('runs in the folder it is given', async () => {
+    const jobs = manager()
+    mkdirSync(dir)
+    const { id } = jobs.start('fetch', ['where'], 'koji', { cwd: dir })
+    await seen(jobs, id, 'where')
+    expect(jobs.events(id).at(-1)!.event.cwd).toBe(realpathSync(dir))
   })
 
   it('gives the events after a number, and all of them without one', async () => {
@@ -323,18 +332,20 @@ describe('the events file', () => {
 describe('the files a job has', () => {
   it('are its own until it ends, also for the next server', async () => {
     const first = manager()
-    const { id } = first.start('review', ['idle'], 'a.po', ['/x/a.po', '/x/b.po'])
+    const { id } = first.start('review', ['idle'], 'a.po', { files: ['/x/a.po', '/x/b.po'], writes: ['/x/a-repaired.po'] })
     expect(first.holderOf('/x/b.po')?.id).toBe(id)
     expect(first.holderOf('/x/c.po')).toBeUndefined()
     await seen(first, id, 'ready')
     first.close()
     const second = manager({ stopGraceMs: 50 })
     expect(second.holderOf('/x/a.po')).toMatchObject({ id, state: 'running' })
+    expect(second.holderOf('/x/a-repaired.po')?.id).toBe(id)
     second.control(id, 'stop')
     expect(second.holderOf('/x/a.po')).toMatchObject({ state: 'stopping' })
     await state(second, id, 'stopped')
     expect(second.holderOf('/x/a.po')).toBeUndefined()
-    // What it worked on stays known, to do it once more.
+    expect(second.holderOf('/x/a-repaired.po')).toBeUndefined()
+    // What it worked on stays known, to do it once more. Not what it wrote.
     expect(second.pathsOf(id)).toEqual(['/x/a.po', '/x/b.po'])
     expect(second.pathsOf('nope')).toEqual([])
   })
@@ -360,7 +371,8 @@ describe('the real command', () => {
     copyFileSync(resolve('test/fixtures/po/sample.po'), file)
     const jobs = createJobManager({ dir, onError: (err) => errors.push(err) })
     managers.push(jobs)
-    const { id } = jobs.start(kind, [file, ...flags, '--locale=tr'], 'sample.po')
+    // As the API starts it: from a folder that is not this one.
+    const { id } = jobs.start(kind, [file, ...flags, '--locale=tr'], 'sample.po', { cwd: dir })
     await until(() => expect(infoOf(jobs, id).endedAt).toBeDefined())
     expect(jobs.events(id).filter((e) => e.event.type === 'error')).toEqual([])
     expect(infoOf(jobs, id)).toMatchObject({ state: 'done', runIds: [expect.any(Number)] })

@@ -48,6 +48,8 @@ async function batches(count: number, ms: number): Promise<void> {
 if (behaviour === 'batches') {
   events.write({ type: 'run', id: 7, file: 'a.po' })
   await batches(Number(rest[0]), Number(rest[1]))
+} else if (behaviour === 'where') {
+  events.write({ type: 'where', cwd: process.cwd() })
 } else if (behaviour === 'says') {
   // The events given as JSON, then the end the process would really have.
   for (const event of JSON.parse(rest[0]!) as Array<{ type: string }>) events.write(event)

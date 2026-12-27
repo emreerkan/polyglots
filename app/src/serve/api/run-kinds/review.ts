@@ -1,4 +1,5 @@
 import { basename, extname } from 'node:path'
+import { outputPath } from '../../../commands/review.js'
 import { ApiError } from '../../router.js'
 import type { RunKind } from './index.js'
 
@@ -14,5 +15,12 @@ export const review: RunKind = (body, services) => {
   const fresh = choice(body, 'fresh')
   const file = services.files.pathOf(body.fileId)
   if (extname(file).toLowerCase() !== '.po') throw new ApiError(400, 'Only a .po file can be reviewed.')
-  return { args: [file, ...(noAi ? ['--no-ai'] : []), ...(fresh ? ['--fresh'] : [])], files: [file], title: basename(file) }
+  return {
+    args: [file, ...(noAi ? ['--no-ai'] : []), ...(fresh ? ['--fresh'] : [])],
+    files: [file],
+    // Both: which one it is depends on the settings too, and the run reads
+    // them by itself.
+    writes: [outputPath(file, {}), outputPath(file, { noAi: true })],
+    title: basename(file),
+  }
 }

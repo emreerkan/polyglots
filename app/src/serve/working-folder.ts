@@ -3,6 +3,7 @@ import { closeSync, lstatSync, mkdirSync, openSync, readdirSync, realpathSync, r
 import { basename, isAbsolute, join, parse, relative, sep } from 'node:path'
 import { GLOB_MAGIC } from '../cli/args.js'
 import { fetchOutDir } from '../commands/fetch.js'
+import { isReviewOutput } from '../commands/review.js'
 import { visibleDir } from '../paths.js'
 import type { PolyglotsConfig } from '../types.js'
 import type { FileInfo } from './api-types.js'
@@ -142,7 +143,13 @@ export function createServedFiles(folder: () => string): ServedFiles {
     return infoOf(id, path, stats)
   }
 
-  const infoOf = (id: string, path: string, stats: Stats): FileInfo => ({ id, name: basename(path), size: stats.size, modifiedAt: stats.mtimeMs })
+  const infoOf = (id: string, path: string, stats: Stats): FileInfo => ({
+    id,
+    name: basename(path),
+    size: stats.size,
+    modifiedAt: stats.mtimeMs,
+    ...(isReviewOutput(path) ? { isReviewOutput: true } : {}),
+  })
 
   return {
     issue: (path) => issueIn(realPath(folder()), path),
