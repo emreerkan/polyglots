@@ -133,6 +133,10 @@ export interface JobInfo {
   state: JobState
   startedAt: number
   endedAt?: number
+  // Why it failed, in the words of its last error. Only with the state failed,
+  // and not always then: a run can end without a word, and one that ended
+  // under an earlier version has none here. Its `error` events have them all.
+  reason?: string
   pid: number
   runIds: number[]
   // What it was started with, to start it with once more: an id can go into a

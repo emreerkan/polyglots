@@ -153,6 +153,22 @@ describe('how a job ended', () => {
     ).toBe('failed')
   })
 
+  // The page shows it in the list of runs, and only a failure has one.
+  it('is kept with the reason of a failure, which is the one before the agent refused', async () => {
+    const reasonOf = async (...events: Array<Record<string, unknown>>) => {
+      const jobs = manager()
+      const { id } = says(jobs, ...events)
+      await until(() => expect(infoOf(jobs, id).endedAt).toBeDefined())
+      jobs.close()
+      return infoOf(manager(), id).reason
+    }
+    const error = (message: unknown) => ({ type: 'error', message })
+    expect(await reasonOf(error('one'), error('two'), { type: 'exit', code: 1 })).toBe('two')
+    expect(await reasonOf(error('signed out'), { type: 'stopping', cause: 'refused' }, error('later'), { type: 'exit', code: 1 })).toBe('signed out')
+    expect(await reasonOf(error({ no: 'words' }), { type: 'exit', code: 1 })).toBeUndefined()
+    expect(await reasonOf(error('one file'), { type: 'stopping' }, { type: 'exit', code: 3 })).toBeUndefined()
+  })
+
   it('is stopped when the person had asked for that before the agent refused', async () => {
     expect(await ends([{ type: 'stopping' }, { type: 'item-end', item: {}, outcome: { state: 'stopped', reason: 'signed out' } }, { type: 'error', message: 'signed out' }, { type: 'exit', code: 1 }])).toBe('stopped')
   })

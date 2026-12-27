@@ -15,6 +15,8 @@ interface Kind {
   emit(id: string, event: { type: string }): void
   /** The run ends by itself, and well. */
   finish(id: string): Promise<void>
+  /** The run says these words as an error, and ends. */
+  fail(id: string, message: string): Promise<void>
 }
 
 const kinds: Array<[string, () => Kind]> = [
@@ -36,6 +38,12 @@ const kinds: Array<[string, () => Kind]> = [
           await until(() => expect(infoOf(jobs, id).state).toBe('done'))
           process.kill(infoOf(jobs, id).pid, 'SIGKILL')
         },
+        async fail(id, message) {
+          emit(id, { type: 'error', message })
+          emit(id, { type: 'exit', code: 1 })
+          await until(() => expect(infoOf(jobs, id).state).toBe('failed'))
+          process.kill(infoOf(jobs, id).pid, 'SIGKILL')
+        },
       }
     },
   ],
@@ -54,6 +62,11 @@ const kinds: Array<[string, () => Kind]> = [
         async finish(id) {
           jobs.emit(id, { type: 'exit', code: 0 })
           jobs.change(id, { state: 'done', endedAt: 1 })
+        },
+        async fail(id, message) {
+          jobs.emit(id, { type: 'error', message })
+          jobs.emit(id, { type: 'exit', code: 1 })
+          jobs.change(id, { state: 'failed', endedAt: 1, reason: message })
         },
       }
     },
@@ -107,6 +120,15 @@ describe.each(kinds)('a job manager: %s', (_, make) => {
     expect([infoOf(jobs, id).state, told]).toEqual(['done', []])
     expect(() => jobs.control('nope', 'stop')).toThrow('No such job')
     expect(() => jobs.events('nope')).toThrow('No such job')
+  })
+
+  it('lists a job that failed with the reason, and no other with one', async () => {
+    const { jobs, start, finish, fail } = make()
+    const [bad, good] = [await start(), await start()]
+    await fail(bad, 'Claude is not signed in.')
+    await finish(good)
+    expect(infoOf(jobs, bad).reason).toBe('Claude is not signed in.')
+    expect(infoOf(jobs, good)).not.toHaveProperty('reason')
   })
 
   it('gives the events after a number, up to a limit, and each new one to who listens', async () => {

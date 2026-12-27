@@ -162,6 +162,10 @@ interface Job {
   // only its summary says.
   hasRest: boolean
   errored: boolean
+  // What the last error said, for when the job ends as failed. Of a batch that
+  // stopped itself it is the one before that: why the agent refused, and not
+  // what became of the files after it.
+  complaint?: string
   // The agent that the run asks, as its `run` event names it.
   provider?: string
   // Set once the job was told to stop. The wait is counted in looks and not
@@ -246,8 +250,12 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
   }
 
   function infoOf(job: Job): JobInfo {
-    const { id, kind, title, startedAt, endedAt, pid, runIds } = job.saved
-    return { id, kind, title, state: stateOf(job), startedAt, ...(endedAt === undefined ? {} : { endedAt }), pid, runIds: [...runIds] }
+    const { id, kind, title, startedAt, endedAt, reason, pid, runIds } = job.saved
+    return {
+      id, kind, title, state: stateOf(job), startedAt, pid, runIds: [...runIds],
+      ...(endedAt === undefined ? {} : { endedAt }),
+      ...(reason === undefined ? {} : { reason }),
+    }
   }
 
   function tellChange(job: Job): void {
@@ -274,6 +282,9 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
   function finish(job: Job, ended: EndState, at: number, forGood = true): void {
     job.saved.ended = ended
     job.saved.endedAt = at
+    // Kept with the job: a list of runs shows it, and reading the events of
+    // each run that failed would take longer than all the rest of the list.
+    if (ended === 'failed' && job.complaint !== undefined) job.saved.reason = job.complaint
     if (forGood) trySave(job)
     job.log.release()
     tellChange(job)
@@ -302,6 +313,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
         return
       case 'error':
         job.errored = true
+        if (typeof event.message === 'string' && !job.refused) job.complaint = event.message
         return
       case 'done': {
         // Not the end: a run over several files has one for each.
