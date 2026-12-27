@@ -113,6 +113,7 @@ export function fakeServices(patch: Partial<Services> = {}): Services {
     changes: createChanges(),
     busy: createBusy(),
     workingFolder: folder,
+    setStartAtSignIn: async () => {},
     version: '9.9.9',
     ...patch,
   }

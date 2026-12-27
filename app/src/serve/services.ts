@@ -18,11 +18,18 @@ export type Services = TuiCommands & {
   busy: Busy
   /** The folder for uploads and results, made when it is not there. Throws when there can be none. */
   workingFolder(): string
+  /**
+   * Has the web interface start when the person signs in to the computer, or
+   * not. Called before the setting is saved, so one that throws leaves the
+   * switch as it was. It does nothing yet: the login item belongs to the
+   * installed-app workstream of #110, and this is where it goes.
+   */
+  setStartAtSignIn(isOn: boolean): Promise<void>
   version: string
 }
 
 export function defaultServices(own: Pick<Services, 'jobs' | 'sessions'>): Services {
   // Asked each time, since the settings can change while the server runs.
   const folder = (): string => workingFolder(defaultCommands.loadConfig())
-  return { ...defaultCommands, ...own, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, version: VERSION }
+  return { ...defaultCommands, ...own, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, setStartAtSignIn: async () => {}, version: VERSION }
 }

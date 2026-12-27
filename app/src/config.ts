@@ -148,6 +148,9 @@ const configSchema = z.object({
   // the locale's cached verdicts, a cost someone should choose to pay rather
   // than find on their bill.
   autoSyncGlossary: z.boolean().optional(),
+  // Optional and absent means off: a program that starts with the computer is
+  // for the person to ask for.
+  startAtSignIn: z.boolean().optional(),
 })
 
 // Exported for the problem report, which redacts these whatever their length.

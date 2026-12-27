@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { CONFIG_KEYS } from '../../src/cli/config-values.js'
 import { configDir, configFile, secretsFile } from '../../src/paths.js'
 import {
   CODEX_EFFORTS,
@@ -440,5 +441,19 @@ describe('codex settings', () => {
     expect(saveConfig({ codex: { model: 'gpt-5.5', effort: 'low' } }).codex).toEqual({ model: 'gpt-5.5', effort: 'low' })
     expect(() => saveConfig({ codex: { effort: 'fast' as never } })).toThrow(/codex\.effort/)
     expect(() => saveConfig({ codex: { model: '  ' } })).toThrow(/codex\.model/)
+  })
+})
+
+describe('startAtSignIn', () => {
+  it('is absent until it is set, and is only yes or no', () => {
+    expect(loadConfig().startAtSignIn).toBeUndefined()
+    expect(saveConfig({ startAtSignIn: true }).startAtSignIn).toBe(true)
+    expect(loadConfig().startAtSignIn).toBe(true)
+    expect(() => saveConfig({ startAtSignIn: 'yes' as unknown as boolean })).toThrow(/startAtSignIn/)
+  })
+
+  // The switch also writes the login item, which the command would leave undone.
+  it('is no key of the command', () => {
+    expect(CONFIG_KEYS).not.toContain('startAtSignIn')
   })
 })
