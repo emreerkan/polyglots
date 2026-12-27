@@ -61,7 +61,9 @@ export interface SignInAnswer {
  *
  * When server is not the one that the request was made with, the server was
  * started again, and somebody else may have been on the port meanwhile and
- * know the id. The window must drop it, and the number with it.
+ * know the id. The window must drop it, and the number with it. An equal
+ * server proves nothing: whoever has asked that server knows its name, and
+ * can answer under it.
  */
 export type ClaimAnswer = { token: string } | { pending: true; server: string }
 

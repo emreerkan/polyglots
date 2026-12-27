@@ -32,7 +32,9 @@ import { ApiError, type Route } from './router.js'
 // them, with the number that the window still shows. So each start has a name,
 // and a window that hears another one drops its id and its number.
 //
-// That stops a listener who hangs up or falls silent, and no more. One who
+// That stops a listener who hangs up. One who falls silent is stopped by the
+// page, which waits two seconds for the answer to a claim and then takes the
+// number away (CLAIM_WAIT_MS in web/lib/session.ts). It stops no more. One who
 // keeps the connection that a browser had made to them stays between that
 // window and the real server: they repeat the old name, register the id
 // themselves, and get the token when the person allows the number. It takes

@@ -272,8 +272,10 @@ describe('a window that waits', () => {
   })
 
   // Somebody else can listen on the port while no server runs, and learns the
-  // id from the question. Its number must not be shown any more by the time
-  // they ask the next server with it.
+  // id from the question. Once they hang up and the next server answers under
+  // its own name, the number must not be shown any more. It does not stop one
+  // who keeps the connection and repeats the old name: see the header of
+  // src/serve/session.ts.
   it.each([
     ['another server', () => json({ pending: true, server: 'S2' }, 202)],
     ['one that does not say who it is', () => json({ pending: true }, 202)],
@@ -295,8 +297,8 @@ describe('a window that waits', () => {
     expect(session.state()).toMatchObject({ ended: 'expired' })
   })
 
-  // Or the window would show its number for as long as they like, over the
-  // start of the next server.
+  // Or by silence alone they could keep the number on the screen, over the
+  // start of the next server. One who answers under the old name still can.
   it('does not wait for one that takes the question and says nothing', async () => {
     await session.start()
     claim = () => new Promise(() => {})

@@ -81,7 +81,10 @@ async function exchange(code: string): Promise<string | undefined> {
   }
 }
 
-/** What only this window knows, and claims its token with. */
+/**
+ * What this window claims its token with. Nobody can guess it, but whoever
+ * answers on the port is asked with it, and so learns it.
+ */
 function newRequestId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32))
   return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace('=', '')

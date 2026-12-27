@@ -83,7 +83,8 @@ const secret = Buffer.alloc(32, 7)
 const otherSecret = Buffer.alloc(32, 8)
 const hmac = (key: Buffer, text: string) => createHmac('sha256', key).update(text).digest('base64url')
 const clientProof = (key: Buffer, nonce: string) => `${nonce}.${hmac(key, `polyglots-serve-client-v1:${nonce}`)}`
-// What a window makes for itself: 32 random bytes, and nobody else has them.
+// What a window makes for itself: 32 random bytes, which nobody can guess. Whoever
+// answers on the port is told them.
 const newId = () => randomBytes(32).toString('base64url')
 const tokenOf = (sessions: Sessions) => sessions.redeem(sessions.issueCode())!
 
