@@ -97,35 +97,106 @@ next release.
 **The page.** `web/` is built by esbuild into `dist/web/` during `npm run build`
 and never committed, unlike the two bundles above: seven branches would conflict
 in one minified line. `npm run web` watches, but a server keeps the files it
-started with, so start it again to see a change. Page tests live in `test/web/`
-and begin with `// @vitest-environment happy-dom`. The page has a TypeScript
-program of its own that must stay free of Node's types, or `process` typechecks
-in a screen and is undefined in the browser. One `import type` from the wrong
-module brings them all in; `test/scripts/web-typecheck.test.ts` holds the list
-of what the page may import.
+started with, so start it again to see a change. The build also writes
+`dist/web/THIRD-PARTY-NOTICES.txt`, with the licence of every package in the
+bundle, and fails at one that ships none.
+
+Page tests live in `test/web/` and begin with
+`// @vitest-environment happy-dom`. The page has a TypeScript program of its own
+that must stay free of Node's types, or `process` typechecks in a screen and is
+undefined in the browser. One `import type` from the wrong module brings them
+all in; `test/scripts/web-typecheck.test.ts` holds the list of what the page may
+import. Tests that need the browser and Node at once are in
+`test/page-and-server/`, with a program of their own (`tsconfig.joined.json`).
 
 **A screen** follows `web/ui/README.md`; read it before the first line. In
 short: components from `web/ui/` only, never styled from outside, words in the
 screen's own `strings.ts`, and what every run needs from `web/runs/`. The Review
 screen is the example to copy.
 
-**What a workstream owns**: the screen folders in `web/screens/` and the modules
-in `src/serve/api/` (`run-kinds/` included) whose header comment names it, the
-tests of these, and the files it adds. The headers decide, not the file names:
-`api/projects.ts` is Fetch and Translate's, `api/locales.ts` is Setup's. Those
-files are registered already. The installed app and the documents have none of
-them: what they own in here is what they add.
+**A document in a frame.** What exists as a page of its own already, the
+statistics and the glossary editor, is shown by `<Embedded>`. The document goes
+into `web/embed/<name>/` (`index.html` and `main.ts`), and the build finds it
+there. Its data goes into routes in `src/serve/api/<name>.ts`, under the session
+like every other. The server answers `/embed/<name>/` by itself, so neither needs
+a change in `server.ts`, `router.ts` or the policy.
+
+**What a workstream owns**: every file with a line `// Owner: <workstream>.` that
+names it, in `web/screens/` and in `src/serve/api/` (`run-kinds/` included), the
+rest of such a screen's folder, and the tests of these. The line decides, not
+the file name: `api/projects.ts` is Fetch and Translate's, `api/locales.ts` is
+Setup's. It stays when the file is filled, for as long as #110 is open, and
+`test/scripts/web-owners.test.ts` holds it. These files are registered already.
+The documents workstream has none here.
+
+The files a workstream adds beside those it owns are its own too: a second
+component of its screen, a helper of its route, a document in `web/embed/`. Two
+kinds are not: a new component goes into `web/ui/` and a new reducer into
+`src/progress/`, and both are shared from the moment they exist.
 
 Everything else in `web/`, `src/serve/` and `src/progress/` is shared, whether
-it looks like yours or not, because every other branch builds on it. The
-security of the whole server is in `fences.ts` and `session.ts`. When you need a
-change in a shared file, make it in a commit of its own that says the reason,
-and name it in your report, so the order of the merges can account for it. Two
-such changes are expected: every workstream with a route adds its types to
-`api-types.ts`, in a section of its own, so a conflict there is no more than two
-sections to keep; and a new reducer in `src/progress/`, which Fetch needs, also
-goes into the list in `test/scripts/web-typecheck.test.ts` before the page can
-import it.
+it looks like yours or not, because every other branch builds on it. When you
+need a change in a shared file, make it in a commit of its own that says the
+reason, and name it in your report, so the order of the merges can account for
+it. These are expected:
+
+- `src/serve/api-types.ts`: every workstream with a route adds its types in a
+  section of its own, so a conflict there is no more than two sections to keep.
+- `src/progress/`: a new reducer, which Fetch needs, also goes into the list in
+  `test/scripts/web-typecheck.test.ts` before the page can import it.
+- `test/serve/api/runs.test.ts`: it holds the 501 for translate and for fetch.
+  Whoever fills one replaces its part.
+- `test/serve/api/system.test.ts`: the closed list of routes that answer without
+  the session. A new line there is a decision for the maintainer.
+- `web/app/notices.ts`: a line for each notice of the whole page. The installed
+  app has the ones about a new version ("the update takes effect when the runs
+  end") and about polyglots stopping, and Home has what is new.
+- `test/web/fake-runs.ts` and `test/page-and-server/fake.test.ts`: when the
+  server's answers about files or runs change, both do.
+- `test/scripts/web-source.test.ts` and `web-typecheck.test.ts`, for Statistics
+  and Glossary alone: their documents take their code from `src/stats/page/` and
+  `src/glossary/editor/page/`, which the page may not import today and which
+  make HTML out of strings. Allow it for those two folders of `web/embed/` by
+  name, and check that every text in it is escaped. The rules for the screens
+  stay as they are.
+
+**The security of the server** is in `fences.ts`, `session.ts`, `sign-in.ts`, the
+order of the checks and the policy in `server.ts`, `open` and `local` in
+`router.ts`, and `working-folder.ts`. Loosen nothing there for a screen. A
+workstream that thinks it must stops, and says so in its report.
+
+**The installed app** owns no file here to start from. It is expected to change
+these shared ones: `src/serve/server.ts` (the idle stop, and nothing of the
+above), `src/commands/serve.ts` (the handover to a newer version) and its flags
+in `src/cli.ts`, `scripts/web-build.mjs`, `src/serve/assets.ts` and
+`web/index.html` for the manifest, the icons and the service worker,
+`web/main.tsx` to register that one, and `website/public/install.sh`,
+`install.ps1` and the two `.github/installer-check.*` for the shortcut.
+
+**Two things have two halves.** "Start polyglots when I sign in": the switch is
+Settings', the login item that it writes is the installed app's. Notifications:
+the button that asks for the permission stands on the screen of a run, in
+`web/runs/`, and it and the notification itself are Home's.
+
+**What a route of yours owes the rest.**
+
+- After it has changed a setting or a part of the setup, it calls
+  `services.changes.tell('settings')` or `('setup')`. Without it the sidebar and
+  every other window go on showing what was.
+- Long work in the server itself, which is no run, goes inside
+  `services.busy.while(() => work)`: the memory import, the setup of an agent, a
+  sync of the glossary. While there is any, the server neither stops for being
+  idle nor makes way for a newer version. A run needs none of it, as it has a
+  process of its own.
+- A kind of run gives `writes` in its `RunPlan` for the files it writes beside
+  those it reads, so that no other run gets one of them.
+
+**Before you report**, run your own tests, and `test/serve/api`, `test/web/app`,
+`test/scripts` and the typecheck: they hold what the workstreams share. Two more
+are there for you. `test/serve/full-server.ts` says how to test a whole run
+against the real command line, which Translate and Fetch each want once.
+`test/serve/job-contract.test.ts` holds the fake job manager to the real one:
+extend it with every change to `JobManager`.
 
 **Rules that each cost a review round.**
 
