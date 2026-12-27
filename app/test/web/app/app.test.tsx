@@ -8,6 +8,7 @@ import { applyStoredTheme, THEME_KEY } from '../../../web/lib/theme.js'
 import { json, openStream, otherTabStores, serve, type Asked } from '../helpers.js'
 
 let asked: Asked[]
+let claim: () => Response
 let info: () => Response | Promise<Response>
 
 const INFO = {
@@ -20,10 +21,11 @@ beforeEach(() => {
   localStorage.setItem(TOKEN_KEY, 'T1')
   history.replaceState(null, '', '/')
   info = () => json(INFO)
+  claim = () => json({ pending: true, server: 'S1' }, 202)
   asked = serve(({ path, signal }) => {
     if (path.startsWith('/api/events')) return openStream(signal).response
-    if (path === '/api/session/request') return json({ opened: true, number: '482913' })
-    if (path === '/api/session/claim') return json({ pending: true }, 202)
+    if (path === '/api/session/request') return json({ opened: true, number: '482913', server: 'S1' })
+    if (path === '/api/session/claim') return claim()
     if (path === '/api/session/requests') return json({ requests: [] })
     return info()
   })
@@ -198,11 +200,30 @@ describe('a page that is not signed in', () => {
 
   it('says at once what to do when no tab comes', async () => {
     localStorage.removeItem(TOKEN_KEY)
-    serve(({ path }) => (path === '/api/session/claim' ? json({ pending: true }, 202) : json({ opened: false, number: '482913' })))
+    serve(({ path }) => (path === '/api/session/claim' ? json({ pending: true, server: 'S1' }, 202) : json({ opened: false, number: '482913', server: 'S1' })))
     await open()
     // A page that is open already can still let it in.
     expect(screen.getByRole('main').textContent).toContain('482 913')
     expect(screen.getByRole('main').textContent).toContain('open polyglots from its shortcut')
+  })
+
+  it.each([
+    ['was not allowed', 403, 1100],
+    ['ran out', 404, 9000],
+  ])('says that the sign-in %s, and tries again when it is told to', async (words, status, after) => {
+    vi.useFakeTimers()
+    localStorage.removeItem(TOKEN_KEY)
+    claim = () => json({ message: 'no' }, status)
+    await open()
+    await act(() => vi.advanceTimersByTimeAsync(after))
+    const text = screen.getByRole('main').textContent!
+    expect(text).toContain(words)
+    expect(text).toContain('polyglots serve --open')
+    expect(text).not.toContain('A tab opens')
+    claim = () => json({ pending: true, server: 'S1' }, 202)
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    expect(screen.getByRole('main').textContent).toBe('Signing in…482 913A tab opens in your browser. If it asks, check that it shows this number, and choose Allow.')
   })
 
   it('has no number to look for when there is none', async () => {

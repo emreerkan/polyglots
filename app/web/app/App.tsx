@@ -165,7 +165,7 @@ function Shell() {
 function Window() {
   const state = useSyncExternalStore(session.subscribe, session.state)
   // The address stays while the window waits, so it goes on where it was.
-  if (state.status !== 'signed-in') return <SigningIn isTabOpening={state.opening} number={state.number} />
+  if (state.status !== 'signed-in') return <SigningIn isTabOpening={state.opening} number={state.number} ended={state.ended} />
   return (
     <ToastProvider>
       <Router>

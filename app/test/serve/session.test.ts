@@ -467,7 +467,7 @@ describe('the session, on the wire', () => {
       const urls: string[] = []
       const port = await start([], { openSignIn: async (url) => void urls.push(url) })
       const res = await post(port, '/api/session/request', { request: newId() })
-      expect([res.status, JSON.parse(res.body)]).toEqual([200, { opened: true, number: expect.stringMatching(/^\d{6}$/) as string }])
+      expect([res.status, JSON.parse(res.body)]).toEqual([200, { opened: true, number: expect.stringMatching(/^\d{6}$/) as string, server: expect.stringMatching(/^[\w-]{22}$/) as string }])
       expect(urls).toHaveLength(1)
       const url = new URL(urls[0]!)
       expect(url.origin + url.pathname).toBe(`http://127.0.0.1:${port}/auth`)
@@ -533,9 +533,9 @@ describe('the session, on the wire', () => {
     it('is given the token once, after a page that is signed in has allowed it', async () => {
       const port = await start([])
       const id = newId()
-      const { number } = JSON.parse((await ask(port, id)).body) as { number: string }
+      const { number, server: name } = JSON.parse((await ask(port, id)).body) as { number: string; server: string }
       const before = await claim(port, id)
-      expect([before.status, before.body]).toEqual([202, '{"pending":true}'])
+      expect([before.status, JSON.parse(before.body)]).toEqual([202, { pending: true, server: name }])
       const [request] = await list(port)
       expect(request).toEqual({ key: createHash('sha256').update(id).digest('hex').slice(0, 16), number, agent: 'Another browser', at: expect.any(Number) as number })
       const allowed = await post(port, `/api/session/requests/${request!.key}/allow`, undefined, session)
@@ -605,6 +605,28 @@ describe('the session, on the wire', () => {
       for (const body of [undefined, null, {}, 'x', []]) expect((await post(port, '/api/session/request', body)).status).toBe(400)
       expect(await list(port)).toEqual([])
       expect(openSignIn).not.toHaveBeenCalled()
+    })
+
+    // A window tells by it that its request went to a server that is gone.
+    it('hears which start of the server answers, by a name that is new each time', async () => {
+      const names = []
+      for (let i = 0; i < 2; i++) {
+        const port = await start([])
+        for (let j = 0; j < 2; j++) names.push((JSON.parse((await ask(port, newId())).body) as { server: string }).server)
+        await server!.close()
+      }
+      expect([names[0] === names[1], names[2] === names[3], new Set(names).size]).toEqual([true, true, 2])
+    })
+
+    // It asks again and again while there is no place, and must not fill the
+    // desktop with tabs.
+    it('can ask without another tab', async () => {
+      const openSignIn = vi.fn()
+      const port = await start([], { openSignIn })
+      const res = await post(port, '/api/session/request', { request: newId(), tab: false })
+      expect([res.status, JSON.parse(res.body)]).toMatchObject([200, { opened: false }])
+      expect(openSignIn).not.toHaveBeenCalled()
+      expect(await list(port)).toHaveLength(1)
     })
 
     it('cannot see, allow or refuse a request itself', async () => {
@@ -695,7 +717,10 @@ describe('the session, on the wire', () => {
         for (const id of ids) await ask(port, id)
         now = 40_000
         await claim(port, ids[0]!)
-        now = 60_000
+        // A window that is hidden for long may ask only once a minute.
+        now = 75_000
+        expect((await ask(port, newId())).status).toBe(429)
+        now = 95_000
         expect((await ask(port, newId())).status).toBe(200)
         expect(await Promise.all(ids.map(async (id) => (await claim(port, id)).status))).toEqual([202, 404, 202, 202, 202])
       })

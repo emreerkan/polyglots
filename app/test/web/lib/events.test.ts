@@ -148,7 +148,8 @@ describe('watchJob', () => {
     asked = serve(({ path }) => (path === '/api/session/request' ? json({ opened: true }) : json({ message: 'Open it' }, 401)))
     streams[0]!.end()
     await vi.advanceTimersByTimeAsync(30_000)
-    expect(paths()).toEqual(['/api/events?job=a&after=0', '/api/session/request'])
+    // The window goes on asking for a sign-in, and for nothing else.
+    expect([...new Set(paths())]).toEqual(['/api/events?job=a&after=0', '/api/session/request'])
     asked = serve(stream)
     otherTabStores(TOKEN_KEY, 'T2')
     await settle()

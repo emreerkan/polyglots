@@ -26,6 +26,11 @@ import { ApiError, type Route } from './router.js'
 // Anybody can ask, though, so all that the person is shown of a request was
 // made here: the number, and a name out of a fixed few for the browser.
 //
+// While no server runs, whoever listens on the port is asked by the windows
+// that wait, and learns their ids. The next server would take such an id from
+// them, with the number that the window still shows. So each start has a name,
+// and a window that hears another one drops its id and its number.
+//
 // A command has the secret, which it reads from a file in the config folder
 // that only this person can read. It never sends it, nor the page's token,
 // because it cannot know who listens on the port. So the server proves itself
@@ -55,10 +60,11 @@ const ANSWER_LIMIT = 1024 * 1024
 // How long a window's request to be signed in is good, allowed or not.
 const REQUEST_MS = 120_000
 const MAX_REQUESTS = 5
-// A window asks each second whether it was allowed. One that has not for this
-// long is closed: a browser slows the clock of a window that is not seen, but
-// to half a minute at the most.
-const SILENT_MS = 45_000
+// A window asks each second whether it was allowed, but Chrome lets the
+// timers of a page that was hidden for some minutes run only once a minute.
+// What the other browsers do is not known here. So a window counts as closed
+// after more than a minute, and well before its request ends by itself.
+const SILENT_MS = 90_000
 // Notices of the requests are at least this far apart. Each makes every open
 // page ask for the list anew, and somebody who asks and takes it back without
 // end would otherwise keep the pages from ever having an answer.
@@ -275,6 +281,8 @@ export interface Sessions {
   validProof(header: string | undefined): boolean
   /** Whether the page may be opened for a sign-in now: once in 10 seconds. True counts as the one. */
   maySignIn(): boolean
+  /** The name of this start of the server. No secret: it only differs from the one before. */
+  server: string
   /**
    * A window asks for the token with an id of its own making, which only its
    * hash is kept of. Gives the number to show there, the same for the same
@@ -337,6 +345,7 @@ export function createSessions(secret: Buffer, now: () => number = () => perform
       lastSignIn = now()
       return true
     },
+    server: randomBytes(16).toString('base64url'),
     requestSignIn: requests.add,
     signInRequests: requests.list,
     answerSignIn: requests.answer,
@@ -446,13 +455,14 @@ export function sessionRoutes(sessions: Sessions, opts: SessionRouteOptions): Ro
       path: '/api/session/request',
       open: true,
       handler: async ({ body, req }): Promise<SignInAnswer> => {
+        const wantsTab = (body as { tab?: unknown } | undefined)?.tab !== false
         const number = sessions.requestSignIn(requestIdOf(body), browserName(req.headers['user-agent'] ?? ''))
-        if (opts.openSignIn !== undefined && sessions.maySignIn()) lastTab = openTab(opts.openSignIn)
-        const opened = await lastTab
+        if (wantsTab && opts.openSignIn !== undefined && sessions.maySignIn()) lastTab = openTab(opts.openSignIn)
+        const opened = wantsTab && (await lastTab)
         // Only now: a window in the browser of the tab needs no request, so
         // it must not lose its tab to those who took all the places.
         if (number === undefined) throw new ApiError(429, 'Too many windows ask to sign in. Try again in a minute.')
-        return { opened, number }
+        return { opened, number, server: sessions.server }
       },
     },
     {
@@ -478,7 +488,7 @@ export function sessionRoutes(sessions: Sessions, opts: SessionRouteOptions): Ro
         if (claimed === undefined) throw new ApiError(404, NO_REQUEST)
         if (claimed === 'denied') throw new ApiError(403, 'The sign-in was not allowed.')
         if (claimed === 'pending') {
-          const waiting: ClaimAnswer = { pending: true }
+          const waiting: ClaimAnswer = { pending: true, server: sessions.server }
           res.writeHead(202, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify(waiting))
           return undefined
         }

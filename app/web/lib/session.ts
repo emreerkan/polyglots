@@ -23,13 +23,27 @@ const CLAIM_EVERY_MS = 1000
 // A request is good for two minutes. For a window that nobody looks at, a new
 // one each time would open tabs without end.
 const MAX_NEW_STARTS = 3
+const REGISTER_EVERY_MS = 2000
+// Before asking for a place again. The last one stays.
+const AGAIN_MS = [5000, 10_000, 20_000, 30_000]
+// The server answers a claim from its memory, and a registration once the
+// browser was told to open a tab. Whoever takes longer for a claim is not it,
+// and could keep an old number on the screen by saying nothing. A page that
+// signs in asks the person after two seconds at the earliest, so an old number
+// is gone by then.
+const CLAIM_WAIT_MS = 2000
+const REGISTER_WAIT_MS = 30_000
+// After this long without an answer the number is asked for again before it
+// is shown to somebody who comes back.
+const STALE_MS = 3500
 
 export type SessionState =
   | { status: 'signed-in'; token: string }
   // opening: a tab is on its way, as far as is known. False: none comes, and
   // the person has to open polyglots. number: what a page that is signed in
-  // shows of this window, once there is one.
-  | { status: 'signing-in'; opening: boolean; number?: string }
+  // shows of this window, while there is one. ended: nothing more happens by
+  // itself, because the person said no, or nobody said anything.
+  | { status: 'signing-in'; opening: boolean; number?: string; ended?: 'denied' | 'expired' }
 
 export interface Session {
   /** Exchanges the code in the address, or takes up the stored token, or asks for a sign-in. Call it once, before the page is drawn. */
@@ -37,6 +51,8 @@ export interface Session {
   /** The same object until something changes, as React's useSyncExternalStore needs. */
   state(): SessionState
   subscribe(listener: () => void): () => void
+  /** Asks for a sign-in again, when the last one has ended. */
+  tryAgain(): void
   /** The server answered 401 to a request that carried this token. */
   refused(token: string): void
   /** When this page was given its token, by performance.now(). Undefined for one that was stored before. */
@@ -65,32 +81,46 @@ function newRequestId(): string {
   return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace('=', '')
 }
 
-async function requestSignIn(request: string): Promise<{ opening: boolean; number?: string }> {
+/** Asks, and waits for the whole answer, but not longer than this. Undefined when none came. */
+async function ask(path: string, body: unknown, ms: number): Promise<{ status: number; value: Record<string, unknown> } | undefined> {
+  const ending = new AbortController()
+  const timer = setTimeout(() => ending.abort(), ms)
   try {
-    const answer = await post('/api/session/request', { request })
-    // Too many ask, so nobody can allow this one. The tab was opened all the
-    // same, and signs a window of its own browser in.
-    if (answer.status === 429) return { opening: true }
-    if (!answer.ok) return { opening: false }
-    const { opened, number } = (await answer.json()) as Partial<SignInAnswer>
-    return { opening: opened === true, ...(typeof number === 'string' ? { number } : {}) }
+    const answer = await post(path, body, { signal: ending.signal })
+    const value = (await answer.json().catch(() => null)) as Record<string, unknown> | null
+    return ending.signal.aborted ? undefined : { status: answer.status, value: value ?? {} }
   } catch {
-    return { opening: false }
+    return undefined
+  } finally {
+    clearTimeout(timer)
   }
 }
 
+interface Registered {
+  number: string
+  /** Which start of the server has the request. */
+  server: string
+}
+
+async function requestSignIn(request: string, wantsTab: boolean): Promise<{ opening: boolean; registered?: Registered }> {
+  const answer = await ask('/api/session/request', wantsTab ? { request } : { request, tab: false }, REGISTER_WAIT_MS)
+  // Too many ask, so nobody can allow this one. The tab was opened all the
+  // same, and signs a window of its own browser in.
+  if (answer?.status === 429) return { opening: true }
+  if (answer?.status !== 200) return { opening: false }
+  const { opened, number, server } = answer.value as Partial<SignInAnswer>
+  return { opening: opened === true, ...(typeof number === 'string' && typeof server === 'string' ? { registered: { number, server } } : {}) }
+}
+
 /** The token, or what to do without one. */
-async function claim(request: string): Promise<{ token: string } | 'wait' | 'denied' | 'gone'> {
-  try {
-    const answer = await post('/api/session/claim', { request })
-    if (answer.status === 403) return 'denied'
-    if (answer.status === 404) return 'gone'
-    const { token } = (await answer.json()) as { token?: unknown }
-    return answer.status === 200 && typeof token === 'string' ? { token } : 'wait'
-  } catch {
-    // The server may be on its way back.
-    return 'wait'
-  }
+async function claim(request: string, server: string): Promise<{ token: string } | 'pending' | 'denied' | 'gone' | 'other server' | 'no answer'> {
+  const answer = await ask('/api/session/claim', { request }, CLAIM_WAIT_MS)
+  if (answer?.status === 403) return 'denied'
+  if (answer?.status === 404) return 'gone'
+  if (answer?.status === 202) return answer.value.server === server ? 'pending' : 'other server'
+  const token = answer?.status === 200 ? answer.value.token : undefined
+  // The server may be on its way back.
+  return typeof token === 'string' ? { token } : 'no answer'
 }
 
 export function createSession(): Session {
@@ -98,9 +128,10 @@ export function createSession(): Session {
   let signedInAt: number | undefined
   let stopHearing = (): void => {}
   // The request that this window waits with. Whatever comes back for another
-  // one is not heard any more.
-  let asking: { id: string; isRegistered: boolean } | undefined
+  // one is not heard any more. lookNow is there once the server has it.
+  let asking: { id: string; lookNow?: () => void } | undefined
   let nextClaim: ReturnType<typeof setTimeout> | undefined
+  let registeredAt = -Infinity
   const listeners = new Set<() => void>()
 
   const become = (next: SessionState): void => {
@@ -121,49 +152,95 @@ export function createSession(): Session {
     const was = asking
     asking = undefined
     // Before the server has it there is nothing to take back: see below.
-    if (was?.isRegistered) takeBack(was.id)
+    if (was?.lookNow) takeBack(was.id)
   }
 
   // Once each time the page finds itself without a token, and again only when
-  // the time of a request is over: each opens a tab on the person's screen.
-  async function askForSignIn(startsLeft = MAX_NEW_STARTS): Promise<void> {
-    const mine = { id: newRequestId(), isRegistered: false }
+  // a request is over: each opens a tab on the person's screen. `again` is for
+  // one that got no place. It waits, and wants no tab.
+  async function askForSignIn(startsLeft = MAX_NEW_STARTS, again?: { opening: boolean; tries: number }): Promise<void> {
+    const mine: NonNullable<typeof asking> = { id: newRequestId() }
     asking = mine
-    become({ status: 'signing-in', opening: true })
-    const answer = await requestSignIn(mine.id)
+    if (!again) become({ status: 'signing-in', opening: true })
+    // Whoever answers on the port could otherwise have the window ask without
+    // a pause, by the answers that end a request.
+    const wait = Math.max(again ? AGAIN_MS[Math.min(again.tries, AGAIN_MS.length) - 1]! : 0, registeredAt + REGISTER_EVERY_MS - performance.now())
+    if (wait > 0) {
+      await new Promise((resolve) => setTimeout(resolve, wait))
+      if (asking !== mine) return
+    }
+    registeredAt = performance.now()
+    const answer = await requestSignIn(mine.id, again === undefined)
+    const { registered } = answer
     // The token can be here before the answer.
     if (asking !== mine) {
-      if (answer.number !== undefined) takeBack(mine.id)
+      if (registered) takeBack(mine.id)
       return
     }
-    become({ status: 'signing-in', ...answer })
-    if (answer.number === undefined) return
-    mine.isRegistered = true
-    nextClaim = setTimeout(() => void look(), CLAIM_EVERY_MS)
+    const opening = again?.opening ?? answer.opening
+    if (!registered) {
+      if (!again) become({ status: 'signing-in', opening })
+      void askForSignIn(startsLeft, { opening, tries: (again?.tries ?? 0) + 1 })
+      return
+    }
 
+    // The number is there only while the server that made it answers. After
+    // that somebody else can know the id, and the next server would give it
+    // the same number.
+    let confirmedAt = performance.now()
+    const show = (isConfirmed: boolean): void => {
+      if (isConfirmed) confirmedAt = performance.now()
+      const isShown = state.status === 'signing-in' && state.number !== undefined
+      if (isShown !== isConfirmed) become({ status: 'signing-in', opening, ...(isConfirmed ? { number: registered.number } : {}) })
+    }
+    show(true)
+
+    let isLooking = false
     async function look(): Promise<void> {
-      const claimed = await claim(mine.id)
+      isLooking = true
+      const claimed = await claim(mine.id, registered!.server)
+      isLooking = false
       if (asking !== mine) return
-      if (claimed === 'wait') {
-        nextClaim = setTimeout(() => void look(), CLAIM_EVERY_MS)
+      if (claimed === 'pending' || claimed === 'no answer') {
+        show(claimed === 'pending')
+        lookLater()
         return
       }
-      // The server has forgotten the request with this answer.
       asking = undefined
       if (typeof claimed === 'object') {
         // For the other windows of this browser, too.
         store(TOKEN_KEY, claimed.token)
         signIn(claimed.token)
-      } else if (claimed === 'gone' && startsLeft > 0) await askForSignIn(startsLeft - 1)
+        return
+      }
+      // Whoever has the id by now asks this server with it.
+      if (claimed === 'other server') takeBack(mine.id)
+      if (claimed !== 'denied' && startsLeft > 0) void askForSignIn(startsLeft - 1)
       // Its number is good for nothing any more.
-      else become({ status: 'signing-in', opening: false })
+      else become({ status: 'signing-in', opening: false, ended: claimed === 'denied' ? 'denied' : 'expired' })
     }
+    const lookLater = (): void => {
+      nextClaim = setTimeout(() => void look(), CLAIM_EVERY_MS)
+    }
+    mine.lookNow = () => {
+      if (performance.now() - confirmedAt < STALE_MS) return
+      show(false)
+      if (isLooking) return
+      clearTimeout(nextClaim)
+      void look()
+    }
+    lookLater()
   }
 
   // Not the end of the waiting: the browser can bring a closed page back, and
   // it finds its request gone then, and makes another.
   const onLeave = (): void => {
-    if (asking?.isRegistered) takeBack(asking.id)
+    if (asking?.lookNow) takeBack(asking.id)
+  }
+  // The timers of a hidden window hardly run, so what it shows can be a minute
+  // old when the person turns to it to compare the number.
+  const onSeen = (): void => {
+    if (document.visibilityState === 'visible') asking?.lookNow?.()
   }
 
   return {
@@ -183,6 +260,7 @@ export function createSession(): Session {
         signIn(token)
       })
       window.addEventListener('pagehide', onLeave)
+      document.addEventListener('visibilitychange', onSeen)
       let token: string | null | undefined
       if (location.pathname === '/auth') {
         const code = new URLSearchParams(location.search).get('code')
@@ -214,12 +292,18 @@ export function createSession(): Session {
       void askForSignIn()
     },
 
+    tryAgain() {
+      if (state.status === 'signing-in' && state.ended !== undefined) void askForSignIn()
+    },
+
     signedInAt: () => signedInAt,
 
     end() {
       stopAsking()
+      registeredAt = -Infinity
       stopHearing()
       window.removeEventListener('pagehide', onLeave)
+      document.removeEventListener('visibilitychange', onSeen)
     },
   }
 }

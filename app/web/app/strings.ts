@@ -34,6 +34,10 @@ export const strings = {
   signingIn: 'Signing in…',
   signingInHow: 'A tab opens to sign this window in.',
   signingInNumber: 'A tab opens in your browser. If it asks, check that it shows this number, and choose Allow.',
+  notSignedIn: 'Not signed in',
+  signInDenied: 'The sign-in was not allowed.',
+  signInExpired: 'The time to allow the sign-in ran out.',
+  tryAgain: 'Try again',
   // Around the command, which is set in the font of code.
   noTabBefore: 'If nothing opens, open polyglots from its shortcut, or run ',
   noTabCommand: 'polyglots serve --open',

@@ -40,7 +40,8 @@ export interface SystemInfo {
 /**
  * POST /api/session/request, with { request }: 32 random bytes that the window
  * made, in base64url. A 429 says that too many windows wait already; a tab was
- * opened all the same.
+ * opened all the same. With { tab: false } beside it none is opened: for a
+ * window that asks again after a 429.
  */
 export interface SignInAnswer {
   // Whether a tab that signs in was opened, now or for another window a moment
@@ -48,6 +49,8 @@ export interface SignInAnswer {
   opened: boolean
   // Six digits, which the signed-in page shows too.
   number: string
+  // A name that the server makes at each start. See ClaimAnswer.
+  server: string
 }
 
 /**
@@ -55,8 +58,12 @@ export interface SignInAnswer {
  * the request was allowed, and pending (a 202) until then. 403: it was not
  * allowed. 404: there is no such request, or no more. With { cancel: true }
  * beside it the request is taken back.
+ *
+ * When server is not the one that the request was made with, the server was
+ * started again, and somebody else may have been on the port meanwhile and
+ * know the id. The window must drop it, and the number with it.
  */
-export type ClaimAnswer = { token: string } | { pending: true }
+export type ClaimAnswer = { token: string } | { pending: true; server: string }
 
 /** A window that waits to be signed in. */
 export interface SignInRequest {

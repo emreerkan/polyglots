@@ -116,17 +116,19 @@ describe('a window that waits', () => {
   type Claim = () => Response | Promise<Response>
   let asked: Asked[]
   let claim: Claim
+  let request: (n: number) => Response | Promise<Response>
   const sent = (path: string) => asked.filter((a) => a.path === `/api/session/${path}`).map((a) => JSON.parse(a.body as string) as { request: string; cancel?: true })
   const claims = () => sent('claim').filter((c) => !c.cancel)
   const cancels = () => sent('claim').filter((c) => c.cancel)
-  const waiting = () => json({ pending: true }, 202)
+  const waiting = () => json({ pending: true, server: 'S1' }, 202)
 
   beforeEach(() => {
     vi.useFakeTimers()
     claim = waiting
+    request = (n) => json({ opened: true, number: `00000${n}`, server: 'S1' })
     let n = 0
     asked = serve(({ path, body }) => {
-      if (path === '/api/session/request') return json({ opened: true, number: `00000${++n}` })
+      if (path === '/api/session/request') return request(++n)
       return (body as string).includes('cancel') ? new Response(null, { status: 204 }) : claim()
     })
   })
@@ -173,7 +175,7 @@ describe('a window that waits', () => {
     await pass(0)
     otherTabStores(TOKEN_KEY, 'T2')
     expect(cancels()).toEqual([])
-    answer(json({ opened: true, number: '000001' }))
+    answer(json({ opened: true, number: '000001', server: 'S1' }))
     await started
     expect(session.state()).toEqual({ status: 'signed-in', token: 'T2' })
     expect(cancels()).toHaveLength(1)
@@ -185,20 +187,20 @@ describe('a window that waits', () => {
     let answer!: (r: Response) => void
     claim = () => new Promise((r) => (answer = r))
     await session.start()
-    await pass(10_000)
+    await pass(2500)
     expect(claims()).toHaveLength(1)
     answer(waiting())
     await pass(1000)
     expect(claims()).toHaveLength(2)
   })
 
-  it('begins again with another id when its time is over, three times, and then says that nothing comes', async () => {
+  it('begins again with another id when its time is over, three times, and then says so', async () => {
     claim = () => json({ message: 'too old' }, 404)
     await session.start()
-    await pass(1000)
+    await pass(2000)
     expect(session.state()).toEqual({ status: 'signing-in', opening: true, number: '000002' })
     await pass(60_000)
-    expect(session.state()).toEqual({ status: 'signing-in', opening: false })
+    expect(session.state()).toEqual({ status: 'signing-in', opening: false, ended: 'expired' })
     const ids = sent('request').map((r) => r.request)
     expect([ids.length, new Set(ids).size]).toEqual([4, 4])
     expect(claims().map((c) => c.request)).toEqual(ids)
@@ -208,8 +210,18 @@ describe('a window that waits', () => {
     claim = () => json({ message: 'no' }, 403)
     await session.start()
     await pass(60_000)
-    expect(session.state()).toEqual({ status: 'signing-in', opening: false })
+    expect(session.state()).toEqual({ status: 'signing-in', opening: false, ended: 'denied' })
     expect([sent('request').length, claims().length]).toEqual([1, 1])
+    // Until the person wants another try, which has a tab of its own.
+    session.tryAgain()
+    claim = waiting
+    await pass(0)
+    expect(session.state()).toEqual({ status: 'signing-in', opening: true, number: '000002' })
+    expect(sent('request')[1]).not.toHaveProperty('tab')
+    // Nothing to try while it is asking.
+    session.tryAgain()
+    await pass(1500)
+    expect(sent('request')).toHaveLength(2)
   })
 
   it.each([
@@ -220,6 +232,11 @@ describe('a window that waits', () => {
     claim = answer
     await session.start()
     await pass(2000)
+    // Nobody stands for the number now: the server may be another one by the
+    // time it answers.
+    expect(session.state()).toEqual({ status: 'signing-in', opening: true })
+    claim = waiting
+    await pass(1000)
     expect(session.state()).toEqual({ status: 'signing-in', opening: true, number: '000001' })
     claim = () => json({ token: 'T9' })
     await pass(1000)
@@ -239,6 +256,109 @@ describe('a window that waits', () => {
     session.end()
     await pass(10_000)
     expect([claims().length, cancels().length]).toEqual([0, 1])
+  })
+
+  it('keeps the token that another tab brings while it is asking', async () => {
+    let answer!: (r: Response) => void
+    claim = () => new Promise((r) => (answer = r))
+    await session.start()
+    await pass(1000)
+    otherTabStores(TOKEN_KEY, 'T2')
+    answer(json({ token: 'T9' }))
+    await pass(5000)
+    expect(session.state()).toEqual({ status: 'signed-in', token: 'T2' })
+    expect(localStorage.getItem(TOKEN_KEY)).toBe('T2')
+    expect([claims().length, cancels().length, sent('request').length]).toEqual([1, 1, 1])
+  })
+
+  // Somebody else can listen on the port while no server runs, and learns the
+  // id from the question. Its number must not be shown any more by the time
+  // they ask the next server with it.
+  it.each([
+    ['another server', () => json({ pending: true, server: 'S2' }, 202)],
+    ['one that does not say who it is', () => json({ pending: true }, 202)],
+  ] as Array<[string, Claim]>)('drops its id at once when %s answers, and is not made to hurry', async (_, other) => {
+    await session.start()
+    const [{ request: first }] = sent('request') as [{ request: string }]
+    claim = other
+    await pass(1000)
+    expect(session.state()).toEqual({ status: 'signing-in', opening: true })
+    await pass(999)
+    expect(sent('request')).toHaveLength(1)
+    await pass(1)
+    expect(sent('request')).toHaveLength(2)
+    expect(session.state()).toEqual({ status: 'signing-in', opening: true, number: '000002' })
+    await pass(60_000)
+    expect(claims().filter((c) => c.request === first)).toHaveLength(1)
+    // It counts as a new start, so there is an end to it.
+    expect(sent('request')).toHaveLength(4)
+    expect(session.state()).toMatchObject({ ended: 'expired' })
+  })
+
+  // Or the window would show its number for as long as they like, over the
+  // start of the next server.
+  it('does not wait for one that takes the question and says nothing', async () => {
+    await session.start()
+    claim = () => new Promise(() => {})
+    await pass(2999)
+    expect(session.state()).toMatchObject({ number: '000001' })
+    await pass(1)
+    expect(session.state()).toEqual({ status: 'signing-in', opening: true })
+    await pass(1000)
+    expect(claims()).toHaveLength(2)
+  })
+
+  it('is not driven round by one that hands out tokens and refuses them', async () => {
+    claim = () => json({ token: 'bad' })
+    await session.start()
+    const stop = session.subscribe(() => {
+      const state = session.state()
+      if (state.status === 'signed-in') session.refused(state.token)
+    })
+    await pass(10_000)
+    stop()
+    expect(sent('request').length).toBeLessThanOrEqual(6)
+  })
+
+  // A hidden window asks seldom, and what it shows can be old when the person
+  // comes to compare it.
+  it('asks at once when it is looked at again, and shows its number after that', async () => {
+    await session.start()
+    let answer!: (r: Response) => void
+    claim = () => new Promise((r) => (answer = r))
+    // The clock of the timers stands, as it nearly does in a hidden window.
+    const late = performance.now() + 30_000
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(late)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(session.state()).toEqual({ status: 'signing-in', opening: true })
+    expect(claims()).toHaveLength(1)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await pass(0)
+    expect(claims()).toHaveLength(1)
+    answer(waiting())
+    await pass(0)
+    expect(session.state()).toMatchObject({ number: '000001' })
+    clock.mockRestore()
+  })
+
+  it.each([
+    ['there is no place', () => json({ message: 'too many' }, 429), true],
+    ['nothing answers', () => Promise.reject(new TypeError('Failed to fetch')), false],
+  ] as Array<[string, Claim, boolean]>)('asks for a place again, ever slower and with no other tab, when %s', async (_, answer, opening) => {
+    request = answer
+    await session.start()
+    const at: number[] = []
+    for (let second = 1; second <= 100; second++) {
+      const before = sent('request').length
+      await pass(1000)
+      if (sent('request').length > before) at.push(second)
+    }
+    expect(at).toEqual([5, 15, 35, 65, 95])
+    expect(sent('request').map((r) => (r as { tab?: boolean }).tab)).toEqual([undefined, false, false, false, false, false])
+    expect(session.state()).toEqual({ status: 'signing-in', opening })
+    request = () => json({ opened: false, number: '000009', server: 'S1' })
+    await pass(30_000)
+    expect(session.state()).toEqual({ status: 'signing-in', opening, number: '000009' })
   })
 })
 
