@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
-import { createConnection } from 'node:net'
+import { createConnection, Server, type AddressInfo } from 'node:net'
 import { serveFile } from '../../src/paths.js'
 import { createBusy } from '../../src/serve/busy.js'
 import { ApiError, type Route } from '../../src/serve/router.js'
@@ -50,6 +50,19 @@ describe('the page', () => {
     expect(SERVE_PORT).toBe(29118)
     expect(port).toBeGreaterThan(0)
     expect(server!.url).toBe(`http://127.0.0.1:${port}/`)
+  })
+
+  // What the system says it is bound to. On 0.0.0.0 every other test passes,
+  // and the whole network can ask.
+  it('can be reached from this computer alone', async () => {
+    const listen = vi.spyOn(Server.prototype, 'listen')
+    try {
+      const port = await start()
+      const bound = listen.mock.contexts.map((one) => (one as Server).address() as AddressInfo)
+      expect(bound).toEqual([{ address: '127.0.0.1', family: 'IPv4', port }])
+    } finally {
+      listen.mockRestore()
+    }
   })
 
   it('serves the index for every path the page routes by itself', async () => {

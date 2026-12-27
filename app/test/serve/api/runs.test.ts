@@ -69,6 +69,8 @@ describe('POST /api/runs', () => {
     expect(jobs.started).toEqual([])
   })
 
+  // For the "Fetch, and Translate" workstream to replace: when a kind is filled,
+  // it goes from here, and its own cases take its place.
   it.each(['translate', 'fetch'])('answers 501 to a %s, which is not there yet', async (kind) => {
     expect((await api.post('/api/runs', { kind })).status).toBe(501)
   })

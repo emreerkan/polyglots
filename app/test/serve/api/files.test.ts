@@ -8,6 +8,7 @@ import { saveConfig } from '../../../src/config.js'
 import { visibleDir } from '../../../src/paths.js'
 import { moveToFreeName } from '../../../src/serve/working-folder.js'
 import type { FileInfo } from '../../../src/serve/api-types.js'
+import type { Services } from '../../../src/serve/services.js'
 import { own, send, wait } from '../helpers.js'
 import { fakeJobs, fakeServices, startApi, type Api } from '../services.js'
 
@@ -18,6 +19,7 @@ let root: string
 let folder: string
 let api: Api
 let errors: Error[]
+let services: Services
 const openInBrowser = vi.fn(async () => true)
 
 beforeEach(async () => {
@@ -26,7 +28,8 @@ beforeEach(async () => {
   saveConfig({ fetchDir: folder })
   errors = []
   openInBrowser.mockClear()
-  api = await startApi(fakeServices({ openInBrowser }), (err) => errors.push(err))
+  services = fakeServices({ openInBrowser })
+  api = await startApi(services, (err) => errors.push(err))
 })
 afterEach(async () => {
   await api.server.close()
@@ -256,6 +259,22 @@ describe('a download', () => {
     renameSync(folder, `${folder}-moved`)
     symlinkSync(`${folder}-moved`, folder)
     expect((await api.get(`/api/files/${value.id}`)).status).toBe(403)
+  })
+
+  // Between the two, a run or somebody else can put anything there.
+  it.skipIf(!posix)('does not follow a link that takes the place of the file after the check', async () => {
+    const { value } = await upload('a.po')
+    writeFileSync(join(root, 'secret.po'), 'secret')
+    const pathOf = services.files.pathOf
+    vi.spyOn(services.files, 'pathOf').mockImplementation((id) => {
+      const path = pathOf(id)
+      rmSync(path)
+      symlinkSync(join(root, 'secret.po'), path)
+      return path
+    })
+    const res = await send(api.port, `/api/files/${value.id}`, { headers: api.headers })
+    expect([res.status, res.body]).toEqual([500, expect.not.stringContaining('secret')])
+    expect(errors).toEqual([expect.objectContaining({ code: 'ELOOP' })])
   })
 
   it('answers 404 for one that was deleted, and reports one that cannot be read', async () => {

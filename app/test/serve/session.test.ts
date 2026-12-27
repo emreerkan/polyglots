@@ -674,16 +674,26 @@ describe('the session, on the wire', () => {
     })
 
     it('keeps the server going once it has the token, as a code does', async () => {
-      const port = await start([], { idleMs: 1000 })
-      const id = newId()
-      await ask(port, id)
-      expect(await answer(port, (await list(port))[0]!.key, 'allow')).toBe(204)
-      let ended = false
-      void server!.done.then(() => (ended = true))
-      await wait(700)
-      expect((await claim(port, id)).status).toBe(200)
-      await wait(700)
-      expect(ended).toBe(false)
+      // The clock of the idle stop: a real one goes on while a busy computer
+      // is slow to answer.
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+      try {
+        const port = await start([], { idleMs: 1000 })
+        const id = newId()
+        await ask(port, id)
+        expect(await answer(port, (await list(port))[0]!.key, 'allow')).toBe(204)
+        let ended = false
+        void server!.done.then(() => (ended = true))
+        vi.advanceTimersByTime(700)
+        expect((await claim(port, id)).status).toBe(200)
+        vi.advanceTimersByTime(700)
+        await wait(20)
+        expect(ended).toBe(false)
+        vi.advanceTimersByTime(700)
+        await server!.done
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     describe('beside somebody who asks without end', () => {

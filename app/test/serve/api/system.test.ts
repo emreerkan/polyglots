@@ -5,6 +5,7 @@ import { saveConfig } from '../../../src/config.js'
 import { configFile, visibleDir } from '../../../src/paths.js'
 import { routes } from '../../../src/serve/api/index.js'
 import type { Services } from '../../../src/serve/services.js'
+import { sessionRoutes } from '../../../src/serve/session.js'
 import { agentStatus } from '../../tui/helpers.js'
 import { send } from '../helpers.js'
 import { fakeServices, startApi, type Api } from '../services.js'
@@ -92,26 +93,22 @@ it('says in fixed words that the keys cannot be read, with no path (N-35)', asyn
   expect(JSON.stringify(value)).not.toContain('/Users/me')
 })
 
-it('asks for the session on every route but the one for a command', async () => {
+it('asks for the session on every route that is not marked otherwise', async () => {
   api = await startApi(fakeServices())
-  for (const route of routes.filter((r) => !r.local)) {
+  const guarded = routes.filter((route) => !route.open && !route.local)
+  expect(guarded.length).toBeGreaterThan(10)
+  for (const route of guarded) {
     const headers = { origin: `http://127.0.0.1:${api.port}`, 'content-type': 'application/json' }
-    const res = await send(api.port, route.path.replace(':id', 'x'), { method: route.method, headers })
-    expect([route.path, res.status, route.open]).toEqual([route.path, 401, undefined])
+    const res = await send(api.port, route.path.replaceAll(/:\w+/g, 'x'), { method: route.method, headers })
+    expect([route.method, route.path, res.status]).toEqual([route.method, route.path, 401])
   }
-  expect(routes.map(({ method, path }) => `${method} ${path}`)).toEqual([
-    'GET /api/system/info',
-    'POST /api/system/stop',
-    'POST /api/files',
-    'GET /api/files',
-    'GET /api/files/:id',
-    'POST /api/files/:id/reveal',
-    'POST /api/runs',
-    'GET /api/runs',
-    'GET /api/runs/:id',
-    'GET /api/runs/:id/files',
-    'GET /api/runs/:id/reply',
-    'POST /api/runs/:id/control',
-    'GET /api/events',
-  ])
+})
+
+// Whoever adds one here lets everybody on this computer in, or every command:
+// a decision, and not a line that a merge brings along.
+it('has these routes without the session, and no other', () => {
+  const all = [...routes, ...sessionRoutes(fakeServices().sessions, { port: () => 0, onSignIn: () => {}, onError: () => {} })]
+  const marked = (as: 'open' | 'local') => all.filter((route) => route[as]).map(({ method, path }) => `${method} ${path}`).sort()
+  expect(marked('open')).toEqual(['GET /api/session/challenge', 'POST /api/session', 'POST /api/session/claim', 'POST /api/session/request'])
+  expect(marked('local')).toEqual(['POST /api/session/code', 'POST /api/system/stop'])
 })
