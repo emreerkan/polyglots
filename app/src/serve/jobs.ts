@@ -290,6 +290,12 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
         if (typeof event.id === 'number' && !job.saved.runIds.includes(event.id)) job.saved.runIds.push(event.id)
         if (typeof event.provider === 'string') job.provider = event.provider
         return
+      case 'batch-phase':
+        // The next of the long calls of one batch of a translate, which can
+        // have a draft and two reviews. Each has the whole wait: the run was
+        // alive a moment ago, and what it waits for now is new.
+        if (job.stop && !job.signalled) job.stop.looks = 0
+        return
       case 'paused':
         job.paused = true
         return
@@ -574,7 +580,8 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     },
 
     holderOf(file) {
-      const holder = going().find(({ saved }) => saved.files?.includes(file) || saved.writes?.includes(file))
+      const key = fileKey(file)
+      const holder = going().find(({ saved }) => [...(saved.files ?? []), ...(saved.writes ?? [])].some((held) => fileKey(held) === key))
       return holder && infoOf(holder)
     },
 
@@ -634,6 +641,15 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     },
   }
 }
+
+/**
+ * A path to compare with another. Without its case, and with one way to write
+ * an accent: on the usual disk of a Mac or of Windows, A-tr.po and a-tr.po are
+ * one file, and so is what a review writes for either. On every disk, as in
+ * refuseSharedOutputs in cli.ts: where they are two files it costs a wait, and
+ * a miss costs a review.
+ */
+export const fileKey = (path: string): string => path.normalize('NFC').toLowerCase()
 
 const asError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)))
 

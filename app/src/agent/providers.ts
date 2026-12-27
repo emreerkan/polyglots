@@ -968,9 +968,11 @@ export const BATCH_ATTEMPTS = 2
 /**
  * How long the agent can take over one batch, every attempt included. For a
  * name that is no agent's, or none, the longest that any of them can: whoever
- * asks is about to end a run that may be fine.
+ * asks is about to end a run that may be fine. `rules` is a run that asks no
+ * agent (src/cli/json-events.ts).
  */
 export function batchTimeLimitMs(provider?: string): number {
+  if (provider === 'rules') return 0
   const names = provider !== undefined && isReviewProvider(provider) ? [provider] : PROVIDERS
   return BATCH_ATTEMPTS * Math.max(...names.map((name) => SPECS[name].defaultTimeoutMs))
 }

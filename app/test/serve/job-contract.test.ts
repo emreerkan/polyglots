@@ -87,6 +87,13 @@ describe.each(kinds)('a job manager: %s', (_, make) => {
     expect(jobs.running()).toBe(0)
   })
 
+  // On the usual disk of a Mac or of Windows these are one file (N-64).
+  it('holds a file under every spelling of its name', async () => {
+    const { jobs, start } = make()
+    const id = await start({ files: ['/Çeviri.po'], writes: ['/Çeviri-repaired.po'] })
+    for (const file of ['/çeviri.po', '/ÇEVIRI-Repaired.po', '/Çeviri.po'.normalize('NFD')]) expect(jobs.holderOf(file)?.id).toBe(id)
+  })
+
   it('is stopping from the word on, tells it once, and takes no other word but the end', async () => {
     const { jobs, start } = make()
     const id = await start()
