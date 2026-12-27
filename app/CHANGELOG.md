@@ -10,6 +10,8 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-27
+
 ### Added
 
 - One line installs polyglots on macOS, Linux and Windows with a Node.js of its own and a shortcut that opens the app; the same line updates it.
