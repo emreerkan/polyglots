@@ -6,6 +6,7 @@ import type { ControlRequest, JobEvent, JobInfo } from '../../src/serve/api-type
 import { api } from '../lib/api.js'
 import { useAction } from '../lib/use-action.js'
 import { Actions, Button, Callout, Dialog } from '../ui/index.js'
+import { NotifyButton } from './RunNotifications.js'
 import { strings } from './strings.js'
 
 type Word = ControlRequest['word']
@@ -55,7 +56,8 @@ export interface RunControlsProps {
 /**
  * Pause or resume (p), and stop (x), which asks first. A run that stops can be
  * ended at once instead, after a question of its own. It also says when the
- * run stops by itself, and why. For a run that goes on.
+ * run stops by itself, and why. For a run that goes on. The button that asks
+ * for notifications stands here too, so every kind of run has it.
  */
 export function RunControls({ job, events, stopTitle, children, onControlled }: RunControlsProps) {
   const [asking, setAsking] = useState<'stop' | 'end'>()
@@ -104,6 +106,7 @@ export function RunControls({ job, events, stopTitle, children, onControlled }: 
         </Button>
         <Button icon={Square} shortcut="x" isDisabled={isStopping} onPress={() => setAsking('stop')}>{strings.stop}</Button>
         {(isLeaving || intent === 'stop') && <Button isPending={end.isPending || isEnding} onPress={() => setAsking('end')}>{strings.end}</Button>}
+        <NotifyButton />
       </Actions>
       {problem !== undefined && <Callout tone="danger" isAnnounced>{problem}</Callout>}
       <Dialog

@@ -171,7 +171,9 @@ const review = useJob(id)
 has Pause or Resume, and Stop with its question. A stop waits for the batch in
 progress, which can take many minutes, so a run that stops also has "End it
 now", with a question that says what is lost. When the run stops by itself,
-because the agent refused, it says so and why.
+because the agent refused, it says so and why. The button that asks whether
+polyglots may notify the person stands there too, and the app does the rest: no
+screen has to.
 
 `intentOf(job, events)` is what the person told the run, `'pause'` or `'stop'`,
 for the words beside a `ProgressBar`. It is undefined for a run that stops by

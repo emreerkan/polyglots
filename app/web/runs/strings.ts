@@ -1,3 +1,8 @@
+import type { JobInfo, JobKind } from '../../src/serve/api-types.js'
+
+const KINDS: Record<JobKind, string> = { review: 'Review', translate: 'Translation', fetch: 'Fetch' }
+const ENDED: Partial<Record<JobInfo['state'], string>> = { stopped: 'stopped', failed: 'failed', lost: 'broke off' }
+
 /** The words that belong to every run, whatever it does. */
 export const strings = {
   states: { running: 'Running', paused: 'Paused', stopping: 'Stopping', done: 'Finished', stopped: 'Stopped', failed: 'Failed', lost: 'Broke off' },
@@ -15,6 +20,13 @@ export const strings = {
   stopsItself: 'This run stops by itself',
   stopsItselfWhat: 'It ends after the batch in progress. What was finished is kept.',
   noReason: 'It gave no reason.',
+
+  notify: 'Notify me when it ends',
+  willNotify: 'You get a notification when a run ends and polyglots is not in front.',
+  notification: ({ kind, state, title }: JobInfo) => ({
+    title: `${KINDS[kind]} ${ENDED[state] ?? 'finished'}`,
+    body: state === 'failed' || state === 'lost' ? `${title}\nOpen it to see why.` : title,
+  }),
 
   looking: 'Looking for the file',
   gone: 'The file with the result is not in your folder any more.',

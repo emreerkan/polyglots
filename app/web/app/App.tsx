@@ -9,6 +9,7 @@ import { useSectionTitle } from '../lib/page-title.js'
 import { session } from '../lib/session.js'
 import { setTheme, THEMES, useTheme } from '../lib/theme.js'
 import { useApi } from '../lib/use-api.js'
+import { RunNotifications } from '../runs/index.js'
 import FetchScreen from '../screens/fetch/index.js'
 import GlossaryScreen from '../screens/glossary/index.js'
 import HomeScreen from '../screens/home/index.js'
@@ -180,6 +181,7 @@ function Window() {
       <Router>
         <Shell />
         <SignInRequests />
+        <RunNotifications />
       </Router>
     </ToastProvider>
   )
