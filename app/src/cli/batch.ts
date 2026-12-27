@@ -5,7 +5,8 @@ import { MAX_PARALLEL, runFileBatch, type BatchItem, type FileBatchOptions } fro
 import { replyUnits, tallyOf, type ProjectEnd, type ReplyUnit } from '../commands/fetch-report.js'
 import type { reviewFile } from '../commands/review.js'
 import type { translateFile } from '../commands/translate.js'
-import { createRunControl, type RunControl, type RunState } from '../run-control.js'
+import { watchControlFile } from '../run-control-file.js'
+import { controlEvent, createRunControl, type RunControl, type RunState } from '../run-control.js'
 import type { PolyglotsConfig } from '../types.js'
 import { table } from '../ui/layout.js'
 import type { Painter } from '../ui/paint.js'
@@ -99,6 +100,8 @@ export async function runBatchJobs(
   opts: Omit<FileBatchOptions, 'control' | 'onEvent' | 'onProgress' | 'onWarn' | 'wporgUsername' | 'bin' | 'onRunStarted'> & {
     // Files that were already there and kept, which fetch notes as they start.
     kept?: ReadonlySet<string>
+    // --control-file, which drives the batch's control as the keys do.
+    controlFile?: string
     noun: string
   },
 ): Promise<ProjectEnd[]> {
@@ -132,15 +135,16 @@ export async function runBatchJobs(
   let refusalSaid = false
   const unsubscribe = control.subscribe((state: RunState) => {
     if (events) {
-      const type = ({ paused: 'paused', running: 'resumed', stopping: 'stopping' } as const)[state]
-      events.write({ type, at: Date.now() })
+      events.write(controlEvent(state))
       return
     }
     if (state === 'paused') cli.err(`Pausing every running ${opts.noun} after its current batch. Press p to resume.`)
     if (state === 'running') cli.err('Resumed.')
     if (state === 'stopping' && !refusalSaid) cli.err(`Stopping after the current batches. ${capitalise(opts.noun)}s not started yet will not start.`)
   })
-  const { kept, noun: _noun, debug: flag, ...batch } = opts
+  // After the subscription, so a word already in the file is told too.
+  const unwatchFile = opts.controlFile === undefined ? () => {} : watchControlFile(opts.controlFile, control)
+  const { kept, controlFile: _file, noun: _noun, debug: flag, ...batch } = opts
   let finished = 0
   try {
     return await runFileBatch(
@@ -189,6 +193,7 @@ export async function runBatchJobs(
       },
     )
   } finally {
+    unwatchFile()
     unwatchSignals()
     unsubscribe()
     unwatchKeys()

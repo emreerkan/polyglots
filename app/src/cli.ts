@@ -35,7 +35,8 @@ import { removedEditLine, syncGlossary, syncedLine } from './commands/glossary-s
 import { isReviewOutput, outputPath, reviewFile } from './commands/review.js'
 import { splitPo } from './commands/split.js'
 import { watchKeys } from './cli/keys.js'
-import { createRunControl, type RunState } from './run-control.js'
+import { watchControlFile } from './run-control-file.js'
+import { controlEvent, createRunControl, type RunState } from './run-control.js'
 import { importTmx } from './commands/tm-import.js'
 import { translateFile, type TranslateSummary } from './commands/translate.js'
 import { DEFAULT_STATS_FILE, serveStats, writeStats } from './commands/stats.js'
@@ -362,6 +363,10 @@ function withJsonEvents(cli: Cli, command: Command): Command {
     })
 }
 
+/** --control-file, on the same commands; the words are in run-control-file.ts. */
+const withControlFile = (command: Command): Command =>
+  command.option('--control-file <file>', 'Pause, resume or stop the run by writing one of those words to this file')
+
 // The header names the run for a person; events carry the same facts.
 function sayHeader(cli: Cli, ...facts: [command: string, subject: string, facts: Array<[string, string]>]): void {
   if (cli.events) return
@@ -578,6 +583,7 @@ interface TranslateFlags {
   yes?: boolean
   debug?: boolean
   sendReport?: boolean
+  controlFile?: string
 }
 
 interface ReviewFlags {
@@ -591,6 +597,7 @@ interface ReviewFlags {
   parallel?: string
   debug?: boolean
   sendReport?: boolean
+  controlFile?: string
 }
 
 async function runTranslate(cli: Cli, patterns: string[], flags: TranslateFlags): Promise<number> {
@@ -664,64 +671,89 @@ async function runTranslate(cli: Cli, patterns: string[], flags: TranslateFlags)
   }
   // One unreadable file must not abort the rest of a multi-file run; report it and move on.
   let failed = 0
-  for (const file of files) {
-    sayHeader(cli, 'translate', file, [
-      ['locale', locale],
-      ['draft', draftEngine === 'none' ? 'none (translation memory only)' : draftEngine],
-      ['review', translateReviewerLabel(config, draftEngine, flags.model)],
-    ])
-    const events = eventsFor(cli, file, files.length)
-    const report = events ? eventReporter(events) : createProgressReporter(cli.streams.stderr, cli.ui.err)
-    let summary: TranslateSummary
-    const unwatchSignals = cli.stopRunsOnSignal()
-    try {
-      summary = await cli.translate({
-        file,
-        locale,
-        mode: flags.all ? 'all' : 'pending',
-        draftEngine,
-        ...(flags.fresh ? { fresh: true } : {}),
-        dryRun,
-        batchSize,
-        model: flags.model,
-        ...(flags.localModel ? { localModel: flags.localModel } : {}),
-        secrets,
-        // No agent is spawned when nothing is drafted, so none is named.
-        bin: draftEngine === 'none' ? undefined : agentBinOverride(config.reviewProvider, process.env),
-        debug,
-        onWarn: (line) => cli.err(warnLine(cli.ui.err, line)),
-        ...(preflight === undefined ? {} : { preflight }),
-        onRunStarted: noteRunOf(cli, file, events),
-        onProgress: report,
-      })
-    } catch (error) {
-      report.finish()
-      // Signed out or out of quota is true of every file still to come, so
-      // the command ends here rather than refusing each one in turn.
-      if (error instanceof ProviderRefusal) {
-        cli.fail(error.message)
-        return EXIT_ERROR
+  // One control for every file: a stop is for the command, not for the file it
+  // happened to land in. Its events name no file for the same reason. No keys
+  // drive it, so without --control-file it only ever says go.
+  const control = createRunControl()
+  let current: ((event: ReturnType<typeof controlEvent>) => void) | undefined
+  const unsubscribe = control.subscribe((state: RunState) => {
+    if (cli.events) cli.events.write(controlEvent(state))
+    else current?.(controlEvent(state))
+  })
+  // After the subscription, so a word already in the file is told too.
+  const unwatchFile = flags.controlFile === undefined ? () => {} : watchControlFile(flags.controlFile, control)
+  try {
+    for (const [i, file] of files.entries()) {
+      // A stop heard in a file's last batch ends that file as done, so it is
+      // asked again here: the next file would only open its run to stop it. The
+      // first file is left to the run itself, whose summary then says it.
+      if (i > 0 && (await control.gate()) === 'stop') {
+        cli.err(warnLine(cli.ui.err, `Stopped: stopped before ${file}`))
+        return EXIT_STOPPED
       }
-      const message = `${file}: ${errorMessage(error)}`
-      if (events) events.write({ type: 'error', message })
-      else cli.fail(message)
-      failed += 1
-      continue
-    } finally {
-      unwatchSignals()
+      sayHeader(cli, 'translate', file, [
+        ['locale', locale],
+        ['draft', draftEngine === 'none' ? 'none (translation memory only)' : draftEngine],
+        ['review', translateReviewerLabel(config, draftEngine, flags.model)],
+      ])
+      const events = eventsFor(cli, file, files.length)
+      const report = events ? eventReporter(events) : createProgressReporter(cli.streams.stderr, cli.ui.err)
+      current = report
+      let summary: TranslateSummary
+      const unwatchSignals = cli.stopRunsOnSignal()
+      try {
+        summary = await cli.translate({
+          control,
+          file,
+          locale,
+          mode: flags.all ? 'all' : 'pending',
+          draftEngine,
+          ...(flags.fresh ? { fresh: true } : {}),
+          dryRun,
+          batchSize,
+          model: flags.model,
+          ...(flags.localModel ? { localModel: flags.localModel } : {}),
+          secrets,
+          // No agent is spawned when nothing is drafted, so none is named.
+          bin: draftEngine === 'none' ? undefined : agentBinOverride(config.reviewProvider, process.env),
+          debug,
+          onWarn: (line) => cli.err(warnLine(cli.ui.err, line)),
+          ...(preflight === undefined ? {} : { preflight }),
+          onRunStarted: noteRunOf(cli, file, events),
+          onProgress: report,
+        })
+      } catch (error) {
+        report.finish()
+        // Signed out or out of quota is true of every file still to come, so
+        // the command ends here rather than refusing each one in turn.
+        if (error instanceof ProviderRefusal) {
+          cli.fail(error.message)
+          return EXIT_ERROR
+        }
+        const message = `${file}: ${errorMessage(error)}`
+        if (events) events.write({ type: 'error', message })
+        else cli.fail(message)
+        failed += 1
+        continue
+      } finally {
+        unwatchSignals()
+      }
+      report.finish()
+      // The done event has the summary, and in it why the run stopped.
+      if (cli.events) {
+        if (summary.stopped) return EXIT_STOPPED
+        continue
+      }
+      for (const line of translateSummary(cli.ui.out, summary, dryRun)) cli.out(line)
+      if (summary.stopped) {
+        cli.err(warnLine(cli.ui.err, `Stopped: ${summary.stopped}`))
+        cli.err(hintLine(cli.ui.err, 'Already-written entries are kept; re-run the same command to resume.'))
+        return EXIT_STOPPED
+      }
     }
-    report.finish()
-    // The done event has the summary, and in it why the run stopped.
-    if (cli.events) {
-      if (summary.stopped) return EXIT_STOPPED
-      continue
-    }
-    for (const line of translateSummary(cli.ui.out, summary, dryRun)) cli.out(line)
-    if (summary.stopped) {
-      cli.err(warnLine(cli.ui.err, `Stopped: ${summary.stopped}`))
-      cli.err(hintLine(cli.ui.err, 'Already-written entries are kept; re-run the same command to resume.'))
-      return EXIT_STOPPED
-    }
+  } finally {
+    unwatchFile()
+    unsubscribe()
   }
   return failed > 0 ? EXIT_ERROR : EXIT_OK
 }
@@ -837,6 +869,7 @@ async function runReviewMany(cli: Cli, files: string[], flags: ReviewFlags): Pro
     ...(flags.fresh ? { fresh: true } : {}),
     ...(flags.outDir ? { outDir: flags.outDir } : {}),
     ...(flags.debug ? { debug: true } : {}),
+    ...(flags.controlFile === undefined ? {} : { controlFile: flags.controlFile }),
     noun: 'file',
   })
   // Each file's end event has said how it ended, so only the code is left.
@@ -1612,7 +1645,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
     .action(async (files: string[], flags: TranslateFlags) => {
       setExitCode(await runTranslate(cli, files, flags))
     })
-  withJsonEvents(cli, translateCommand)
+  withControlFile(withJsonEvents(cli, translateCommand))
 
   const rules = program.command('rules').description('Locale-specific rules: built-in switches, common mistakes, patterns, guidance')
   rules
@@ -1985,11 +2018,9 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
               process.kill(process.pid, 'SIGINT')
             },
           })
-      const unsubscribe = control.subscribe((state: RunState) => {
-        if (state === 'paused') report({ type: 'paused', at: Date.now() })
-        if (state === 'running') report({ type: 'resumed', at: Date.now() })
-        if (state === 'stopping') report({ type: 'stopping', at: Date.now() })
-      })
+      const unsubscribe = control.subscribe((state: RunState) => report(controlEvent(state)))
+      // After the subscription, so a word already in the file is told too.
+      const unwatchFile = flags.controlFile === undefined ? () => {} : watchControlFile(flags.controlFile, control)
       const unwatchSignals = cli.stopRunsOnSignal()
       cli.report.context = {
         provider: rulesOnly ? 'rules' : config.reviewProvider,
@@ -2012,6 +2043,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
         onRunStarted: noteRunOf(cli, target!),
         onProgress: report,
       }).finally(() => {
+        unwatchFile()
         unwatchSignals()
         unsubscribe()
         unwatchKeys()
@@ -2043,7 +2075,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
       }
       for (const line of reviewSummary(cli.ui.out, summary, requesterMessage, summaryOpts)) cli.out(line)
     })
-  withJsonEvents(cli, reviewCommand)
+  withControlFile(withJsonEvents(cli, reviewCommand))
 
   program
     .command('setup')

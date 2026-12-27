@@ -131,7 +131,7 @@ export function formatProgress(state: ProgressState, now: number = Date.now(), p
     if (state.batchStartedAt !== undefined) {
       parts.push(state.intent === 'stop' ? 'will stop after this batch' : 'will pause after this batch')
     } else {
-      parts.push(state.intent === 'stop' ? 'stopping' : 'paused, r to resume, q to stop')
+      parts.push(state.intent === 'stop' ? 'stopping' : 'paused')
     }
     return parts.join('  ')
   }
@@ -152,6 +152,14 @@ export function noticeFor(event: TranslateEvent, state: ProgressState = initialP
       return `batch ${event.index}/${state.batch?.of ?? '?'} ${event.phase}…`
     case 'batch-skipped':
       return `batch ${event.index}/${state.batch?.of ?? '?'} skipped (${event.size} entries): ${event.reason}`
+    // No key is named, as review's lines do: translate reads none, and is only
+    // ever paused or stopped through --control-file.
+    case 'paused':
+      return 'Pausing after this batch.'
+    case 'stopping':
+      return 'Stopping after this batch. Everything already written is kept.'
+    case 'resumed':
+      return 'Resumed.'
     default:
       return undefined
   }

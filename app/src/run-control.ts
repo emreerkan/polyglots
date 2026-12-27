@@ -15,6 +15,15 @@ export interface RunControl {
   subscribe(listener: (state: RunState) => void): () => void
 }
 
+/**
+ * A change of the control as the event a progress reporter, or whoever reads
+ * --json-events, is told. An intent: the run acts on it at its next boundary.
+ */
+export function controlEvent(state: RunState): { type: 'paused' | 'resumed' | 'stopping'; at: number } {
+  const type = ({ paused: 'paused', running: 'resumed', stopping: 'stopping' } as const)[state]
+  return { type, at: Date.now() }
+}
+
 export function createRunControl(): RunControl {
   let state: RunState = 'running'
   // Every parked gate, not just one. A single slot was enough while one review
