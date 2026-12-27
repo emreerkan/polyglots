@@ -1,0 +1,189 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SetupInfo } from '../../src/serve/api-types.js'
+import { App } from '../../web/app/App.js'
+import { session, TOKEN_KEY } from '../../web/lib/session.js'
+import { fakeRuns, type FakeRuns } from './fake-runs.js'
+
+let server: FakeRuns
+
+beforeEach(() => {
+  localStorage.setItem(TOKEN_KEY, 'T1')
+  server = fakeRuns()
+})
+afterEach(() => {
+  cleanup()
+  session.end()
+  localStorage.clear()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+async function open() {
+  history.replaceState(null, '', '/')
+  await session.start()
+  render(<App />)
+  await act(async () => {})
+}
+const main = () => screen.getByRole('main')
+const text = () => main().textContent!.replace(/\s+/g, ' ')
+const says = (words: string) => waitFor(() => expect(text()).toContain(words))
+const panel = (name: string) => screen.findByRole('region', { name })
+const links = (inside: HTMLElement) => within(inside).queryAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])
+const T = 1_798_000_000_000
+const setup = (missing: Array<keyof SetupInfo['steps']>, unknown: Array<keyof SetupInfo['steps']> = []): void => {
+  const { steps } = server.info.setup
+  for (const step of missing) steps[step] = 'missing'
+  for (const step of unknown) steps[step] = 'unknown'
+}
+
+describe('the runs that go on', () => {
+  const START = [{ type: 'start', file: '/f/woo-tr.po', total: 100, reviewable: 100, project: 'Plugins - WooCommerce' }]
+  const batch = (type: string, index: number, at: number) => ({ type, index, of: 4, size: 25, problems: 0, translated: 25, fuzzy: 0, at })
+
+  it('come first and are live, each a link by the title of its window', async () => {
+    server.put({ id: 'old', title: 'old.po', state: 'done', startedAt: T + 5, endedAt: T + 9 })
+    server.put({ id: 'a b', title: 'woo-tr.po' }, [...START, batch('batch-start', 1, T), batch('batch-done', 1, T + 120_000), batch('batch-start', 2, T + 120_000)])
+    await open()
+    const now = await panel('Running now')
+    await waitFor(() => expect(links(now)).toEqual([['Plugins - WooCommerce', '/review/a%20b']]))
+    expect(now.textContent).toContain('Review')
+    expect(now.textContent).toContain('Running')
+    expect(now.textContent).toContain('Batch 2 of 4about 6 minutes left')
+    expect(now.compareDocumentPosition(await panel('Recent runs'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+
+    await waitFor(() => expect(server.streams('a b')).toBe(1))
+    await act(async () => {
+      server.emit('a b', batch('batch-done', 2, T + 240_000))
+      server.emit('a b', batch('batch-start', 3, T + 240_000))
+    })
+    await waitFor(() => expect(now.textContent).toContain('Batch 3 of 4about 4 minutes left'))
+
+    await act(async () => {
+      server.emit('a b', { type: 'paused', at: T })
+      server.change('a b', { state: 'paused' })
+    })
+    await waitFor(() => expect(now.textContent).toContain('Paused'))
+    expect(now.textContent).toContain('pauses after this batch')
+
+    await act(async () => server.change('a b', { state: 'done', endedAt: T + 999_999 }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Running now' })).toBeNull())
+    expect(links(await panel('Recent runs')).map(([, href]) => href)).toEqual(['/review/a%20b', '/review/old'])
+  })
+
+  it('say how far a translate and a run over several files are', async () => {
+    const item = (file: string) => ({ item: { input: file, file } })
+    server.put({ id: 't', kind: 'translate', title: 't.po', startedAt: T + 1 }, [{ type: 'start', file: 't.po', total: 9, pending: 9 }, batch('batch-start', 1, T), batch('batch-done', 1, T), batch('batch-start', 2, T)])
+    server.put({ id: 'f', kind: 'fetch', title: 'Akismet and Jetpack' }, [{ type: 'item-start', ...item('a') }, { type: 'item-start', ...item('b') }, { ...START[0], ...item('a') }, { type: 'item-end', ...item('a') }])
+    await open()
+    const now = await panel('Running now')
+    await waitFor(() => expect(now.textContent).toContain('Batch 2 of 4'))
+    await waitFor(() => expect(now.textContent).toContain('1 file finished'))
+    // The name of one file is not that of the whole run.
+    expect(links(now)).toEqual([['t.po', '/translate/t'], ['Akismet and Jetpack', '/fetch/f']])
+  })
+
+  // Each stream is one of the six connections that a browser has for all the
+  // windows together.
+  it('are followed two at a time, and all listed', async () => {
+    for (const id of ['a', 'b', 'c', 'd']) server.put({ id, title: `${id}.po` }, START.map((e) => ({ ...e, project: undefined })))
+    await open()
+    expect(links(await panel('Running now'))).toHaveLength(4)
+    await waitFor(() => expect(['a', 'b', 'c', 'd'].filter((id) => server.streams(id) > 0)).toHaveLength(2))
+    expect(server.asked.filter(({ path }) => /^\/api\/runs\/\w/.test(path)).map(({ path }) => path.split('?')[0]).filter((path, i, all) => all.indexOf(path) === i)).toHaveLength(2)
+  })
+
+  it('have those of a terminal among them, with no way in, and say why', async () => {
+    server.elsewhere = [{ elsewhere: true, runId: 4, kind: 'translate', title: 'far.po', startedAt: T }]
+    await open()
+    const now = await panel('Running now')
+    expect(links(now)).toEqual([])
+    expect(now.textContent).toContain('far.po')
+    expect(now.textContent).toContain('In a terminal')
+    expect(now.textContent).toContain('outside this window')
+    expect(text()).not.toContain('No run yet')
+  })
+
+  it('say it when a run stops by itself', async () => {
+    server.put({ id: 'a', state: 'stopping' }, [...START, { type: 'error', message: 'signed out' }, { type: 'stopping', cause: 'refused', at: 1 }])
+    await open()
+    const now = await panel('Running now')
+    await waitFor(() => expect(now.textContent).toContain('stops by itself'))
+  })
+})
+
+describe('the runs that are over', () => {
+  it('say how each ended, a failure with its reason, the last to end first', async () => {
+    server.put({ id: 'd', title: 'd.po', state: 'done', startedAt: 1, endedAt: T + 40 })
+    server.put({ id: 's', title: 's.po', state: 'stopped', startedAt: 2, endedAt: T + 30 })
+    server.put({ id: 'f', title: 'f.po', kind: 'translate', state: 'failed', startedAt: 3, endedAt: T + 20, reason: 'Claude is not signed in.\nat line 4' })
+    server.put({ id: 'l', title: 'l.po', kind: 'fetch', state: 'lost', startedAt: 4, endedAt: T + 10 })
+    await open()
+    const rows = within(await panel('Recent runs')).getAllByRole('row').slice(1).map((row) => [...row.children].slice(0, 3).map((cell) => cell.textContent))
+    expect(rows).toEqual([
+      ['d.po', 'Review', 'Finished'],
+      ['s.po', 'Review', 'Stopped'],
+      ['f.po', 'Translate', 'FailedClaude is not signed in.'],
+      ['l.po', 'Fetch', 'Broke off'],
+    ])
+  })
+
+  it('are drawn twenty at a time', async () => {
+    for (let i = 0; i < 700; i++) server.put({ id: `r${i}`, title: `r${i}.po`, state: 'done', startedAt: i, endedAt: i })
+    await open()
+    const recent = await panel('Recent runs')
+    expect(links(recent)).toHaveLength(20)
+    expect(links(recent)[0]![0]).toBe('r699.po')
+    fireEvent.click(within(recent).getByRole('button', { name: 'Show 20 more' }))
+    expect(links(recent)).toHaveLength(40)
+    // None of them is asked about.
+    expect(server.asked.filter(({ path }) => /^\/api\/runs\/\w/.test(path))).toEqual([])
+  })
+})
+
+describe('what to do next', () => {
+  it('is the setup, when what no run can do without is missing', async () => {
+    setup(['locale', 'glossary'], ['provider', 'memory'])
+    await open()
+    await says('Set polyglots up first')
+    expect(within(main()).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Set up', '/setup']])
+    expect(text()).toContain('Missing: locale, glossary.')
+  })
+
+  it('is a review or a fetch, when there is no run yet', async () => {
+    setup([], ['memory'])
+    await open()
+    await says('No run yet')
+    expect(within(main()).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Review a file', '/review'], ['Fetch from WordPress.org', '/fetch']])
+    expect(text()).not.toContain('Missing')
+  })
+
+  it('has the rest of the setup beside it, and with runs too', async () => {
+    setup(['keys', 'rules'])
+    server.put({ id: 'd', state: 'done', endedAt: T })
+    await open()
+    await says('The setup is not complete')
+    expect(text()).toContain('Missing: keys for drafts, locale rules.')
+    expect(within(main()).getByRole('link', { name: 'Set up' }).getAttribute('href')).toBe('/setup')
+    expect(within(main()).getByRole('link', { name: 'Review a file' })).toBeDefined()
+    await act(async () => {
+      server.info.setup.steps.keys = server.info.setup.steps.rules = 'done'
+      server.tell('setup')
+    })
+    await waitFor(() => expect(text()).not.toContain('The setup is not complete'))
+  })
+
+  it('says what is wrong with the settings', async () => {
+    server.info.problem = 'The folder cannot be made.'
+    await open()
+    await says('The folder cannot be made.')
+  })
+
+  it('does not say that there is no run while it does not know', async () => {
+    server.refuse('GET /api/runs', 500, 'Not now.')
+    await open()
+    await says('Not now.')
+    expect(text()).not.toContain('No run yet')
+  })
+})

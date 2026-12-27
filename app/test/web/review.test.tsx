@@ -410,7 +410,8 @@ describe('a review that goes on', () => {
     server.put({ id: 'a' }, GOING)
     await open('/review/a')
     await waitFor(() => expect(server.streams('a')).toBe(1))
-    press('h')
+    // Not home, which follows the runs that go on.
+    press('r')
     // It goes on until the general one is there, so that no notice is lost.
     await waitFor(() => expect(server.streams('a')).toBe(0), { timeout: 4000 })
   })
