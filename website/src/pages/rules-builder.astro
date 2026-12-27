@@ -270,48 +270,45 @@ const initialPrompt = agentPrompt({ wp: '', language: '', ...agentUrls });
           <div class="row">
             <button type="button" class="btn primary" data-download><Icon name="download" /> Download</button>
             <button type="button" class="btn" data-copy-yaml><Icon name="copy" /> <span data-copy-label>Copy</span></button>
+            <button type="button" class="btn" data-submit-toggle aria-expanded="false" aria-controls="rb-submit">Share with the app maintainers</button>
           </div>
-          <pre data-yaml tabindex="0" aria-label="The rules file"></pre>
-        </div>
-        <p class="help" data-install></p>
-
-        <div class="share">
-          <button type="button" class="btn" data-share-toggle aria-expanded="false" aria-controls="rb-share">Share with the app maintainers</button>
-          <fieldset id="rb-share" class="share-form" data-share hidden>
+          <fieldset id="rb-submit" class="submit-form" data-submit hidden>
             <legend class="sr-only">Share with the app maintainers</legend>
             <p class="help">The maintainer reviews shared files and proposes good ones to polyglots-data. Add at least one of Slack, GitHub or email.</p>
             <div class="grid">
               <div class="field">
                 <label for="rb-wporg">WordPress.org username (optional)</label>
-                <input id="rb-wporg" maxlength="60" data-share-field="wporg" autocomplete="username" spellcheck="false" />
+                <input id="rb-wporg" maxlength="60" data-submit-field="wporg" autocomplete="username" spellcheck="false" />
               </div>
               <div class="field">
                 <label for="rb-slack">Slack username</label>
-                <input id="rb-slack" maxlength="60" data-share-field="slack" spellcheck="false" />
+                <input id="rb-slack" maxlength="60" data-submit-field="slack" spellcheck="false" />
               </div>
               <div class="field">
                 <label for="rb-github">GitHub username</label>
-                <input id="rb-github" maxlength="60" data-share-field="github" spellcheck="false" />
+                <input id="rb-github" maxlength="60" data-submit-field="github" spellcheck="false" />
               </div>
               <div class="field">
                 <label for="rb-email">Email</label>
-                <input id="rb-email" type="email" maxlength="254" data-share-field="email" autocomplete="email" />
+                <input id="rb-email" type="email" maxlength="254" data-submit-field="email" autocomplete="email" />
               </div>
             </div>
             <div class="hp" aria-hidden="true">
               <label for="rb-website">Website</label>
-              <input id="rb-website" tabindex="-1" autocomplete="off" data-share-field="website" />
+              <input id="rb-website" tabindex="-1" autocomplete="off" data-submit-field="website" />
             </div>
             <label class="check">
-              <input type="checkbox" data-share-field="consent" />
+              <input type="checkbox" data-submit-field="consent" />
               I understand this information is saved by the app maintainers and can be deleted on request on Slack.
             </label>
             <div class="row">
               <button type="button" class="btn primary" data-send>Send</button>
             </div>
-            <p class="status" data-share-status aria-live="polite"></p>
+            <p class="status" data-submit-status aria-live="polite"></p>
           </fieldset>
+          <pre data-yaml tabindex="0" aria-label="The rules file"></pre>
         </div>
+        <p class="help" data-install></p>
       </section>
 
       <div class="step-nav">
@@ -479,8 +476,7 @@ const initialPrompt = agentPrompt({ wp: '', language: '', ...agentUrls });
   .rb .results li[data-tone='quiet'] { color: var(--muted); }
 
   .rb .yaml pre { margin: 1rem 0 0; max-height: 32rem; white-space: pre; }
-  .rb .share { margin-top: 2rem; border-top: 1px solid var(--rule); padding-top: 1.25rem; }
-  .rb .share-form { border: 0; padding: 0; margin: 0.5rem 0 0; min-width: 0; }
+  .rb .submit-form { border: 1px solid var(--rule); border-radius: var(--radius); padding: 0.25rem 1rem 1rem; margin: 0.75rem 0; min-width: 0; }
   .rb .grid { display: grid; gap: 0 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
   .rb .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 

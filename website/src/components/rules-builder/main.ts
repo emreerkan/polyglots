@@ -676,10 +676,12 @@ export function start(): void {
   });
 
   // ---- Share ---------------------------------------------------------------------
-  const shareToggle = $<HTMLButtonElement>(root, '[data-share-toggle]');
-  const shareForm = $(root, '[data-share]');
+  // Submit in the markup, never share: ad blockers hide a data-share-toggle
+  // button, and one GTE could not send their file for it (markup.test.ts).
+  const shareToggle = $<HTMLButtonElement>(root, '[data-submit-toggle]');
+  const shareForm = $(root, '[data-submit]');
   const sendButton = $<HTMLButtonElement>(root, '[data-send]');
-  const shareStatus = $(root, '[data-share-status]');
+  const shareStatus = $(root, '[data-submit-status]');
   let sending = false;
   function showShare() {
     const blocker = shareBlocker(share, { locale: state.locale, error: fileError });
@@ -694,7 +696,7 @@ export function start(): void {
   });
   shareForm.addEventListener('input', (event) => {
     const input = event.target as HTMLInputElement;
-    const key = input.dataset.shareField as keyof ShareFields | undefined;
+    const key = input.dataset.submitField as keyof ShareFields | undefined;
     if (!key) return;
     if (key === 'consent') share.consent = input.checked;
     else share[key] = input.value;
