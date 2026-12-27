@@ -557,7 +557,7 @@ describe('fetch --json-events', () => {
     expect(told.map((e) => [e.type, e.state, e.input ?? (e.item as { input: string } | undefined)?.input])).toEqual([
       ...['koji', 'quiet', 'sydney'].flatMap((p) => [['check', 'checking', p], ['check', 'checked', p]]),
       ...['koji', 'sydney'].flatMap((p) => [['download', 'downloading', p], ['download', 'downloaded', p]]),
-      ...['koji', 'sydney'].flatMap((p) => ['start', 'run', 'start', 'done', 'end'].map((type) => [type, undefined, p])),
+      ...['koji', 'sydney'].flatMap((p) => ['item-start', 'run', 'start', 'done', 'item-end'].map((type) => [type, undefined, p])),
       ['batch-end', undefined, undefined],
       ['exit', undefined, undefined],
     ])
@@ -696,12 +696,13 @@ describe('fetch --control-file', () => {
   it('holds the first project after a pause during the downloads, and says it once', async () => {
     const wporg = fakeWporg()
     const seen: string[] = []
-    const r = await run(['fetch', 'koji', '--get', 'waiting', '--out-dir', home, `--control-file=${control}`, '--json-events'], {
+    const file = join(home, 'events.ndjson')
+    const r = await run(['fetch', 'koji', '--get', 'waiting', '--out-dir', home, `--control-file=${control}`, `--json-events=${file}`], {
       ...wporg,
       fetchProjects: async (ready, opts) => {
         writeFileSync(control, 'pause')
-        // Past at least one poll. Nothing here can see the control.
-        await new Promise((resolve) => setTimeout(resolve, 1_500))
+        // Nothing here can see the control, but its event is in the file.
+        await vi.waitFor(() => expect(readFileSync(file, 'utf8')).toContain('"paused"'), { timeout: 4_000 })
         setTimeout(() => {
           seen.push('resume')
           writeFileSync(control, 'resume')
@@ -715,6 +716,6 @@ describe('fetch --control-file', () => {
     })
     expect(r.code).toBe(0)
     expect(seen).toEqual(['resume', 'review'])
-    expect(eventsIn(r.stdout).map((e) => e.type).filter((t) => t === 'paused' || t === 'resumed' || t === 'start')).toEqual(['paused', 'resumed', 'start'])
+    expect(eventsIn(readFileSync(file, 'utf8')).map((e) => e.type).filter((t) => t === 'paused' || t === 'resumed' || t === 'item-start')).toEqual(['paused', 'resumed', 'item-start'])
   })
 })

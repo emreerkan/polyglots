@@ -122,9 +122,14 @@ export type ReviewEvent =
   // batch boundary, so between the keypress and the boundary the batch in
   // flight carries on and the bar does not move. On a hundred-entry batch that
   // is minutes of a screen that looks identical to one that dropped the key.
+  //
+  // `cause` says whose intent a stop is. `refused`: the batch stops itself,
+  // because the agent is signed out or out of quota, which the `error` event
+  // before it says. The person has asked for nothing then, and must not be told
+  // that they did. Absent, or `asked`, it is the person's own.
   | { type: 'paused'; at: number }
   | { type: 'resumed'; at: number }
-  | { type: 'stopping'; at: number }
+  | { type: 'stopping'; at: number; cause?: 'asked' | 'refused' }
   | { type: 'done'; summary: ReviewSummary }
 
 /** Which of a translate batch's two long calls is running. */
@@ -166,10 +171,10 @@ export type TranslateEvent =
   | { type: 'warning'; message: string }
   | { type: 'saved' }
   // Intents, not facts: acted on at the next batch boundary. See the review
-  // events, which carry the same three for the same reason.
+  // events, which carry the same three for the same reason, and `cause` too.
   | { type: 'paused'; at: number }
   | { type: 'resumed'; at: number }
-  | { type: 'stopping'; at: number }
+  | { type: 'stopping'; at: number; cause?: 'asked' | 'refused' }
   | { type: 'done'; summary: TranslateSummary }
 
 export interface TranslateSummary {

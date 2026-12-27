@@ -397,7 +397,9 @@ describe('review --json-events', () => {
 })
 
 describe('review --json-events with several files', () => {
-  it('writes the batch events as they are, and each run event with its item', async () => {
+  // `start` is a run's own event too, and one name for both would have a
+  // reader count each file twice.
+  it('writes the batch events under names of their own, and each run event with its item', async () => {
     const r = await run(['review', a, b, '--no-ai', '--parallel', '2', '--json-events'], { reviewFile: review }, true)
     expect(r.code).toBe(0)
     expect(r.stderr).toBe('')
@@ -410,7 +412,7 @@ describe('review --json-events with several files', () => {
       const item = { input: file, file }
       expect(lines).toContainEqual(expect.objectContaining({ type: 'run', id, file, item }))
       const own = lines.filter((l) => (l.item as { file?: string } | undefined)?.file === file)
-      expect(types(own)).toEqual(['start', 'run', ...RUN, 'end'])
+      expect(types(own)).toEqual(['item-start', 'run', ...RUN, 'item-end'])
       expect(own.every((l) => JSON.stringify(l.item) === JSON.stringify(item))).toBe(true)
       expect(own.find((l) => l.type === 'written')!.file).toBe(file.replace(/\.po$/, '-repaired.po'))
       expect(own.at(-1)!.outcome).toMatchObject({ file, state: 'done', summary: reviewSummary(file) })
@@ -427,10 +429,16 @@ describe('review --json-events with several files', () => {
     expect(r.stderr).toBe('')
     const lines = parse(r.stdout)
     expect(ending(lines)).toEqual({ type: 'exit', code: 1 })
-    expect(lines.filter((l) => l.type === 'end').map((l) => l.outcome)).toEqual([
+    expect(lines.filter((l) => l.type === 'item-end').map((l) => l.outcome)).toEqual([
       { file: a, state: 'stopped', reason: 'signed out' },
       { file: b, state: 'stopped' },
     ])
+    // Said as the reason, and once: b never met it.
+    expect(messages(lines, 'error')).toEqual(['signed out'])
+    expect(lines.find((l) => l.type === 'error')!.item).toEqual({ input: a, file: a })
+    // Nobody asked for this stop.
+    expect(lines.filter((l) => l.type === 'stopping')).toEqual([expect.objectContaining({ cause: 'refused' })])
+    expect(types(lines).indexOf('error')).toBeLessThan(types(lines).indexOf('stopping'))
   })
 })
 

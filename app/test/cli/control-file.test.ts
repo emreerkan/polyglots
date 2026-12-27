@@ -201,7 +201,10 @@ describe('review --control-file', () => {
     const r = await run(['review', a, b, '--json-events'], { reviewFile })
     expect(r).toMatchObject({ code: 3, stderr: '' })
     const events = eventsIn(r.stdout)
-    expect(events.filter((e) => e.type === 'stopping')).toHaveLength(1)
-    expect(events.filter((e) => e.type === 'end').map((e) => (e.outcome as { state: string }).state)).toEqual(['done', 'stopped'])
+    const stops = events.filter((e) => e.type === 'stopping')
+    expect(stops).toHaveLength(1)
+    // It is the person's own, which needs no word about it.
+    expect(stops[0]).not.toHaveProperty('cause')
+    expect(events.filter((e) => e.type === 'item-end').map((e) => (e.outcome as { state: string }).state)).toEqual(['done', 'stopped'])
   })
 })

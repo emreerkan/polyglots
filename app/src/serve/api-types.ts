@@ -110,6 +110,17 @@ export interface RevealAnswer {
 // --- Runs ---
 
 export type JobKind = 'review' | 'translate' | 'fetch'
+/**
+ * done: everything was gone through, also when a stop came in the last batch
+ * and found nothing left to stop. stopped: the person ended it, or the run gave
+ * up, and something is left. failed: it could not do its work, as with an agent
+ * that is signed out; an `error` event has the reason. lost: its process went
+ * away without a word.
+ *
+ * stopping is not always the person's doing. In a batch, a `stopping` event
+ * with `cause: 'refused'` says that the agent refused and the batch stops
+ * itself, and that job ends as failed.
+ */
 export type JobState = 'running' | 'paused' | 'stopping' | 'done' | 'stopped' | 'failed' | 'lost'
 
 export interface JobInfo {
@@ -132,6 +143,9 @@ export interface JobEvent {
   // The index of the event's line in its file, from 0. So it is the same for
   // every server that reads the file, and a page can ask for what follows.
   seq: number
+  // One of src/progress/events.ts, or of the command line's own: job, run,
+  // warning, error, exit, and for a batch item-start, item-end and batch-end.
+  // In a run over several files each names its `item`.
   event: { type: string; t: number } & Record<string, unknown>
 }
 

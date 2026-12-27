@@ -133,11 +133,12 @@ export async function runBatchJobs(
   // Read by the stopping notice too: a refusal stops the batch through the
   // same control as q, and runFileBatch ends the refused file before it calls
   // stop, so this is already set when the notice would print. The person
-  // pressed nothing, and the refusal line has said what to do.
+  // pressed nothing, and the refusal line has said what to do. Events say the
+  // same two things: an `error` with the reason, and a `cause` on the stop.
   let refusalSaid = false
   const unsubscribe = control.subscribe((state: RunState) => {
     if (events) {
-      events.write(controlEvent(state))
+      events.write({ ...controlEvent(state), ...(state === 'stopping' && refusalSaid ? { cause: 'refused' } : {}) })
       return
     }
     if (state === 'paused') cli.err(`Pausing every running ${opts.noun} after its current batch. Press r to resume.`)
@@ -181,16 +182,18 @@ export async function runBatchJobs(
           try {
             lines.onEvent(e)
           } catch {}
-          if (events) return
+          const refusal = e.type === 'end' && e.outcome.state === 'stopped' && !refusalSaid ? e.outcome.reason : undefined
+          if (refusal !== undefined) refusalSaid = true
+          if (events) {
+            if (refusal !== undefined) eventsOfItem(events, e.item).write({ type: 'error', message: refusal })
+            return
+          }
           try {
             if (e.type === 'start') {
               const note = kept?.has(e.item.file) ? ' (existing file kept)' : ''
               cli.err(`Started ${e.item.input}${note}`)
             } else {
-              if (e.outcome.state === 'stopped' && e.outcome.reason !== undefined && !refusalSaid) {
-                refusalSaid = true
-                cli.err(errorLine(cli.ui.err, e.outcome.reason))
-              }
+              if (refusal !== undefined) cli.err(errorLine(cli.ui.err, refusal))
               cli.err(`[${finished}/${items.length}] ${e.item.input}: ${tallyCell(cli.ui.err, e.outcome.state)}`)
             }
           } catch {}
@@ -206,8 +209,10 @@ export async function runBatchJobs(
 }
 
 /**
- * The batch as events, for --json-events: the batch layer's own as they are,
- * and each run's events with the item they belong to (eventsOfItem).
+ * The batch as events, for --json-events: the batch layer's own as
+ * `item-start` and `item-end`, and each run's events with the item they belong
+ * to (eventsOfItem). Not under the names they have in here, because a run has a
+ * `start` of its own, and one name must not mean two things to a reader.
  */
 function batchEvents(
   events: JsonEvents,
@@ -215,7 +220,7 @@ function batchEvents(
 ): { onProgress: NonNullable<FileBatchOptions['onProgress']>; onEvent: NonNullable<FileBatchOptions['onEvent']> } {
   return {
     onProgress: (file) => eventReporter(eventsOfFile(events, items, file)),
-    onEvent: (e) => events.write(e),
+    onEvent: (e) => events.write({ ...e, type: `item-${e.type}` }),
   }
 }
 
@@ -347,7 +352,7 @@ export function printBatchEnd(
 /**
  * The same end as one event, for --json-events: the table's rows, what there
  * is to post back, and the tally. A fetch needs it, since a project that was
- * not found or not downloaded never reached the batch and has no `end` event.
+ * not found or not downloaded never reached the batch and has no `item-end` event.
  * No reply is filled in, as for a review: whoever reads the events chooses the
  * template, and a unit has what one needs.
  */

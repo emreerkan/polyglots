@@ -131,6 +131,42 @@ describe('how a job ended', () => {
     expect(await ends([{ type: 'done', summary: { stopped: 'three batches failed' } }, { type: 'exit', code: 3 }])).toBe('stopped')
   })
 
+  // As a batch ends that found the agent signed out: src/cli/batch.ts.
+  it('is failed when the agent refused, though the batch stopped itself', async () => {
+    const item = { input: 'a.po', file: '/a.po' }
+    expect(
+      await ends([
+        { type: 'item-end', item, outcome: { file: '/a.po', state: 'stopped', reason: 'signed out' } },
+        { type: 'error', message: 'signed out', item },
+        { type: 'stopping', cause: 'refused' },
+        { type: 'exit', code: 1 },
+      ]),
+    ).toBe('failed')
+  })
+
+  it('is stopped when the person had asked for that before the agent refused', async () => {
+    expect(await ends([{ type: 'stopping' }, { type: 'item-end', item: {}, outcome: { state: 'stopped', reason: 'signed out' } }, { type: 'error', message: 'signed out' }, { type: 'exit', code: 1 }])).toBe('stopped')
+  })
+
+  describe('with a stop that came in its last batch', () => {
+    const stopping = { type: 'stopping' }
+    const done = (summary: Record<string, unknown>) => ({ type: 'done', summary })
+    const itemEnd = (state: string) => ({ type: 'item-end', item: {}, outcome: { state } })
+    it.each<[string, JobInfo['state'], Array<Record<string, unknown>>]>([
+      ['a review', 'done', [stopping, done({ reviewed: 3, pending: 0 }), { type: 'exit', code: 0 }]],
+      ['a translate', 'done', [stopping, done({ translated: 7, pending: 7 }), { type: 'exit', code: 0 }]],
+      ['a batch', 'done', [stopping, done({ reviewed: 3, pending: 0 }), itemEnd('done'), { type: 'batch-end', tally: { stopped: 0 } }, { type: 'exit', code: 0 }]],
+      ['a batch with a file that failed', 'failed', [stopping, itemEnd('failed'), { type: 'exit', code: 1 }]],
+      ['a review with entries left', 'stopped', [stopping, done({ reviewed: 3, pending: 2 }), { type: 'exit', code: 0 }]],
+      ['a batch with a file left', 'stopped', [stopping, done({ reviewed: 3, pending: 0 }), itemEnd('done'), itemEnd('stopped'), { type: 'exit', code: 3 }]],
+      ['a fetch with a project left that never came to the batch', 'stopped', [stopping, itemEnd('done'), { type: 'batch-end', tally: { stopped: 1 } }, { type: 'exit', code: 3 }]],
+      // Which says of the files it did not start only that it stopped.
+      ['a translate of several files with one left', 'stopped', [stopping, done({ translated: 7 }), { type: 'exit', code: 3 }]],
+    ])('is told by whether anything is left: %s is %s', async (_, wanted, events) => {
+      expect(await ends(events)).toBe(wanted)
+    })
+  })
+
   // `pending` is what a review left, but what a translate set out to do.
   it('is done when a translate names how much it had to do', async () => {
     expect(await ends([{ type: 'done', summary: { translated: 7, pending: 7 } }, { type: 'exit', code: 0 }])).toBe('done')
@@ -152,8 +188,8 @@ describe('how a job ended', () => {
     const jobs = manager()
     const { id } = jobs.start('review', ['idle'], 'two files')
     await seen(jobs, id, 'ready')
-    appendFileSync(eventsFile(id), `{"t":1,"type":"done","summary":{"pending":0}}\n{"t":2,"type":"end","item":{},"outcome":{}}\n`)
-    await seen(jobs, id, 'end')
+    appendFileSync(eventsFile(id), `{"t":1,"type":"done","summary":{"pending":0}}\n{"t":2,"type":"item-end","item":{},"outcome":{}}\n`)
+    await seen(jobs, id, 'item-end')
     expect(infoOf(jobs, id).state).toBe('running')
   })
 

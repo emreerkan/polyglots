@@ -104,6 +104,9 @@ const UNREADABLE_MS = 7000
 const PRUNE_AFTER_MS = 14 * 24 * 60 * 60_000
 const BOOT_SLACK_MS = 60_000
 
+// What the command line ends with when a run stopped early.
+const EXIT_STOPPED = 3
+
 const EVENTS_FILE = 'events.ndjson'
 const CONTROL_FILE = 'control'
 const JOB_FILE = 'job.json'
@@ -141,8 +144,13 @@ interface Job {
   hasBegun: boolean
   paused: boolean
   stopping: boolean
-  // The run gave up by itself, which only its summary says.
-  gaveUp: boolean
+  // The batch stopped itself because the agent refused to work.
+  refused: boolean
+  // Something of the job was gone through to its end.
+  hasResult: boolean
+  // Something of it was not: the run was stopped, or gave up by itself, which
+  // only its summary says.
+  hasRest: boolean
   errored: boolean
   // The agent that the run asks, as its `run` event names it.
   provider?: string
@@ -185,7 +193,9 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
       hasBegun: false,
       paused: false,
       stopping: false,
-      gaveUp: false,
+      refused: false,
+      hasResult: false,
+      hasRest: false,
       errored: false,
       signalled: false,
     }
@@ -278,6 +288,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
         return
       case 'stopping':
         job.stopping = true
+        if (event.cause === 'refused') job.refused = true
         return
       case 'error':
         job.errored = true
@@ -289,14 +300,32 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
         // what a review left, but all that a translate set out to do.
         const summary = event.summary as { reviewed?: unknown; stopped?: unknown; pending?: unknown } | null | undefined
         if (typeof summary !== 'object' || summary === null) return
-        if ('reviewed' in summary ? Number(summary.pending) > 0 : summary.stopped) job.gaveUp = true
+        job.hasResult = true
+        if ('reviewed' in summary ? Number(summary.pending) > 0 : summary.stopped) job.hasRest = true
         return
       }
+      case 'item-end':
+        job.hasResult = true
+        if ((event.outcome as { state?: unknown } | null | undefined)?.state === 'stopped') job.hasRest = true
+        return
+      case 'batch-end':
+        // A project that a fetch never came to is only in here.
+        if (Number((event.tally as { stopped?: unknown } | null | undefined)?.stopped) > 0) job.hasRest = true
+        return
       case 'exit':
-        // The stop goes first because the code does not tell: a stopped review
-        // ends with 0, a stopped translate with 3.
-        finish(job, job.stopping || job.gaveUp ? 'stopped' : job.errored || event.code !== 0 ? 'failed' : 'done', event.t)
+        finish(job, endOf(job, event.code), event.t)
     }
+  }
+
+  /** How a job ended that has said so itself. The code alone does not tell: a stopped review ends with 0. */
+  function endOf(job: Job, code: unknown): EndState {
+    // Nobody asked for that stop, and there is something for the person to do.
+    if (job.refused) return 'failed'
+    if (job.hasRest) return 'stopped'
+    // A stop that came in the last batch has stopped nothing. A translate of
+    // several files says only by its code that it left some out.
+    if (job.stopping && (!job.hasResult || code === EXIT_STOPPED)) return 'stopped'
+    return job.errored || code !== 0 ? 'failed' : 'done'
   }
 
   /** Whether the file could be read. A process is looked after either way. */
