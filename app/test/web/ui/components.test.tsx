@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registeredKeys } from '../../../web/lib/keys.js'
 import {
   Actions, AppShell, Button, Callout, Checkbox, ComboBox, CopyButton, Dialog, EmptyState, EntryList, FileDrop, Form, KeyHint, Loaded, NavItem,
-  PageHeader, Panel, ProgressBar, RadioGroup, Select, StatGrid, StatTile, Steps, Switch, Table, Tag, TextField, ToastProvider, useToast,
+  PageHeader, Panel, ProgressBar, RadioGroup, Select, StatGrid, StatTile, Steps, Switch, Table, Tag, TextField, timeText, ToastProvider, useToast,
 } from '../../../web/ui/index.js'
 
 afterEach(() => {
@@ -465,6 +465,19 @@ describe('what shows a catalogue', () => {
     expect(within(long).getByRole('button', { name: 'Show less' }).getAttribute('aria-expanded')).toBe('true')
   })
 
+  it('EntryList says what was there before, in the direction of its own', () => {
+    const was = `${'kelime '.repeat(60)}son`
+    render(<EntryList entries={[{ id: '1', source: 'Coupon code', translation: 'رمز القسيمة', was: 'رمز', tone: 'accent', status: 'Repaired' }, { id: '2', source: 'x', translation: 'y', was, note: 'the glossary', tone: 'accent', status: 'Repaired' }]} />)
+    const [first, second] = screen.getAllByRole('listitem') as [HTMLElement, HTMLElement]
+    expect(first.textContent).toBe('Coupon codeرمز القسيمة · was “رمز”Repaired')
+    expect(screen.getByText('رمز').tagName).toBe('BDI')
+    expect(screen.getByText('رمز').getAttribute('dir')).toBe('auto')
+    expect(second.textContent).not.toContain('son')
+    expect(second.textContent).toContain('the glossary')
+    fireEvent.click(within(second).getByRole('button', { name: 'Show all' }))
+    expect(second.textContent).toContain(was)
+  })
+
   it('EntryList with a count and no title has no empty heading', () => {
     render(<EntryList note="3 of 9" entries={entries} />)
     expect(screen.queryByRole('heading')).toBeNull()
@@ -533,6 +546,11 @@ describe('FileDrop', () => {
     choose(new File(['x'], 'a.po'))
     expect(screen.queryByRole('alert')).toBeNull()
   })
+})
+
+it('timeText writes a time as the page is written, in the time zone of the computer', () => {
+  const at = new Date(2026, 11, 27, 14, 5).getTime()
+  expect(timeText(at).replace(/\s/g, ' ')).toBe('Dec 27, 2026, 2:05 PM')
 })
 
 describe('CopyButton', () => {

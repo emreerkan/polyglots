@@ -66,9 +66,11 @@ export function fakeRuns(): FakeRuns {
     if (file) return file[2] ? json({ opened: fake.opensFolder }) : new Response(`bytes of ${decodeURIComponent(file[1]!)}`)
     if (pathname === '/api/runs') {
       if (method === 'GET') return json([...fake.elsewhere, ...[...jobs.values()].map((j) => j.info)].sort((a, b) => b.startedAt - a.startedAt))
-      const { fileId } = JSON.parse(String(body)) as { fileId: string }
+      const { kind, fileId } = JSON.parse(String(body)) as { kind: JobInfo['kind']; fileId?: string }
       const id = `started-${jobs.size + 1}`
-      fake.put({ id, title: fake.files.find((f) => f.id === fileId)?.name ?? '?' })
+      const file = fake.files.find((f) => f.id === fileId)
+      // A fetch has no file, and is called after what it fetches.
+      fake.put({ id, kind, title: file?.name ?? kind, files: file ? [{ id: file.id, name: file.name }] : [] })
       return json(jobs.get(id)!.info)
     }
     const run = /^\/api\/runs\/([^/]+)(\/\w+)?$/.exec(pathname)
@@ -108,7 +110,7 @@ export function fakeRuns(): FakeRuns {
     opensFolder: true,
     put: (info, events = []) =>
       void jobs.set(info.id, {
-        info: { kind: 'review', title: 'woo-tr.po', state: 'running', startedAt: 1_798_000_000_000, pid: 42, runIds: [], ...info },
+        info: { kind: 'review', title: 'woo-tr.po', state: 'running', startedAt: 1_798_000_000_000, pid: 42, runIds: [], files: [], ...info },
         events: events.map(stamp),
       }),
     emit(id, event) {

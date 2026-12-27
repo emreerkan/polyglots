@@ -17,7 +17,7 @@ import {
 
 const ENTRIES: Entry[] = [
   { id: '1', source: 'Add to cart', translation: 'Sepete ekle', tone: 'success', status: 'Approved' },
-  { id: '2', source: 'Your order has been received.', translation: 'Siparişiniz alındı.', note: 'was “Siparişiniz Alındı.”', tone: 'accent', status: 'Repaired' },
+  { id: '2', source: 'Your order has been received.', translation: 'Siparişiniz alındı.', was: 'Siparişiniz Alındı.', tone: 'accent', status: 'Repaired' },
   { id: '3', source: 'Backorder', translation: 'Ön sipariş', note: 'the glossary says “yok satan”', tone: 'warn', status: 'Needs you' },
   { id: '4', source: '%d items in your cart', translation: 'لديك %d عناصر في سلتك', tone: 'success', status: 'Approved' },
   { id: '5', source: 'This one has <strong>markup</strong> in it and goes on for so long that no window has the room for all of it, so it shows its beginning, and a button for the rest of it, which is here: the end.', tone: 'neutral', status: 'Waiting' },
@@ -51,7 +51,7 @@ function RunPart() {
   return (
     <>
       <PageHeader section="Review" title="WooCommerce, development" actions={<Button icon={Download} onPress={() => {}}>Download</Button>}>
-        <code>wp-plugins-woocommerce-dev-tr.po</code> · 1,359 strings from 4 contributors · Claude Sonnet
+        <code>wp-plugins-woocommerce-dev-tr.po</code> · 1,359 strings · claude:sonnet
       </PageHeader>
       <Panel>
         <ProgressBar label="Batch 5 of 14" note={isPaused ? 'paused' : 'about 6 minutes left'} value={5} max={14} isPaused={isPaused} />

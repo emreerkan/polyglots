@@ -13,6 +13,7 @@ export const strings = {
   stepDone: 'done',
   tryAgain: 'Try again',
   nothingFits: 'Nothing fits.',
+  was: 'was',
   showAll: 'Show all',
   showLess: 'Show less',
   moreToasts: (n: number) => `Show ${n} more`,

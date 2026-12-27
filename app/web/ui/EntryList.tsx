@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { Fragment, useId, useState } from 'react'
 import { Button as AriaButton } from 'react-aria-components/Button'
 import { strings } from './strings.js'
 import { Tag } from './Tag.js'
@@ -11,7 +11,9 @@ export interface Entry {
   /** The English text. */
   source: string
   translation?: string
-  /** Words of ours about it: "was “Kupon Kodu”". */
+  /** What stood there before it was repaired. */
+  was?: string
+  /** Words of ours about it: "the glossary says “sepet”". */
   note?: string
   tone: Tone
   /** The words of its Tag: "Repaired". */
@@ -41,21 +43,27 @@ function beginning(text: string): string {
 }
 
 function EntryRow({ entry, translationLang }: { entry: Entry; translationLang: string | undefined }) {
-  const { source, translation, note, tone, status } = entry
+  const { source, translation, was, note, tone, status } = entry
   const [isWhole, setWhole] = useState(false)
   const id = useId()
-  const isLong = source.length > LONG || (translation?.length ?? 0) > LONG
+  const isLong = [source, translation, was].some((text) => (text?.length ?? 0) > LONG)
   const shown = (text: string): string => (isWhole || text.length <= LONG ? text : beginning(text))
+  // Each in its own direction: a sentence of ours can have an Arabic word in it.
+  const catalogue = (text: string) => <bdi dir="auto" {...(translationLang === undefined ? {} : { lang: translationLang })}>{shown(text)}</bdi>
+  const parts = [
+    translation !== undefined && catalogue(translation),
+    was !== undefined && <>{strings.was} “{catalogue(was)}”</>,
+    // Ours, and never cut: it says why the entry is in this state.
+    note,
+  ].filter((part) => part !== false && part !== undefined)
   return (
     <li className="ui-entry">
       <span className={`ui-entry-dot ${toneClass(tone)}`} />
       <div className="ui-entry-text">
         <div id={id} dir="auto" lang="en">{shown(source)}</div>
-        {(translation !== undefined || note !== undefined) && (
+        {parts.length > 0 && (
           <div className="ui-entry-translation">
-            {translation !== undefined && <bdi dir="auto" {...(translationLang === undefined ? {} : { lang: translationLang })}>{shown(translation)}</bdi>}
-            {/* Ours, and never cut: it says why the entry is in this state. */}
-            {note !== undefined && `${translation === undefined ? '' : ' · '}${note}`}
+            {parts.map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)}
           </div>
         )}
         {isLong && (

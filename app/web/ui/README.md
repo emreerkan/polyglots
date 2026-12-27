@@ -62,6 +62,7 @@ letter that is taken twice throws.
   gave. A link to a file of the server cannot work, as it has no token.
 - `useSettled(value, ms)` from `web/lib/use-settled.ts`: what was typed, once
   the typing has paused, for a question to the server.
+- What every run needs, from `web/runs/`: see below.
 - `useRouter()` from `web/app/router.tsx`: `segments` for what follows the
   section in the address, `query` for what follows the question mark,
   `navigate` after something was done. A link is a
@@ -74,6 +75,40 @@ letter that is taken twice throws.
 - `web/screens/review/` is a whole screen to read as an example, and
   `test/web/review.test.tsx` its tests, with the server of
   `test/web/fake-runs.ts`.
+
+## What the screens with a run share
+
+`web/runs/index.ts` has it, with its words, so a pause is the same everywhere.
+`p` and `x` come with it.
+
+```tsx
+const { start, isStarting, problem } = useStartRun()
+start({ kind: 'review', fileId })
+```
+
+starts a run once, however often it is pressed, and opens it at
+`/<kind>/<id>`, unless the person has left the screen. `problem` is the
+server's refusal, for a `Callout`.
+
+```tsx
+<RunControls job={job} events={events} stopTitle="Stop this review?" onControlled={run.reload}>
+  What is reviewed is kept.</RunControls>
+```
+
+has Pause or Resume, and Stop with its question. `intentOf(job, events)` says
+what the run was told, for the words beside a `ProgressBar`.
+
+```tsx
+<RunFiles job={job} isMain />
+```
+
+has the files a run wrote, with Download and Show in folder. It says when a file
+was changed after the run ended: a later run writes to the same one, so never
+offer a result without it.
+
+`<RunTag run={run} />` is the state of a run in a list, one of a terminal
+included. What a run was started with is in `job.files`, by ids that a new
+request takes. Never look for a file by its name.
 
 ## The components
 
@@ -224,8 +259,10 @@ ones by itself, with a button for the rest.
 
 ```tsx
 <EntryList title="Latest strings" note="490 of 1,359" empty="None yet." translationLang="tr"
-  entries={[{ id: '1', source: 'Cart', translation: 'Sepet', tone: 'success', status: 'Approved' }]} />
+  entries={[{ id: '1', source: 'Cart', translation: 'Sepet', was: 'Araba', tone: 'accent', status: 'Repaired' }]} />
 ```
+
+`was` is a text of the file too, and `note` a sentence of ours.
 
 **Table**: things with several values each. A cell can hold a `Tag` or a link.
 

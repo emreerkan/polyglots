@@ -3,7 +3,7 @@ import { Actions } from './Button.js'
 import './PageHeader.css'
 
 export interface PageHeaderProps {
-  /** What the page is about: a file, a project, a task. */
+  /** What the page is about: a file, a project, a task. It keeps its own direction, as a name can come from a file. */
   title: string
   /** The section it belongs to, when the title does not say it. */
   section?: string
@@ -19,7 +19,7 @@ export function PageHeader({ title, section, children, actions }: PageHeaderProp
     <header className="ui-page-header">
       <div>
         {section !== undefined && <p className="ui-page-section">{section}</p>}
-        <h1>{title}</h1>
+        <h1><bdi dir="auto">{title}</bdi></h1>
         {children !== undefined && <p className="ui-page-detail">{children}</p>}
       </div>
       {actions !== undefined && <Actions>{actions}</Actions>}
