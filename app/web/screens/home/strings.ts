@@ -45,5 +45,5 @@ export const strings = {
   // --- The runs that are over ---
   recent: 'Recent runs',
   noRecent: 'None has ended yet.',
-  columns: { run: 'Run', kind: 'What', state: 'How it ended', ended: 'When' },
+  columns: { run: 'Run', state: 'How it ended', ended: 'When' },
 }

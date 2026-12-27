@@ -19,8 +19,9 @@ export function RecentRuns({ runs }: { runs: JobInfo[] }) {
         limit={SHOWN}
         empty={strings.noRecent}
         columns={[
-          { id: 'run', label: strings.columns.run, render: (row) => <RunLink row={row} /> },
-          { id: 'kind', label: strings.columns.kind, render: ({ run }) => strings.kinds[run.kind] ?? run.kind },
+          // The kind has no column of its own: with four, a narrow window has to
+          // be moved sideways to see when a run ended.
+          { id: 'run', label: strings.columns.run, render: (row) => <><RunLink row={row} /><p>{strings.kinds[row.run.kind] ?? row.run.kind}</p></> },
           {
             id: 'state',
             label: strings.columns.state,

@@ -33,7 +33,7 @@ function Line({ row }: { row: RunRow }) {
 function Followed({ row, job }: { row: RunRow; job: JobInfo }) {
   const { data, error } = useJob(job.id)
   return (
-    <Stack>
+    <Stack isTight>
       {/* The state is the list's, which is as new and names every run alike. */}
       <Line row={data === undefined ? row : { ...row, run: { ...job, title: titleOf(job, data.events) } }} />
       {data !== undefined ? <ProgressBar {...progressOf(job, data.events)} /> : error === undefined && <ProgressBar label={strings.looking} />}

@@ -120,12 +120,12 @@ describe('the runs that are over', () => {
     server.put({ id: 'f', title: 'f.po', kind: 'translate', state: 'failed', startedAt: 3, endedAt: T + 20, reason: 'Claude is not signed in.\nat line 4' })
     server.put({ id: 'l', title: 'l.po', kind: 'fetch', state: 'lost', startedAt: 4, endedAt: T + 10 })
     await open()
-    const rows = within(await panel('Recent runs')).getAllByRole('row').slice(1).map((row) => [...row.children].slice(0, 3).map((cell) => cell.textContent))
+    const rows = within(await panel('Recent runs')).getAllByRole('row').slice(1).map((row) => [...row.children].slice(0, 2).map((cell) => cell.textContent))
     expect(rows).toEqual([
-      ['d.po', 'Review', 'Finished'],
-      ['s.po', 'Review', 'Stopped'],
-      ['f.po', 'Translate', 'FailedClaude is not signed in.'],
-      ['l.po', 'Fetch', 'Broke off'],
+      ['d.poReview', 'Finished'],
+      ['s.poReview', 'Stopped'],
+      ['f.poTranslate', 'FailedClaude is not signed in.'],
+      ['l.poFetch', 'Broke off'],
     ])
   })
 
