@@ -6,12 +6,12 @@ import { VERSION } from '../version.js'
 import { checkRequest, mediaType } from './fences.js'
 import { ApiError, createRouter, isApiPath, type Route } from './router.js'
 import type { Services } from './services.js'
-import { SESSION_HEADER, sessionRoutes, type Sessions } from './session.js'
+import { PROOF_HEADER, SESSION_HEADER, sessionRoutes, type Sessions } from './session.js'
 
 // The web interface's HTTP server, on 127.0.0.1 only. It serves the page and
 // a JSON API that can start agents and write files, so every request passes
 // the same checks in the same order, whatever route it is for: the fences
-// (src/serve/fences.ts), then the session (src/serve/session.ts), then the
+// (src/serve/fences.ts), then who asks (src/serve/session.ts), then the
 // body, then the handler. A request refused on the way is refused with its
 // body unread.
 //
@@ -64,6 +64,10 @@ export interface ServeOptions {
   // How many runs are going. While there are any the server does not stop
   // for being idle, and health reports the number.
   runningJobs?: () => number
+  // Opens the person's browser at this address, which signs the page in. The
+  // address holds a one-time code. Omitted, a page with no session can only
+  // say how to open polyglots.
+  openSignIn?: (url: string) => void | Promise<void>
   // Errors after start: a handler that failed, or the HTTP server itself.
   // Omitted, they are dropped (the request already got a 500).
   onError?: (err: Error) => void
@@ -110,6 +114,11 @@ function removeRecord(record: ServerRecord): void {
   } catch {
     // ignored: a record left behind is checked before it is trusted
   }
+}
+
+function header(req: IncomingMessage, name: string): string | undefined {
+  const value = req.headers[name]
+  return typeof value === 'string' ? value : undefined
 }
 
 function send(req: IncomingMessage, res: ServerResponse, status: number, type: string, body: string | Buffer, extra = {}): void {
@@ -179,7 +188,11 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
       open: true,
       handler: () => ({ polyglots: true, version, pid: process.pid, runs: runningJobs() }),
     },
-    ...sessionRoutes(sessions),
+    ...sessionRoutes(sessions, {
+      port: () => port,
+      onError: report,
+      ...(opts.openSignIn === undefined ? {} : { openSignIn: opts.openSignIn }),
+    }),
     ...opts.routes,
   ])
 
@@ -230,15 +243,14 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
     const match = findRoute(req.method ?? '', path)
     // Everything needs the session but a route that says otherwise, a path
     // that does not exist included: what there is here is not for a stranger.
-    const open = match !== undefined && 'route' in match && match.route.open === true
-    if (!open) {
-      const token = req.headers[SESSION_HEADER]
-      if (!sessions.valid(typeof token === 'string' ? token : undefined)) {
-        throw new ApiError(401, 'Open polyglots from its shortcut, or run `polyglots serve --open`.')
-      }
-      // The person is here, though no event stream may be open yet. Without a
-      // session it does not count, or any program that asks the port would
-      // keep the server going.
+    const route = match !== undefined && 'route' in match ? match.route : undefined
+    // Asked in this order, so a route marked both ways is the closed one.
+    if (route?.local || !route?.open) {
+      const allowed = route?.local ? sessions.validProof(header(req, PROOF_HEADER)) : sessions.valid(header(req, SESSION_HEADER))
+      if (!allowed) throw new ApiError(401, 'Open polyglots from its shortcut, or run `polyglots serve --open`.')
+      // The person is here, though no event stream may be open yet. Nobody
+      // else counts, or any program that asks the port would keep the server
+      // going.
       touch()
     }
     if (match === undefined) throw new ApiError(404, 'Not found.')
@@ -246,10 +258,9 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
       sendJson(req, res, 405, { message: 'Method not allowed.' }, { allow: match.allow.join(', ') })
       return
     }
-    const { route, params } = match
     const body = req.method !== 'GET' && mediaType(req) === 'application/json' ? await readJson(req) : undefined
-    const value = await route.handler({
-      params,
+    const value = await match.route.handler({
+      params: match.params,
       query: new URLSearchParams(query),
       body,
       req,

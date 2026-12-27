@@ -5,7 +5,7 @@ import { createConnection } from 'node:net'
 import { serveFile } from '../../src/paths.js'
 import { ApiError, type Route } from '../../src/serve/router.js'
 import { SERVE_PORT, startServe, type ServeHandle, type ServeOptions, type WebAssets } from '../../src/serve/server.js'
-import { createSessions, tokenFor } from '../../src/serve/session.js'
+import { createSessions } from '../../src/serve/session.js'
 import * as wire from './helpers.js'
 import { own, wait } from './helpers.js'
 
@@ -16,9 +16,8 @@ const assets: WebAssets = {
     path === '/app.js' ? { body: Buffer.from('let a'), type: 'text/javascript; charset=utf-8' } : undefined,
 }
 
-const secret = Buffer.alloc(32, 1)
-const sessions = createSessions(secret)
-const session = { 'x-polyglots-session': tokenFor(secret) }
+const sessions = createSessions(Buffer.alloc(32, 1))
+const session = { 'x-polyglots-session': sessions.redeem(sessions.issueCode())! }
 
 // Every request here has the session; session.test.ts is about the ones
 // that do not.

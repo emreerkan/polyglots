@@ -30,8 +30,11 @@ export interface Route {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   // Like '/api/runs/:id'. The first route that fits is taken.
   path: string
-  // Answered without a session.
+  // Who may call it. Neither: the page, with its session token. open: anybody
+  // past the fences. local: another polyglots process of this person, which
+  // proves itself instead (src/serve/session.ts); a session does not do.
   open?: true
+  local?: true
   handler: Handler
 }
 

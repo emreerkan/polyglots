@@ -31,7 +31,8 @@ export function secretsFile(): string {
   return join(configDir(), '.env')
 }
 
-// What the web interface's session token is derived from (src/serve/session.ts).
+// What a polyglots command proves itself with to the running web interface
+// (src/serve/session.ts).
 export function serveSecretFile(): string {
   return join(configDir(), 'serve-secret')
 }
