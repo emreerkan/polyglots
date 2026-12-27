@@ -344,7 +344,8 @@ const toast = useToast(); toast('Saved.', { tone: 'success' })
 ```
 
 **StatGrid**, **StatTile**: numbers at a glance. In a sentence or a cell, write a
-number with `numberText(1359)` and a time with `timeText(run.startedAt)`.
+number with `numberText(1359)`, a time with `timeText(run.startedAt)` and how
+long something will take with `aboutText(ms)`, "about 6 minutes".
 
 ```tsx
 <StatGrid><StatTile value={312} label="approved" />

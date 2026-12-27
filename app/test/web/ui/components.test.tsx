@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registeredKeys } from '../../../web/lib/keys.js'
 import {
   Actions, AppShell, Button, Callout, Checkbox, CheckboxGroup, ComboBox, CopyButton, Dialog, EmptyState, EntryList, ExternalLink, FileDrop, Form, KeyHint, LiveRegion, Loaded, NavItem,
-  NumberField, PageHeader, Panel, ProgressBar, RadioGroup, Select, StatGrid, StatTile, Steps, Switch, Table, Tabs, Tag, TextField, timeText, ToastProvider, useToast,
+  aboutText, NumberField, PageHeader, Panel, ProgressBar, RadioGroup, Select, StatGrid, StatTile, Steps, Switch, Table, Tabs, Tag, TextField, timeText, ToastProvider, useToast,
 } from '../../../web/ui/index.js'
 
 afterEach(() => {
@@ -717,6 +717,12 @@ describe('FileDrop', () => {
     choose(new File(['x'], 'a.po'))
     expect(screen.queryByRole('alert')).toBeNull()
   })
+})
+
+it('aboutText writes how long something takes, in whole minutes', () => {
+  expect([20_000, 60_000, 360_000, 3_600_000, 3_900_000, 7_260_000].map(aboutText)).toEqual([
+    'less than a minute', 'about 1 minute', 'about 6 minutes', 'about 1 hour', 'about 1 hour and 5 minutes', 'about 2 hours and 1 minute',
+  ])
 })
 
 it('timeText writes a time as the page is written, in the time zone of the computer', () => {

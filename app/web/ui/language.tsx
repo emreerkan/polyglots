@@ -19,3 +19,14 @@ export const numberText = (value: number): string => value.toLocaleString(LANGUA
 
 /** A time in milliseconds as "Dec 27, 2026, 2:05 PM", in the computer's own time zone. */
 export const timeText = (at: number): string => new Date(at).toLocaleString(LANGUAGE, { dateStyle: 'medium', timeStyle: 'short' })
+
+const counted = (n: number, one: string, many: string): string => `${numberText(n)} ${n === 1 ? one : many}`
+
+/** How long something takes, as it is guessed: "about 6 minutes", "about 1 hour and 5 minutes". */
+export function aboutText(ms: number): string {
+  const minutes = Math.round(ms / 60_000)
+  if (minutes < 1) return 'less than a minute'
+  if (minutes < 60) return `about ${counted(minutes, 'minute', 'minutes')}`
+  const rest = minutes % 60
+  return `about ${counted(Math.floor(minutes / 60), 'hour', 'hours')}${rest === 0 ? '' : ` and ${counted(rest, 'minute', 'minutes')}`}`
+}

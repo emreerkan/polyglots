@@ -1,16 +1,7 @@
-import { numberText } from '../../ui/index.js'
+import { aboutText, numberText } from '../../ui/index.js'
 
 const count = (n: number, one: string, many: string): string => `${numberText(n)} ${n === 1 ? one : many}`
 const entryCount = (n: number): string => count(n, 'string', 'strings')
-
-/** "about 6 minutes", "about 1 hour and 5 minutes". */
-function about(ms: number): string {
-  const minutes = Math.round(ms / 60_000)
-  if (minutes < 1) return 'less than a minute'
-  if (minutes < 60) return `about ${count(minutes, 'minute', 'minutes')}`
-  const rest = minutes % 60
-  return `about ${count(Math.floor(minutes / 60), 'hour', 'hours')}${rest === 0 ? '' : ` and ${count(rest, 'minute', 'minutes')}`}`
-}
 
 export const strings = {
   title: 'Review',
@@ -62,7 +53,7 @@ export const strings = {
   batchOf: (n: number, of: number) => `Batch ${numberText(n)} of ${numberText(of)}`,
   pausedAfter: (n: number, of: number) => `Paused after batch ${numberText(n)} of ${numberText(of)}`,
   batchesDone: (n: number, of: number) => `${numberText(n)} of ${numberText(of)} batches`,
-  left: (ms: number) => `${about(ms)} left`,
+  left: (ms: number) => `${aboutText(ms)} left`,
   pausedFirst: 'Paused before the first batch',
   willPauseFirst: 'pauses before the first batch',
   willPause: 'pauses after this batch',
