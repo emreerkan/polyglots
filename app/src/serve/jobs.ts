@@ -83,6 +83,9 @@ export interface JobManagerOptions {
   killAfterMs?: number
   // How long an ended job is kept. Default 14 days, as the run logs are.
   pruneAfterMs?: number
+  // How long a job whose process is gone waits for its events file to be
+  // readable, before it is shown as lost. Default 7 seconds.
+  unreadableMs?: number
   // What went wrong with one job's files. The jobs go on.
   onError?: (err: Error) => void
 }
@@ -90,6 +93,7 @@ export interface JobManagerOptions {
 const LOOK_EVERY_MS = 250
 const STOP_GRACE_MS = 10 * 60_000
 const KILL_AFTER_MS = 5000
+const UNREADABLE_MS = 7000
 const PRUNE_AFTER_MS = 14 * 24 * 60 * 60_000
 const BOOT_SLACK_MS = 60_000
 
@@ -136,6 +140,10 @@ interface Job {
   // clock: the time a computer sleeps is no time the run had.
   forceAt?: number
   signalled: boolean
+  // Set while the process, the one with this number, is gone and its events
+  // cannot be read: since when, on the monotonic clock, and the time to give
+  // as the end.
+  missing?: { pid: number; since: number; at: number }
   // The state the onChange listeners know.
   told?: JobState
   lastError?: string
@@ -146,6 +154,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
   const launch = opts.launch ?? cliLaunch()
   const stopGraceMs = opts.stopGraceMs ?? STOP_GRACE_MS
   const killAfterMs = opts.killAfterMs ?? KILL_AFTER_MS
+  const unreadableMs = opts.unreadableMs ?? UNREADABLE_MS
   const pruneAfterMs = opts.pruneAfterMs ?? PRUNE_AFTER_MS
   const onError = opts.onError ?? (() => {})
 
@@ -299,7 +308,9 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     read(job)
     if (job.saved.ended !== undefined) return
     const { pid } = job.saved
-    if (!isThere(job)) gone(job, pid, goneAt)
+    // Not asked again about one that was gone: another process can have been
+    // given its number since.
+    if (job.missing?.pid === pid || !isThere(job)) gone(job, pid, goneAt)
     else if (job.forceAt !== undefined && performance.now() >= job.forceAt) force(job)
   }
 
@@ -310,10 +321,13 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     // Or its first, which name another process. That one is asked next time.
     if (job.saved.ended !== undefined || job.saved.pid !== pid) return
     if (job.saved.forced) finish(job, 'stopped', goneAt())
-    // Its last words may be in a file that cannot be read just now, so the
-    // next server looks again.
-    else if (!readable) finish(job, 'lost', goneAt(), false)
-    else finish(job, job.hasBegun ? 'lost' : 'failed', goneAt())
+    else if (!readable) {
+      // Its last words may be in the file. A read can fail for a moment, so
+      // the job stays open for some more looks. After them it is shown as
+      // lost, but not for good, and the next server looks again.
+      if (job.missing?.pid !== pid) job.missing = { pid, since: performance.now(), at: goneAt() }
+      if (performance.now() - job.missing.since >= unreadableMs) finish(job, 'lost', job.missing.at, false)
+    } else finish(job, job.hasBegun ? 'lost' : 'failed', job.missing?.pid === pid ? job.missing.at : goneAt())
   }
 
   /** Ends the process of a run that did not obey a stop. */

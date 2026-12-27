@@ -78,7 +78,7 @@ function createSecret(file: string): void {
 
 // Windows has no such bits, and keeps the file to its owner through the
 // profile folder's own rights.
-const openToOthers = (file: string): boolean =>
+export const openToOthers = (file: string): boolean =>
   process.platform !== 'win32' && ((statSync(file, { throwIfNoEntry: false })?.mode ?? 0) & 0o077) !== 0
 
 /** The secret that polyglots commands prove themselves with, created on first use and readable by its owner only. */

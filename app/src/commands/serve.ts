@@ -169,7 +169,8 @@ async function stopRunning(port: number, deps: ServeDeps): Promise<number> {
 
 /** Opens the sign-in page and says where it is. Whether a browser opened. */
 async function openPage(url: string, deps: ServeDeps): Promise<boolean> {
-  const { file, opened } = await openSignInPage(url, deps.openBrowser)
+  const { file, opened, note } = await openSignInPage(url, deps.openBrowser)
+  if (note !== undefined) deps.out(note)
   // Said in every case: an opener that found a program to start says yes,
   // though the program may be an editor, or a browser that cannot read the
   // file. The path and not the address, since terminals are logged and the

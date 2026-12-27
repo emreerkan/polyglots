@@ -349,6 +349,37 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a job
     chmodSync(eventsFile(id), 0o600)
     expect(infoOf(manager(), id).state).toBe('done')
   })
+
+  // N-27: a read can fail for a moment just as a run ends.
+  it('is not shown as lost when its last words can be read a moment later (N-27)', async () => {
+    const jobs = manager()
+    const id = await unreadable(jobs, `{"t":${Date.now()},"type":"exit","code":0}`)
+    const told: string[] = []
+    jobs.onChange((info) => told.push(info.state))
+    process.kill(infoOf(jobs, id).pid, 'SIGKILL')
+    await wait(1500)
+    expect(infoOf(jobs, id).state).toBe('running')
+    expect(jobs.running()).toBe(1)
+    chmodSync(eventsFile(id), 0o600)
+    await state(jobs, id, 'done')
+    expect(told).toEqual(['done'])
+  })
+
+  it('is given up at the time it was first missed, also when a later process has its number (N-27)', async () => {
+    const first = manager()
+    const id = await unreadable(first, '{"t":1,"type":"more"}')
+    const { pid } = infoOf(first, id)
+    first.close()
+    process.kill(pid, 'SIGKILL')
+    await until(() => expect(() => process.kill(pid, 0)).toThrow())
+    // Alive, and no job.
+    writeFileSync(jobFile(id), JSON.stringify({ ...savedJob(id), pid: process.pid }))
+    const jobs = manager({ unreadableMs: 600 })
+    expect(infoOf(jobs, id).state).toBe('running')
+    const seenAt = Date.now()
+    await state(jobs, id, 'lost')
+    expect(infoOf(jobs, id).endedAt).toBeLessThanOrEqual(seenAt)
+  })
 })
 
 describe('onChange', () => {
