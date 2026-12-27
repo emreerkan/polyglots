@@ -70,6 +70,7 @@ const INJECTABLE = {
   splitPo: true,
   writeStats: true,
   serveStats: true,
+  serve: true,
   resolveProjects: true,
   fetchProjects: true,
   projectSearch: true,

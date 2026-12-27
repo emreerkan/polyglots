@@ -1,0 +1,500 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { basename, dirname, join } from 'node:path'
+import { main, type CliDeps } from '../../src/cli.js'
+import { probeServer, serve, type Probed, type RunningServer, type ServeDeps, type ServeFlags } from '../../src/commands/serve.js'
+import { configDir, serveDir } from '../../src/paths.js'
+import { ApiError } from '../../src/serve/router.js'
+import { SERVE_PORT, startServe, type ServeHandle, type ServeOptions } from '../../src/serve/server.js'
+import { createSessions, loadSecret, WrongServerError, type Sessions } from '../../src/serve/session.js'
+import { openSignInPage, sweepSignInPages } from '../../src/serve/sign-in.js'
+import { VERSION } from '../../src/version.js'
+import { otherProgram, post, send, wait } from '../serve/helpers.js'
+
+const posix = process.platform !== 'win32'
+
+/** A port nothing listens on now. */
+async function freePort(): Promise<number> {
+  const probe = createServer()
+  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve))
+  const { port } = probe.address() as { port: number }
+  await new Promise((resolve) => probe.close(resolve))
+  return port
+}
+
+const ours = (patch: Partial<RunningServer> = {}): RunningServer => ({ polyglots: true, version: VERSION, pid: 42, runs: 0, ...patch })
+
+const inUse = () => Promise.reject(Object.assign(new Error('listen EADDRINUSE'), { code: 'EADDRINUSE' }))
+
+const running: Array<{ stop(): void; ended: Promise<number> }> = []
+const servers: ServeHandle[] = []
+afterEach(async () => {
+  for (const one of running.splice(0)) {
+    one.stop()
+    await one.ended
+  }
+  for (const server of servers.splice(0)) await server.close()
+})
+
+function harness(patch: Partial<ServeDeps> = {}) {
+  const said = { out: [] as string[], err: [] as string[] }
+  const opened: string[] = []
+  const started: ServeOptions[] = []
+  const calls: string[] = []
+  let stop!: () => void
+  const stopped = new Promise<void>((resolve) => (stop = resolve))
+  const deps: ServeDeps = {
+    probe: async () => 'free',
+    start: async (opts) => {
+      started.push(opts)
+      // Ended at once unless a test wants the real one.
+      return { url: `http://127.0.0.1:${opts.port}/`, port: opts.port!, done: Promise.resolve(), close: async () => {} }
+    },
+    openBrowser: async (file) => (opened.push(file), true),
+    out: (line) => void said.out.push(line),
+    err: (line) => void said.err.push(line),
+    call: async (_port, path) => {
+      calls.push(path)
+      return { code: 'the-code' }
+    },
+    untilStopped: () => stopped,
+    stopWaitMs: 300,
+    ...patch,
+  }
+  const run = (flags: ServeFlags = {}): Promise<number> => serve({ port: 29118, ...flags }, deps)
+  /** Starts one that keeps going, and is stopped after the test. */
+  const keep = (flags: ServeFlags): Promise<number> => {
+    const ended = run(flags)
+    running.push({ stop, ended })
+    return ended
+  }
+  return { deps, said, all: () => [...said.out, ...said.err].join('\n'), opened, started, calls, run, keep, stop }
+}
+
+/** The real probe, server and calls, on a port of its own. */
+const real = (patch: Partial<ServeDeps> = {}) => {
+  const h = harness({ probe: probeServer, start: startServe, stopWaitMs: 5000, ...patch })
+  if (patch.call === undefined) delete h.deps.call
+  return h
+}
+
+const listening = async (port: number): Promise<void> => {
+  await vi.waitFor(async () => expect(await probeServer(port)).toMatchObject({ polyglots: true }), { timeout: 5000 })
+}
+
+const codeIn = (file: string): string => /\/auth\?code=([\w-]+)/.exec(readFileSync(file, 'utf8'))![1]!
+
+describe('serve, with the port free', () => {
+  it('starts on the fixed port, says where, and closes when the server is done', async () => {
+    const close = vi.fn(async () => {})
+    const h = harness({ start: async (opts) => ({ url: 'http://127.0.0.1:29118/', port: opts.port!, done: Promise.resolve(), close }) })
+    expect(await serve({}, h.deps)).toBe(0)
+    expect(h.said.out[0]).toContain('http://127.0.0.1:29118/')
+    expect(h.opened).toEqual([])
+    expect(close).toHaveBeenCalledTimes(1)
+  })
+
+  it('passes the port and the idle wait on', async () => {
+    const h = harness()
+    await h.run()
+    await h.run({ port: 30000, idleStop: false })
+    expect(h.started.map(({ port, idleMs }) => [port, idleMs])).toEqual([[SERVE_PORT, undefined], [30000, false]])
+  })
+
+  it('makes one token for each start of the server', async () => {
+    const h = harness()
+    await h.run()
+    await h.run()
+    const token = (sessions: Sessions) => sessions.redeem(sessions.issueCode())!
+    const [first, second] = h.started.map((opts) => opts.sessions)
+    expect(token(first!)).toBe(token(first!))
+    expect(second!.valid(token(first!))).toBe(false)
+  })
+
+  it('does not hide a server that cannot start for another reason', async () => {
+    const h = harness({ start: () => Promise.reject(Object.assign(new Error('listen EACCES'), { code: 'EACCES' })) })
+    await expect(h.run()).rejects.toThrow('EACCES')
+  })
+})
+
+describe('serve, with the port held', () => {
+  it('uses a server of the same version, once it has proved itself', async () => {
+    const h = harness({ probe: async () => ours() })
+    expect(await h.run()).toBe(0)
+    expect(h.calls).toEqual(['/api/session/code'])
+    expect(h.started).toEqual([])
+    expect(h.said.out.join()).toContain('http://127.0.0.1:29118/')
+    expect(h.opened).toEqual([])
+    expect(await h.run({ open: true })).toBe(0)
+    expect(h.opened).toHaveLength(1)
+    expect(codeIn(h.opened[0]!)).toBe('the-code')
+  })
+
+  it('stops a server of another version with no run, waits for the port, and starts', async () => {
+    const answers = [ours({ version: '0.9.0' }), ours({ version: '0.9.0' }), 'other', 'free', 'free'] as const
+    let asked = 0
+    const h = harness({ probe: async () => answers[asked++]! })
+    expect(await h.run()).toBe(0)
+    expect(h.calls).toEqual(['/api/system/stop'])
+    expect(asked).toBe(5)
+    expect(h.started).toHaveLength(1)
+  })
+
+  it('uses a server of another version while it has a run, and says when the update takes effect', async () => {
+    const h = harness({ probe: async () => ours({ version: '0.9.0', runs: 1 }) })
+    expect(await h.run({ open: true })).toBe(0)
+    expect(h.calls).toEqual(['/api/session/code'])
+    expect(h.started).toEqual([])
+    expect(h.opened).toHaveLength(1)
+    expect(h.said.out.join('\n')).toMatch(/0\.9\.0[^]*when the runs end/)
+  })
+
+  it('does the same when a run started after it looked', async () => {
+    const calls: string[] = []
+    const h = harness({
+      probe: async () => ours({ version: '0.9.0' }),
+      call: async (_port, path) => {
+        calls.push(path)
+        if (path === '/api/system/stop') throw new ApiError(409, 'A run is going.')
+        return { code: 'c' }
+      },
+    })
+    expect(await h.run()).toBe(0)
+    expect(calls).toEqual(['/api/system/stop', '/api/session/code'])
+    expect(h.said.out.join('\n')).toContain('when the runs end')
+  })
+
+  it('gives up on a server that agreed to stop and did not', async () => {
+    const h = harness({ probe: async () => ours({ version: '0.9.0' }) })
+    expect(await h.run()).toBe(1)
+    expect(h.said.err.join()).toContain('29118')
+    expect(h.started).toEqual([])
+  })
+
+  it.each<[string, Partial<ServeDeps>]>([
+    ['answers as something else', { probe: async () => 'other' }],
+    ['says it is polyglots and cannot prove it', { probe: async () => ours(), call: () => Promise.reject(new WrongServerError(29118)) }],
+    [
+      'says it is an older polyglots and cannot prove it',
+      { probe: async () => ours({ version: '0.9.0' }), call: () => Promise.reject(new WrongServerError(29118)) },
+    ],
+  ])('refuses a program that %s, naming the port and --port', async (_, patch) => {
+    for (const flags of [{ open: true }, { stop: true }]) {
+      const h = harness(patch)
+      expect(await h.run(flags)).toBe(1)
+      expect(h.said.err.join('\n')).toMatch(/29118[^]*--port/)
+      expect([h.started, h.opened, h.said.out]).toEqual([[], [], []])
+    }
+  })
+
+  it('says what is wrong when this person\'s secret cannot be read', async () => {
+    writeFileSync(configDir(), 'not a folder')
+    const h = real({ probe: async () => ours() })
+    await expect(h.run()).rejects.toThrow(configDir())
+    await expect(h.run({ stop: true })).rejects.toThrow(configDir())
+  })
+
+  it('looks again when the port is lost between the look and the start, and does not go on for ever', async () => {
+    const answers: Probed[] = ['free', ours()]
+    let asked = 0
+    const h = harness({ probe: async () => answers[asked++]!, start: inUse })
+    expect(await h.run({ open: true })).toBe(0)
+    expect(h.opened).toHaveLength(1)
+
+    const never = harness({ start: inUse })
+    expect(await never.run()).toBe(1)
+    expect(never.said.err.join()).toContain('29118')
+  })
+})
+
+describe('serve --stop', () => {
+  it('stops the running server and waits until it is gone', async () => {
+    const answers = [ours(), ours(), 'free'] as const
+    let asked = 0
+    const h = harness({ probe: async () => answers[asked++]! })
+    expect(await h.run({ stop: true })).toBe(0)
+    expect(h.calls).toEqual(['/api/system/stop'])
+    expect(asked).toBe(3)
+  })
+
+  it('has nothing to do when none runs', async () => {
+    const h = harness()
+    expect(await h.run({ stop: true })).toBe(0)
+    expect(h.calls).toEqual([])
+    expect(h.said.out.join()).toContain('not running')
+  })
+
+  it('refuses while a run goes, in the words of the server', async () => {
+    const h = harness({ probe: async () => ours({ runs: 1 }), call: () => Promise.reject(new ApiError(409, 'A run is going.')) })
+    expect(await h.run({ stop: true })).toBe(1)
+    expect(h.said.err).toEqual(['A run is going.'])
+  })
+})
+
+describe('serve, for real', () => {
+  it('starts, signs a page in, lets a second one use it, and stops when asked', async () => {
+    const port = await freePort()
+    const first = real()
+    const ended = first.keep({ port, open: true })
+    await vi.waitFor(() => expect(first.opened).toHaveLength(1))
+    const signIn = async (file: string): Promise<string> => {
+      const res = await post(port, '/api/session', { code: codeIn(file) })
+      expect(res.status).toBe(200)
+      return (JSON.parse(res.body) as { token: string }).token
+    }
+    const token = await signIn(first.opened[0]!)
+
+    const second = real()
+    expect(await second.run({ port, open: true })).toBe(0)
+    expect(await signIn(second.opened[0]!)).toBe(token)
+    // A page left without a token asks the server itself.
+    expect((await post(port, '/api/session/request', {})).body).toBe('{"opened":true}')
+    expect(await signIn(first.opened[1]!)).toBe(token)
+
+    // The page says that there is no page yet, until the build has one.
+    expect((await send(port, '/')).body).toContain('not built')
+
+    const third = real()
+    expect(await third.run({ port, stop: true })).toBe(0)
+    expect(await ended).toBe(0)
+    expect(await probeServer(port)).toBe('free')
+    expect(readdirSync(serveDir())).toEqual([])
+    for (const code of [...first.opened, ...second.opened].map((file) => basename(file))) expect(code).toMatch(/^sign-in-\d+-\w+\.html$/)
+  })
+
+  it('has the loser of two started at once use the server of the winner', async () => {
+    const port = await freePort()
+    // Both have looked and found the port free before either starts.
+    let looked = 0
+    let both!: () => void
+    const ready = new Promise<void>((resolve) => (both = resolve))
+    const probe: ServeDeps['probe'] = async (at) => {
+      const found = await probeServer(at)
+      if (++looked === 2) both()
+      await ready
+      return found
+    }
+    const [a, b] = [real({ probe }), real({ probe })]
+    const ends = [a.keep({ port, open: true }), b.keep({ port, open: true })]
+    const loser = await Promise.race(ends.map((end, i) => end.then((code) => [i, code] as const)))
+    expect(loser[1]).toBe(0)
+    await vi.waitFor(() => expect([a.opened.length, b.opened.length]).toEqual([1, 1]))
+    for (const h of [a, b]) expect((await post(port, '/api/session', { code: codeIn(h.opened[0]!) })).status).toBe(200)
+    expect([...a.said.err, ...b.said.err]).toEqual([])
+  })
+
+  it('takes over from an older version, and leaves one with a run alone', async () => {
+    const port = await freePort()
+    const { routes } = await import('../../src/serve/api/index.js')
+    let runs = 1
+    const old = await startServe({
+      port,
+      routes,
+      services: {},
+      assets: { index: Buffer.from('old'), get: () => undefined },
+      sessions: createSessions(loadSecret()),
+      version: '0.9.0',
+      runningJobs: () => runs,
+    })
+    servers.push(old)
+    void old.done.then(() => old.close())
+
+    const stop = real()
+    expect(await stop.run({ port, stop: true })).toBe(1)
+    expect(stop.said.err.join()).toMatch(/run/)
+    const use = real()
+    expect(await use.run({ port })).toBe(0)
+    expect(await probeServer(port)).toMatchObject({ version: '0.9.0' })
+
+    runs = 0
+    const take = real()
+    void take.keep({ port })
+    await vi.waitFor(async () => expect(await probeServer(port)).toMatchObject({ version: VERSION }), { timeout: 5000 })
+  })
+
+  it('refuses a server that has another secret, as of another user, without giving it anything', async () => {
+    const other = await startServe({
+      port: 0,
+      routes: [],
+      services: {},
+      assets: { index: Buffer.from(''), get: () => undefined },
+      sessions: createSessions(Buffer.alloc(32, 9)),
+    })
+    servers.push(other)
+    const h = real()
+    expect(await h.run({ port: other.port, open: true })).toBe(1)
+    expect(h.opened).toEqual([])
+    expect(h.said.err.join('\n')).toContain('--port')
+  })
+})
+
+describe('probe', () => {
+  const health = (body: string, status = 200) => otherProgram((_req, res) => void res.writeHead(status).end(body))
+
+  it('says free when nothing answers', async () => {
+    expect(await probeServer(await freePort())).toBe('free')
+  })
+
+  // A version is printed, so it may not hold what a terminal would obey.
+  it.each([
+    ['a page', '<html>', 200],
+    ['a 404', JSON.stringify(ours()), 404],
+    ['null', 'null', 200],
+    ['a version that is not one', JSON.stringify(ours({ version: '\u001b[2J1.0.0' })), 200],
+    ['no count of runs', JSON.stringify({ ...ours(), runs: 'x' }), 200],
+    ['too much', JSON.stringify({ ...ours(), more: 'x'.repeat(10_000) }), 200],
+  ])('says other for %s', async (_, body, status) => {
+    const program = await health(body, status)
+    try {
+      expect(await probeServer(program.port)).toBe('other')
+    } finally {
+      await program.close()
+    }
+  })
+
+  it('says other for a program that does not speak HTTP', async () => {
+    const program = createServer((socket) => void socket.on('error', () => {}).end('SSH-2.0-x\r\n'))
+    await new Promise<void>((resolve) => program.listen(0, '127.0.0.1', resolve))
+    try {
+      expect(await probeServer((program.address() as { port: number }).port)).toBe('other')
+    } finally {
+      program.close()
+    }
+  })
+})
+
+// S-02: `ps` shows every user the arguments of the process that opens the
+// browser, so what it is given may hold no code.
+describe('the sign-in page', () => {
+  it('is a file only its owner reads, and the opener is given its path and not the code', async () => {
+    const h = harness({ probe: async () => ours() })
+    await h.run({ open: true })
+    const [file] = h.opened
+    expect(h.opened).toHaveLength(1)
+    expect(dirname(file!)).toBe(serveDir())
+    expect(file).not.toContain('the-code')
+    expect(readFileSync(file!, 'utf8')).toContain('content="0;url=http://127.0.0.1:29118/auth?code=the-code"')
+    if (posix) expect(statSync(file!).mode & 0o777).toBe(0o600)
+    expect(h.all()).not.toContain('the-code')
+  })
+
+  it.each([
+    ['no browser opens', async () => false],
+    ['the opener fails', () => Promise.reject(new Error('no opener'))],
+  ])('is removed at once when %s, and the address is printed without a code', async (_, openBrowser) => {
+    const h = harness({ probe: async () => ours(), openBrowser })
+    expect(await h.run({ open: true })).toBe(0)
+    expect(readdirSync(serveDir())).toEqual([])
+    expect(h.said.out.join('\n')).toMatch(/http:\/\/127\.0\.0\.1:29118\/[^]*this computer[^]*polyglots serve --open/)
+    expect(h.all()).not.toMatch(/the-code|auth\?/)
+  })
+
+  it('prints no code when the server cannot open a page that asked for a sign-in', async () => {
+    const port = await freePort()
+    const seen: string[] = []
+    const h = real({
+      openBrowser: async (file) => {
+        seen.push(codeIn(file))
+        return false
+      },
+    })
+    void h.keep({ port })
+    await listening(port)
+    expect((await post(port, '/api/session/request', {})).body).toBe('{"opened":false}')
+    expect(h.said.err).toHaveLength(1)
+    expect(seen).toHaveLength(1)
+    expect(h.all()).not.toContain(seen[0])
+  })
+
+  it('goes after 60 seconds, one that another process wrote included, and at the close', async () => {
+    const write = async (port: number): Promise<string> => {
+      let written = ''
+      await openSignInPage(`http://127.0.0.1:${port}/auth?code=x`, async (file) => ((written = file), true))
+      return written
+    }
+    const leftover = await write(29118)
+    const elsewhere = await write(30000)
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    try {
+      const stop = sweepSignInPages(29118)
+      // From a server on this port that was killed.
+      expect(existsSync(leftover)).toBe(false)
+      const file = await write(29118)
+      vi.advanceTimersByTime(59_000)
+      expect(existsSync(file)).toBe(true)
+      vi.advanceTimersByTime(17_000)
+      expect(existsSync(file)).toBe(false)
+      const last = await write(29118)
+      stop()
+      expect(existsSync(last)).toBe(false)
+      // That server is alive, and its browser may be about to read it.
+      expect(existsSync(elsewhere)).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('leaves every other file in the folder alone', () => {
+    mkdirSync(join(serveDir(), 'jobs'), { recursive: true })
+    const other = join(serveDir(), 'notes.html')
+    writeFileSync(other, '')
+    utimesSync(other, 0, 0)
+    sweepSignInPages(29118)()
+    expect(readdirSync(serveDir()).sort()).toEqual(['jobs', 'notes.html'])
+  })
+})
+
+describe('the command line', () => {
+  async function cli(argv: string[], deps: Omit<CliDeps, 'streams'> = {}) {
+    const sink = () => ({ isTTY: false, text: '', write(chunk: string) { this.text += chunk; return true } })
+    const [stdout, stderr] = [sink(), sink()]
+    const code = await main(argv, { env: {}, ...deps, streams: { stdin: process.stdin, stdout, stderr } })
+    return { code, out: stdout.text, err: stderr.text }
+  }
+
+  it('hands the flags over and exits with the code it is given', async () => {
+    const seen: ServeFlags[] = []
+    const fake: typeof serve = async (flags, deps) => {
+      seen.push(flags)
+      deps.out('one')
+      deps.err('two')
+      return 1
+    }
+    const r = await cli(['serve'], { serve: fake })
+    expect([r.code, r.out, r.err]).toEqual([1, expect.stringContaining('one\n'), expect.stringContaining('two\n')])
+    await cli(['serve', '--port', '30000', '--open', '--no-idle-stop'], { serve: fake })
+    await cli(['serve', '--stop'], { serve: fake })
+    expect(seen).toEqual([{ idleStop: true }, { port: 30000, open: true, idleStop: false }, { stop: true, idleStop: true }])
+  })
+
+  // N-20: a browser leaves port 80 out of Host, so every request would be
+  // refused, and the others below 1024 belong to the system.
+  it.each(['80', '1023', '0', '65536', 'x', '-1', '3e4'])('refuses --port %s before anything starts', async (port) => {
+    const fake = vi.fn(async () => 0)
+    const r = await cli(['serve', `--port=${port}`], { serve: fake })
+    expect(r.code).toBe(2)
+    expect(r.err).toMatch(/--port[^]*1024[^]*65535/)
+    expect(fake).not.toHaveBeenCalled()
+  })
+
+  it('takes the first and the last port there is', async () => {
+    const fake = vi.fn(async () => 0)
+    for (const port of ['1024', '65535']) expect((await cli(['serve', '--port', port], { serve: fake })).code).toBe(0)
+  })
+})
+
+// So a run of this file leaves nothing that holds the port or the process.
+it('stops listening for signals once it has ended', async () => {
+  const before = process.listenerCount('SIGINT')
+  const port = await freePort()
+  const h = real()
+  delete h.deps.untilStopped
+  const ended = h.run({ port })
+  await listening(port)
+  expect(process.listenerCount('SIGINT')).toBe(before + 1)
+  await wait(10)
+  expect(await real().run({ port, stop: true })).toBe(0)
+  await ended
+  expect(process.listenerCount('SIGINT')).toBe(before)
+})

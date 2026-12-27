@@ -18,6 +18,14 @@ export interface RequestContext {
    * that a page is open: reading a result makes no requests.
    */
   countAsOpenPage(): void
+  /** How many runs go now. A count that cannot be read is given as one: what asks is about to stop the server. */
+  runningJobs(): number
+  /**
+   * Resolves the server's `done` once this request has its answer, and its
+   * owner closes the server then. Not at once, because closing drops every
+   * open connection, this one included.
+   */
+  stopServer(): void
 }
 
 /**

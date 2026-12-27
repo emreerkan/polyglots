@@ -39,6 +39,8 @@ import { watchControlFile } from './run-control-file.js'
 import { controlEvent, createRunControl, type RunState } from './run-control.js'
 import { importTmx } from './commands/tm-import.js'
 import { translateFile, type TranslateSummary } from './commands/translate.js'
+import { probeServer, serve } from './commands/serve.js'
+import { SERVE_PORT, startServe } from './serve/server.js'
 import { DEFAULT_STATS_FILE, serveStats, writeStats } from './commands/stats.js'
 import { openJobsDb } from './jobs/db.js'
 import { runningRunCount, stopOwnRuns } from './jobs/runs.js'
@@ -59,6 +61,7 @@ import {
   parseLocaleArg,
   parsePositiveInt,
   parseSecretName,
+  parseServePort,
   secretForEngine,
 } from './cli/args.js'
 import { createProgressReporter, createReviewProgressReporter } from './cli/progress.js'
@@ -144,6 +147,9 @@ export interface CliDeps {
   splitPo?: typeof splitPo
   writeStats?: typeof writeStats
   serveStats?: typeof serveStats
+  // The web interface (src/commands/serve.ts). Injected so no test of the
+  // command line, and no website demo, starts a server or finds a real one.
+  serve?: typeof serve
   resolveProjects?: typeof resolveProjects
   fetchProjects?: typeof fetchProjects
   // Suggests a project for one fetch did not find. Injected so no test, and no
@@ -210,6 +216,7 @@ interface Cli {
   splitPo: typeof splitPo
   writeStats: typeof writeStats
   serveStats: typeof serveStats
+  serve: typeof serve
   resolveProjects: typeof resolveProjects
   fetchProjects: typeof fetchProjects
   projectSearch: ProjectSearch
@@ -282,6 +289,7 @@ function createCli(deps: CliDeps): Cli {
     splitPo: deps.splitPo ?? splitPo,
     writeStats: deps.writeStats ?? writeStats,
     serveStats: deps.serveStats ?? serveStats,
+    serve: deps.serve ?? serve,
     resolveProjects: deps.resolveProjects ?? resolveProjects,
     fetchProjects: deps.fetchProjects ?? fetchProjects,
     projectSearch: deps.projectSearch ?? createProjectSearch({ http: httpGet, loadList: () => loadProjectList(deps.dataClient ?? dataClient) }),
@@ -2302,6 +2310,28 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
         for (const line of statsServingSummary(cli.ui.out, summary, url, opened, sharedWith)) cli.out(line)
       })
       if (!shared) cli.out(okLine(cli.ui.out, 'Stopped'))
+    })
+
+  program
+    .command('serve')
+    .description('Run the web interface on this computer, or use the one that already runs')
+    .option('--port <number>', `Port on 127.0.0.1 (default: ${SERVE_PORT}); the browser keeps the app and its settings by port`)
+    .option('--open', 'Open it in the browser, signed in')
+    .option('--stop', 'Stop the web interface that runs; refused while it has a run going')
+    .option('--no-idle-stop', 'Keep running; by default it stops after 30 minutes with no page open and no run going')
+    .action(async (flags: { port?: string; open?: true; stop?: true; idleStop: boolean }) => {
+      const { port, ...rest } = flags
+      const code = await cli.serve(
+        { ...rest, ...(port === undefined ? {} : { port: parseServePort(port) }) },
+        {
+          probe: probeServer,
+          start: startServe,
+          openBrowser: cli.openBrowser,
+          out: (line) => cli.out(okLine(cli.ui.out, line)),
+          err: (line) => cli.err(errorLine(cli.ui.err, line)),
+        },
+      )
+      setExitCode(code)
     })
 
   const usage = program.command('usage-stats').description('Opt-in anonymous usage totals: see what is sent, or forget the install id')

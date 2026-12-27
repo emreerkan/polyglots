@@ -78,8 +78,9 @@ export interface ServeHandle {
   // http://127.0.0.1:PORT/
   url: string
   port: number
-  // Resolves when the idle time passes or close() is called. The caller
-  // closes the server then; done itself stops nothing.
+  // Resolves when the idle time passes, when a handler calls stopServer(), or
+  // when close() is called. The caller closes the server then; done itself
+  // stops nothing.
   done: Promise<void>
   // Idempotent. Drops open connections, so a browser's keep-alive socket or
   // an event stream cannot hold a quit open.
@@ -297,6 +298,11 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
       res,
       services,
       countAsOpenPage: () => countAsOpenPage(res),
+      runningJobs,
+      stopServer: () => {
+        if (res.closed) finish()
+        else res.once('close', finish)
+      },
     })
     if (!res.headersSent) sendJson(req, res, 200, value)
   }

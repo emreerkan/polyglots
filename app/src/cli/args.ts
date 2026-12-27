@@ -62,6 +62,18 @@ export function parsePositiveInt(flag: string, raw: string): number {
   return value
 }
 
+// The web interface's port. Not 80, which a browser leaves out of Host, so the
+// server would refuse every request as meant for another, and not the rest
+// below 1024, which belong to the system. Not 0, for any free port, either:
+// the browser keeps the app and its settings by the port.
+export function parseServePort(raw: string): number {
+  const port = Number(raw)
+  if (!/^\d+$/.test(raw) || port < 1024 || port > 65535) {
+    throw new UsageError(`--port must be a number from 1024 to 65535, got "${raw}"`)
+  }
+  return port
+}
+
 // Whatever a translator types (nl_NL_formal, nl-be, nl/formal) becomes the id
 // polyglots uses: the wp.org slug, plus the translation set when it is not the
 // default. The mapping is wp.org's own table, shipped with the build, because

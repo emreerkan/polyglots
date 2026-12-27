@@ -426,6 +426,19 @@ describe('the idle stop', () => {
   })
 })
 
+describe('a handler that stops the server', () => {
+  it('is told how many runs go, and has its answer sent before done resolves', async () => {
+    const port = await start(
+      [{ method: 'POST', path: '/api/stop', handler: ({ runningJobs, stopServer }) => (stopServer(), { runs: runningJobs() }) }],
+      { runningJobs: () => 3 },
+    )
+    const closed = server!.done.then(() => server!.close())
+    const res = await post(port, '/api/stop', {})
+    expect([res.status, res.body]).toEqual([200, '{"runs":3}'])
+    await closed
+  })
+})
+
 describe('starting and closing', () => {
   it('records where it runs in a file only its owner reads, and removes it on close', async () => {
     const port = await start([], { version: '9.9.9' })

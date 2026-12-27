@@ -53,6 +53,12 @@ export function serveFile(): string {
   return join(dataDir(), 'serve.json')
 }
 
+// What the web interface keeps while it runs: the short-lived pages that sign
+// a browser in (src/serve/sign-in.ts).
+export function serveDir(): string {
+  return join(dataDir(), 'serve')
+}
+
 export function jobsDbFile(): string {
   return join(dataDir(), 'jobs.db')
 }

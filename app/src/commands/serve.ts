@@ -1,0 +1,265 @@
+import { setTimeout as sleep } from 'node:timers/promises'
+import { routes } from '../serve/api/index.js'
+import { loadAssets } from '../serve/assets.js'
+import { localRequest } from '../serve/local-request.js'
+import { ApiError } from '../serve/router.js'
+import { SERVE_PORT, type ServeHandle, type startServe } from '../serve/server.js'
+import { createSessions, loadSecret, localCall, signInUrl, WrongServerError } from '../serve/session.js'
+import { openSignInPage, sweepSignInPages } from '../serve/sign-in.js'
+import { VERSION } from '../version.js'
+
+// `polyglots serve`: starts the web interface, or finds the one that runs.
+//
+// There is one server for each port, and the port is fixed, so a second
+// command is ordinary: the shortcut runs `serve --open` each time. It uses the
+// server that is there, unless that one is of another version and idle, as
+// after an update, when it is replaced.
+//
+// Health says who is on the port, but anybody can say so. It decides only
+// what to try: the server then has to prove itself (localCall) before
+// anything it says is used or printed.
+
+const EXIT_OK = 0
+const EXIT_ERROR = 1
+
+const PROBE_LIMIT = 4 * 1024
+const PROBE_TIMEOUT_MS = 5000
+// A server that agreed to stop has only its sockets to close.
+const STOP_WAIT_MS = 10_000
+const STOP_LOOK_MS = 100
+// The port can change hands between a look and what follows from it, when two
+// commands start at once or a server ends just then. Each such loss is
+// followed by another look, but not without end.
+const TRIES = 3
+
+export interface ServeFlags {
+  // Default SERVE_PORT.
+  port?: number
+  open?: boolean
+  stop?: boolean
+  // false: never stop for being idle.
+  idleStop?: boolean
+}
+
+export interface RunningServer {
+  polyglots: true
+  version: string
+  pid: number
+  runs: number
+}
+
+export type Probed = RunningServer | 'other' | 'free'
+
+export interface ServeDeps {
+  probe(port: number): Promise<Probed>
+  start: typeof startServe
+  // Given the path of a file, never the sign-in address (src/serve/sign-in.ts).
+  openBrowser(file: string): Promise<boolean>
+  out(line: string): void
+  err(line: string): void
+  // Seams for tests. The defaults are a proven call with this person's
+  // secret, the first SIGINT or SIGTERM, and ten seconds.
+  call?(port: number, path: string): Promise<unknown>
+  untilStopped?(): Promise<void>
+  stopWaitMs?: number
+}
+
+/** Who says they are on the port. A hint only: see above. */
+export async function probeServer(port: number): Promise<Probed> {
+  try {
+    const { status, body } = await localRequest(port, '/api/health', { limit: PROBE_LIMIT, timeoutMs: PROBE_TIMEOUT_MS })
+    const { polyglots, version, pid, runs } = (JSON.parse(body) ?? {}) as Partial<RunningServer>
+    const known =
+      status === 200 &&
+      polyglots === true &&
+      // It is printed, and a terminal obeys more than letters.
+      typeof version === 'string' &&
+      /^[\w.+-]{1,64}$/.test(version) &&
+      typeof pid === 'number' &&
+      typeof runs === 'number'
+    return known ? { polyglots, version, pid, runs } : 'other'
+  } catch (err) {
+    // Anything else means that something took the connection.
+    return (err as NodeJS.ErrnoException).code === 'ECONNREFUSED' ? 'free' : 'other'
+  }
+}
+
+type Asked = { value: unknown } | { refused: ApiError } | 'other' | 'gone'
+
+function provenCall(): NonNullable<ServeDeps['call']> {
+  const secret = loadSecret()
+  return (port, path) => localCall(port, secret, 'POST', path)
+}
+
+async function ask(port: number, path: string, deps: ServeDeps): Promise<Asked> {
+  // Outside the try: a secret that cannot be read is not a server that left.
+  const call = deps.call ?? provenCall()
+  try {
+    return { value: await call(port, path) }
+  } catch (err) {
+    if (err instanceof WrongServerError) return 'other'
+    if (err instanceof ApiError) return { refused: err }
+    return 'gone'
+  }
+}
+
+const message = (err: unknown): string => (err instanceof Error ? err.message : String(err))
+const address = (port: number): string => `http://127.0.0.1:${port}/`
+const openCommand = (port: number): string => `polyglots serve --open${port === SERVE_PORT ? '' : ` --port ${port}`}`
+
+function refusePort(port: number, saysPolyglots: boolean, deps: ServeDeps): number {
+  deps.err(`Port ${port} is in use by another program. Choose another port with --port <number>.`)
+  if (saysPolyglots) {
+    deps.err(
+      'It answers as polyglots but could not prove that it is yours. Another user of this computer may run it, or it started before your serve-secret file was replaced; if so, stop that process first.',
+    )
+  }
+  return EXIT_ERROR
+}
+
+/** Whether the server with this pid left the port in time. */
+async function waitForEnd(port: number, pid: number, deps: ServeDeps): Promise<boolean> {
+  const until = performance.now() + (deps.stopWaitMs ?? STOP_WAIT_MS)
+  do {
+    const found = await deps.probe(port)
+    // Another pid is the next server, as when two commands take over at once.
+    // 'other' is not an end: a server that closes drops a connection too.
+    if (found === 'free' || (found !== 'other' && found.pid !== pid)) return true
+    await sleep(STOP_LOOK_MS)
+  } while (performance.now() < until)
+  deps.err(`The web interface on port ${port} did not stop. End its process (${pid}) and try again.`)
+  return false
+}
+
+async function stopRunning(port: number, deps: ServeDeps): Promise<number> {
+  const found = await deps.probe(port)
+  if (found === 'free') {
+    deps.out(`The web interface is not running on port ${port}.`)
+    return EXIT_OK
+  }
+  if (found === 'other') return refusePort(port, false, deps)
+  const asked = await ask(port, '/api/system/stop', deps)
+  if (asked === 'other') return refusePort(port, true, deps)
+  if (asked !== 'gone' && 'refused' in asked) {
+    deps.err(asked.refused.message)
+    return EXIT_ERROR
+  }
+  if (!(await waitForEnd(port, found.pid, deps))) return EXIT_ERROR
+  deps.out('The web interface stopped.')
+  return EXIT_OK
+}
+
+async function openPage(port: number, code: string, deps: ServeDeps): Promise<void> {
+  let opened = false
+  try {
+    opened = await openSignInPage(signInUrl(port, encodeURIComponent(code)), deps.openBrowser)
+  } catch (err) {
+    deps.err(`Could not open the sign-in page: ${message(err)}`)
+  }
+  // Without a code, since terminals are logged, so the address by itself
+  // signs nobody in.
+  if (!opened) deps.out(`No browser opened. ${address(port)} opens on this computer only, after ${openCommand(port)} has signed the browser in.`)
+}
+
+/** The first SIGINT or SIGTERM. The listeners go with it, so a second one during a slow close still kills. */
+function untilSignal(): { stopped: Promise<void>; dispose(): void } {
+  let dispose = (): void => {}
+  const stopped = new Promise<void>((resolve) => {
+    const stop = (): void => {
+      dispose()
+      resolve()
+    }
+    dispose = () => {
+      process.off('SIGINT', stop)
+      process.off('SIGTERM', stop)
+    }
+    process.once('SIGINT', stop)
+    process.once('SIGTERM', stop)
+  })
+  return { stopped, dispose }
+}
+
+/** Starts the server and stays until it ends. 'taken' when somebody else got the port first. */
+async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Promise<number | 'taken'> {
+  // For this start alone: a token that outlived its server would be worth
+  // something to whoever listens on the port next.
+  const sessions = createSessions(loadSecret())
+  let server: ServeHandle
+  try {
+    server = await deps.start({
+      port,
+      routes,
+      services: {},
+      assets: loadAssets(),
+      sessions,
+      openSignIn: async (url) => {
+        if (!(await openSignInPage(url, deps.openBrowser))) throw new Error('no browser opened for the page that asked for a sign-in')
+      },
+      onError: (err) => deps.err(`web interface: ${err.message}`),
+      ...(flags.idleStop === false ? { idleMs: false } : {}),
+    })
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'EADDRINUSE') return 'taken'
+    throw err
+  }
+  const endSweep = sweepSignInPages(server.port)
+  const signal = deps.untilStopped ? { stopped: deps.untilStopped(), dispose: () => {} } : untilSignal()
+  try {
+    deps.out(`Web interface at ${server.url}. Press Ctrl+C to stop.`)
+    if (flags.open) await openPage(server.port, sessions.issueCode(), deps)
+    const end = await Promise.race([signal.stopped.then(() => 'stopped' as const), server.done.then(() => 'closed' as const)])
+    deps.out(end === 'stopped' ? 'Stopped' : `The web interface closed. Open it again with: ${openCommand(server.port)}`)
+    return EXIT_OK
+  } finally {
+    signal.dispose()
+    await server.close()
+    endSweep()
+  }
+}
+
+/** Uses the server that runs. 'taken' when it was gone by then. */
+async function useRunning(port: number, found: RunningServer, flags: ServeFlags, deps: ServeDeps): Promise<number | 'taken'> {
+  // Asked for even when no page is to open, because the server proves itself
+  // on the way.
+  const asked = await ask(port, '/api/session/code', deps)
+  if (asked === 'gone') return 'taken'
+  if (asked === 'other') return refusePort(port, true, deps)
+  const code = 'value' in asked ? (asked.value as { code?: unknown } | null | undefined)?.code : undefined
+  if (typeof code !== 'string') {
+    deps.err('refused' in asked ? asked.refused.message : `The web interface on port ${port} gave no sign-in code.`)
+    return EXIT_ERROR
+  }
+  deps.out(`The web interface already runs at ${address(port)}.`)
+  if (found.version !== VERSION) {
+    deps.out(`It is polyglots ${found.version} and has a run going. The update to ${VERSION} takes effect when the runs end and you start it again.`)
+  }
+  if (flags.open) await openPage(port, code, deps)
+  return EXIT_OK
+}
+
+/** Runs the command to its end, which for a server started here is the server's, and gives the exit code. */
+export async function serve(flags: ServeFlags, deps: ServeDeps): Promise<number> {
+  const port = flags.port ?? SERVE_PORT
+  if (flags.stop) return stopRunning(port, deps)
+  for (let tries = 0; tries < TRIES; tries++) {
+    const found = await deps.probe(port)
+    if (found === 'other') return refusePort(port, false, deps)
+    if (found !== 'free' && found.version !== VERSION && found.runs === 0) {
+      const asked = await ask(port, '/api/system/stop', deps)
+      if (asked === 'other') return refusePort(port, true, deps)
+      // Refused because a run has started since: it is used, as below.
+      if (asked === 'gone' || !('refused' in asked)) {
+        if (!(await waitForEnd(port, found.pid, deps))) return EXIT_ERROR
+        continue
+      }
+      if (asked.refused.status !== 409) {
+        deps.err(asked.refused.message)
+        return EXIT_ERROR
+      }
+    }
+    const end = found === 'free' ? await startHere(port, flags, deps) : await useRunning(port, found, flags, deps)
+    if (end !== 'taken') return end
+  }
+  deps.err(`Port ${port} keeps changing hands. Try again, or choose another port with --port <number>.`)
+  return EXIT_ERROR
+}
