@@ -8,7 +8,7 @@ import Sun from 'lucide-react/icons/sun'
 import { useState } from 'react'
 import {
   Actions, Button, Callout, Checkbox, CheckboxGroup, ComboBox, CopyButton, Dialog, Digits, Embedded, EmptyState, EntryList, ExternalLink, FileDrop, Form, Icon,
-  KeyHint, Loaded, NumberField, numberText, PageHeader, Panel, ProgressBar, RadioGroup, Segments, Select, Stack, StatGrid, StatTile, Steps, Switch, Table, Tabs,
+  aboutText, KeyHint, Loaded, NumberField, numberText, PageHeader, Panel, ProgressBar, RadioGroup, Segments, Select, Stack, StatGrid, StatTile, Steps, Switch, Table, Tabs,
   Tag, TextField, timeText, useToast, type Entry,
 } from '../../ui/index.js'
 import { useRouter } from '../router.js'
@@ -232,6 +232,10 @@ function StatePart() {
         />
         <Digits value="482913" />
         <ProgressBar label="Reading the file" />
+        <Stack isTight>
+          <p>One of several, with its parts close together</p>
+          <ProgressBar label="Batch 5 of 14" note={`${aboutText(360_000)} left`} value={5} max={14} />
+        </Stack>
       </Panel>
       <Tabs
         label="Settings"
