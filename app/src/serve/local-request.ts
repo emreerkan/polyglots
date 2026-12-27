@@ -30,9 +30,20 @@ export interface LocalAnswer {
 /** The server sent more than the limit. */
 export class AnswerTooLargeError extends Error {}
 
+// What a server that closes does to the connections it has.
+const DROPPED = new Set(['ECONNRESET', 'ECONNABORTED', 'EPIPE'])
+
+export const isRefused = (err: unknown): boolean => (err as NodeJS.ErrnoException | undefined)?.code === 'ECONNREFUSED'
+export const isDropped = (err: unknown): boolean => DROPPED.has((err as NodeJS.ErrnoException | undefined)?.code ?? '')
+
 /** Follows no redirect. Rejects with node's own error when nothing answers, or not in time. */
 export function localRequest(port: number, path: string, opts: LocalRequest): Promise<LocalAnswer> {
+  const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS
+  const timeout = AbortSignal.timeout(timeoutMs)
   return new Promise((resolve, reject) => {
+    // node says only that the request was aborted.
+    const fail = (err: Error): void =>
+      reject(timeout.aborted ? new Error(`no full answer on port ${port} in ${timeoutMs / 1000} seconds`) : err)
     const req = request(
       {
         host: '127.0.0.1',
@@ -43,7 +54,7 @@ export function localRequest(port: number, path: string, opts: LocalRequest): Pr
         agent: false,
         // For the whole exchange and not for a silence, which a program that
         // sends a byte now and then would never reach.
-        signal: AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS),
+        signal: timeout,
       },
       (res) => {
         const chunks: Buffer[] = []
@@ -58,10 +69,10 @@ export function localRequest(port: number, path: string, opts: LocalRequest): Pr
           chunks.push(chunk)
         })
         res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }))
-        res.on('error', reject)
+        res.on('error', fail)
       },
     )
-    req.on('error', reject)
+    req.on('error', fail)
     req.end(opts.body)
   })
 }

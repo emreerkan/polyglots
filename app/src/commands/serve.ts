@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { routes } from '../serve/api/index.js'
 import { loadAssets } from '../serve/assets.js'
-import { localRequest } from '../serve/local-request.js'
+import { isDropped, isRefused, localRequest } from '../serve/local-request.js'
 import { ApiError } from '../serve/router.js'
 import { SERVE_PORT, type ServeHandle, type startServe } from '../serve/server.js'
 import { createSessions, loadSecret, localCall, signInUrl, WrongServerError } from '../serve/session.js'
@@ -31,6 +31,7 @@ const STOP_LOOK_MS = 100
 // commands start at once or a server ends just then. Each such loss is
 // followed by another look, but not without end.
 const TRIES = 3
+const LOOK_AGAIN_MS = 100
 
 export interface ServeFlags {
   // Default SERVE_PORT.
@@ -59,13 +60,26 @@ export interface ServeDeps {
   err(line: string): void
   // Seams for tests. The defaults are a proven call with this person's
   // secret, the first SIGINT or SIGTERM, and ten seconds.
-  call?(port: number, path: string): Promise<unknown>
+  call?(port: number, path: string, body?: unknown): Promise<unknown>
   untilStopped?(): Promise<void>
   stopWaitMs?: number
 }
 
-/** Who says they are on the port. A hint only: see above. */
+/**
+ * Who says they are on the port. A hint only: see above. A server that closes
+ * drops the connections it has, and must not be taken for another program, so
+ * a dropped one is followed by another look.
+ */
 export async function probeServer(port: number): Promise<Probed> {
+  for (let tries = 1; ; tries++) {
+    const found = await probeOnce(port)
+    if (found !== 'dropped') return found
+    if (tries === TRIES) return 'other'
+    await sleep(LOOK_AGAIN_MS)
+  }
+}
+
+async function probeOnce(port: number): Promise<Probed | 'dropped'> {
   try {
     const { status, body } = await localRequest(port, '/api/health', { limit: PROBE_LIMIT, timeoutMs: PROBE_TIMEOUT_MS })
     const { polyglots, version, pid, runs } = (JSON.parse(body) ?? {}) as Partial<RunningServer>
@@ -79,8 +93,9 @@ export async function probeServer(port: number): Promise<Probed> {
       typeof runs === 'number'
     return known ? { polyglots, version, pid, runs } : 'other'
   } catch (err) {
-    // Anything else means that something took the connection.
-    return (err as NodeJS.ErrnoException).code === 'ECONNREFUSED' ? 'free' : 'other'
+    if (isRefused(err)) return 'free'
+    // Anything else is something that took the connection and is not ours.
+    return isDropped(err) ? 'dropped' : 'other'
   }
 }
 
@@ -88,18 +103,20 @@ type Asked = { value: unknown } | { refused: ApiError } | 'other' | 'gone'
 
 function provenCall(): NonNullable<ServeDeps['call']> {
   const secret = loadSecret()
-  return (port, path) => localCall(port, secret, 'POST', path)
+  return (port, path, body) => localCall(port, secret, 'POST', path, body)
 }
 
-async function ask(port: number, path: string, deps: ServeDeps): Promise<Asked> {
+/** 'gone' when the server left meanwhile. Any other failure is thrown, or it would be taken for that. */
+async function ask(port: number, path: string, deps: ServeDeps, body?: unknown): Promise<Asked> {
   // Outside the try: a secret that cannot be read is not a server that left.
   const call = deps.call ?? provenCall()
   try {
-    return { value: await call(port, path) }
+    return { value: await call(port, path, body) }
   } catch (err) {
     if (err instanceof WrongServerError) return 'other'
     if (err instanceof ApiError) return { refused: err }
-    return 'gone'
+    if (isRefused(err) || isDropped(err)) return 'gone'
+    throw new Error(`Could not ask the web interface on port ${port}: ${message(err)}`, { cause: err })
   }
 }
 
@@ -107,11 +124,12 @@ const message = (err: unknown): string => (err instanceof Error ? err.message : 
 const address = (port: number): string => `http://127.0.0.1:${port}/`
 const openCommand = (port: number): string => `polyglots serve --open${port === SERVE_PORT ? '' : ` --port ${port}`}`
 
-function refusePort(port: number, saysPolyglots: boolean, deps: ServeDeps): number {
+// unproven: who a server that failed to prove itself says it is.
+function refusePort(port: number, deps: ServeDeps, unproven?: RunningServer): number {
   deps.err(`Port ${port} is in use by another program. Choose another port with --port <number>.`)
-  if (saysPolyglots) {
+  if (unproven) {
     deps.err(
-      'It answers as polyglots but could not prove that it is yours. Another user of this computer may run it, or it started before your serve-secret file was replaced; if so, stop that process first.',
+      `It says that it is polyglots, process ${unproven.pid}, but could not prove that it is yours. Another user of this computer may run it, or it started before your serve-secret file was replaced. If it is yours, end that process yourself, but it may have a run going.`,
     )
   }
   return EXIT_ERROR
@@ -137,9 +155,9 @@ async function stopRunning(port: number, deps: ServeDeps): Promise<number> {
     deps.out(`The web interface is not running on port ${port}.`)
     return EXIT_OK
   }
-  if (found === 'other') return refusePort(port, false, deps)
-  const asked = await ask(port, '/api/system/stop', deps)
-  if (asked === 'other') return refusePort(port, true, deps)
+  if (found === 'other') return refusePort(port, deps)
+  const asked = await ask(port, '/api/system/stop', deps, { pid: found.pid })
+  if (asked === 'other') return refusePort(port, deps, found)
   if (asked !== 'gone' && 'refused' in asked) {
     deps.err(asked.refused.message)
     return EXIT_ERROR
@@ -231,7 +249,7 @@ async function useRunning(port: number, found: RunningServer, flags: ServeFlags,
   // on the way.
   const asked = await ask(port, '/api/session/code', deps)
   if (asked === 'gone') return 'taken'
-  if (asked === 'other') return refusePort(port, true, deps)
+  if (asked === 'other') return refusePort(port, deps, found)
   const code = 'value' in asked ? (asked.value as { code?: unknown } | null | undefined)?.code : undefined
   if (typeof code !== 'string') {
     deps.err('refused' in asked ? asked.refused.message : `The web interface on port ${port} gave no sign-in code.`)
@@ -251,11 +269,10 @@ export async function serve(flags: ServeFlags, deps: ServeDeps): Promise<number>
   if (flags.stop) return stopRunning(port, deps)
   for (let tries = 0; tries < TRIES; tries++) {
     const found = await deps.probe(port)
-    if (found === 'other') return refusePort(port, false, deps)
+    if (found === 'other') return refusePort(port, deps)
     if (found !== 'free' && found.version !== VERSION && found.runs === 0) {
-      const asked = await ask(port, '/api/system/stop', deps)
-      if (asked === 'other') return refusePort(port, true, deps)
-      // Refused because a run has started since: it is used, as below.
+      const asked = await ask(port, '/api/system/stop', deps, { pid: found.pid })
+      if (asked === 'other') return refusePort(port, deps, found)
       if (asked === 'gone' || !('refused' in asked)) {
         if (!(await waitForEnd(port, found.pid, deps))) return EXIT_ERROR
         continue
@@ -264,6 +281,10 @@ export async function serve(flags: ServeFlags, deps: ServeDeps): Promise<number>
         deps.err(asked.refused.message)
         return EXIT_ERROR
       }
+      // Because a run has started since, and then it is used, as below, or
+      // because it is not the one that was looked at.
+      const now = await deps.probe(port)
+      if (now === 'free' || now === 'other' || now.pid !== found.pid) continue
     }
     const end = found === 'free' ? await startHere(port, flags, deps) : await useRunning(port, found, flags, deps)
     if (end !== 'taken') return end

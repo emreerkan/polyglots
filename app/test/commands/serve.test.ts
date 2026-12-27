@@ -43,6 +43,7 @@ function harness(patch: Partial<ServeDeps> = {}) {
   const opened: string[] = []
   const started: ServeOptions[] = []
   const calls: string[] = []
+  const bodies: unknown[] = []
   let stop!: () => void
   const stopped = new Promise<void>((resolve) => (stop = resolve))
   const deps: ServeDeps = {
@@ -55,8 +56,9 @@ function harness(patch: Partial<ServeDeps> = {}) {
     openBrowser: async (file) => (opened.push(file), true),
     out: (line) => void said.out.push(line),
     err: (line) => void said.err.push(line),
-    call: async (_port, path) => {
+    call: async (_port, path, body) => {
       calls.push(path)
+      bodies.push(body)
       return { code: 'the-code' }
     },
     untilStopped: () => stopped,
@@ -70,7 +72,7 @@ function harness(patch: Partial<ServeDeps> = {}) {
     running.push({ stop, ended })
     return ended
   }
-  return { deps, said, all: () => [...said.out, ...said.err].join('\n'), opened, started, calls, run, keep, stop }
+  return { deps, said, bodies, all: () => [...said.out, ...said.err].join('\n'), opened, started, calls, run, keep, stop }
 }
 
 /** The real probe, server and calls, on a port of its own. */
@@ -139,6 +141,7 @@ describe('serve, with the port held', () => {
     expect(await h.run()).toBe(0)
     expect(h.calls).toEqual(['/api/system/stop'])
     expect(asked).toBe(5)
+    expect(h.bodies).toEqual([{ pid: 42 }])
     expect(h.started).toHaveLength(1)
   })
 
@@ -164,6 +167,49 @@ describe('serve, with the port held', () => {
     expect(await h.run()).toBe(0)
     expect(calls).toEqual(['/api/system/stop', '/api/session/code'])
     expect(h.said.out.join('\n')).toContain('when the runs end')
+  })
+
+  // Refused because it is not the one that was looked at, not for a run.
+  it('looks again when another server has taken the place of the old one', async () => {
+    const answers = [ours({ version: '0.9.0' }), ours({ pid: 43 }), ours({ pid: 43 })]
+    let asked = 0
+    const h = harness({
+      probe: async () => answers[asked++]!,
+      call: async (_port, path) => {
+        if (path === '/api/system/stop') throw new ApiError(409, 'Another one.')
+        return { code: 'c' }
+      },
+    })
+    expect(await h.run()).toBe(0)
+    expect(h.said.out).toEqual(['The web interface already runs at http://127.0.0.1:29118/.'])
+  })
+
+  // A server cut off when the secret was replaced can only be ended by hand,
+  // and that would end what it is doing.
+  it('names the process of a server that cannot prove itself, as its own word, and warns of a run', async () => {
+    for (const flags of [{}, { stop: true }]) {
+      const h = harness({ probe: async () => ours({ pid: 4711, runs: 1 }), call: () => Promise.reject(new WrongServerError(29118)) })
+      expect(await h.run(flags)).toBe(1)
+      expect(h.said.err.join('\n')).toMatch(/says[^]*4711[^]*could not prove[^]*may have a run going/)
+    }
+  })
+
+  it('takes only a lost connection for a server that has gone, and reports anything else with its cause', async () => {
+    const lost = harness({
+      probe: (() => {
+        const answers: Probed[] = [ours(), 'free']
+        return async () => answers.shift()!
+      })(),
+      call: () => Promise.reject(Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })),
+    })
+    expect(await lost.run()).toBe(0)
+    expect(lost.started).toHaveLength(1)
+
+    const cause = new Error('no answer in 10 seconds')
+    for (const flags of [{}, { stop: true }]) {
+      const h = harness({ probe: async () => ours(), call: () => Promise.reject(cause) })
+      await expect(h.run(flags)).rejects.toMatchObject({ message: expect.stringMatching(/29118.*no answer in 10 seconds/) as string, cause })
+    }
   })
 
   it('gives up on a server that agreed to stop and did not', async () => {
@@ -217,6 +263,7 @@ describe('serve --stop', () => {
     expect(await h.run({ stop: true })).toBe(0)
     expect(h.calls).toEqual(['/api/system/stop'])
     expect(asked).toBe(3)
+    expect(h.bodies).toEqual([{ pid: 42 }])
   })
 
   it('has nothing to do when none runs', async () => {
@@ -330,11 +377,69 @@ describe('serve, for real', () => {
   })
 })
 
+describe('serve, while a server on the port closes', () => {
+  it('replaces an idle older one, however many commands ask at once', async () => {
+    const { routes } = await import('../../src/serve/api/index.js')
+    for (let round = 0; round < 40; round++) {
+      const port = await freePort()
+      const old = await startServe({
+        port,
+        routes,
+        services: {},
+        assets: { index: Buffer.from('old'), get: () => undefined },
+        sessions: createSessions(loadSecret()),
+        version: '0.9.0',
+      })
+      void old.done.then(() => old.close())
+      // They are all in this process and so have one pid, by which a command
+      // tells the old server from the next.
+      const probe: ServeDeps['probe'] = async (at) => {
+        const found = await probeServer(at)
+        return typeof found === 'object' && found.version === VERSION ? { ...found, pid: -1 } : found
+      }
+      const all = [real({ probe }), real({ probe }), real({ probe })]
+      const ends = all.map(async (h, i) => {
+        await wait(i * (round % 7))
+        return h.run({ port })
+      })
+      // The two that lose are done by themselves; the winner stays.
+      const codes: number[] = []
+      for (const end of ends) void end.then((code) => codes.push(code), () => codes.push(-1))
+      await vi.waitFor(() => expect(codes).toHaveLength(2), { timeout: 10_000, interval: 5 })
+      expect([round, codes, all.flatMap((h) => h.said.err)]).toEqual([round, [0, 0], []])
+      expect(await probeServer(port)).toMatchObject({ version: VERSION })
+      for (const h of all) h.stop()
+      await Promise.all(ends)
+    }
+  })
+})
+
 describe('probe', () => {
   const health = (body: string, status = 200) => otherProgram((_req, res) => void res.writeHead(status).end(body))
 
   it('says free when nothing answers', async () => {
     expect(await probeServer(await freePort())).toBe('free')
+  })
+
+  // As a server that is closing does with every connection it has.
+  it('looks again when the connection is dropped, and says other only if that goes on', async () => {
+    let drops = 1
+    let seen = 0
+    const program = await otherProgram((req, res) => {
+      seen++
+      if (drops-- > 0) req.socket.resetAndDestroy()
+      else res.end(JSON.stringify(ours()))
+    })
+    try {
+      expect(await probeServer(program.port)).toEqual(ours())
+      expect(seen).toBe(2)
+      drops = 100
+      seen = 0
+      expect(await probeServer(program.port)).toBe('other')
+      expect(seen).toBe(3)
+    } finally {
+      await program.close()
+    }
   })
 
   // A version is printed, so it may not hold what a terminal would obey.
