@@ -5,14 +5,14 @@ import { App } from '../../../web/app/App.js'
 import { SECTIONS } from '../../../web/app/nav.js'
 import { session, TOKEN_KEY } from '../../../web/lib/session.js'
 import { applyStoredTheme, THEME_KEY } from '../../../web/lib/theme.js'
-import { json, openStream, otherTabStores, serve, type Asked } from '../helpers.js'
+import { json, notFound, openStream, otherTabStores, serve, type Asked } from '../helpers.js'
 
 let asked: Asked[]
 let claim: () => Response
 let info: () => Response | Promise<Response>
 
 const INFO = {
-  version: '1.16.0', locale: 'tr_TR', reviewer: 'claude',
+  version: '1.16.0', locale: 'tr', reviewer: 'claude',
   setup: { steps: { locale: 'done', provider: 'done', keys: 'done', glossary: 'done', memory: 'done', rules: 'done' }, done: 6, total: 6 },
 }
 
@@ -27,7 +27,8 @@ beforeEach(() => {
     if (path === '/api/session/request') return json({ opened: true, number: '482913', server: 'S1' })
     if (path === '/api/session/claim') return claim()
     if (path === '/api/session/requests') return json({ requests: [] })
-    return info()
+    // Each screen asks for things of its own, which are none of the shell's.
+    return path === '/api/system/info' ? info() : notFound()
   })
   applyStoredTheme()
 })
@@ -154,8 +155,8 @@ describe('the list of keys', () => {
 describe('the end of the sidebar', () => {
   it('has the locale, and leads to where it is changed', async () => {
     await open()
-    const locale = await screen.findByRole('link', { name: /tr_TR/ })
-    expect(locale.textContent).toBe('Türkçetr_TR')
+    const locale = await screen.findByRole('link', { name: /Türkçe/ })
+    expect(locale.textContent).toBe('Türkçetr')
     expect(locale.getAttribute('href')).toBe('/settings')
   })
 

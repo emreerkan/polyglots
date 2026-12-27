@@ -4,7 +4,7 @@
 import { act, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TOKEN_KEY } from '../../web/lib/session.js'
-import { json, openStream, serve } from './helpers.js'
+import { json, notFound, openStream, serve } from './helpers.js'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -15,7 +15,7 @@ it('opens with a code: the theme, the session and the first screen, and no code 
   serve(({ path, signal }) => {
     if (path === '/api/session') return json({ token: 'T1' })
     if (path === '/api/session/requests') return json({ requests: [] })
-    return path.startsWith('/api/events') ? openStream(signal).response : json({})
+    return path.startsWith('/api/events') ? openStream(signal).response : notFound()
   })
   await act(() => import('../../web/main.js'))
   expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Home')

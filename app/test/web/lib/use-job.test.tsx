@@ -77,7 +77,7 @@ it('keeps what it has while a later question fails', async () => {
   const { result } = renderHook(() => useJob('a'))
   await waitFor(() => expect(server.streams('a')).toBe(1))
   server.refuse('GET /api/runs/a', 500, 'Broken.')
-  await act(async () => server.change('a', {}))
+  await act(async () => server.tell('jobs'))
   await waitFor(() => expect(result.current.error?.message).toBe('Broken.'))
   expect(seqs(result.current.data!.events)).toEqual([0])
   server.allow('GET /api/runs/a')

@@ -35,6 +35,7 @@ it('a run opens under the section of its kind once it has started', async () => 
     // Its request comes with the Translate screen.
     return <button onClick={() => void start({ kind: 'translate', fileId: 'f1' })}>Start</button>
   }
+  server.on('POST /api/runs', ({ sent }) => ({ ...job(), id: 'started-1', kind: (sent as { kind: string }).kind }))
   render(<Router><Start /></Router>)
   fireEvent.click(screen.getByRole('button'))
   await waitFor(() => expect(location.pathname).toBe('/translate/started-1'))

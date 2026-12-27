@@ -14,6 +14,9 @@ export interface Asked {
 export const json = (value: unknown, status = 200): Response =>
   new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
 
+/** What the server says to a path that it does not have. A fake answers it to every path it does not know, or a screen that is filled later gets an answer of another shape and fails in a test of the shell. */
+export const notFound = (): Response => json({ message: 'Not found.' }, 404)
+
 /** Replaces fetch. The answer can be a Response, or a promise of one that a test settles later. */
 export function serve(answer: (asked: Asked) => Response | Promise<Response>): Asked[] {
   const asked: Asked[] = []

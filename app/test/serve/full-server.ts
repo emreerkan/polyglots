@@ -1,17 +1,15 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { request } from 'node:http'
-import { join } from 'node:path'
-import { afterEach, beforeEach, expect, vi } from 'vitest'
+import { afterEach, expect } from 'vitest'
 import { serve } from '../../src/commands/serve.js'
-import { saveConfig } from '../../src/config.js'
-import { dbFile, visibleDir } from '../../src/paths.js'
-import { createTemplate } from '../../src/reply/templates.js'
 import type { FileInfo, JobEvent, JobInfo, RunRequest, StreamMessage } from '../../src/serve/api-types.js'
 import { startServe, type ServeHandle } from '../../src/serve/server.js'
 import { loadSecret, localCall } from '../../src/serve/session.js'
-import { openDb, replaceGlossary } from '../../src/storage/index.js'
-import { fakeClaude, samplePo } from '../integration/helpers.js'
+import { samplePo } from '../integration/helpers.js'
 import { own, send, type Reply } from './helpers.js'
+import { EXPORT, trackRun, useRuns } from './real-runs.js'
+
+export { EXPORT, heldAgent, isGone, posix, signal, TIMEOUT_MS, trackRun } from './real-runs.js'
 
 // The web interface with nothing between its parts faked, for a test that goes
 // the whole way once: the server as the command starts it, the job manager, and
@@ -29,16 +27,12 @@ import { own, send, type Reply } from './helpers.js'
 //   await isGone(job.pid)                    nothing of the run is left
 //
 // Start a run only with page.start, which notes its processes, so that a test
-// that fails does not leave them. Skip where !posix: the agent is a script
-// that starts by its first line, and a run is looked for as a group.
-// Give each test TIMEOUT_MS.
+// that fails does not leave them, or note them with trackRun. Skip where
+// !posix: the agent is a script that starts by its first line, and a run is
+// looked for as a group. Give each test TIMEOUT_MS.
 
-export const TIMEOUT_MS = 50_000
-// Less than that, so what a test waited for is in its failure.
+// Less than TIMEOUT_MS, so what a test waited for is in its failure.
 const EVENT_TIMEOUT_MS = 30_000
-export const posix = process.platform !== 'win32'
-// As GlotPress calls the export, which is where the reply has the project from.
-export const EXPORT = 'wp-plugins-sample-forms-stable-tr.po'
 
 export interface Server {
   port: number
@@ -48,42 +42,12 @@ export interface Server {
 }
 
 const servers: Server[] = []
-// The first process of each run. It leads a group, which has the command line,
-// the agents and all that they start.
-const groups = new Set<number>()
-
-export const signal = (group: number, name: NodeJS.Signals | 0): boolean => {
-  try {
-    return process.kill(-group, name)
-  } catch {
-    return false
-  }
-}
-
-/** No process of the run is left. */
-export const isGone = (group: number) => vi.waitFor(() => expect(signal(group, 0)).toBe(false), { timeout: 10_000, interval: 50 })
 
 /** Registers what every test needs before and after it. Call it at the top of the file. */
 export function useFullServer(): void {
-  beforeEach(() => {
-    vi.stubEnv('POLYGLOTS_CLAUDE_BIN', fakeClaude)
-    // The stand-in then finds what the rules suspected to be a problem, and has
-    // a repair for it.
-    vi.stubEnv('FAKE_CLAUDE_CONFIRM_HINTS', '1')
-    saveConfig({ defaultLocale: 'tr', wporgUsername: 'reviewer' })
-    const db = openDb(dbFile())
-    // The file has "Ayarlar", so one of its strings breaks the glossary.
-    replaceGlossary(db, 'tr', [{ locale: 'tr', sourceTerm: 'settings', translation: 'seçenekler', partOfSpeech: 'noun' }])
-    db.close()
-    createTemplate('tr', 'approved')
-  })
-
+  useRuns()
   afterEach(async () => {
     for (const server of servers.splice(0)) await server.stop()
-    // Only after a failure: each test sees for itself that they are gone.
-    for (const group of groups) signal(group, 'SIGKILL')
-    groups.clear()
-    vi.unstubAllEnvs()
   })
 }
 
@@ -166,7 +130,7 @@ export async function openPage(server: Server) {
     /** Starts a run. The answer has the process that leads the group. */
     start: async (request: RunRequest) => {
       const job = await post<JobInfo>('/api/runs', request)
-      groups.add(job.pid)
+      trackRun(job.pid)
       return job
     },
   }
@@ -240,27 +204,4 @@ export function follow(page: Page, job: string, after?: number) {
       }),
     close: () => void req.destroy(),
   }
-}
-
-/** An agent that answers its nth question once it may: for a test that looks at a run in the middle. Before the run is started. */
-export function heldAgent() {
-  const dir = join(visibleDir(), '..', 'held')
-  mkdirSync(dir)
-  const agent = join(dir, 'claude')
-  // It ends by itself when the test and its folder are gone.
-  writeFileSync(
-    agent,
-    `#!/bin/sh
-echo asked >> '${dir}/asked'
-n=$(($(wc -l < '${dir}/asked')))
-while [ ! -e '${dir}/may-'$n ] && [ ! -e '${dir}/may-all' ]; do
-[ -d '${dir}' ] || exit 1
-sleep 0.05
-done
-exec '${process.execPath}' '${fakeClaude}' "$@"
-`,
-    { mode: 0o755 },
-  )
-  vi.stubEnv('POLYGLOTS_CLAUDE_BIN', agent)
-  return { may: (what: number | 'all') => writeFileSync(join(dir, `may-${what}`), '') }
 }

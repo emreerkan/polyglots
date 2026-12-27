@@ -153,7 +153,7 @@ describe('choosing a file', () => {
     await act(async () => {})
     server.files = []
     server.put({ id: 'a', state: 'done', endedAt: 1 })
-    await act(async () => server.change('a', {}))
+    await act(async () => server.tell('jobs'))
     await waitFor(() => expect(field().value).toBe(''))
   })
 
@@ -623,7 +623,7 @@ describe('a review that is over', () => {
 
   it('that was stopped has what was done, and goes on where it stopped', async () => {
     // Of the same name, and not the file that was reviewed.
-    server.files = [fileInfo('woo-tr.po', 'another')]
+    server.files = [fileInfo('woo-tr.po', 'another'), fileInfo('woo-tr.po', 'f1')]
     put('stopped', [...ended({ pending: 700 }).slice(0, -2), { type: 'stopping', at: T }, ...ended({ pending: 700 }).slice(-2)])
     await open('/review/a')
     await says('700 strings are not reviewed')

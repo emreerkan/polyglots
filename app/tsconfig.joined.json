@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // The tests that join the page to the server. They need the browser's
+    // library and Node's types at once, which neither of the two programs may
+    // have: tsconfig.web.json, or `process` would typecheck in a screen, and
+    // tsconfig.test.json, or `document` would in the command line.
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "rootDir": ".",
+    "noEmit": true
+  },
+  "include": ["test/page-and-server", "web/css.d.ts"],
+  "exclude": []
+}
