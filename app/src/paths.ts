@@ -41,6 +41,12 @@ export function statsServerFile(): string {
   return join(dataDir(), 'stats-server.json')
 }
 
+// Where the running web interface says which port and process it is, so
+// `doctor` finds one started with --port.
+export function serveFile(): string {
+  return join(dataDir(), 'serve.json')
+}
+
 export function jobsDbFile(): string {
   return join(dataDir(), 'jobs.db')
 }

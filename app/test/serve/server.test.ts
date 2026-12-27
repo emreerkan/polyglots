@@ -1,0 +1,353 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
+import { createConnection } from 'node:net'
+import { serveFile } from '../../src/paths.js'
+import { ApiError, type Route } from '../../src/serve/router.js'
+import { SERVE_PORT, startServe, type ServeHandle, type ServeOptions, type WebAssets } from '../../src/serve/server.js'
+import { headOnly, own, post, send, wait } from './helpers.js'
+
+const INDEX = '<!doctype html><title>polyglots</title>'
+const assets: WebAssets = {
+  index: Buffer.from(INDEX),
+  get: (path) =>
+    path === '/app.js' ? { body: Buffer.from('let a'), type: 'text/javascript; charset=utf-8' } : undefined,
+}
+
+let server: ServeHandle | undefined
+
+async function start(routes: Route[] = [], opts: Partial<ServeOptions> = {}): Promise<number> {
+  server = await startServe({ port: 0, routes, services: {}, assets, ...opts })
+  return server.port
+}
+
+afterEach(async () => {
+  await server?.close()
+  server = undefined
+})
+
+const settled = (p: Promise<unknown>, ms: number): Promise<boolean> => Promise.race([p.then(() => true), wait(ms).then(() => false)])
+
+describe('the page', () => {
+  it('listens on 127.0.0.1, on a fixed port unless told otherwise', async () => {
+    const port = await start()
+    expect(SERVE_PORT).toBe(29118)
+    expect(port).toBeGreaterThan(0)
+    expect(server!.url).toBe(`http://127.0.0.1:${port}/`)
+  })
+
+  it('serves the index for every path the page routes by itself', async () => {
+    const port = await start()
+    for (const path of ['/', '/review/12', '/auth?code=x', '/no/such/thing', '//api/health', '/api']) {
+      const res = await send(port, path)
+      expect([path, res.status, res.headers['content-type'], res.body]).toEqual([path, 200, 'text/html; charset=utf-8', INDEX])
+    }
+  })
+
+  it('serves an asset with its own type', async () => {
+    const port = await start()
+    const res = await send(port, '/app.js?v=1')
+    expect(res.status).toBe(200)
+    expect(res.headers['content-type']).toBe('text/javascript; charset=utf-8')
+    expect(res.body).toBe('let a')
+  })
+
+  it('answers 405 to a write that is not to the API', async () => {
+    const port = await start()
+    expect((await post(port, '/', {})).status).toBe(405)
+  })
+})
+
+describe('headers', () => {
+  const common = {
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+    'cross-origin-opener-policy': 'same-origin',
+    'cross-origin-resource-policy': 'same-origin',
+    'x-polyglots': 'serve',
+  }
+
+  it('sends the common ones on every answer, a refusal and a handler that writes its own included', async () => {
+    const port = await start([
+      {
+        method: 'GET',
+        path: '/api/own',
+        handler: ({ res }) => {
+          res.writeHead(200, { 'content-type': 'text/plain' })
+          res.end('own')
+        },
+      },
+    ])
+    for (const [path, headers, status] of [
+      ['/', {}, 200],
+      ['/app.js', {}, 200],
+      ['/api/own', {}, 200],
+      ['/api/nope', {}, 404],
+      ['/', { host: 'evil.example' }, 421],
+      ['/', { 'sec-fetch-site': 'cross-site' }, 403],
+    ] as const) {
+      const res = await send(port, path, { headers })
+      expect(res.status).toBe(status)
+      expect(res.headers).toMatchObject(common)
+      expect(Object.keys(res.headers).filter((h) => h.startsWith('access-control'))).toEqual([])
+    }
+  })
+
+  it('forbids storing an API answer, and pins what the document may load', async () => {
+    const port = await start()
+    expect((await send(port, '/api/health')).headers['cache-control']).toBe('no-store')
+    expect((await send(port, '/')).headers['content-security-policy']).toBe(
+      "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    )
+  })
+})
+
+describe('the API', () => {
+  it('answers health with the version, the process and the runs going', async () => {
+    const port = await start([], { version: '9.9.9', runningJobs: () => 2 })
+    const res = await send(port, '/api/health')
+    expect(res.status).toBe(200)
+    expect(JSON.parse(res.body)).toEqual({ polyglots: true, version: '9.9.9', pid: process.pid, runs: 2 })
+  })
+
+  it('counts no runs when nobody says how many', async () => {
+    const port = await start()
+    expect(JSON.parse((await send(port, '/api/health')).body)).toMatchObject({ runs: 0 })
+  })
+
+  it('hands a handler its params, query, body and services, and sends its value as JSON', async () => {
+    const services = {}
+    const seen = vi.fn()
+    const port = await start(
+      [
+        {
+          method: 'POST',
+          path: '/api/runs/:id/control',
+          handler: async (ctx) => {
+            seen(ctx.services)
+            return { id: ctx.params.id, q: ctx.query.get('q'), body: ctx.body }
+          },
+        },
+      ],
+      { services },
+    )
+    const res = await post(port, '/api/runs/a%20b/control?q=1', { word: 'dur, çık' })
+    expect(res.status).toBe(200)
+    expect(res.headers['content-type']).toBe('application/json; charset=utf-8')
+    expect(JSON.parse(res.body)).toEqual({ id: 'a b', q: '1', body: { word: 'dur, çık' } })
+    expect(seen.mock.calls[0]![0]).toBe(services)
+  })
+
+  it('sends null for a handler with nothing to say, so every answer parses', async () => {
+    const port = await start([{ method: 'DELETE', path: '/api/x', handler: () => undefined }])
+    const res = await send(port, '/api/x', { method: 'DELETE', headers: own(port) })
+    expect([res.status, res.body]).toEqual([200, 'null'])
+  })
+
+  it('answers 404 for no such path and 405 for another method, naming the ones there are', async () => {
+    const port = await start([{ method: 'PUT', path: '/api/runs/:id', handler: () => 1 }])
+    for (const path of ['/api/nope', '/api/runs', '/api/runs/', '/api/runs/1/2', '/api/runs/%ZZ', '/api/']) {
+      expect([path, (await send(port, path)).status]).toEqual([path, 404])
+    }
+    const res = await send(port, '/api/runs/1')
+    expect([res.status, res.headers.allow]).toEqual([405, 'PUT'])
+  })
+
+  it('refuses to start with a route outside /api/, which no fence of the API would cover', async () => {
+    await expect(startServe({ port: 0, routes: [{ method: 'GET', path: '/stats', handler: () => 1 }], services: {}, assets })).rejects.toThrow('/stats')
+  })
+
+  it('answers an ApiError with its status and words', async () => {
+    const port = await start([
+      {
+        method: 'GET',
+        path: '/api/x',
+        handler: () => {
+          throw new ApiError(409, 'A run is going.')
+        },
+      },
+    ])
+    const res = await send(port, '/api/x')
+    expect([res.status, JSON.parse(res.body)]).toEqual([409, { message: 'A run is going.' }])
+  })
+
+  it('answers any other error with 500 and reports it', async () => {
+    const onError = vi.fn()
+    const port = await start([{ method: 'GET', path: '/api/x', handler: () => Promise.reject(new Error('disk full')) }], { onError })
+    const res = await send(port, '/api/x')
+    expect([res.status, JSON.parse(res.body)]).toEqual([500, { message: 'disk full' }])
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'disk full' }))
+  })
+})
+
+describe('bodies', () => {
+  const echo: Route = { method: 'POST', path: '/api/echo', handler: ({ body }) => ({ got: typeof body === 'string' ? body.length : body }) }
+  const MiB = 1024 * 1024
+
+  it('takes JSON up to 1 MiB and answers 413 above it, whether or not the length was declared', async () => {
+    const port = await start([echo])
+    const fits = JSON.stringify('x'.repeat(MiB - 2))
+    const headers = own(port)
+    expect(JSON.parse((await send(port, '/api/echo', { method: 'POST', headers, body: fits })).body)).toEqual({ got: MiB - 2 })
+    expect((await headOnly(port, '/api/echo', { ...headers, 'content-length': String(MiB + 1) }))).toBe('HTTP/1.1 413 Payload Too Large')
+
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = request({ host: '127.0.0.1', port, path: '/api/echo', method: 'POST', headers: { ...headers, 'transfer-encoding': 'chunked' }, agent: false }, (res) => {
+        resolve(res.statusCode ?? 0)
+        req.destroy()
+      })
+      req.on('error', reject)
+      // Never ended: the refusal must not wait for the end of a body that is
+      // already too long.
+      req.write('x'.repeat(MiB + 1))
+    })
+    expect(status).toBe(413)
+  })
+
+  it('answers 400 to a body that is not JSON, and gives none as undefined', async () => {
+    const port = await start([echo])
+    expect((await send(port, '/api/echo', { method: 'POST', headers: own(port), body: '{' })).status).toBe(400)
+    expect(JSON.parse((await send(port, '/api/echo', { method: 'POST', headers: own(port) })).body)).toEqual({})
+  })
+
+  it('leaves a multipart body to the handler, unread', async () => {
+    const port = await start([
+      {
+        method: 'POST',
+        path: '/api/files',
+        handler: async ({ req, body }) => {
+          let text = ''
+          for await (const chunk of req) text += String(chunk)
+          return { body: body ?? 'none', text }
+        },
+      },
+    ])
+    const headers = { ...own(port), 'content-type': 'multipart/form-data; boundary=x' }
+    const res = await send(port, '/api/files', { method: 'POST', headers, body: '--x--' })
+    expect(JSON.parse(res.body)).toEqual({ body: 'none', text: '--x--' })
+  })
+})
+
+describe('the fences, on the wire', () => {
+  it('refuses before the body is read, and never calls the handler', async () => {
+    const handler = vi.fn()
+    const port = await start([{ method: 'POST', path: '/api/x', open: true, handler }])
+    const huge = { 'content-length': String(50 * 1024 * 1024) }
+    expect(await headOnly(port, '/api/x', { ...own(port), ...huge, host: 'evil.example' })).toContain(' 421 ')
+    expect(await headOnly(port, '/api/x', { ...own(port), ...huge, origin: 'http://evil.example' })).toContain(' 403 ')
+    expect(await headOnly(port, '/api/x', { ...own(port), ...huge, 'sec-fetch-site': 'cross-site' })).toContain(' 403 ')
+    expect(await headOnly(port, '/api/x', { ...own(port), ...huge, 'content-type': 'text/plain' })).toContain(' 415 ')
+    expect(handler).not.toHaveBeenCalled()
+  })
+})
+
+describe('the idle stop', () => {
+  const stream: Route = {
+    method: 'GET',
+    path: '/api/stream',
+    handler: (ctx) => {
+      ctx.countAsOpenPage()
+      ctx.res.writeHead(200, { 'content-type': 'text/event-stream' })
+      ctx.res.write(': open\n\n')
+    },
+  }
+
+  it('ends after idleMs with nothing going on, and leaves the closing to the caller', async () => {
+    const port = await start([], { idleMs: 100 })
+    await server!.done
+    expect((await send(port, '/api/health')).status).toBe(200)
+  })
+
+  it('waits while a stream is open, and only for the streams that say so', async () => {
+    const port = await start([stream], { idleMs: 150 })
+    const req = request({ host: '127.0.0.1', port, path: '/api/stream', agent: false })
+    req.on('error', () => {})
+    await new Promise<void>((resolve) => {
+      req.on('response', (res) => res.once('data', () => resolve()))
+      req.end()
+    })
+    expect(await settled(server!.done, 600)).toBe(false)
+    req.destroy()
+    await server!.done
+  })
+
+  // A handler can await before it calls, and the page can be gone by then.
+  // Counted after its close event, the stream would hold the server for good.
+  it('does not count a stream whose page left before it was counted', async () => {
+    let counted!: () => void
+    const late = new Promise<void>((r) => (counted = r))
+    const port = await start(
+      [
+        {
+          method: 'GET',
+          path: '/api/stream',
+          handler: async (ctx) => {
+            await new Promise((r) => ctx.res.once('close', r))
+            ctx.countAsOpenPage()
+            counted()
+          },
+        },
+      ],
+      { idleMs: 150 },
+    )
+    const req = request({ host: '127.0.0.1', port, path: '/api/stream', agent: false })
+    req.on('error', () => {})
+    req.end()
+    await wait(50)
+    req.destroy()
+    await late
+    await server!.done
+  })
+
+  it('waits while a job runs, and gives the whole time again when it ends', async () => {
+    let runs = 1
+    await start([], { idleMs: 600, runningJobs: () => runs })
+    expect(await settled(server!.done, 900)).toBe(false)
+    runs = 0
+    const ended = performance.now()
+    await server!.done
+    expect(performance.now() - ended).toBeGreaterThan(300)
+  })
+
+  it('never ends when told so', async () => {
+    await start([], { idleMs: false })
+    expect(await settled(server!.done, 200)).toBe(false)
+  })
+})
+
+describe('starting and closing', () => {
+  it('records where it runs in a file only its owner reads, and removes it on close', async () => {
+    const port = await start([], { version: '9.9.9' })
+    expect(JSON.parse(readFileSync(serveFile(), 'utf8'))).toEqual({ port, pid: process.pid, version: '9.9.9' })
+    if (process.platform !== 'win32') expect(statSync(serveFile()).mode & 0o777).toBe(0o600)
+    await server!.close()
+    expect(existsSync(serveFile())).toBe(false)
+  })
+
+  it('leaves a record that another server has since written', async () => {
+    await start()
+    const other = JSON.stringify({ port: 1, pid: 2, version: '1.0.0' })
+    writeFileSync(serveFile(), other)
+    await server!.close()
+    expect(readFileSync(serveFile(), 'utf8')).toBe(other)
+  })
+
+  it('fails with EADDRINUSE when the port is taken, and leaves the record of the server there', async () => {
+    const port = await start()
+    await expect(startServe({ port, routes: [], services: {}, assets })).rejects.toMatchObject({ code: 'EADDRINUSE' })
+    expect(JSON.parse(readFileSync(serveFile(), 'utf8'))).toMatchObject({ port })
+  })
+
+  it('closes with a keep-alive socket open, more than once, and resolves done', async () => {
+    const port = await start()
+    const socket = createConnection(port, '127.0.0.1')
+    await new Promise((r) => socket.once('connect', r))
+    socket.write(`GET / HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: keep-alive\r\n\r\n`)
+    await new Promise((r) => socket.once('data', r))
+    expect(await settled(server!.close(), 2000)).toBe(true)
+    await server!.close()
+    await server!.done
+    await expect(send(port, '/')).rejects.toThrow()
+    socket.destroy()
+  })
+})
