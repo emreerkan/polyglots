@@ -111,6 +111,21 @@ it('every example of the README compiles against the components', () => {
   expect(problemsOf(examples)).toEqual([])
 })
 
+// What the app itself has around the screens. A screen uses none of it.
+const OF_THE_APP = ['AppShell', 'BarePage', 'KeyList', 'LiveRegion', 'NavItem', 'PageLanguage', 'SideLink', 'ToastProvider']
+
+it('every component has an example, and is in the gallery', () => {
+  const gallery = readdirSync(join(ROOT, 'web/app/gallery')).map((file) => readFileSync(join(ROOT, 'web/app/gallery', file), 'utf8')).join('\n')
+  const examples = examplesIn(README).map(({ text }) => text).join('\n')
+  const types = new Set([...readFileSync(join(ROOT, 'web/ui/index.ts'), 'utf8').matchAll(/\btype (\w+)/g)].map((m) => m[1]))
+  const components = [...namesOf('web/ui/index.ts').filter((name) => !types.has(name)), 'RunControls', 'RunFiles', 'RunLink', 'RunTag'].filter((name) => /^[A-Z]/.test(name))
+  expect(components.length).toBeGreaterThan(30)
+  const lacking = (where: string) => components.filter((name) => !OF_THE_APP.includes(name) && !new RegExp(`<${name}\\b`).test(where))
+  expect({ examples: lacking(examples), gallery: lacking(gallery) }).toEqual({ examples: [], gallery: [] })
+  // Named at least, with who has them.
+  expect(OF_THE_APP.filter((name) => !README.includes(`\`${name}\``))).toEqual([])
+})
+
 it('an example that has fallen behind is found', () => {
   const problems = problemsOf([
     { line: 1, text: '<Tag tone="red">Needs you</Tag>\n' },

@@ -5,7 +5,7 @@ import { App } from '../../../web/app/App.js'
 import { SECTIONS } from '../../../web/app/nav.js'
 import { session, TOKEN_KEY } from '../../../web/lib/session.js'
 import { applyStoredTheme, THEME_KEY } from '../../../web/lib/theme.js'
-import { json, notFound, openStream, otherTabStores, serve, type Asked } from '../helpers.js'
+import { keepFramesEmpty, json, notFound, openStream, otherTabStores, serve, type Asked } from '../helpers.js'
 
 let asked: Asked[]
 let claim: () => Response
@@ -17,6 +17,8 @@ const INFO = {
 }
 
 beforeEach(() => {
+  // The gallery has one.
+  keepFramesEmpty()
   localStorage.clear()
   localStorage.setItem(TOKEN_KEY, 'T1')
   history.replaceState(null, '', '/')
@@ -36,6 +38,7 @@ afterEach(() => {
   cleanup()
   session.end()
   vi.useRealTimers()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -104,6 +107,20 @@ describe('the sections', () => {
     expect(within(main()).getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(current()).toEqual([])
     expect(within(main()).getAllByRole('button').length).toBeGreaterThan(10)
+  })
+})
+
+describe('the gallery', () => {
+  it('has what is a page of its own on one, and what a run has on another, with a key each once', async () => {
+    await open('/_ui')
+    fireEvent.click(within(main()).getByRole('link', { name: 'What a run has' }))
+    expect(location.pathname).toBe('/_ui/runs')
+    expect(within(main()).getByRole('heading', { level: 1 }).textContent).toBe('What a run has')
+    expect(within(main()).getAllByRole('button', { name: 'Pause' }).length).toBeGreaterThan(1)
+    fireEvent.click(within(main()).getByRole('link', { name: 'All components' }))
+    fireEvent.click(within(main()).getByRole('link', { name: 'An empty page' }))
+    expect(within(main()).getAllByRole('heading').map((h) => h.tagName)).toEqual(['H1'])
+    expect(main().textContent).toContain('482 913')
   })
 })
 

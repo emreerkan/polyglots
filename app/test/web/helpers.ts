@@ -58,6 +58,13 @@ export function openStream(signal?: AbortSignal) {
   }
 }
 
+/** For a page with a frame in it: each has an empty document in the place of its own, which only a server has. Left to itself happy-dom loads none, and says so on the console for each. */
+export function keepFramesEmpty(): void {
+  const { settings } = (window as unknown as { happyDOM: { settings: { enableIframePageLoading: boolean } } }).happyDOM
+  settings.enableIframePageLoading = true
+  vi.spyOn(HTMLIFrameElement.prototype, 'src', 'get').mockReturnValue('')
+}
+
 /** Another tab of the same browser stores a value: this one hears of it. */
 export function otherTabStores(key: string, value: string | null): void {
   if (value === null) localStorage.removeItem(key)

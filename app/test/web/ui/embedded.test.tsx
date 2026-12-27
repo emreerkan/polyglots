@@ -3,11 +3,11 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useKey } from '../../../web/lib/keys.js'
 import { Dialog, Embedded } from '../../../web/ui/index.js'
+import { keepFramesEmpty } from '../helpers.js'
 
-// happy-dom would go and fetch the document.
 beforeEach(() => {
   vi.useFakeTimers()
-  vi.spyOn(HTMLIFrameElement.prototype, 'src', 'set').mockImplementation(function (this: HTMLIFrameElement, value) { this.dataset.src = value })
+  keepFramesEmpty()
 })
 afterEach(() => {
   cleanup()
@@ -32,6 +32,7 @@ it('says that it loads until the document is there, and is as high as that', () 
 
 it('listens to its own document alone, and to nothing that is no message of one', () => {
   render(<Embedded name="stats" title="Statistics" />)
+  expect(frame().contentWindow).not.toBeNull()
   says({ polyglots: 'height', height: 640 }, { source: window })
   says({ polyglots: 'height', height: 640 }, { origin: 'https://example.org' })
   for (const data of [null, 'height', { height: 640 }, { polyglots: 'height', height: '640' }, { polyglots: 'height', height: Infinity }]) says(data)

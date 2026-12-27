@@ -7,13 +7,17 @@ import Square from 'lucide-react/icons/square'
 import Sun from 'lucide-react/icons/sun'
 import { useState } from 'react'
 import {
-  Actions, Button, Callout, Checkbox, ComboBox, CopyButton, Dialog, Digits, EmptyState, EntryList, FileDrop, Form, KeyHint, Loaded, numberText, PageHeader,
-  Panel, ProgressBar, RadioGroup, Segments, Select, StatGrid, StatTile, Steps, Switch, Table, Tag, TextField, timeText, useToast, type Entry,
+  Actions, Button, Callout, Checkbox, CheckboxGroup, ComboBox, CopyButton, Dialog, Digits, Embedded, EmptyState, EntryList, ExternalLink, FileDrop, Form, Icon,
+  KeyHint, Loaded, NumberField, numberText, PageHeader, Panel, ProgressBar, RadioGroup, Segments, Select, Stack, StatGrid, StatTile, Steps, Switch, Table, Tabs,
+  Tag, TextField, timeText, useToast, type Entry,
 } from '../../ui/index.js'
+import { useRouter } from '../router.js'
+import { Runs } from './Runs.js'
 
 // Every component in its states, at /_ui, for whoever changes one or wants to
 // know which there are. Nothing leads here, and its words stay in this file,
-// since nobody will translate them.
+// since nobody will translate them. What is a whole page, and what has keys
+// that this page has too, has an address of its own below it.
 
 const ENTRIES: Entry[] = [
   { id: '1', source: 'Add to cart', translation: 'Sepete ekle', tone: 'success', status: 'Approved' },
@@ -81,7 +85,7 @@ function RunPart() {
         </Dialog>
       </Panel>
       <Panel>
-        <EntryList title="Latest strings" note="490 of 1,359" entries={ENTRIES} />
+        <EntryList title="Latest strings" note="490 of 1,359" entries={ENTRIES} translationLang="tr" />
       </Panel>
     </>
   )
@@ -96,6 +100,8 @@ function FieldPart() {
   const [isOn, setOn] = useState(true)
   const [isChecked, setChecked] = useState(true)
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
+  const [batchSize, setBatchSize] = useState<number | null>(100)
+  const [chosen, setChosen] = useState<Reviewer[]>(['claude'])
   return (
     <Panel title="Fields">
       <TextField label="WordPress.org user name" description="Your reply links to your translations with it." placeholder="your-name" value={text} onChange={setText} />
@@ -105,6 +111,8 @@ function FieldPart() {
       <ComboBox label="Locale" options={LOCALES} value={locale} onChange={setLocale} placeholder="Type to search" description="By its name, its English name or its code." />
       <Select label="Reviewer" options={REVIEWERS} value={reviewer} onChange={setReviewer} placeholder="Choose one" description="Who judges the translations." />
       <RadioGroup label="Draft engine" options={REVIEWERS} value={engine} onChange={setEngine} />
+      <NumberField label="Batch size" description="From 1 to 500 strings are sent at once." min={1} max={500} step={10} value={batchSize} onChange={setBatchSize} />
+      <CheckboxGroup label="Reviewers to compare" description="Each reviews the whole file." options={REVIEWERS} value={chosen} onChange={setChosen} />
       <Switch label="Share usage totals" description="Counts only, no text and no names." isSelected={isOn} onChange={setOn} />
       <Checkbox label="Rules only" description="No AI is asked." isSelected={isChecked} onChange={setChecked} />
       <Checkbox label="All projects" isIndeterminate isSelected={false} onChange={() => {}} />
@@ -123,6 +131,8 @@ function FieldStatePart() {
           <Select label="Reviewer" options={REVIEWERS} value={null} onChange={nothing} error="Choose a reviewer." />
           <ComboBox label="Locale" options={LOCALES} value={null} onChange={nothing} error="Choose a locale." />
           <RadioGroup label="Draft engine" options={REVIEWERS} value={null} onChange={nothing} error="Choose an engine." />
+          <NumberField label="Batch size" value={null} onChange={nothing} error="Enter a number." />
+          <CheckboxGroup label="Projects" options={REVIEWERS} value={[]} onChange={nothing} error="Choose at least one." />
           <Switch label="Start when I sign in" isSelected={false} onChange={nothing} error="The system did not allow it." />
           <Checkbox label="I have read it" isSelected={false} onChange={nothing} error="Read it first." />
           <Actions><Button isSubmit variant="primary">Save</Button></Actions>
@@ -133,6 +143,8 @@ function FieldStatePart() {
         <Select label="Reviewer" options={REVIEWERS} value="claude" onChange={nothing} isDisabled />
         <ComboBox label="Locale" options={LOCALES} value="tr" onChange={nothing} isDisabled />
         <RadioGroup label="Draft engine" options={REVIEWERS} value="claude" onChange={nothing} isDisabled />
+        <NumberField label="Batch size" value={100} onChange={nothing} isDisabled />
+        <CheckboxGroup label="Reviewers to compare" options={REVIEWERS} value={['codex']} onChange={nothing} isDisabled />
         <Switch label="Share usage totals" isSelected onChange={nothing} isDisabled />
         <Checkbox label="Rules only" isSelected onChange={nothing} isDisabled />
       </Panel>
@@ -152,6 +164,9 @@ function StatePart() {
   const toast = useToast()
   const [step, setStep] = useState('ai')
   const [isOpen, setOpen] = useState(false)
+  const [isAdding, setAdding] = useState(false)
+  const [term, setTerm] = useState('')
+  const [tab, setTab] = useState<'general' | 'about'>('general')
   return (
     <>
       <Panel title="Buttons" note="one primary in a screen">
@@ -164,9 +179,12 @@ function StatePart() {
           <Button isDisabled onPress={() => {}}>Disabled</Button>
           <Button isPending onPress={() => {}}>Starting</Button>
           <Button href="/review">A link</Button>
+          <Button href="https://translate.wordpress.org/">To another site</Button>
           <CopyButton text="Hello">Copy the reply</CopyButton>
           <CopyButton text="" isDisabled>Not yet to copy</CopyButton>
         </Actions>
+        <p>In a sentence: <a href="/settings">a place in polyglots</a>, or <ExternalLink href="https://make.wordpress.org/polyglots/">a page of another site</ExternalLink>.</p>
+        <p><Icon of={FileText} /> An icon with words beside it.</p>
       </Panel>
       <Panel title="Notices">
         <Callout title="A newer version is there">Run <code>npm install -g polyglots</code> to get it.</Callout>
@@ -176,8 +194,22 @@ function StatePart() {
         <Actions>
           <Button onPress={() => toast('Saved.', { tone: 'success' })}>Show a toast</Button>
           <Button onPress={() => toast('The file could not be saved.', { tone: 'danger' })}>Show one that stays</Button>
+          <Button onPress={() => [1, 2, 3, 4, 5].forEach((n) => toast(`File ${n} could not be saved.`, { tone: 'danger' }))}>Show a crowd of them</Button>
           <Button onPress={() => setOpen(true)}>Open a dialog</Button>
+          <Button onPress={() => setAdding(true)}>Open one with a field</Button>
         </Actions>
+        <Dialog
+          title="Add a term"
+          isOpen={isAdding}
+          onClose={() => setAdding(false)}
+          onSubmit={() => {
+            setAdding(false)
+            toast(`Added ${term}.`, { tone: 'success' })
+          }}
+          actions={<><Button onPress={() => setAdding(false)}>Cancel</Button><Button isSubmit variant="primary" isDisabled={term === ''}>Add</Button></>}
+        >
+          <TextField label="Term" value={term} onChange={setTerm} description="Enter adds it too." />
+        </Dialog>
         <Dialog title="About this file" isOpen={isOpen} onClose={() => setOpen(false)}>
           <p>It has 1,359 strings from 4 contributors.</p>
           <p>Escape, the cross and a press beside it close it.</p>
@@ -201,15 +233,42 @@ function StatePart() {
         <Digits value="482913" />
         <ProgressBar label="Reading the file" />
       </Panel>
+      <Tabs
+        label="Settings"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'general', label: 'General', content: <Panel title="A tab"><p>Each has its own content, one below the other as on a page.</p></Panel> },
+          { id: 'about', label: 'About', content: <Stack><p>The arrow keys move between them.</p><p>Only the one that is open is drawn.</p></Stack> },
+        ]}
+      />
     </>
   )
 }
 
+function WholePage() {
+  return (
+    <EmptyState icon={FileText} title="An empty page" isPage figure={<Digits value="482913" />} action={<Button href="/_ui">All components</Button>}>
+      It is all there is, so its title is the heading of the page. The number is what to look at first.
+    </EmptyState>
+  )
+}
+
 export default function Gallery() {
+  const [, part] = useRouter().segments
+  return part === 'runs' ? <Runs /> : part === 'page' ? <WholePage /> : <Components />
+}
+
+const MANY = Array.from({ length: 1359 }, (_, i) => ({ id: String(i), term: `Term ${i + 1}` }))
+
+function Components() {
   const [taken, setTaken] = useState<string>()
   return (
     <>
       <RunPart />
+      <Panel title="On pages of their own">
+        <Actions><Button href="/_ui/runs">What a run has</Button><Button href="/_ui/page">An empty page</Button></Actions>
+      </Panel>
       <StatePart />
       <FieldPart />
       <FieldStatePart />
@@ -227,6 +286,10 @@ export default function Gallery() {
         <Table label="Nothing" columns={[{ id: 'file', label: 'File', render: () => '' }]} rows={[]} empty="No run yet." />
         <EntryList title="Latest strings" entries={[]} empty="No string is decided yet." />
       </Panel>
+      <Panel title="A long table">
+        <Table label="Terms" limit={5} columns={[{ id: 'term', label: 'Term', render: (row) => row.term }]} rows={MANY} />
+      </Panel>
+      <Embedded name="sample" title="A sample document" />
       <FileDrop label="Drop a .po file here" note={taken ?? 'up to 50 MB'} buttonLabel="Choose a file" accept={['.po']} maxBytes={50 * 1024 * 1024} onFile={(file) => setTaken(file.name)} />
       <EmptyState icon={FileText} title="No file yet" action={<Button href="/fetch">Find a project</Button>}>Files you download or drop here stand in this list.</EmptyState>
     </>
