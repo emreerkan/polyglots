@@ -43,6 +43,13 @@ function base(overrides: Partial<TranslateOptions> = {}): TranslateOptions {
 }
 
 describe('translateFile: selection', () => {
+  it('keeps the fetched project path when writing drafts', async () => {
+    const input = ws.original.toString().replace('msgstr ""', 'msgstr ""\n"X-Polyglots-Project: wp-plugins/example/stable\\n"')
+    await writeFile(ws.file, input)
+    await translateFile(base({ engine: fakeEngine(), review: fakeReview() }))
+    expect((await parseFile(ws.file)).headers['X-Polyglots-Project']).toBe('wp-plugins/example/stable')
+  })
+
   it('translates only pending entries and leaves translated ones byte-identical', async () => {
     const engine = fakeEngine()
     const review = fakeReview()
