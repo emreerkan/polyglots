@@ -72,9 +72,11 @@ export function visibleDir(): string {
 
 // The short-lived pages that sign a browser in (src/serve/sign-in.ts). On
 // Linux not beside the other data: a browser from Snap or Flatpak, as Ubuntu's
-// own Firefox is, cannot read the hidden folders of the home folder.
+// own Firefox is, cannot read the hidden folders of the home folder. In a
+// folder of their own, since the one around it is the person's and can have
+// any mode.
 export function signInDir(): string {
-  return process.platform === 'linux' ? visibleDir() : serveDir()
+  return join(process.platform === 'linux' ? visibleDir() : serveDir(), 'sign-in')
 }
 
 export function jobsDbFile(): string {

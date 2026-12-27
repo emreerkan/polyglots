@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { lstatSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { serveDir, signInDir } from '../paths.js'
+import { dirname, join } from 'node:path'
+import { serveDir, signInDir, visibleDir } from '../paths.js'
 import { openToOthers } from './session.js'
 
 // How the browser gets the address that signs a page in. The address holds a
@@ -14,9 +14,12 @@ import { openToOthers } from './session.js'
 const KEEP_MS = 60_000
 const LOOK_EVERY_MS = 15_000
 
-// The whole name and not its start alone: on Linux the folder holds the
-// person's own files.
+// The whole name and not its start alone: the folders of earlier versions,
+// which are swept too, hold other files, on Linux the person's own.
 const pageName = (port: number): RegExp => new RegExp(`^sign-in-${port}-[0-9a-f]{16}\\.html$`)
+
+// Where a page goes when the folder the person sees cannot be used.
+const hiddenDir = (): string => join(serveDir(), 'sign-in')
 
 export interface SignInPage {
   // Fit to print: it holds no code.
@@ -32,22 +35,42 @@ export interface SignInPage {
 const isFolder = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true
 const exists = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false }) !== undefined
 
-/** The folder to write a page in, made for its owner alone when it is not there. */
+/**
+ * Makes the folder for its owner alone, or checks that it still is: whoever
+ * can write to it can put a page of their own in the place of ours, whatever
+ * the mode of the file is. The folder around it does not matter. Ubuntu makes
+ * that one writable by the person's group, and somebody who swaps ours for
+ * another through it is not its owner.
+ */
+function makePrivate(dir: string): void {
+  mkdirSync(dirname(dir), { recursive: true, mode: 0o700 })
+  try {
+    mkdirSync(dir, { mode: 0o700 })
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+  }
+  // lstat, because a link shows the owner and the mode of what it leads to.
+  const found = lstatSync(dir)
+  const real = found.isDirectory()
+  // Windows has neither, and keeps the folder to its owner through the
+  // profile folder's own rights.
+  const own = process.platform === 'win32' || (found.uid === process.getuid!() && (found.mode & 0o777) === 0o700)
+  if (!real || !own) {
+    throw new Error(`${dir} is not a folder that only you can use, so the sign-in page is not safe there. Remove it, and polyglots makes a new one.`)
+  }
+}
+
+/** The folder to write a page in. */
 function pageFolder(): { dir: string; note?: string } {
   const wanted = signInDir()
-  // On Linux the folder is in the person's home folder, where they can have
-  // something else under the name.
-  const taken = wanted !== serveDir() && !isFolder(wanted) && exists(wanted)
-  const dir = taken ? serveDir() : wanted
-  mkdirSync(dir, { recursive: true, mode: 0o700 })
-  // Whoever can write to the folder can put a page of their own in the place
-  // of this one, whatever the mode of the file is. The folder may be the
-  // person's own, shared on purpose, so it is not changed here.
-  if (process.platform !== 'win32' && (statSync(dir).mode & 0o022) !== 0) {
-    throw new Error(`Other users can write to ${dir}, so the sign-in page is not safe there. Take that right away, for example with: chmod go-w '${dir}'`)
-  }
+  // On Linux it is inside a folder of the home folder, where the person can
+  // have something else under the name.
+  const around = dirname(wanted)
+  const taken = around !== serveDir() && !isFolder(around) && exists(around)
+  const dir = taken ? hiddenDir() : wanted
+  makePrivate(dir)
   if (!taken) return { dir }
-  return { dir, note: `${wanted} is not a folder, so the sign-in page is in ${dir}. A browser from Snap or Flatpak may not be able to read it there.` }
+  return { dir, note: `${around} is not a folder, so the sign-in page is in ${dir}. A browser from Snap or Flatpak may not be able to read it there.` }
 }
 
 /**
@@ -76,8 +99,8 @@ export async function openSignInPage(url: string, openBrowser: (file: string) =>
 // Best effort, for each file by itself: one that stays holds a code nobody
 // takes any more, and must not keep the others there.
 function removePages(port: number, olderThanMs: number): void {
-  // Both, since a page goes to the second when the first is not a folder.
-  for (const dir of new Set([signInDir(), serveDir()])) removePagesIn(dir, port, olderThanMs)
+  // Both, since a page goes to the second when the first cannot be made.
+  for (const dir of new Set([signInDir(), hiddenDir()])) removePagesIn(dir, port, olderThanMs)
 }
 
 function removePagesIn(dir: string, port: number, olderThanMs: number): void {
@@ -108,6 +131,8 @@ function removePagesIn(dir: string, port: number, olderThanMs: number): void {
  */
 export function sweepSignInPages(port: number): () => void {
   removePages(port, 0)
+  // Where the pages were before they had a folder of their own.
+  for (const dir of [visibleDir(), serveDir()]) removePagesIn(dir, port, 0)
   const timer = setInterval(() => removePages(port, KEEP_MS), LOOK_EVERY_MS)
   timer.unref()
   return () => {

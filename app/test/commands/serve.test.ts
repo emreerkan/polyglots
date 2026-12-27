@@ -633,14 +633,14 @@ describe('the sign-in page', () => {
 
     it('is one that is not hidden on Linux, and the data folder elsewhere', async () => {
       delete process.env.POLYGLOTS_HOME
-      expect(await folderOn('linux')).toBe(join(home, 'polyglots'))
-      for (const name of ['darwin', 'win32'] as const) expect(await folderOn(name)).toBe(serveDir())
+      expect(await folderOn('linux')).toBe(join(home, 'polyglots', 'sign-in'))
+      for (const name of ['darwin', 'win32'] as const) expect(await folderOn(name)).toBe(join(serveDir(), 'sign-in'))
     })
 
     it('is inside POLYGLOTS_HOME when that is set, and nothing goes to the home folder', async () => {
       process.env.POLYGLOTS_HOME = override
-      expect(await folderOn('linux')).toBe(join(override, 'polyglots'))
-      for (const name of ['darwin', 'win32'] as const) expect(await folderOn(name)).toBe(join(override, 'data', 'serve'))
+      expect(await folderOn('linux')).toBe(join(override, 'polyglots', 'sign-in'))
+      for (const name of ['darwin', 'win32'] as const) expect(await folderOn(name)).toBe(join(override, 'data', 'serve', 'sign-in'))
       expect(readdirSync(home)).toEqual([])
     })
   })
