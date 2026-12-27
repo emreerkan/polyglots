@@ -22,7 +22,8 @@ import { ApiError, type Route } from './router.js'
 // reaches no window in another one. Such a window shows a number, a page that
 // is signed in asks the person about that number, and the window is given the
 // token if they allow it. It claims the token with an id that it made itself
-// and that nobody else has seen, so the answer cannot go to anybody else.
+// and sends to nobody but whoever answers on the port. While that is this
+// server, the token cannot go to anybody else.
 // Anybody can ask, though, so all that the person is shown of a request was
 // made here: the number, and a name out of a fixed few for the browser.
 //
@@ -30,6 +31,13 @@ import { ApiError, type Route } from './router.js'
 // that wait, and learns their ids. The next server would take such an id from
 // them, with the number that the window still shows. So each start has a name,
 // and a window that hears another one drops its id and its number.
+//
+// That stops a listener who hangs up or falls silent, and no more. One who
+// keeps the connection that a browser had made to them stays between that
+// window and the real server: they repeat the old name, register the id
+// themselves, and get the token when the person allows the number. It takes
+// another user of the same computer, who had the port while no server ran, and
+// the pairing is no protection against that one.
 //
 // A command has the secret, which it reads from a file in the config folder
 // that only this person can read. It never sends it, nor the page's token,

@@ -27,10 +27,16 @@ const REGISTER_EVERY_MS = 2000
 // Before asking for a place again. The last one stays.
 const AGAIN_MS = [5000, 10_000, 20_000, 30_000]
 // The server answers a claim from its memory, and a registration once the
-// browser was told to open a tab. Whoever takes longer for a claim is not it,
-// and could keep an old number on the screen by saying nothing. A page that
-// signs in asks the person after two seconds at the earliest, so an old number
-// is gone by then.
+// browser was told to open a tab. Whoever takes longer for a claim is most
+// likely not it, and could keep an old number on the screen by saying nothing.
+//
+// This and the server's name stop somebody who listened on the port while no
+// server ran, and who then hangs up or falls silent. They do not stop one who
+// keeps the connection that the browser has already made. The browser goes on
+// using it when the real server is back, so they can answer each claim under
+// the old name, pass the id on, and be given the token when the person allows
+// the number that this window still shows. That takes another user of the same
+// computer, and nothing in this file can tell them from the server.
 const CLAIM_WAIT_MS = 2000
 const REGISTER_WAIT_MS = 30_000
 // After this long without an answer the number is asked for again before it
@@ -184,9 +190,10 @@ export function createSession(): Session {
       return
     }
 
-    // The number is there only while the server that made it answers. After
-    // that somebody else can know the id, and the next server would give it
-    // the same number.
+    // The number is there only while somebody answers under the name of the
+    // server that made it. After that another can know the id, and the next
+    // server would give it the same number. The name is no proof: whoever has
+    // asked that server knows it too (see CLAIM_WAIT_MS).
     let confirmedAt = performance.now()
     const show = (isConfirmed: boolean): void => {
       if (isConfirmed) confirmedAt = performance.now()

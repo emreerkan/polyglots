@@ -38,7 +38,7 @@ async function start(port: number) {
   return { port: server.port, headers: { 'x-polyglots-session': sessions.redeem(sessions.issueCode())! } }
 }
 
-it('a number that a window showed before a restart lets nobody in after it', async () => {
+it('a number that a window showed before a restart does not let in a listener who has hung up', async () => {
   const { port } = await start(0)
   vi.stubGlobal('fetch', async (path: string, init: { body: string }) => {
     const res = await post(port, path, JSON.parse(init.body))
@@ -53,6 +53,12 @@ it('a number that a window showed before a restart lets nobody in after it', asy
   await server!.close()
 
   // It answers as the server that is gone did, whose name it had asked for.
+  //
+  // This is a listener who gives up the connections it has, so the window's
+  // next question goes to the real server. It is not one who stops listening
+  // and keeps them: a browser would go on asking there, and that one still
+  // gets the token (see the head of src/serve/session.ts). The fetch above
+  // makes a connection for each question, so this test could not show it.
   let learned: string | undefined
   listener = createServer((req, res) => {
     let body = ''
