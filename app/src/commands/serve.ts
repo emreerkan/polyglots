@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
+import { serveJobsDir } from '../paths.js'
 import { routes } from '../serve/api/index.js'
 import { loadAssets } from '../serve/assets.js'
 import { createJobManager } from '../serve/jobs.js'
@@ -8,7 +9,6 @@ import { SERVE_PORT, type ServeHandle, type startServe } from '../serve/server.j
 import { defaultServices } from '../serve/services.js'
 import { createSessions, loadSecret, localCall, signInUrl, WrongServerError } from '../serve/session.js'
 import { openSignInPage, sweepSignInPages } from '../serve/sign-in.js'
-import { serveJobsDir } from '../paths.js'
 import { VERSION } from '../version.js'
 
 // `polyglots serve`: starts the web interface, or finds the one that runs.
@@ -225,6 +225,7 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
       services: defaultServices({ jobs, sessions }),
       assets: loadAssets(),
       sessions,
+      runningJobs: () => jobs.running(),
       openSignIn: async (url) => {
         if (!(await openPage(url, deps))) throw new Error('no browser opened for the page that asked for a sign-in')
       },

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../../src/serve/api/index.js'
 import { startServe, type ServeHandle } from '../../src/serve/server.js'
 import { createSessions, localCall } from '../../src/serve/session.js'
@@ -27,7 +27,7 @@ describe('POST /api/system/stop', () => {
     let done = false
     void server.done.then(() => (done = true))
     const isDone = async (): Promise<boolean> => (await wait(50), done)
-    return { port: server.port, token: sessions.redeem(sessions.issueCode())!, isDone }
+    return { jobs, port: server.port, token: sessions.redeem(sessions.issueCode())!, isDone }
   }
 
   it('answers 401 with no proof, and with the token of a page alone', async () => {
@@ -39,8 +39,10 @@ describe('POST /api/system/stop', () => {
   })
 
   it('ends the server for a caller that proves itself and names it', async () => {
-    const { port, isDone } = await start()
+    const { port, isDone, jobs } = await start()
+    const closing = vi.spyOn(jobs, 'closing')
     expect(await localCall(port, secret, 'POST', '/api/system/stop', { pid: process.pid })).toEqual({ stopping: true })
+    expect(closing).toHaveBeenCalledTimes(1)
     expect(await isDone()).toBe(true)
   })
 
@@ -52,11 +54,13 @@ describe('POST /api/system/stop', () => {
   })
 
   it('answers 409 while a run goes', async () => {
-    const { port, isDone } = await start(1)
+    const { port, isDone, jobs } = await start(1)
+    const closing = vi.spyOn(jobs, 'closing')
     await expect(localCall(port, secret, 'POST', '/api/system/stop', { pid: process.pid })).rejects.toMatchObject({
       status: 409,
       message: expect.stringContaining('run') as string,
     })
+    expect(closing).not.toHaveBeenCalled()
     expect(await isDone()).toBe(false)
   })
 })

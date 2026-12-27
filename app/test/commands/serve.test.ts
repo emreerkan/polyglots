@@ -1,16 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { main, type CliDeps } from '../../src/cli.js'
 import { probeServer, serve, type Probed, type RunningServer, type ServeDeps, type ServeFlags } from '../../src/commands/serve.js'
-import { configDir, serveDir, signInDir } from '../../src/paths.js'
+import { saveConfig } from '../../src/config.js'
+import { configDir, dbFile, serveDir, serveJobsDir, signInDir } from '../../src/paths.js'
+import { createTemplate } from '../../src/reply/templates.js'
+import { createJobManager, type JobManager } from '../../src/serve/jobs.js'
 import { ApiError } from '../../src/serve/router.js'
 import { SERVE_PORT, startServe, type ServeHandle, type ServeOptions } from '../../src/serve/server.js'
 import { createSessions, loadSecret, WrongServerError, type Sessions } from '../../src/serve/session.js'
 import { openSignInPage, sweepSignInPages } from '../../src/serve/sign-in.js'
+import { openDb, replaceGlossary } from '../../src/storage/index.js'
 import { VERSION } from '../../src/version.js'
-import { noServices, otherProgram, post, send, wait } from '../serve/helpers.js'
+import { noServices, otherProgram, own, post, send, wait } from '../serve/helpers.js'
 import { fakeServices } from '../serve/services.js'
 
 const posix = process.platform !== 'win32'
@@ -374,6 +378,99 @@ describe('serve, for real', () => {
     expect(await h.run({ port: other.port, open: true })).toBe(1)
     expect(h.opened).toEqual([])
     expect(h.said.err.join('\n')).toContain('--port')
+  })
+})
+
+// The routes, the jobs and the server together, as the command starts them.
+describe('serve, with runs', () => {
+  const launch = { command: process.execPath, args: ['--import', import.meta.resolve('tsx'), resolve('test/fixtures/serve/job-child.ts')] }
+  const others: JobManager[] = []
+  afterEach(() => {
+    for (const jobs of others.splice(0)) {
+      for (const { pid, endedAt } of jobs.list()) if (endedAt === undefined && pid !== process.pid) process.kill(pid, 'SIGKILL')
+      jobs.close()
+    }
+  })
+
+  /** A server started by the command, and a page that is signed in to it. */
+  async function started() {
+    const port = await freePort()
+    const h = real()
+    const ended = h.keep({ port, open: true })
+    await vi.waitFor(() => expect(h.opened).toHaveLength(1))
+    const { token } = JSON.parse((await post(port, '/api/session', { code: codeIn(h.opened[0]!) })).body) as { token: string }
+    const session = { 'x-polyglots-session': token }
+    const get = async (path: string) => JSON.parse((await send(port, path, { headers: session })).body)
+    return { port, h, ended, session, get }
+  }
+
+  it('counts a run that an earlier server left, refuses to stop while it goes, and leaves it when it is ended', async () => {
+    const earlier = createJobManager({ dir: serveJobsDir(), launch })
+    others.push(earlier)
+    const { id } = earlier.start('review', ['idle'], 'a.po')
+    await vi.waitFor(() => expect(earlier.events(id).map((e) => e.event.type)).toContain('ready'), { timeout: 5000 })
+
+    const { port, h, ended, get } = await started()
+    expect(await probeServer(port)).toMatchObject({ runs: 1 })
+    expect(await get('/api/runs')).toEqual([expect.objectContaining({ id, state: 'running' })])
+    const stop = real()
+    expect(await stop.run({ port, stop: true })).toBe(1)
+    expect(stop.said.err.join()).toContain('run going')
+
+    h.stop()
+    expect(await ended).toBe(0)
+    expect(() => process.kill(earlier.list()[0]!.pid, 0)).not.toThrow()
+  })
+
+  it('starts no run once it has agreed to stop', async () => {
+    const port = await freePort()
+    let kept: ServeOptions | undefined
+    let finish!: () => void
+    const closed = new Promise<void>((resolve) => (finish = resolve))
+    // Holds the end back, so that there is a time between the two.
+    const h = real({
+      start: async (opts) => {
+        kept = opts
+        const server = await startServe(opts)
+        return { ...server, done: server.done.then(() => closed) }
+      },
+    })
+    const ended = h.keep({ port })
+    await listening(port)
+    const { localCall } = await import('../../src/serve/session.js')
+    await localCall(port, loadSecret(), 'POST', '/api/system/stop', { pid: process.pid })
+    expect(() => kept!.services.jobs.start('review', ['x'], 'x')).toThrow('stopping')
+    finish()
+    expect(await ended).toBe(0)
+  })
+
+  it('reviews a file from the upload to the result', async () => {
+    const db = openDb(dbFile())
+    replaceGlossary(db, 'tr', [{ locale: 'tr', sourceTerm: 'form', translation: 'form', partOfSpeech: 'noun' }])
+    db.close()
+    saveConfig({ defaultLocale: 'tr' })
+    createTemplate('tr', 'approved')
+    const { port, h, session, get } = await started()
+
+    const upload = await send(port, '/api/files?name=sample.po', {
+      method: 'POST',
+      headers: { ...own(port), ...session, 'content-type': 'application/octet-stream' },
+      // The placeholder is lost in the translation, which the rules find.
+      body: 'msgid ""\nmsgstr ""\n"Language: tr\\n"\n"Content-Type: text/plain; charset=UTF-8\\n"\n"Plural-Forms: nplurals=2; plural=(n > 1);\\n"\n\nmsgid "Delete %s"\nmsgstr "Sil"\n',
+    })
+    const { id: fileId } = JSON.parse(upload.body) as { id: string }
+    const run = JSON.parse((await post(port, '/api/runs', { kind: 'review', fileId, noAi: true }, session)).body) as { id: string }
+    expect(await probeServer(port)).toMatchObject({ runs: 1 })
+    await vi.waitFor(async () => expect((await get(`/api/runs/${run.id}`)).job.state).toBe('done'), { timeout: 15_000, interval: 100 })
+
+    const { events } = await get(`/api/runs/${run.id}`)
+    const { summary } = events.find((e: { event: { type: string } }) => e.event.type === 'done').event
+    expect(await get(`/api/runs/${run.id}/reply`)).toMatchObject({ template: 'approved', reply: expect.stringContaining('Hello @{username}') })
+    expect(summary.problemsFile).toMatch(/sample-problems\.po$/)
+    const [file] = await get(`/api/runs/${run.id}/files`)
+    expect(file.name).toBe('sample-problems.po')
+    expect((await send(port, `/api/files/${file.id}`, { headers: session })).body).toBe(readFileSync(summary.problemsFile, 'utf8'))
+    expect(h.said.err).toEqual([])
   })
 })
 

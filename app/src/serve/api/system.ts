@@ -82,7 +82,7 @@ export const routes: Route[] = [
     method: 'POST',
     path: '/api/system/stop',
     local: true,
-    handler: ({ body, runningJobs, stopServer }) => {
+    handler: ({ body, runningJobs, services, stopServer }) => {
       // The caller looked first, and says which process it saw. That one can
       // have ended since and another have taken the port, perhaps the very
       // version the caller wants to make room for.
@@ -91,6 +91,9 @@ export const routes: Route[] = [
       }
       // A run outlives the server, but nobody would see it end.
       if (runningJobs() > 0) throw new ApiError(409, 'The web interface has a run going. Stop the run or wait for it to end.')
+      // The server still answers until this one has gone out, and a run that
+      // a page started in that time would be one nobody was asked about.
+      services.jobs.closing()
       stopServer()
       return { stopping: true }
     },
