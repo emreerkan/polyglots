@@ -1,9 +1,10 @@
 import { createServer, request, type RequestListener } from 'node:http'
 import { createConnection, type AddressInfo } from 'node:net'
+import { createBusy } from '../../src/serve/busy.js'
 import type { Services } from '../../src/serve/services.js'
 
-/** For a test whose routes use none. */
-export const noServices = {} as Services
+/** For a test whose routes use none. The server itself asks for the one. */
+export const noServices = { busy: createBusy() } as Services
 
 export interface Reply {
   status: number

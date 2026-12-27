@@ -312,7 +312,7 @@ async function useRunning(port: number, found: RunningServer, flags: ServeFlags,
   }
   deps.out(`The web interface already runs at ${address(port)}.`)
   if (found.version !== VERSION) {
-    deps.out(`It is polyglots ${found.version} and has a run going. The update to ${VERSION} takes effect when the runs end and you start it again.`)
+    deps.out(`It is polyglots ${found.version} and has a run or other work going. The update to ${VERSION} takes effect when that ends and you start it again.`)
   }
   if (flags.open) await openForCommand(port, code, deps)
   return EXIT_OK

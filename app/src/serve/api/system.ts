@@ -91,6 +91,8 @@ export const routes: Route[] = [
       }
       // A run outlives the server, but nobody would see it end.
       if (runningJobs() > 0) throw new ApiError(409, 'The web interface has a run going. Stop the run or wait for it to end.')
+      // This would not outlive it.
+      if (services.busy.count() > 0) throw new ApiError(409, 'The web interface is doing something that a stop would cut off. Wait for it to end, and try again.')
       // The server still answers until this one has gone out, and a run that
       // a page started in that time would be one nobody was asked about.
       services.jobs.closing()

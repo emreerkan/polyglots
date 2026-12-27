@@ -23,7 +23,7 @@ import { PROOF_HEADER, SESSION_HEADER, sessionRoutes, type Sessions } from './se
 // port, whose comment in src/stats/server.ts says why that range.
 export const SERVE_PORT = 29118
 
-/** How long the server stays with no page open and no run going. */
+/** How long the server stays with no page open, no run going and nothing else under way. */
 export const SERVE_IDLE_MS = 30 * 60 * 1000
 
 // Every JSON request is a form's worth of values. The limit is there so a
@@ -240,7 +240,7 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
     idleMs === false
       ? undefined
       : setInterval(() => {
-          if (openPages.size > 0 || runningJobs() > 0) touch()
+          if (openPages.size > 0 || runningJobs() > 0 || services.busy.count() > 0) touch()
           else if (performance.now() - quietSince >= idleMs) finish()
         }, idleMs / 30)
   // The listening server keeps the process alive; the timer must not keep it

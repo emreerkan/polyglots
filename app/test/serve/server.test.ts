@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { createConnection } from 'node:net'
 import { serveFile } from '../../src/paths.js'
+import { createBusy } from '../../src/serve/busy.js'
 import { ApiError, type Route } from '../../src/serve/router.js'
 import { SERVE_PORT, startServe, type ServeHandle, type ServeOptions, type WebAssets } from '../../src/serve/server.js'
 import type { Services } from '../../src/serve/services.js'
@@ -185,7 +186,7 @@ describe('the API', () => {
   })
 
   it('hands a handler its params, query, body and services, and sends its value as JSON', async () => {
-    const services = { version: 'x' } as Services
+    const services = { ...noServices, version: 'x' } as Services
     const seen = vi.fn()
     const port = await start(
       [
@@ -469,6 +470,20 @@ describe('the idle stop', () => {
     const ended = performance.now()
     await server!.done
     expect(performance.now() - ended).toBeGreaterThan(300)
+  })
+
+  // An import or an install is no job, and to end the server cuts it off.
+  it('waits while something else is under way in the server', async () => {
+    const busy = createBusy()
+    let end!: () => void
+    const work = busy.while(() => new Promise<void>((resolve) => (end = resolve)))
+    const port = await start([], { idleMs: 300, services: { ...noServices, busy } })
+    expect(await settled(server!.done, 700)).toBe(false)
+    // It is not a run, and a command says that number to a person.
+    expect(JSON.parse((await send(port, '/api/health')).body)).toMatchObject({ runs: 0 })
+    end()
+    await work
+    await server!.done
   })
 
   // N-16: the count is read from a database that another process can hold.

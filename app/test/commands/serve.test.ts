@@ -156,7 +156,7 @@ describe('serve, with the port held', () => {
     expect(h.calls).toEqual(['/api/session/code'])
     expect(h.started).toEqual([])
     expect(h.opened).toHaveLength(1)
-    expect(h.said.out.join('\n')).toMatch(/0\.9\.0[^]*when the runs end/)
+    expect(h.said.out.join('\n')).toMatch(/0\.9\.0[^]*when that ends/)
   })
 
   it('does the same when a run started after it looked', async () => {
@@ -171,7 +171,7 @@ describe('serve, with the port held', () => {
     })
     expect(await h.run()).toBe(0)
     expect(calls).toEqual(['/api/system/stop', '/api/session/code'])
-    expect(h.said.out.join('\n')).toContain('when the runs end')
+    expect(h.said.out.join('\n')).toContain('when that ends')
   })
 
   // Refused because it is not the one that was looked at, not for a run.

@@ -1,3 +1,4 @@
+import { createBusy } from '../../src/serve/busy.js'
 import { createChanges } from '../../src/serve/changes.js'
 import { JobsClosedError, type JobEvent, type JobInfo, type JobManager } from '../../src/serve/jobs.js'
 import { startServe, type ServeHandle } from '../../src/serve/server.js'
@@ -97,6 +98,7 @@ export function fakeServices(patch: Partial<Services> = {}): Services {
     sessions: createSessions(Buffer.alloc(32, 3)),
     files: createServedFiles(folder),
     changes: createChanges(),
+    busy: createBusy(),
     workingFolder: folder,
     version: '9.9.9',
     ...patch,
