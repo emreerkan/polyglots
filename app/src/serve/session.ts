@@ -1,7 +1,8 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { serveSecretFile } from '../paths.js'
+import { AnswerTooLargeError, localRequest } from './local-request.js'
 import { ApiError, type Route } from './router.js'
 
 // Who may use the server. The fences keep other web sites out, but another
@@ -38,7 +39,9 @@ const ONCE_MS = 60_000
 // command answers in milliseconds, long before a thousand others.
 const MAX_CHALLENGES = 1000
 const SIGN_IN_EVERY_MS = 10_000
-const CALL_TIMEOUT_MS = 10_000
+// A challenge's answer is two short texts. Whoever sends more is somebody else.
+const CHALLENGE_LIMIT = 4 * 1024
+const ANSWER_LIMIT = 1024 * 1024
 
 // The secret in the file, or undefined when there is none to use. A file of
 // any other length is one a full disk or an editor damaged, and must not be a
@@ -73,12 +76,19 @@ function createSecret(file: string): void {
   }
 }
 
+// Windows has no such bits, and keeps the file to its owner through the
+// profile folder's own rights.
+const openToOthers = (file: string): boolean =>
+  process.platform !== 'win32' && ((statSync(file, { throwIfNoEntry: false })?.mode ?? 0) & 0o077) !== 0
+
 /** The secret that polyglots commands prove themselves with, created on first use and readable by its owner only. */
 export function loadSecret(file: string = serveSecretFile()): Buffer {
+  // A restore or a copy can widen the mode. Narrowing it again would keep a
+  // secret that somebody may have read by then, so it is replaced. A server
+  // that runs keeps the old one, and no command can reach it until it is
+  // started again; that is the price of not trusting it.
+  if (openToOthers(file)) rmSync(file, { force: true })
   if (readSecret(file) === undefined) createSecret(file)
-  // A restore or a copy can widen the mode. Windows has no such bits, and
-  // keeps the file to its owner through the profile folder's own rights.
-  if (process.platform !== 'win32' && (statSync(file).mode & 0o077) !== 0) chmodSync(file, 0o600)
   // Read back in every case, so what is used is what the next process reads.
   const secret = readSecret(file)
   if (secret === undefined) throw new Error(`Could not create ${file}.`)
@@ -120,26 +130,29 @@ export interface Sessions {
 // holds a sign-in back.
 export function createSessions(secret: Buffer, now: () => number = () => performance.now()): Sessions {
   const token = randomBytes(32).toString('base64url')
+  // By the digest of the code: a Map compares its keys as text, in a time
+  // that could tell how far a guess was right. The nonces are no secret.
   const codes = new Map<string, number>()
+  const digest = (code: string): string => createHash('sha256').update(code).digest('base64url')
   const nonces = new Map<string, number>()
   let lastSignIn = -Infinity
 
-  const issue = (kept: Map<string, number>): string => {
+  const issue = (kept: Map<string, number>, keyOf = (value: string) => value): string => {
     // Those nobody came back for, so they do not pile up.
-    for (const [value, until] of kept) if (now() >= until) kept.delete(value)
+    for (const [key, until] of kept) if (now() >= until) kept.delete(key)
     const value = nonceText()
-    kept.set(value, now() + ONCE_MS)
+    kept.set(keyOf(value), now() + ONCE_MS)
     return value
   }
-  const take = (kept: Map<string, number>, value: string): boolean => {
-    const until = kept.get(value)
-    kept.delete(value)
+  const take = (kept: Map<string, number>, key: string): boolean => {
+    const until = kept.get(key)
+    kept.delete(key)
     return until !== undefined && now() < until
   }
 
   return {
-    issueCode: () => issue(codes),
-    redeem: (code) => (take(codes, code) ? token : undefined),
+    issueCode: () => issue(codes, digest),
+    redeem: (code) => (take(codes, digest(code)) ? token : undefined),
     valid: (given) => given !== undefined && sameText(given, token),
     challenge(clientNonce) {
       const nonce = issue(nonces)
@@ -163,8 +176,16 @@ export interface SessionRouteOptions {
   // Asked on each request: the port is known only once the server listens.
   port: () => number
   openSignIn?: (url: string) => void | Promise<void>
-  onError: (err: unknown) => void
+  // A page has its token now, so somebody is there. Without this the server
+  // could stop for being idle before the page has opened its event stream.
+  onSignIn: () => void
+  // Never hears a code: what it is told may be printed, and terminals and
+  // logs are kept.
+  onError: (err: Error) => void
 }
+
+/** The address that signs a page in. Not for a process argument or a terminal: whoever reads it can use the code first. */
+export const signInUrl = (port: number, code: string): string => `http://127.0.0.1:${port}/auth?code=${code}`
 
 /** The routes by which a page gets its token and a command is let in. */
 export function sessionRoutes(sessions: Sessions, opts: SessionRouteOptions): Route[] {
@@ -177,6 +198,7 @@ export function sessionRoutes(sessions: Sessions, opts: SessionRouteOptions): Ro
         const code = (body as { code?: unknown } | null | undefined)?.code
         const token = typeof code === 'string' ? sessions.redeem(code) : undefined
         if (token === undefined) throw new ApiError(401, 'This link was already used or is too old.')
+        opts.onSignIn()
         return { token }
       },
     },
@@ -212,13 +234,15 @@ export function sessionRoutes(sessions: Sessions, opts: SessionRouteOptions): Ro
       handler: async () => {
         if (opts.openSignIn === undefined) return { opened: false }
         if (!sessions.maySignIn()) throw new ApiError(429, 'A sign-in was opened a moment ago. Try again in 10 seconds.')
+        const code = sessions.issueCode()
         try {
-          await opts.openSignIn(`http://127.0.0.1:${opts.port()}/auth?code=${sessions.issueCode()}`)
+          await opts.openSignIn(signInUrl(opts.port(), code))
           return { opened: true }
         } catch (err) {
-          // Not in the answer: the words can hold the address, and the code
-          // with it.
-          opts.onError(err)
+          // The words can hold the address, and the code with it. A new error
+          // and not the old one changed, whose stack and cause repeat them.
+          const message = err instanceof Error ? err.message : String(err)
+          opts.onError(new Error(message.replaceAll(code, '[code]')))
           return { opened: false }
         }
       },
@@ -237,44 +261,40 @@ export class WrongServerError extends Error {
  * Calls a `local` route of the server that runs on the port, from another
  * polyglots process, and gives the parsed answer. Throws WrongServerError
  * when the server does not prove itself, an ApiError when it refuses, and
- * what fetch throws when nothing answers.
+ * node's own error when nothing answers.
  */
-export async function localCall(
-  port: number,
-  secret: Buffer,
-  method: Route['method'],
-  path: string,
-  body?: unknown,
-  fetchImpl: typeof fetch = fetch,
-): Promise<unknown> {
-  const base = `http://127.0.0.1:${port}`
+export async function localCall(port: number, secret: Buffer, method: Route['method'], path: string, body?: unknown): Promise<unknown> {
   const client = `${port}.${nonceText()}`
-  // No redirect is followed: the proof is for this server alone. And a
-  // program that takes the connection and says nothing must not hang the
-  // command.
-  const asked = await fetchImpl(`${base}/api/session/challenge?client=${client}`, {
-    redirect: 'manual',
-    signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+  const asked = await localRequest(port, `/api/session/challenge?client=${client}`, { limit: CHALLENGE_LIMIT }).catch((err: unknown) => {
+    if (err instanceof AnswerTooLargeError) throw new WrongServerError(port)
+    throw err
   })
-  const answer = asked.status === 200 ? ((await asked.json().catch(() => undefined)) as Partial<Challenge> | null | undefined) : undefined
+  const answer = asked.status === 200 ? (parsed(asked.body) as Partial<Challenge> | null | undefined) : undefined
   if (typeof answer?.nonce !== 'string' || typeof answer.proof !== 'string' || !sameText(answer.proof, proofOf(secret, 'server', client))) {
     throw new WrongServerError(port)
   }
-  const res = await fetchImpl(`${base}${path}`, {
+  const res = await localRequest(port, path, {
     method,
-    redirect: 'manual',
-    signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+    limit: ANSWER_LIMIT,
     headers: {
-      origin: base,
+      origin: `http://127.0.0.1:${port}`,
       'content-type': 'application/json',
       [PROOF_HEADER]: `${answer.nonce}.${proofOf(secret, 'client', answer.nonce)}`,
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
-  const value = (await res.json()) as unknown
-  if (!res.ok) {
-    const message = (value as { message?: unknown } | null)?.message
+  const value = parsed(res.body)
+  if (res.status !== 200) {
+    const message = (value as { message?: unknown } | null | undefined)?.message
     throw new ApiError(res.status, typeof message === 'string' ? message : `The server answered ${res.status}.`)
   }
   return value
+}
+
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
 }

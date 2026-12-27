@@ -191,6 +191,86 @@ describe('the API', () => {
   })
 })
 
+// N-15: the words of an error can hold a path in the person's home folder.
+describe('an unexpected error, and who asked', () => {
+  const broken = () => Promise.reject(new Error('cannot read /Users/me/x'))
+
+  it('keeps its words from a caller who did not have to say who they are', async () => {
+    const onError = vi.fn()
+    const port = await start([{ method: 'GET', path: '/api/x', open: true, handler: broken }], {
+      onError,
+      assets: {
+        index: Buffer.from(INDEX),
+        get: () => {
+          throw new Error('cannot read /Users/me/x')
+        },
+      },
+    })
+    for (const path of ['/api/x', '/app.js']) {
+      const res = await send(port, path)
+      expect([res.status, JSON.parse(res.body)]).toEqual([500, { message: 'Something went wrong in polyglots.' }])
+    }
+    expect(onError).toHaveBeenCalledTimes(2)
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'cannot read /Users/me/x' }))
+  })
+
+  it('still answers a refusal of an open route in its own words', async () => {
+    const port = await start([
+      {
+        method: 'GET',
+        path: '/api/x',
+        open: true,
+        handler: () => {
+          throw new ApiError(409, 'Not now.')
+        },
+      },
+    ])
+    expect(JSON.parse((await send(port, '/api/x')).body)).toEqual({ message: 'Not now.' })
+  })
+})
+
+// N-19: node answers 100 by itself, before any code of ours has run.
+describe('a request that waits to be told to send its body', () => {
+  const expecting = { expect: '100-continue' }
+
+  it('is refused by the fences and the session with no 100 before it', async () => {
+    const handler = vi.fn()
+    const port = await start([{ method: 'POST', path: '/api/x', handler }])
+    expect(await headOnly(port, '/api/x', { ...own(port), ...expecting, origin: 'http://evil.example' })).toContain(' 403 ')
+    expect(await headOnly(port, '/api/x', { ...own(port), ...expecting, 'x-polyglots-session': 'no' })).toContain(' 401 ')
+    expect(await headOnly(port, '/api/nope', { ...own(port), ...expecting })).toContain(' 404 ')
+    expect(await headOnly(port, '/api/x', { ...own(port), ...expecting, 'content-length': String(9 * 1024 * 1024) })).toContain(' 413 ')
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it.each(['application/json', 'multipart/form-data; boundary=x'])('is told to go on once it is let in (%s)', async (type) => {
+    const port = await start([
+      {
+        method: 'POST',
+        path: '/api/x',
+        handler: async ({ req, body }) => {
+          if (body !== undefined) return body
+          let text = ''
+          for await (const chunk of req) text += String(chunk)
+          return text
+        },
+      },
+    ])
+    const answer = await new Promise<string>((resolve, reject) => {
+      const headers = { ...session, ...own(port), ...expecting, 'content-type': type, 'content-length': '3' }
+      const req = request({ host: '127.0.0.1', port, path: '/api/x', method: 'POST', headers, agent: false }, (res) => {
+        res.setEncoding('utf8')
+        res.once('data', resolve)
+      })
+      req.on('error', reject)
+      // Sent only when told: without the 100 this waits for ever.
+      req.once('continue', () => req.end('"a"'))
+      req.flushHeaders()
+    })
+    expect(JSON.parse(answer)).toBe(type === 'application/json' ? 'a' : '"a"')
+  })
+})
+
 describe('bodies', () => {
   const echo: Route = { method: 'POST', path: '/api/echo', handler: ({ body }) => ({ got: typeof body === 'string' ? body.length : body }) }
   const MiB = 1024 * 1024
@@ -318,6 +398,26 @@ describe('the idle stop', () => {
     const ended = performance.now()
     await server!.done
     expect(performance.now() - ended).toBeGreaterThan(300)
+  })
+
+  // N-16: the count is read from a database that another process can hold.
+  it('takes a count it cannot read for a run, and says why once', async () => {
+    const onError = vi.fn()
+    let locked = true
+    const port = await start([], {
+      idleMs: 300,
+      onError,
+      runningJobs: () => {
+        if (locked) throw new Error('database is locked')
+        return 0
+      },
+    })
+    expect(await settled(server!.done, 700)).toBe(false)
+    const health = await send(port, '/api/health')
+    expect([health.status, JSON.parse(health.body)]).toEqual([200, expect.objectContaining({ runs: 1 })])
+    expect(onError.mock.calls).toEqual([[expect.objectContaining({ message: 'database is locked' })]])
+    locked = false
+    await server!.done
   })
 
   it('never ends when told so', async () => {

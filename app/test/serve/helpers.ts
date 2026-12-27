@@ -1,5 +1,5 @@
-import { request } from 'node:http'
-import { createConnection } from 'node:net'
+import { createServer, request, type RequestListener } from 'node:http'
+import { createConnection, type AddressInfo } from 'node:net'
 
 export interface Reply {
   status: number
@@ -59,3 +59,29 @@ export function headOnly(port: number, path: string, headers: Record<string, str
 }
 
 export const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+
+export interface OtherProgram {
+  port: number
+  // The path of every request, in order.
+  asked: string[]
+  close(): Promise<void>
+}
+
+/** Some other program on a port of its own, which answers as the listener says. */
+export async function otherProgram(listener: RequestListener): Promise<OtherProgram> {
+  const asked: string[] = []
+  const server = createServer((req, res) => {
+    asked.push(req.url ?? '')
+    listener(req, res)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return {
+    port: (server.address() as AddressInfo).port,
+    asked,
+    close: () =>
+      new Promise((resolve) => {
+        server.close(() => resolve())
+        server.closeAllConnections()
+      }),
+  }
+}

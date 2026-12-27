@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createHmac, randomBytes } from 'node:crypto'
+import { execFile } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { inspect, promisify } from 'node:util'
 import { configDir, serveSecretFile } from '../../src/paths.js'
 import { ApiError, type Route } from '../../src/serve/router.js'
 import { startServe, type ServeHandle, type ServeOptions } from '../../src/serve/server.js'
 import { createSessions, loadSecret, localCall, WrongServerError, type Sessions } from '../../src/serve/session.js'
-import { headOnly, own, post, send, wait } from './helpers.js'
+import { headOnly, otherProgram, own, post, send, wait } from './helpers.js'
 
 const posix = process.platform !== 'win32'
 const mode = (file: string) => statSync(file).mode & 0o777
@@ -42,11 +46,17 @@ describe('loadSecret', () => {
     if (posix) expect(mode(file)).toBe(0o600)
   })
 
-  it.skipIf(!posix)('takes back the access a copy or a restore gave to others', () => {
+  // N-11. Whoever read it while it was open can prove themselves with it for
+  // as long as it is the secret, so taking the access back is not enough.
+  it.skipIf(!posix).each([0o644, 0o640, 0o602])('replaces a secret that others could reach (mode %o)', (open) => {
+    const known = loadSecret()
+    chmodSync(serveSecretFile(), open)
     const secret = loadSecret()
-    chmodSync(serveSecretFile(), 0o644)
-    expect(loadSecret()).toEqual(secret)
+    expect(secret).toHaveLength(32)
+    expect(secret).not.toEqual(known)
     expect(mode(serveSecretFile())).toBe(0o600)
+    expect(loadSecret()).toEqual(secret)
+    expect(readdirSync(configDir())).toEqual(['serve-secret'])
   })
 })
 
@@ -83,6 +93,24 @@ describe('createSessions', () => {
     expect(sessions.valid(sessions.redeem(code))).toBe(true)
     expect(sessions.redeem(code)).toBeUndefined()
     expect(sessions.redeem('nope')).toBeUndefined()
+  })
+
+  // N-12: a lookup compares its keys byte by byte, in a time that says how
+  // far a guess was right.
+  it('never looks a code up by its own text', () => {
+    const sessions = createSessions(secret)
+    const spies = (['get', 'has', 'set', 'delete'] as const).map((name) => vi.spyOn(Map.prototype, name))
+    let code: string
+    let keys: unknown[]
+    try {
+      code = sessions.issueCode()
+      expect(sessions.redeem(code)).toBeDefined()
+      keys = spies.flatMap((spy) => spy.mock.calls.map((call) => call[0] as unknown))
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
+    expect(keys.length).toBeGreaterThan(0)
+    expect(keys).not.toContain(code)
   })
 
   it('stops taking a code, and a proof, after 60 seconds', () => {
@@ -274,16 +302,62 @@ describe('the session, on the wire', () => {
     })
 
     it.each([
-      ['a wrong proof', () => Response.json({ nonce: 'n', proof: hmac(otherSecret, 'x') })],
-      ['no proof', () => Response.json({ polyglots: true })],
-      ['null', () => Response.json(null)],
-      ['a page', () => new Response('<html>')],
-      ['a 404', () => Response.json({}, { status: 404 })],
-    ])('sends nothing more to a server that answers with %s', async (_, answer) => {
-      const calls = vi.fn(async (_url: unknown, _init?: unknown) => answer())
-      await expect(localCall(29118, secret, 'POST', '/api/session/code', { private: 1 }, calls as unknown as typeof fetch)).rejects.toBeInstanceOf(WrongServerError)
-      expect(calls).toHaveBeenCalledTimes(1)
-      expect(JSON.stringify(calls.mock.calls)).not.toContain('private')
+      ['a wrong proof', 200, JSON.stringify({ nonce: 'n', proof: hmac(otherSecret, 'x') })],
+      ['no proof', 200, JSON.stringify({ polyglots: true })],
+      ['null', 200, 'null'],
+      ['a page', 200, '<html>'],
+      ['a 404', 404, '{}'],
+    ])('sends nothing more to a server that answers with %s', async (_, status, answer) => {
+      const other = await otherProgram((_req, res) => void res.writeHead(status).end(answer))
+      try {
+        await expect(localCall(other.port, secret, 'POST', '/api/session/code', { private: 1 })).rejects.toBeInstanceOf(WrongServerError)
+        expect(other.asked).toHaveLength(1)
+        expect(other.asked[0]).toMatch(/^\/api\/session\/challenge\?client=\d+\.[\w-]+$/)
+      } finally {
+        await other.close()
+      }
+    })
+
+    it('N-14: stops reading a server that has not proved itself after a few KiB', async () => {
+      let sent = 0
+      const other = await otherProgram((_req, res) => {
+        res.writeHead(200)
+        const more = (): void => {
+          if (res.destroyed) return
+          sent += 1024
+          res.write('x'.repeat(1024))
+          setTimeout(more, 1)
+        }
+        more()
+      })
+      try {
+        await expect(localCall(other.port, secret, 'POST', '/api/session/code')).rejects.toBeInstanceOf(WrongServerError)
+        expect(sent).toBeLessThan(1024 * 1024)
+      } finally {
+        await other.close()
+      }
+    })
+
+    // N-13. Node reads these when it starts, so it takes a process of its own.
+    it('N-13: goes to the server itself, whatever proxy the environment names', async () => {
+      const port = await start([{ method: 'POST', path: '/api/echo', local: true, handler: ({ body }) => body }])
+      const proxy = await otherProgram((_req, res) => void res.writeHead(502).end())
+      const script = join(configDir(), 'call.mts')
+      mkdirSync(configDir(), { recursive: true })
+      writeFileSync(
+        script,
+        `import { localCall } from ${JSON.stringify(new URL('../../src/serve/session.ts', import.meta.url).href)}
+         console.log(JSON.stringify(await localCall(${port}, Buffer.alloc(32, 7), 'POST', '/api/echo', { a: 1 })))`,
+      )
+      const address = `http://127.0.0.1:${proxy.port}`
+      const env = { ...process.env, NODE_USE_ENV_PROXY: '1', HTTP_PROXY: address, http_proxy: address, NO_PROXY: '', no_proxy: '' }
+      try {
+        const { stdout } = await promisify(execFile)(process.execPath, [createRequire(import.meta.url).resolve('tsx/cli'), script], { env })
+        expect(stdout.trim()).toBe('{"a":1}')
+        expect(proxy.asked).toEqual([])
+      } finally {
+        await proxy.close()
+      }
     })
 
     it('throws the same for a running server that has another secret', async () => {
@@ -294,10 +368,20 @@ describe('the session, on the wire', () => {
     // A program on the usual port, passing everything on to the real server
     // on another, would otherwise be handed the code it asks for.
     it('is not fooled by a program that passes the challenge on to the real server', async () => {
-      const port = await start([])
-      const relay = vi.fn((url: string | URL | Request, init?: RequestInit) => fetch(String(url).replace(':29118', `:${port}`), init))
-      await expect(localCall(29118, secret, 'POST', '/api/session/code', undefined, relay as typeof fetch)).rejects.toBeInstanceOf(WrongServerError)
-      expect(relay).toHaveBeenCalledTimes(1)
+      const real = await start([])
+      const answers: number[] = []
+      const relay = await otherProgram((req, res) => {
+        void send(real, req.url ?? '').then((answer) => {
+          answers.push(answer.status)
+          res.writeHead(answer.status).end(answer.body)
+        })
+      })
+      try {
+        await expect(localCall(relay.port, secret, 'POST', '/api/session/code')).rejects.toBeInstanceOf(WrongServerError)
+        expect(answers).toEqual([400])
+      } finally {
+        await relay.close()
+      }
     })
   })
 
@@ -334,6 +418,10 @@ describe('the session, on the wire', () => {
       port = await start([], { onError, openSignIn: (url) => Promise.reject(new Error(`cannot open ${url}`)) })
       expect((await post(port, '/api/session/request', {})).body).toBe('{"opened":false}')
       expect(onError).toHaveBeenCalledTimes(1)
+      // N-18: the caller prints it, and a terminal is logged.
+      const said = onError.mock.calls[0]![0] as Error
+      expect(said.message).toBe(`cannot open http://127.0.0.1:${port}/auth?code=[code]`)
+      expect(inspect(said, { showHidden: true, depth: 9 })).not.toMatch(/code=[^[]/)
     })
 
     it('is behind the fences', async () => {
@@ -350,16 +438,20 @@ describe('the session, on the wire', () => {
     const sessions = createSessions(random)
     const port = await start([], { sessions, openSignIn: () => {} })
     const seen: unknown[] = []
-    const spy = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
-      const res = await fetch(url, init)
-      seen.push([String(url), init?.headers, init?.body, [...res.headers], await res.clone().text()])
-      return res
+    // Both ends are in this process, so what either writes passes here.
+    const wire = vi.spyOn(Socket.prototype, 'write')
+    let code: string
+    try {
+      ;({ code } = (await localCall(port, random, 'POST', '/api/session/code', {})) as { code: string })
+      seen.push(...wire.mock.calls.map(([data]) => String(data)))
+    } finally {
+      wire.mockRestore()
     }
-    const { code } = (await localCall(port, random, 'POST', '/api/session/code', {}, spy as typeof fetch)) as { code: string }
+    expect(seen.join('')).toContain('x-polyglots-proof')
+    expect(seen.join('')).toContain(code)
     seen.push(await post(port, '/api/session', { code }), await post(port, '/api/session', { code }))
     seen.push(await post(port, '/api/session/request', {}), await post(port, '/api/session/code', {}))
     seen.push(await send(port, '/'), await send(port, '/api/health'), await send(port, '/api/session/challenge'), await challenge(port))
-    expect(seen).toHaveLength(10)
     const all = JSON.stringify(seen)
     for (const form of ['hex', 'base64', 'base64url'] as const) expect(all).not.toContain(random.toString(form).replace(/=+$/, ''))
   })
@@ -379,6 +471,28 @@ describe('the session, on the wire', () => {
       await wait(50)
       await send(port, '/api/x')
       await send(port, '/api/health')
+    }
+    expect(ended).toBe(true)
+  })
+
+  // N-17: the page may take a while to load, and the request that opened it
+  // came from somebody unknown.
+  it('starts the idle wait again when a code is redeemed, and not when a sign-in is asked for', async () => {
+    const sessions = createSessions(secret)
+    const codes = Array.from({ length: 15 }, () => sessions.issueCode())
+    const port = await start([], { idleMs: 1000, sessions, openSignIn: () => {} })
+    let ended = false
+    void server!.done.then(() => (ended = true))
+    for (const code of codes) {
+      await wait(100)
+      expect((await post(port, '/api/session', { code })).status).toBe(200)
+    }
+    expect(ended).toBe(false)
+    const deadline = Date.now() + 10_000
+    while (!ended && Date.now() < deadline) {
+      await wait(50)
+      await post(port, '/api/session/request', {})
+      await post(port, '/api/session', { code: codes[0] })
     }
     expect(ended).toBe(true)
   })

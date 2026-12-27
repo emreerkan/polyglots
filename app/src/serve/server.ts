@@ -62,7 +62,8 @@ export interface ServeOptions {
   idleMs?: number | false
   version?: string
   // How many runs are going. While there are any the server does not stop
-  // for being idle, and health reports the number.
+  // for being idle, and health reports the number. One that throws is
+  // reported and counts as a run: not knowing is no reason to stop.
   runningJobs?: () => number
   // Opens the person's browser at this address, which signs the page in. The
   // address holds a one-time code. Omitted, a page with no session can only
@@ -136,9 +137,11 @@ function sendJson(req: IncomingMessage, res: ServerResponse, status: number, val
   send(req, res, status, 'application/json; charset=utf-8', JSON.stringify(value ?? null), extra)
 }
 
-function readJson(req: IncomingMessage): Promise<unknown> {
+// goAhead is called once the body is wanted, for a caller that waits to hear so.
+function readJson(req: IncomingMessage, goAhead: () => void): Promise<unknown> {
   const tooLarge = () => new ApiError(413, 'The request is larger than the page ever sends.')
   if (Number(req.headers['content-length'] ?? 0) > JSON_LIMIT) return Promise.reject(tooLarge())
+  goAhead()
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
     let size = 0
@@ -177,9 +180,28 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
   const { services, assets, sessions } = opts
   const version = opts.version ?? VERSION
   const idleMs = opts.idleMs ?? SERVE_IDLE_MS
-  const runningJobs = opts.runningJobs ?? (() => 0)
   const report = (err: unknown) => opts.onError?.(err instanceof Error ? err : new Error(String(err)))
+  // Asked in a timer and by anybody who asks for health, so a count that
+  // keeps failing is reported once and not each time.
+  let countFailed = false
+  const runningJobs = (): number => {
+    try {
+      const runs = opts.runningJobs?.() ?? 0
+      countFailed = false
+      return runs
+    } catch (err) {
+      if (!countFailed) report(err)
+      countFailed = true
+      return 1
+    }
+  }
   let port = 0
+
+  // On the monotonic clock: a corrected wall clock is not idle time.
+  let quietSince = performance.now()
+  const touch = (): void => {
+    quietSince = performance.now()
+  }
 
   const findRoute = createRouter([
     {
@@ -190,6 +212,7 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
     },
     ...sessionRoutes(sessions, {
       port: () => port,
+      onSignIn: touch,
       onError: report,
       ...(opts.openSignIn === undefined ? {} : { openSignIn: opts.openSignIn }),
     }),
@@ -199,11 +222,6 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
   let finish!: () => void
   const done = new Promise<void>((resolve) => (finish = resolve))
   const openPages = new Set<ServerResponse>()
-  // On the monotonic clock: a corrected wall clock is not idle time.
-  let quietSince = performance.now()
-  const touch = (): void => {
-    quietSince = performance.now()
-  }
   // Looked at in steps rather than with one timer of idleMs, because the job
   // count can only be asked, not waited on: the wait has to begin when the
   // last run ended, and a single timer would not know when that was.
@@ -239,7 +257,16 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
     send(req, res, 200, type, body, type.startsWith('text/html') ? { 'content-security-policy': DOCUMENT_POLICY } : {})
   }
 
-  async function serveApi(req: IncomingMessage, res: ServerResponse, path: string, query: string): Promise<void> {
+  // letIn is called once the caller has shown who they are; goAhead once the
+  // body is wanted.
+  async function serveApi(
+    req: IncomingMessage,
+    res: ServerResponse,
+    path: string,
+    query: string,
+    letIn: () => void,
+    goAhead: () => void,
+  ): Promise<void> {
     const match = findRoute(req.method ?? '', path)
     // Everything needs the session but a route that says otherwise, a path
     // that does not exist included: what there is here is not for a stranger.
@@ -252,13 +279,16 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
       // else counts, or any program that asks the port would keep the server
       // going.
       touch()
+      letIn()
     }
     if (match === undefined) throw new ApiError(404, 'Not found.')
     if ('allow' in match) {
       sendJson(req, res, 405, { message: 'Method not allowed.' }, { allow: match.allow.join(', ') })
       return
     }
-    const body = req.method !== 'GET' && mediaType(req) === 'application/json' ? await readJson(req) : undefined
+    let body: unknown
+    if (req.method !== 'GET' && mediaType(req) === 'application/json') body = await readJson(req, goAhead)
+    else goAhead()
     const value = await match.route.handler({
       params: match.params,
       query: new URLSearchParams(query),
@@ -271,7 +301,8 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
     if (!res.headersSent) sendJson(req, res, 200, value)
   }
 
-  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  async function handle(req: IncomingMessage, res: ServerResponse, goAhead: () => void): Promise<void> {
+    let known = false
     // Split by hand and not with URL, which reads //name/api/x as a host and
     // resolves dots: the path that is checked is the path that was sent.
     const [path = '', query = ''] = (req.url ?? '/').split(/\?(.*)/s)
@@ -283,7 +314,7 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
     try {
       const refused = checkRequest(req, port)
       if (refused) throw new ApiError(refused.status, refused.message)
-      if (api) await serveApi(req, res, path, query)
+      if (api) await serveApi(req, res, path, query, () => (known = true), goAhead)
       else servePage(req, res, path)
     } catch (err) {
       if (!(err instanceof ApiError)) report(err)
@@ -293,14 +324,25 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
         res.destroy()
         return
       }
+      if (err instanceof ApiError) {
+        sendJson(req, res, err.status, { message: err.message })
+        return
+      }
       // The person's own machine, their own files: the error's words are more
-      // use on the page than a bare 500.
-      sendJson(req, res, err instanceof ApiError ? err.status : 500, { message: err instanceof Error ? err.message : String(err) })
+      // use on the page than a bare 500. But they can name a path in the home
+      // folder, so a caller who may be somebody else does not get them.
+      const message = err instanceof Error ? err.message : String(err)
+      sendJson(req, res, 500, { message: known ? message : 'Something went wrong in polyglots.' })
     }
   }
 
   const server = createServer((req, res) => {
-    handle(req, res).catch(report)
+    handle(req, res, () => {}).catch(report)
+  })
+  // A client that asks before it sends a body. Without a listener node tells
+  // it to go on by itself, before any check here has run.
+  server.on('checkContinue', (req: IncomingMessage, res: ServerResponse) => {
+    handle(req, res, () => res.writeContinue()).catch(report)
   })
   try {
     await new Promise<void>((resolve, reject) => {
