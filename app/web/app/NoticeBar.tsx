@@ -20,7 +20,7 @@ function Source({ use }: { use: UseNotice }) {
         </>
       }
     >
-      {text}
+      {typeof text === 'string' ? text : text.map((line, i) => <p key={i}>{line}</p>)}
     </Callout>
   )
 }

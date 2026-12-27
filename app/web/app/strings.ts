@@ -19,6 +19,11 @@ export const strings = {
 
   changeLocale: 'Change locale',
   closeNotice: 'Close',
+  whatsNew: "What's new",
+  whatsNewIn: (version: string) => `What's new in ${version}`,
+  newIn: (version: string, line: string) => `${version}: ${line}`,
+  moreNews: (n: number) => `And ${n} more.`,
+  allReleases: 'Notes of every release',
 
   allKeys: 'All keys',
   keys: 'Keys',

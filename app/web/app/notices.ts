@@ -1,4 +1,5 @@
 import type { Tone } from '../ui/index.js'
+import { useWhatsNew } from './whats-new.js'
 
 // What the whole page has to say, on every screen, above it: that a new
 // version is there, that polyglots is stopping, what is new. Not what belongs
@@ -16,7 +17,8 @@ import type { Tone } from '../ui/index.js'
 export interface Notice {
   /** A few words, when the text is more than a sentence. */
   title?: string
-  text: string
+  /** Several stand each on a line of its own. */
+  text: string | readonly string[]
   tone?: Exclude<Tone, 'neutral'>
   /** Where the person can do something about it. */
   action?: { label: string; href: string }
@@ -28,4 +30,4 @@ export interface Notice {
 export type UseNotice = () => Notice | undefined
 
 /** From the top down. */
-export const NOTICES: ReadonlyArray<UseNotice> = []
+export const NOTICES: ReadonlyArray<UseNotice> = [useWhatsNew]
