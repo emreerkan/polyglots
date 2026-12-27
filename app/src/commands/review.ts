@@ -257,6 +257,9 @@ export function shortMsgid(msgid: string): string {
 // be longer than a msgid. A readme's page of prose is still cut.
 const TEXT_DISPLAY_MAX = 300
 
+/** A text of the catalogue as an event has it, for a page to show. */
+export const shownText = (text: string): string => displayLine(text, TEXT_DISPLAY_MAX)
+
 function displayLine(text: string, max: number): string {
   const flat = text.replace(/\s+/g, ' ').trim()
   const parts = Array.from(graphemes.segment(flat), (g) => g.segment)
@@ -310,9 +313,9 @@ function landed(verdict: Verdict, entry: AuditEntry | undefined): ReviewEntry {
  * An event as the run log keeps it. The log has the engine and the file in its
  * run-start line, and stays as it was before the web interface wanted more.
  */
-function logged(event: ReviewEvent): ReviewEvent {
+export function logged<E extends { type: string }>(event: E): { type: string } {
   if (event.type !== 'start') return event
-  const { project: _project, reviewer: _reviewer, locale: _locale, ...rest } = event
+  const { project: _project, reviewer: _reviewer, locale: _locale, ...rest } = event as E & { project?: unknown; reviewer?: unknown; locale?: unknown }
   return rest
 }
 
