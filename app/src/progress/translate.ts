@@ -70,6 +70,9 @@ export function reduceProgress(events: TranslateEvent[]): ProgressState {
     state.inFlight = false
   }
 
+  // The batch this run is in has stopped itself.
+  let isRefused = false
+
   for (const e of events) {
     switch (e.type) {
       case 'start':
@@ -113,8 +116,15 @@ export function reduceProgress(events: TranslateEvent[]): ProgressState {
       case 'paused':
         state.intent = 'pause'
         break
+      // A batch that stops itself, since the agent refused, is nobody's intent.
+      // A stop the person asked for before that stands, and a pause does not:
+      // the run is leaving.
       case 'stopping':
-        state.intent = 'stop'
+        if (e.cause !== 'refused') state.intent = 'stop'
+        else {
+          isRefused = true
+          if (state.intent === 'pause') state.intent = undefined
+        }
         break
       case 'resumed':
         state.intent = undefined
@@ -133,7 +143,7 @@ export function reduceProgress(events: TranslateEvent[]): ProgressState {
   // Parked is the intent having arrived, which it has not while the batch it
   // waits for is still open. A stop never reads as parked: that run is leaving.
   state.paused = state.intent === 'pause' && !state.inFlight
-  if (state.intent) state.remainingMs = undefined
+  if (state.intent || isRefused) state.remainingMs = undefined
 
   if (state.summary) {
     state.phase = undefined
