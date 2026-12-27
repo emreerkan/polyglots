@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { openJsonEvents } from '../../../src/cli/json-events.js'
 import { watchControlFile } from '../../../src/run-control-file.js'
@@ -37,7 +39,7 @@ async function batches(count: number, ms: number): Promise<void> {
     pending -= 1
   }
   unwatch()
-  events.write({ type: 'done', summary: { pending } })
+  events.write({ type: 'done', summary: { reviewed: count - pending, pending } })
   // A stopped single review ends with 0, like one that finished.
   events.write({ type: 'exit', code: 0 })
 }
@@ -52,5 +54,8 @@ if (behaviour === 'batches') {
   // Never looks at the control file. The stubborn one ignores SIGTERM too.
   if (behaviour === 'stubborn') process.on('SIGTERM', () => events.write({ type: 'warning', message: 'SIGTERM' }))
   events.write({ type: 'ready' })
-  setInterval(() => {}, 1000)
+  // Not for ever, whatever the test did with it: its folder goes with the test.
+  setInterval(() => {
+    if (!existsSync(dirname(option('json-events')))) process.exit()
+  }, 500)
 }

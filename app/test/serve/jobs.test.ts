@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, closeSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs'
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, closeSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -54,6 +54,36 @@ const types = (jobs: JobManager, id: string): string[] => jobs.events(id).map((e
 const until = (check: () => void) => vi.waitFor(check, { timeout: 10_000, interval: 10 })
 const state = (jobs: JobManager, id: string, wanted: JobInfo['state']) => until(() => expect(infoOf(jobs, id).state).toBe(wanted))
 const seen = (jobs: JobManager, id: string, type: string) => until(() => expect(types(jobs, id)).toContain(type))
+
+/** A job that goes on, and no manager that follows it. */
+async function leftAlone(): Promise<{ id: string }> {
+  const jobs = manager()
+  const { id } = jobs.start('review', ['idle'], 'a.po')
+  await seen(jobs, id, 'ready')
+  jobs.close()
+  return { id }
+}
+
+function withPath<T>(path: string, act: () => T): T {
+  const before = process.env.PATH
+  process.env.PATH = path
+  try {
+    return act()
+  } finally {
+    process.env.PATH = before
+  }
+}
+
+/**
+ * A folder with a ps that writes the job's last lines and then finds some
+ * other process: what the real one gives when the run ends just then.
+ */
+function lastWords(id: string, lines: string): string {
+  const bin = join(dir, '..', 'bin')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'ps'), `#!/bin/sh\necho '${lines}' >> '${eventsFile(id)}'\necho other\n`, { mode: 0o755 })
+  return bin
+}
 
 const says = (jobs: JobManager, ...events: Array<Record<string, unknown>>) => jobs.start('review', ['says', JSON.stringify(events)], 'a.po')
 
@@ -155,8 +185,13 @@ describe('how a job ended', () => {
   })
 
   it('is stopped when the summary says that the run gave up', async () => {
-    expect(await ends([{ type: 'done', summary: { pending: 4 } }, { type: 'exit', code: 0 }])).toBe('stopped')
+    expect(await ends([{ type: 'done', summary: { reviewed: 3, pending: 4 } }, { type: 'exit', code: 0 }])).toBe('stopped')
     expect(await ends([{ type: 'done', summary: { stopped: 'three batches failed' } }, { type: 'exit', code: 3 }])).toBe('stopped')
+  })
+
+  // `pending` is what a review left, but what a translate set out to do.
+  it('is done when a translate names how much it had to do', async () => {
+    expect(await ends([{ type: 'done', summary: { translated: 7, pending: 7 } }, { type: 'exit', code: 0 }])).toBe('done')
   })
 
   it('is lost when its process is gone without an exit line, even after done', async () => {
@@ -263,6 +298,121 @@ describe('control', () => {
     await seen(jobs, id, 'warning')
     await state(jobs, id, 'stopped')
     expect(() => process.kill(infoOf(jobs, id).pid, 0)).toThrow()
+  })
+})
+
+describe('a stop at the last moment', () => {
+  it.skipIf(process.platform === 'win32')('is a clean one when the run ends as its process is looked for', async () => {
+    const jobs = manager({ stopGraceMs: 0 })
+    const { id } = jobs.start('review', ['idle'], 'a.po')
+    await seen(jobs, id, 'ready')
+    const before = process.env.PATH
+    process.env.PATH = lastWords(id, '{"t":5,"type":"stopping"}\\n{"t":6,"type":"exit","code":0}')
+    try {
+      jobs.control(id, 'stop')
+      await state(jobs, id, 'stopped')
+    } finally {
+      process.env.PATH = before
+    }
+    expect(infoOf(jobs, id).endedAt).toBe(6)
+    expect(savedJob(id).forced).toBeUndefined()
+  })
+})
+
+// Root reads whatever the mode says, and Windows has no such modes.
+describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a job whose events cannot be read', () => {
+  /** Makes the file unreadable and then longer, so that there is something to fail on. */
+  async function unreadable(jobs: JobManager, line: string): Promise<string> {
+    const { id } = jobs.start('review', ['idle'], 'a.po')
+    await seen(jobs, id, 'ready')
+    const fd = openSync(eventsFile(id), 'a')
+    chmodSync(eventsFile(id), 0)
+    writeSync(fd, `${line}\n`)
+    closeSync(fd)
+    await until(() => expect(errors.map((e) => e.message).join()).toContain('EACCES'))
+    return id
+  }
+
+  it('is still ended when it ignores a stop', async () => {
+    const jobs = manager({ stopGraceMs: 300 })
+    const id = await unreadable(jobs, '{"t":1,"type":"more"}')
+    jobs.control(id, 'stop')
+    await state(jobs, id, 'stopped')
+    expect(errors).toHaveLength(1)
+  })
+
+  it('is shown as lost once its process is gone, but not for good', async () => {
+    const jobs = manager()
+    const id = await unreadable(jobs, `{"t":${Date.now()},"type":"exit","code":0}`)
+    process.kill(infoOf(jobs, id).pid, 'SIGKILL')
+    await state(jobs, id, 'lost')
+    chmodSync(eventsFile(id), 0o600)
+    expect(infoOf(manager(), id).state).toBe('done')
+  })
+})
+
+describe('onChange', () => {
+  function told(jobs: JobManager): string[] {
+    const got: string[] = []
+    jobs.onChange((info) => got.push(info.state))
+    return got
+  }
+
+  it('tells of the start, a pause, a resume and a stop, once each', async () => {
+    const jobs = manager()
+    const got = told(jobs)
+    const { id } = jobs.start('review', ['batches', '200', '20'], 'a.po')
+    expect(got).toEqual(['running'])
+    for (const [word, wanted] of [['pause', 'paused'], ['resume', 'running']] as const) {
+      jobs.control(id, word)
+      await state(jobs, id, wanted)
+    }
+    jobs.control(id, 'stop')
+    expect(got).toEqual(['running', 'paused', 'running', 'stopping'])
+    await state(jobs, id, 'stopped')
+    expect(got).toEqual(['running', 'paused', 'running', 'stopping', 'stopped'])
+  })
+
+  it.each([
+    ['done', [{ type: 'exit', code: 0 }]],
+    ['failed', [{ type: 'exit', code: 1 }]],
+    ['lost', []],
+  ])('tells of an end as %s', async (wanted, events) => {
+    const jobs = manager()
+    const got = told(jobs)
+    const { id } = says(jobs, ...events)
+    await until(() => expect(infoOf(jobs, id).endedAt).toBeDefined())
+    expect(got).toEqual(['running', wanted])
+  })
+
+  it('tells of a failure that left no events, and of a forced stop', async () => {
+    const jobs = manager({ stopGraceMs: 0 })
+    const got = told(jobs)
+    const refused = jobs.start('fetch', ['refused'], 'koji')
+    await state(jobs, refused.id, 'failed')
+    expect(got).toEqual(['running', 'failed'])
+    const deaf = jobs.start('review', ['idle'], 'a.po')
+    await seen(jobs, deaf.id, 'ready')
+    jobs.control(deaf.id, 'stop')
+    await state(jobs, deaf.id, 'stopped')
+    expect(got.slice(2)).toEqual(['running', 'stopping', 'stopped'])
+  })
+
+  it('comes before the event that made the change, and survives a listener that throws', async () => {
+    const jobs = manager()
+    const got: string[] = []
+    jobs.onChange(() => {
+      throw new Error('a listener of its own')
+    })
+    jobs.subscribe((_id, e) => got.push(e.event.type))
+    const leave = jobs.onChange((info) => got.push(info.state))
+    const { id } = says(jobs, { type: 'exit', code: 0 })
+    await state(jobs, id, 'done')
+    expect(got).toEqual(['running', 'job', 'done', 'exit'])
+    expect(errors.map((e) => e.message)).toEqual(['a listener of its own', 'a listener of its own'])
+    leave()
+    says(jobs, { type: 'exit', code: 0 })
+    expect(got).toHaveLength(4)
   })
 })
 
@@ -388,13 +538,28 @@ describe('a server that starts again', () => {
     expect(infoOf(manager({ stopGraceMs: 0 }), id).state).toBe('lost')
   })
 
-  it('does not look for a job from before the computer started', async () => {
-    const first = manager()
-    const { id } = first.start('review', ['idle'], 'a.po')
-    await seen(first, id, 'ready')
-    first.close()
+  // The time since the computer started and the wall clock drift apart, so
+  // only the command line decides where it can be read.
+  it('follows a live job that seems older than the start of the computer', async () => {
+    const { id } = await leftAlone()
     writeFileSync(jobFile(id), JSON.stringify({ ...savedJob(id), startedAt: 1 }))
-    expect(infoOf(manager(), id).state).toBe('lost')
+    expect(infoOf(manager(), id).state).toBe('running')
+  })
+
+  it.skipIf(process.platform === 'win32')('goes by the start of the computer when no command line can be read', async () => {
+    const { id } = await leftAlone()
+    withPath(join(dir, 'no-programs'), () => {
+      const jobs = manager()
+      expect(infoOf(jobs, id).state).toBe('running')
+      jobs.close()
+      writeFileSync(jobFile(id), JSON.stringify({ ...savedJob(id), startedAt: 1 }))
+      expect(infoOf(manager(), id).state).toBe('lost')
+    })
+  })
+
+  it.skipIf(process.platform === 'win32')('hears the last words of a run that ends while it is looked for', async () => {
+    const { id } = await leftAlone()
+    withPath(lastWords(id, `{"t":${Date.now()},"type":"exit","code":0}`), () => expect(infoOf(manager(), id).state).toBe('done'))
   })
 
   it('still ends a run that ignores a stop from before', async () => {
@@ -467,7 +632,10 @@ describe('the real command', () => {
     expect(source.args).toHaveLength(2)
   })
 
-  it('reviews a file as a job', async () => {
+  it.each([
+    ['review', ['--no-ai']],
+    ['translate', ['--draft-engine=none']],
+  ] as const)('does a %s as a job', async (kind, flags) => {
     const db = openDb(dbFile())
     replaceGlossary(db, 'tr', [{ locale: 'tr', sourceTerm: 'form', translation: 'form', partOfSpeech: 'noun' }])
     db.close()
@@ -476,7 +644,7 @@ describe('the real command', () => {
     copyFileSync(resolve('test/fixtures/po/sample.po'), file)
     const jobs = createJobManager({ dir, onError: (err) => errors.push(err) })
     managers.push(jobs)
-    const { id } = jobs.start('review', [file, '--no-ai', '--locale', 'tr'], 'sample.po')
+    const { id } = jobs.start(kind, [file, ...flags, '--locale=tr'], 'sample.po')
     await until(() => expect(infoOf(jobs, id).endedAt).toBeDefined())
     expect(jobs.events(id).filter((e) => e.event.type === 'error')).toEqual([])
     expect(infoOf(jobs, id)).toMatchObject({ state: 'done', runIds: [expect.any(Number)] })

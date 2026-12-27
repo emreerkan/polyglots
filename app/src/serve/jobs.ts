@@ -55,6 +55,13 @@ export interface JobManager {
    */
   events(id: string, after?: number): JobEvent[]
   subscribe(listener: (id: string, e: JobEvent) => void): () => void
+  /**
+   * Told of every new state of a job, the end of one that wrote no event
+   * included, but not of the jobs that were there when the manager was made.
+   * When an event makes the change, this comes first and the event reaches
+   * the subscribers after it. For a new job it comes before start returns.
+   */
+  onChange(listener: (info: JobInfo) => void): () => void
   /** Does nothing for a job that has ended or was told to stop. */
   control(id: string, word: 'pause' | 'resume' | 'stop'): void
   /** How many jobs have not ended; a paused one has not. */
@@ -129,6 +136,8 @@ interface Job {
   // clock: the time a computer sleeps is no time the run had.
   forceAt?: number
   signalled: boolean
+  // The state the onChange listeners know.
+  told?: JobState
   lastError?: string
 }
 
@@ -142,6 +151,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
 
   const jobs = new Map<string, Job>()
   const listeners = new Set<(id: string, e: JobEvent) => void>()
+  const changeListeners = new Set<(info: JobInfo) => void>()
   let startsJobs = true
   let closed = false
   let timer: NodeJS.Timeout | undefined
@@ -201,11 +211,33 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     return { id, kind, title, state: stateOf(job), startedAt, ...(endedAt === undefined ? {} : { endedAt }), pid, runIds: [...runIds] }
   }
 
-  function finish(job: Job, ended: EndState, at: number): void {
+  function tellChange(job: Job): void {
+    const state = stateOf(job)
+    if (job.told === state) return
+    job.told = state
+    // Built for each: a listener can change the job again, and the ones after
+    // it must not hear the older state last.
+    tell(changeListeners, (listener) => listener(infoOf(job)))
+  }
+
+  // One listener's fault is not the others', nor the job's.
+  function tell<T>(all: Set<T>, call: (listener: T) => void): void {
+    for (const listener of all) {
+      try {
+        call(listener)
+      } catch (err) {
+        onError(asError(err))
+      }
+    }
+  }
+
+  // forGood: whether the next server may take it as settled.
+  function finish(job: Job, ended: EndState, at: number, forGood = true): void {
     job.saved.ended = ended
     job.saved.endedAt = at
-    trySave(job)
+    if (forGood) trySave(job)
     job.log.release()
+    tellChange(job)
   }
 
   /** What an event says about the job. Everything else in it is for the page. */
@@ -232,8 +264,12 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
         return
       case 'done': {
         // Not the end: a run over several files has one for each.
-        const summary = event.summary as { stopped?: unknown; pending?: unknown } | null | undefined
-        if (summary?.stopped || (typeof summary?.pending === 'number' && summary.pending > 0)) job.gaveUp = true
+        // Told apart by the summary and not by the kind of the job, since a
+        // fetch does either (as in src/commands/fetch-report.ts). `pending` is
+        // what a review left, but all that a translate set out to do.
+        const summary = event.summary as { reviewed?: unknown; stopped?: unknown; pending?: unknown } | null | undefined
+        if (typeof summary !== 'object' || summary === null) return
+        if ('reviewed' in summary ? Number(summary.pending) > 0 : summary.stopped) job.gaveUp = true
         return
       }
       case 'exit':
@@ -243,49 +279,56 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     }
   }
 
-  function read(job: Job): void {
-    job.log.scan((e) => {
-      if (job.saved.ended === undefined) apply(job, e.event)
-      for (const listener of listeners) {
-        try {
-          listener(job.saved.id, e)
-        } catch (err) {
-          onError(asError(err))
-        }
-      }
-    })
+  /** Whether the file could be read. A process is looked after either way. */
+  function read(job: Job): boolean {
+    try {
+      job.log.scan((e) => {
+        if (job.saved.ended === undefined) apply(job, e.event)
+        tellChange(job)
+        tell(listeners, (listener) => listener(job.saved.id, e))
+      })
+      return true
+    } catch (err) {
+      report(job, err)
+      return false
+    }
   }
 
   // goneAt: when the process ended, for one that nobody saw end.
   function look(job: Job, isThere: (job: Job) => boolean, goneAt: () => number): void {
-    try {
-      read(job)
-      if (job.saved.ended !== undefined) return
-      const { pid } = job.saved
-      if (isThere(job)) {
-        if (job.forceAt !== undefined && performance.now() >= job.forceAt) force(job)
-        return
-      }
-      // Once more: it can have written its last lines after the first look.
-      read(job)
-      // Or its first, which name another process. That one is asked next time.
-      if (job.saved.ended !== undefined || job.saved.pid !== pid) return
-      finish(job, job.saved.forced ? 'stopped' : job.hasBegun ? 'lost' : 'failed', goneAt())
-    } catch (err) {
-      report(job, err)
-    }
+    read(job)
+    if (job.saved.ended !== undefined) return
+    const { pid } = job.saved
+    if (!isThere(job)) gone(job, pid, goneAt)
+    else if (job.forceAt !== undefined && performance.now() >= job.forceAt) force(job)
+  }
+
+  /** Ends a job whose process, the one with this number, was not found. */
+  function gone(job: Job, pid: number, goneAt: () => number): void {
+    // Once more: it can have written its last lines after the last look.
+    const readable = read(job)
+    // Or its first, which name another process. That one is asked next time.
+    if (job.saved.ended !== undefined || job.saved.pid !== pid) return
+    if (job.saved.forced) finish(job, 'stopped', goneAt())
+    // Its last words may be in a file that cannot be read just now, so the
+    // next server looks again.
+    else if (!readable) finish(job, 'lost', goneAt(), false)
+    else finish(job, job.hasBegun ? 'lost' : 'failed', goneAt())
   }
 
   /** Ends the process of a run that did not obey a stop. */
   function force(job: Job): void {
+    // It can have obeyed since the last look.
+    read(job)
+    if (job.saved.ended !== undefined) return
+    const { pid } = job.saved
     // The number is about to get a signal, so who has it is asked once more.
-    if (!isOurs(job)) return finish(job, job.saved.forced ? 'stopped' : 'lost', Date.now())
+    if (!isOurs(job)) return gone(job, pid, Date.now)
     if (!job.saved.forced) {
       job.saved.forced = true
       trySave(job)
     }
     job.forceAt = performance.now() + killAfterMs
-    const { pid } = job.saved
     if (process.platform === 'win32') return killTree(pid)
     if (!job.signalled) {
       // The command line answers this one by recording the stop and ending
@@ -340,6 +383,8 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     // process is seen four times a second, and a number is not given again
     // in that time.
     look(job, isOurs, () => job.log.modifiedAt() ?? saved.startedAt)
+    // What the page asks for first, so a later change is one from here.
+    job.told = stateOf(job)
   }
 
   /** Takes up what is in the folder, and removes what ended long ago. */
@@ -414,6 +459,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
       trySave(job)
       jobs.set(id, job)
       follow()
+      tellChange(job)
       return infoOf(job)
     },
 
@@ -435,6 +481,11 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
       return () => void listeners.delete(listener)
     },
 
+    onChange(listener) {
+      changeListeners.add(listener)
+      return () => void changeListeners.delete(listener)
+    },
+
     control(id, word) {
       const job = jobOf(id)
       // The run looks at the file once a second and sees only the last word,
@@ -442,6 +493,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
       if (job.saved.ended !== undefined || job.forceAt !== undefined) return
       writeFileSync(join(folderOf(id), CONTROL_FILE), word, { mode: 0o600 })
       if (word === 'stop') job.forceAt = performance.now() + stopGraceMs
+      tellChange(job)
     },
 
     running: () => going().length,
@@ -456,6 +508,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
       clearInterval(timer)
       timer = undefined
       listeners.clear()
+      changeListeners.clear()
     },
   }
 }
@@ -500,24 +553,30 @@ function isAlive(pid: number): boolean {
 
 /**
  * Whether the process with the job's number is the job, and not a later one
- * that was given the same number. Nothing from before the computer started
- * is. Otherwise its command line tells, which names the job's own folder;
- * that is surer than a start time, which is a clock's and can be corrected.
- * Where the command line cannot be read, a live process is taken for the job.
+ * that was given the same number. Its command line tells, which names the
+ * job's own folder. Only where that cannot be read does the clock have a say:
+ * nothing from before the computer started is the job. The clock and the time
+ * since the start drift apart, so it must never overrule a command line, or a
+ * paid run would go on with nobody able to stop it.
  */
 function isOurs(job: Job): boolean {
-  if (!isAlive(job.saved.pid)) return false
-  if (job.saved.startedAt < Date.now() - uptime() * 1000 - BOOT_SLACK_MS) return false
-  return commandLineOf(job.saved.pid)?.includes(job.saved.id) ?? true
+  const { pid, id, startedAt } = job.saved
+  if (!isAlive(pid)) return false
+  return namesJob(pid, id) ?? startedAt >= Date.now() - uptime() * 1000 - BOOT_SLACK_MS
 }
 
-function commandLineOf(pid: number): string | undefined {
-  const [command, args] =
-    process.platform === 'win32'
-      ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`]]
-      : ['ps', ['-ww', '-o', 'args=', '-p', String(pid)]]
-  const { status, stdout } = spawnSync(command as string, args as string[], { encoding: 'utf8', timeout: 10_000, windowsHide: true })
-  return status === 0 && stdout.trim() !== '' ? stdout : undefined
+/** Whether the command line of the process holds the job's id, or undefined when it cannot be read. */
+function namesJob(pid: number, id: string): boolean | undefined {
+  const ask = (command: string, args: string[]): string | undefined => {
+    const { status, stdout } = spawnSync(command, args, { encoding: 'utf8', timeout: 10_000, windowsHide: true })
+    return status === 0 && stdout.trim() !== '' ? stdout.trim() : undefined
+  }
+  if (process.platform !== 'win32') return ask('ps', ['-ww', '-o', 'args=', '-p', String(pid)])?.includes(id)
+  // Compared in there and answered in a word: PowerShell breaks a long line
+  // at the width of a console, and the break can fall inside the id.
+  const line = `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`
+  const answer = ask('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$line = ${line}; if ($line) { if ($line -like '*${id}*') { 'yes' } else { 'no' } }`])
+  return answer === 'yes' ? true : answer === 'no' ? false : undefined
 }
 
 // --- The events file ---------------------------------------------------
