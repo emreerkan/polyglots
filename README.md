@@ -41,7 +41,7 @@ yourself.
 
 ## Requirements
 
-- Node.js 24 or newer.
+- Node.js 24 or newer. The installer brings its own.
 - For AI review, one of these. The setup wizard can install and connect the
   first three:
   - [Claude Code](https://claude.com/claude-code), signed in;
@@ -59,6 +59,23 @@ sending a prompt. `polyglots models` lists local model servers and the models
 they hold.
 
 ## Install
+
+On macOS and Linux:
+
+```
+curl -fsSL https://ada.tools/polyglots/install.sh | sh
+```
+
+On Windows, in PowerShell or Command Prompt:
+
+```
+powershell -ExecutionPolicy ByPass -c "irm https://ada.tools/polyglots/install.ps1 | iex"
+```
+
+Either brings the Node.js that polyglots runs on, and opens the app when it is
+done. The same line updates it.
+[Install](https://ada.tools/polyglots/docs/install/) has the steps, and how to
+remove it. With Node.js 24 or newer, npm works too:
 
 ```
 npm install -g polyglots

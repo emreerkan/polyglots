@@ -72,13 +72,41 @@ export function isNewer(latest: string, current: string): boolean {
 // The package root, the directory holding package.json, from src and dist alike.
 const PACKAGE_ROOT = dirname(createRequire(import.meta.url).resolve('../../package.json'))
 
+// The one line of the install page, which installs and updates alike.
+const INSTALLERS = {
+  sh: 'curl -fsSL https://ada.tools/polyglots/install.sh | sh',
+  ps1: 'powershell -ExecutionPolicy ByPass -c "irm https://ada.tools/polyglots/install.ps1 | iex"',
+} as const
+
+/**
+ * The website's installer that made this install, and the folder it made.
+ *
+ * It leaves an install.json at the top of that folder. npm keeps a global
+ * package under lib/node_modules, and under node_modules alone on Windows, so
+ * the file is four folders up, or three.
+ */
+export function installedBy(packageRoot: string = PACKAGE_ROOT): { installer: keyof typeof INSTALLERS; root: string } | undefined {
+  for (const up of [4, 3]) {
+    const root = join(packageRoot, ...Array<string>(up).fill('..'))
+    try {
+      const { installer } = JSON.parse(readFileSync(join(root, 'install.json'), 'utf8')) as { installer?: unknown }
+      if (installer === 'sh' || installer === 'ps1') return { installer, root }
+    } catch {
+      // Not there, or not ours to read: another kind of install.
+    }
+  }
+  return undefined
+}
+
 /**
  * How to update this install. A checkout linked with npm link sits one level
  * below the repository root; telling it to npm install -g would leave a second
  * copy beside the link rather than updating the one that runs.
  */
 export function updateCommand(packageRoot: string = PACKAGE_ROOT): string {
-  return existsSync(join(packageRoot, '..', '.git')) ? 'git pull && npm ci && npm run build' : 'npm install -g polyglots'
+  if (existsSync(join(packageRoot, '..', '.git'))) return 'git pull && npm ci && npm run build'
+  const by = installedBy(packageRoot)
+  return by ? INSTALLERS[by.installer] : 'npm install -g polyglots'
 }
 
 /** The line said once a newer version is known. */

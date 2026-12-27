@@ -1,8 +1,9 @@
 ---
 import CopyButton from './CopyButton.astro';
 
-// Two ways in, as tabs. Radios rather than a script, so the tabs work before
-// any JavaScript and the keyboard moves between them natively.
+// One line per system, and npm for whoever has Node.js, as tabs. Radios rather
+// than a script, so the tabs work before any JavaScript and the keyboard moves
+// between them natively. The script below only picks the visitor's own first.
 interface Props {
   /** Distinguishes the radio group when the page has more than one. */
   id: string;
@@ -10,14 +11,15 @@ interface Props {
 const { id } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const options = [
-  { id: 'npm', label: 'npm', command: 'npm install -g polyglots' },
-  { id: 'npx', label: 'npx', command: 'npx polyglots' },
+  { id: 'unix', label: 'macOS, Linux', prompt: '$', command: 'curl -fsSL https://ada.tools/polyglots/install.sh | sh' },
+  { id: 'windows', label: 'Windows', prompt: '>', command: 'powershell -ExecutionPolicy ByPass -c "irm https://ada.tools/polyglots/install.ps1 | iex"' },
+  { id: 'npm', label: 'npm', prompt: '$', command: 'npm install -g polyglots' },
 ];
 const name = `install-${id}`;
 ---
-<div class="install">
+<div class="install" data-install-tabs>
   <fieldset class="tabs">
-    <legend class="sr-only">Install with</legend>
+    <legend class="sr-only">Install on</legend>
     {options.map((o, i) => (
       <label>
         <input type="radio" name={name} value={o.id} checked={i === 0} />
@@ -27,16 +29,28 @@ const name = `install-${id}`;
   </fieldset>
   {options.map((o) => (
     <div class="cmd" data-for={o.id}>
-      <code><span class="prompt" aria-hidden="true">$ </span>{o.command}</code>
+      <code tabindex="0"><span class="prompt" aria-hidden="true">{o.prompt} </span>{o.command}</code>
       <CopyButton text={o.command} label={`Copy: ${o.command}`} />
     </div>
   ))}
-  <p class="note muted">Needs Node.js 24 or later: <a href={`${base}docs/getting-started/#install-nodejs`}>how to install Node.js</a>. npx runs it without installing. Reviews also need an AI agent’s command-line tool, installed and signed in: Claude Code, the Antigravity CLI or Codex. The desktop apps do not include it. The app’s setup wizard, or <code>polyglots setup</code>, shows what is missing.</p>
+  <p class="note muted" data-for="unix">Paste it into Terminal. It installs polyglots for you alone, asks for no password, and opens the app. <a href={`${base}docs/install/`}>Step by step</a></p>
+  <p class="note muted" data-for="windows">Paste it into PowerShell or Command Prompt. It installs polyglots for you alone, asks for no password, and opens the app. <a href={`${base}docs/install/#windows`}>Step by step</a></p>
+  <p class="note muted" data-for="npm">Needs Node.js 24 or later. Then run <code>polyglots</code>. <a href={`${base}docs/install/#with-npm`}>How to install Node.js</a></p>
+  <p class="note muted">Reviews also need an AI agent’s command-line tool. The app’s setup wizard installs it and opens the sign-in for you: Claude Code, the Antigravity CLI or Codex. The desktop apps do not include it. On the command line, <code>polyglots setup</code> shows what is missing.</p>
 </div>
 
+<script>
+  // Left on the first tab for a phone, which can run none of them.
+  if (/Windows/.test(navigator.userAgent)) {
+    for (const input of document.querySelectorAll<HTMLInputElement>('[data-install-tabs] input[value="windows"]')) input.checked = true;
+  }
+</script>
+
 <style>
-  .install { max-width: 34rem; }
-  .tabs { display: flex; gap: 0.25rem; margin: 0 0 0.5rem; padding: 0; border: 0; }
+  /* A percentage, since the longest line would otherwise set the width: a grid
+     item is never made narrower than its content, even content that scrolls. */
+  .install { width: 100%; max-width: min(34rem, 100%); min-width: 0; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0 0 0.5rem; padding: 0; border: 0; }
   label { position: relative; }
   input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
   label span {
@@ -50,11 +64,15 @@ const name = `install-${id}`;
     background: var(--term-bg); color: var(--term-fg);
     border-radius: var(--radius); padding: 0.4rem 0.4rem 0.4rem 1rem;
   }
-  .cmd code { font-family: var(--font-mono); font-size: 0.95rem; white-space: nowrap; overflow-x: auto; background: none; border: 0; padding: 0; color: inherit; }
+  .cmd code { font-family: var(--font-mono); font-size: 0.95rem; white-space: nowrap; overflow-x: auto; min-width: 0; background: none; border: 0; padding: 0; color: inherit; }
   .prompt { color: var(--term-dim); }
-  /* npm shows by default, so a browser without :has() still gets a command. */
-  .cmd[data-for='npx'],
-  .install:has(input[value='npx']:checked) .cmd[data-for='npm'] { display: none; }
-  .install:has(input[value='npx']:checked) .cmd[data-for='npx'] { display: flex; }
+  /* The first shows by default, so a browser without :has() still gets a command. */
+  [data-for='windows'], [data-for='npm'],
+  .install:has(input[value='windows']:checked) [data-for='unix'],
+  .install:has(input[value='npm']:checked) [data-for='unix'] { display: none; }
+  .install:has(input[value='windows']:checked) .cmd[data-for='windows'],
+  .install:has(input[value='npm']:checked) .cmd[data-for='npm'] { display: flex; }
+  .install:has(input[value='windows']:checked) .note[data-for='windows'],
+  .install:has(input[value='npm']:checked) .note[data-for='npm'] { display: block; }
   .note { font-size: 0.875rem; margin: 0.6rem 0 0; }
 </style>

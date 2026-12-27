@@ -98,7 +98,7 @@ npm run build
 
 # The pages agents and the app itself link to. A build that lost one of them
 # must not replace a site that has it.
-for f in index.html ai/index.html ai.txt llms.txt docs/antigravity/index.html docs/local-models/index.html; do
+for f in index.html ai/index.html ai.txt llms.txt docs/antigravity/index.html docs/local-models/index.html docs/install/index.html install.sh install.ps1; do
   [ -f "dist/$f" ] || { echo "dist/$f missing, aborting."; exit 1; }
 done
 # Every root-relative URL must carry the /polyglots base. One that does not
@@ -128,6 +128,20 @@ if [ -n "$DRY" ]; then
 else
   echo "==> Setting owner to $OWNER"
   ssh "$HOST" "chown -R $OWNER '$REMOTE_PATH' && chmod -R u=rwX,go=rX '$REMOTE_PATH'"
+fi
+
+if [ -z "$DRY" ]; then
+  # People pipe these into a shell, so what the server hands out is compared
+  # with what was built: an error page or an old copy in a cache is not it.
+  echo "==> Checking the installers"
+  for f in install.sh install.ps1; do
+    if curl -fsSL "https://ada.tools/polyglots/$f" | cmp -s - "dist/$f"; then
+      echo "    ok    $f"
+    else
+      echo "    FAIL  https://ada.tools/polyglots/$f is not the file that was built."
+      exit 1
+    fi
+  done
 fi
 
 echo "==> Done: https://ada.tools/polyglots/ ($COMMIT)"

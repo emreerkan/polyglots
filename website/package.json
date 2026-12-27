@@ -16,6 +16,7 @@
     "check": "astro check",
     "test": "../app/node_modules/.bin/tsx --test scripts/*.test.ts",
     "images": "node scripts/images.mjs",
+    "update-node-pin": "node scripts/update-node-pin.mjs",
     "font": "sh scripts/subset-font.sh"
   },
   "dependencies": {

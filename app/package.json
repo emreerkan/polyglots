@@ -29,6 +29,7 @@
     "polyglots": "dist/bin.js"
   },
   "files": [
+    "assets/",
     "dist/",
     "i18n/",
     "CHANGELOG.md"

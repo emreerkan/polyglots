@@ -28,8 +28,8 @@ describe('package.json', () => {
 
   // Without it npm pack shipped src/, test/ and scripts/. README, LICENSE and
   // package.json itself are always included by npm and need no entry.
-  it('publishes only the built code, the stats translations and the changelog', () => {
-    expect(pkg.files).toEqual(['dist/', 'i18n/', 'CHANGELOG.md'])
+  it('publishes only the built code, the shortcut icons, the stats translations and the changelog', () => {
+    expect(pkg.files).toEqual(['assets/', 'dist/', 'i18n/', 'CHANGELOG.md'])
   })
 
   // prepare runs on every install from git and before every pack and publish.

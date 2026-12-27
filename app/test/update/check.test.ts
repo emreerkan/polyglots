@@ -9,6 +9,7 @@ import {
   checkForUpdate,
   isNewer,
   updateCheckEnabled,
+  installedBy,
   updateCommand,
   updateStateFile,
 } from '../../src/update/index.js'
@@ -64,6 +65,29 @@ describe('updateCommand', () => {
   it('names npm for an installed package', () => {
     const root = mkdtempSync(join(tmpdir(), 'polyglots-pkg-'))
     expect(updateCommand(join(root, 'node_modules', 'polyglots'))).toBe('npm install -g polyglots')
+  })
+
+  // npm install -g would put a second copy beside the installer's, with the
+  // Node.js that npm comes from, which this person may not even have.
+  it.each([
+    ['sh', ['app', 'lib', 'node_modules', 'polyglots'], 'curl -fsSL https://ada.tools/polyglots/install.sh | sh'],
+    ['ps1', ['app', 'node_modules', 'polyglots'], 'powershell -ExecutionPolicy ByPass -c "irm https://ada.tools/polyglots/install.ps1 | iex"'],
+  ])('names the installer for a copy it installed: %s', (installer, path, command) => {
+    const root = mkdtempSync(join(tmpdir(), 'polyglots-installed-'))
+    const packageRoot = join(root, ...path)
+    mkdirSync(packageRoot, { recursive: true })
+    expect(updateCommand(packageRoot)).toBe('npm install -g polyglots')
+    writeFileSync(join(root, 'install.json'), JSON.stringify({ installer, node: '24.24.0' }))
+    expect(updateCommand(packageRoot)).toBe(command)
+    expect(installedBy(packageRoot)).toEqual({ installer, root })
+  })
+
+  it('takes a file of that name from something else for nothing', () => {
+    const root = mkdtempSync(join(tmpdir(), 'polyglots-installed-'))
+    for (const text of ['{', '[]', '{"installer":"msi"}']) {
+      writeFileSync(join(root, 'install.json'), text)
+      expect(installedBy(join(root, 'app', 'node_modules', 'polyglots'))).toBeUndefined()
+    }
   })
 
   // npm install -g would put a second copy beside the linked checkout.

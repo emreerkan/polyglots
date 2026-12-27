@@ -79,6 +79,14 @@ release, checks the phar against the `.sha512` published beside it, and
 rewrites the pin. Run it on purpose and commit the diff, like
 `update-locales`; never edit the pin by hand.
 
+**The installers carry a Node.js pin.** `website/public/install.sh` and
+`install.ps1` download the Node.js version and SHA-256 written in them. In
+`website/`, `npm run update-node-pin` moves both; never edit them by hand. A
+plain `npm test` does not run the installers: `.github/installer-check.sh
+<tarball>` does, in a home folder of its own, and CI runs it and its Windows
+half on every push. Both scripts are live as soon as the website is deployed,
+and they install whatever version npm has.
+
 ## Language and style
 
 TypeScript ESM with `module: NodeNext`, so relative imports carry a `.js`

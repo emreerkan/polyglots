@@ -8,81 +8,22 @@ editor you use for them (Poedit, Lokalize, Virtaal, a text editor) before
 anything goes back to GlotPress. polyglots never uploads anything
 to translate.wordpress.org; see [what leaves your machine](#what-leaves-your-machine).
 
-## Install Node.js
-
-polyglots runs on Node.js 24 or later. Node.js includes `npm`, the command
-that installs polyglots. To see whether you have it, run `node --version` in
-a terminal. If it prints v24 or higher, go to [Install](#install).
-
-**Windows.** Open the Start menu, type PowerShell and open it. Then run:
-
-```
-winget install OpenJS.NodeJS.LTS
-```
-
-If `winget` is not found, download the Windows Installer (`.msi`) of the LTS
-version from [nodejs.org](https://nodejs.org/en/download) and run it.
-
-**macOS.** If you use [Homebrew](https://brew.sh), run:
-
-```
-brew install node
-```
-
-Otherwise download the macOS installer (`.pkg`) of the LTS version from
-[nodejs.org](https://nodejs.org/en/download) and run it.
-
-**Linux.** Follow [nodejs.org](https://nodejs.org/en/download). Your
-distribution's own package may be older than version 24.
-
-Then open a new terminal window, because the old one does not know the new
-commands, and check both:
-
-```
-node --version
-npm --version
-```
-
-### If Windows says "running scripts is disabled on this system"
-
-Windows PowerShell blocks scripts by default, and `npm` and `polyglots` are
-started by small scripts. Allow them for your Windows user:
-
-```
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-```
-
-Scripts on your computer can then run; scripts downloaded from the internet
-still need a trusted signature. If you do not want to change this, use
-Command Prompt instead of PowerShell: it does not have this limit.
-
-### If `npm install -g` fails with `EACCES`
-
-On macOS and Linux, npm may try to install into a system folder you cannot
-write to. Do not use `sudo`. Give npm a folder of your own, then open a new
-terminal window and install again. On macOS:
-
-```
-npm config set prefix ~/.local
-echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zprofile
-```
-
-On Linux, use `~/.profile` instead of `~/.zprofile`, and sign out and in
-again.
-
 ## Install
 
-With [Node.js](#install-nodejs) in place:
+Paste one line into a terminal. On macOS and Linux:
 
 ```
-npm install -g polyglots
+curl -fsSL https://ada.tools/polyglots/install.sh | sh
 ```
 
-Or run it without installing:
+On Windows, in PowerShell or Command Prompt:
 
 ```
-npx polyglots
+powershell -ExecutionPolicy ByPass -c "irm https://ada.tools/polyglots/install.ps1 | iex"
 ```
+
+polyglots opens when it is done. [Install](install.md) goes step by step from
+opening a terminal, and has updates, removal, and the way with npm.
 
 That installs polyglots, and for a review it is half the job. A review is
 judged by an AI agent's command-line tool, which you install and sign in to
@@ -95,14 +36,14 @@ include it, so having the app is not enough. Antigravity also needs its own
 
 You do not need to do these steps yourself. The app's setup wizard lists
 the AIs by account; choose yours, and it installs the agent after asking,
-opens the sign-in in your browser and connects it. On the command line, `polyglots setup` says what is missing and `polyglots doctor`
-prints the commands for your reviewer. An agent's command
-works only in a terminal window opened after its install, so open a new one to
-sign in.
+opens the sign-in in your browser and connects it. On the command line,
+`polyglots setup` says what is missing and `polyglots doctor` prints the
+commands for your reviewer. An agent's command works only in a terminal window
+opened after its install, so open a new one to sign in.
 
-Then run `polyglots` with nothing after it. That opens the interactive app,
-which walks you through the setup below in a wizard and does everything else
-with the arrow keys and enter: see [The interactive app](interactive.md).
+Run `polyglots` with nothing after it, or open its shortcut, for the
+interactive app. It walks you through the setup below in a wizard and does
+everything else with the arrow keys and enter: see [The interactive app](interactive.md).
 
 From the command line, one command does the wizard's work:
 

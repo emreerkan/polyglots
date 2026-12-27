@@ -90,18 +90,25 @@ test('the agent runbook acts on fixSteps even when setup says ready', () => {
 })
 
 // Someone with no development experience stops at "npm is not recognized",
-// and then at PowerShell refusing npm's own script. Both were met on the
-// first Windows machine this was tried on, or expected there.
-test('getting started and the agent runbook give the commands that install Node.js', () => {
-  const node = section(read('docs/getting-started.md'), 'Install Node.js')
-  const agents = section(read('docs/agents.md'), 'Start here')
-  for (const [name, text] of [['getting started', node], ['the runbook', agents]] as const) {
-    for (const part of ['winget install OpenJS.NodeJS.LTS', 'brew install node', 'new terminal', 'running scripts is disabled', 'Set-ExecutionPolicy -Scope CurrentUser RemoteSigned']) {
-      assert.ok(text.replace(/\s+/g, ' ').includes(part), `${name} does not mention ${part}`)
-    }
+// and then at PowerShell refusing npm's own script. The installers have
+// neither, so they come first; whoever takes npm still needs the way past both.
+test('the install page puts npm last, with the commands that install Node.js', () => {
+  const page = read('docs/install.md')
+  assert.ok(page.indexOf('install.sh') < page.indexOf('\n## With npm\n'), 'npm comes before the installer')
+  const npm = section(page, 'With npm').replace(/\s+/g, ' ')
+  for (const part of ['winget install OpenJS.NodeJS.LTS', 'brew install node', 'new terminal', 'running scripts is disabled', 'Set-ExecutionPolicy -Scope CurrentUser RemoteSigned', 'EACCES']) {
+    assert.ok(npm.includes(part), `the npm section does not mention ${part}`)
   }
-  assert.ok(node.includes('EACCES'), 'getting started does not cover the EACCES error')
-  assert.ok(read('website/src/components/Install.astro').includes('getting-started/#install-nodejs'), 'the install box does not link to the Node.js steps')
+  assert.ok(read('website/src/components/Install.astro').includes('docs/install/'), 'the install box does not link to the install page')
+})
+
+// An agent runs the line for the person: an app that takes over its terminal
+// would leave it waiting for keys nobody presses.
+test('the agent runbook installs without opening the app', () => {
+  const agents = section(read('docs/agents.md'), 'Start here').replace(/\s+/g, ' ')
+  assert.ok(agents.includes('install.sh | sh -s -- --no-open'))
+  assert.ok(agents.includes('install.ps1))) -NoOpen'))
+  assert.ok(agents.includes('npm install -g polyglots'))
 })
 
 test('every agent the wizard links to has a page', () => {

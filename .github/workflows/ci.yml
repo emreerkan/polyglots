@@ -119,6 +119,55 @@ jobs:
       - name: Install globally with no compiler
         run: docker run --rm -v "$RUNNER_TEMP/pkg:/pkg:ro" -v "$PWD/.github/install-check.sh:/check.sh:ro" '${{ matrix.image }}' sh /check.sh
 
+  installer:
+    # The website's one-line installers, run for real with the package of this
+    # commit: a Node.js of their own, the command, the shortcut, an update, a
+    # failed update and the removal. Nothing else covers them: they are not in
+    # the package, and a mistake in one is met by the person least able to work
+    # around it.
+    name: installer (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025, windows-11-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Shell scripts are clean
+        if: matrix.runner == 'ubuntu-26.04'
+        run: shellcheck website/public/install.sh .github/installer-check.sh
+      # Write-Host is how a script run with iex talks to a person, and nobody
+      # passes -WhatIf to its inner functions.
+      - name: The PowerShell script is clean
+        if: matrix.runner == 'windows-2025'
+        shell: pwsh
+        run: |
+          $found = Invoke-ScriptAnalyzer website/public/install.ps1 -Severity Error, Warning -ExcludeRule PSAvoidUsingWriteHost, PSUseShouldProcessForStateChangingFunctions
+          $found | Format-Table -AutoSize -Wrap | Out-String -Width 200
+          if ($found) { exit 1 }
+      # Only what is packed is needed, so better-sqlite3 is not compiled.
+      - run: npm ci --ignore-scripts
+        working-directory: app
+      - run: npm run build
+        working-directory: app
+      - run: npm pack --pack-destination "${{ runner.temp }}"
+        working-directory: app
+      - name: Install, update and remove
+        if: runner.os != 'Windows'
+        run: .github/installer-check.sh "$RUNNER_TEMP"/polyglots-*.tgz
+      - name: Install, update and remove
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .github/installer-check.ps1 (Get-ChildItem $env:RUNNER_TEMP -Filter polyglots-*.tgz).FullName
+
   website:
     # npm run release runs the demo snapshot, and deploy.sh runs the full site
     # build. Both import app/src directly, so a change to the CLI's output or

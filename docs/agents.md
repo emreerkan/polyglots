@@ -26,22 +26,20 @@ lookups query translate.wordpress.org.
 
 Work in this order.
 
-1. **Check the install.** Reviews need four things, in this order. Check
+1. **Check the install.** Reviews need three things, in this order. Check
    each one before the next, and stop at the first that is missing: tell the
    person what to do, and wait.
-   - **Node.js 24 or later.** `node --version`. If it is missing or older,
-     give the person the command for their system: on Windows, in
-     PowerShell, `winget install OpenJS.NodeJS.LTS`; on macOS with Homebrew,
-     `brew install node`; otherwise the LTS installer from
-     https://nodejs.org/en/download. Then they open a new terminal. If
-     PowerShell answers `npm` or `polyglots` with "running scripts is
-     disabled on this system", they can run
-     `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, which lets their
-     own Windows user run local scripts, or use Command Prompt instead. Say
-     what it changes and let them run it. More, with the `EACCES` error:
-     https://ada.tools/polyglots/docs/getting-started/#install-nodejs
-   - **polyglots.** `polyglots --version`. If it is missing,
-     `npm install -g polyglots`.
+   - **polyglots.** `polyglots --version`. If it is missing, give the person
+     the line for their system. It asks for no password, and brings the Node.js
+     that polyglots runs on. On macOS and Linux:
+     `curl -fsSL https://ada.tools/polyglots/install.sh | sh -s -- --no-open`.
+     On Windows, in PowerShell or Command Prompt:
+     `powershell -ExecutionPolicy ByPass -c "& ([scriptblock]::Create((irm https://ada.tools/polyglots/install.ps1))) -NoOpen"`.
+     The command then works by name in a new terminal; until then it is
+     `~/.local/bin/polyglots`, or `%LOCALAPPDATA%\Programs\polyglots\polyglots.cmd`
+     on Windows. Someone who has Node.js 24 or later can use
+     `npm install -g polyglots` instead. More, with the errors npm can give:
+     https://ada.tools/polyglots/docs/install/
    - **An agent CLI**: `claude` (Claude Code), `agy` (the Antigravity CLI) or
      `codex` (the Codex CLI), on the `PATH`. Ask the person which account
      they have: Claude, Google or ChatGPT. The desktop apps (Claude,

@@ -108,7 +108,7 @@ import type { RunTuiOptions } from './tui/index.js'
 import type { DraftEngineChoice, Locale, PolyglotsConfig } from './types.js'
 import { VERSION } from './version.js'
 import { previewUsagePayload, resetUsageState, sendUsageInBackground, usageStatus, usageStateFile } from './usage/index.js'
-import { checkForUpdate, updateCheckEnabled, updateNotice } from './update/index.js'
+import { checkForUpdate, installedBy, updateCheckEnabled, updateCommand, updateNotice } from './update/index.js'
 import { debugEnabled } from './logs/debug.js'
 import { checkGlossaries, glossaryNotice, stillStale, type StaleGlossary } from './glossary/freshness.js'
 import { offerProblemReport, type ReportContext, type SendResult } from './cli/problem-report.js'
@@ -1966,6 +1966,10 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
     .addHelpText('after', '\nExits 1 when the configured review provider cannot be used (or, with --live, fails its prompt).')
     .action(async (flags: { json?: boolean; live?: boolean }) => {
       setExitCode(await runDoctor(cli, flags))
+      // Only for a copy the website's installer made. Whoever used npm or git
+      // knows how; this person pasted a line, perhaps months ago.
+      const by = flags.json ? undefined : installedBy()
+      if (by) cli.out(hintLine(cli.ui.out, `Installed in ${by.root}. To update, close polyglots and run: ${updateCommand()}`))
     })
 
   program
