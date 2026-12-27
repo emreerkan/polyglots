@@ -2457,9 +2457,9 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<number> 
   // Out here, past every way a command ends and all it says on the way out,
   // the --send-report line included, so that nothing can follow it. `done`
   // cannot mark the end of a job: a failed run has none, several files have
-  // one each, and a command can still fail after it. A batch's files end with
-  // an `end` too; those have an item, and only this one has an exitCode.
-  cli.events?.write({ type: 'end', exitCode })
+  // one each, and a command can still fail after it. Not named `end`, which is
+  // what the batch layer calls the end of one file.
+  cli.events?.write({ type: 'exit', code: exitCode })
   return exitCode
 }
 
