@@ -1,0 +1,83 @@
+import Menu from 'lucide-react/icons/menu'
+import X from 'lucide-react/icons/x'
+import { useId, useState, type ReactNode, type Ref } from 'react'
+import { Button as AriaButton } from 'react-aria-components/Button'
+import { Icon, type IconType } from './Icon.js'
+import { KeyHint } from './KeyHint.js'
+import { strings } from './strings.js'
+import './AppShell.css'
+import './Button.css'
+
+export interface AppShellProps {
+  /** The NavItems. */
+  nav: ReactNode
+  /** At the end of the sidebar. */
+  footer?: ReactNode
+  /** The screen. What it gives stands one below the other, with a gap between. */
+  children: ReactNode
+  /** Under the screen: the keys worth knowing. */
+  foot?: ReactNode
+  mainRef?: Ref<HTMLElement>
+}
+
+/**
+ * The frame of the application: the sidebar and the page beside it. On a
+ * narrow window the sidebar is a bar with a button that opens it. The app has
+ * it once; a screen never uses it.
+ */
+export function AppShell({ nav, footer, children, foot, mainRef }: AppShellProps) {
+  const [isOpen, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <div className="ui-shell">
+      <a className="ui-skip" href={`#${id}-main`}>{strings.skip}</a>
+      <aside className={`ui-side${isOpen ? ' ui-side-open' : ''}`}>
+        <div className="ui-brand">
+          <a className="ui-brand-name" href="/">
+            <span className="ui-brand-mark" aria-hidden="true">pg</span>
+            polyglots
+          </a>
+          <div className="ui-shell-menu">
+            <AriaButton className="ui-button ui-button-quiet ui-button-icon" aria-label={strings.sections} aria-expanded={isOpen} aria-controls={`${id}-side`} onPress={() => setOpen(!isOpen)}>
+              <Icon of={isOpen ? X : Menu} />
+            </AriaButton>
+          </div>
+        </div>
+        <div
+          className="ui-side-body"
+          id={`${id}-side`}
+          onClick={(event) => {
+            if ((event.target as Element).closest('a')) setOpen(false)
+          }}
+        >
+          <nav className="ui-side-nav" aria-label={strings.sections}>{nav}</nav>
+          <div className="ui-side-foot">{footer}</div>
+        </div>
+      </aside>
+      <main className="ui-main" id={`${id}-main`} tabIndex={-1} ref={mainRef}>
+        <div className="ui-page">{children}</div>
+        {foot !== undefined && <div className="ui-main-foot">{foot}</div>}
+      </main>
+    </div>
+  )
+}
+
+export interface NavItemProps {
+  href: string
+  icon: IconType
+  children: string
+  /** The letter that goes there. It is only shown: the app registers it. */
+  shortcut?: string
+  isCurrent?: boolean
+}
+
+/** One section in the sidebar. A way to another screen from inside a page is a Button with `href`. */
+export function NavItem({ href, icon, children, shortcut, isCurrent = false }: NavItemProps) {
+  return (
+    <a className="ui-nav" href={href} {...(isCurrent ? { 'aria-current': 'page' as const } : {})}>
+      <Icon of={icon} />
+      {children}
+      {shortcut !== undefined && <KeyHint k={shortcut} />}
+    </a>
+  )
+}

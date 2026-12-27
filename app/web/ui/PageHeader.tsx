@@ -1,0 +1,27 @@
+import type { ReactNode } from 'react'
+import './PageHeader.css'
+
+export interface PageHeaderProps {
+  /** What the page is about: a file, a project, a task. */
+  title: string
+  /** The section it belongs to, when the title does not say it. */
+  section?: string
+  /** One line of facts, with a file name in `<code>`. */
+  children?: ReactNode
+  /** What can be done with all of it: an Actions. */
+  actions?: ReactNode
+}
+
+/** The first thing on every screen, once. It has the page's one main heading. */
+export function PageHeader({ title, section, children, actions }: PageHeaderProps) {
+  return (
+    <header className="ui-page-header">
+      <div>
+        {section !== undefined && <p className="ui-page-section">{section}</p>}
+        <h1>{title}</h1>
+        {children !== undefined && <p className="ui-page-detail">{children}</p>}
+      </div>
+      {actions}
+    </header>
+  )
+}

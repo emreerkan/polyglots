@@ -1,0 +1,13 @@
+.ui-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--gap-sm) var(--gap-md);
+  padding: 0.8rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--tone) 8%, var(--panel));
+}
+.ui-callout > .ui-icon { margin-block-start: 0.15rem; color: var(--tone); }
+.ui-callout-text { flex: 1 1 16rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.ui-callout-text strong { display: block; }

@@ -1,0 +1,8 @@
+.ui-veil { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: var(--gap-lg); background: var(--veil); }
+.ui-veil[data-entering] { animation: ui-appear 160ms ease-out; }
+.ui-dialog-box { inline-size: min(32rem, 100%); max-block-size: 100%; overflow: auto; border: 1px solid var(--rule); border-radius: var(--radius-panel); background: var(--panel); box-shadow: var(--shadow); }
+.ui-dialog { display: grid; gap: var(--gap-lg); grid-template-columns: minmax(0, 1fr); padding: 1.1rem 1.2rem; outline: none; }
+.ui-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-lg); }
+.ui-dialog-head h2 { font-size: 1.15rem; }
+.ui-dialog > .ui-actions { justify-content: flex-end; }
+@keyframes ui-appear { from { opacity: 0; } }

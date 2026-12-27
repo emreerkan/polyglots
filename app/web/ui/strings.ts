@@ -1,0 +1,21 @@
+// The words the components bring themselves. Everything else is a prop.
+export const strings = {
+  close: 'Close',
+  copied: 'Copied',
+  copyFailed: 'The browser could not copy it',
+  skip: 'Skip to the page',
+  sections: 'Sections',
+  notices: 'Notices',
+  wrongKind: (accept: string) => `This is not a file of the right kind. Choose one that ends in ${accept}.`,
+  tooLarge: (limit: string) => `The file is larger than ${limit}.`,
+  oneFile: 'Choose one file at a time.',
+  notAFile: 'Drop a file here, not a folder or a text.',
+  stepDone: 'done',
+}
+
+/** 52428800 as "50 MB". */
+export function sizeText(bytes: number): string {
+  if (bytes < 1024) return `${bytes} bytes`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${Math.round(bytes / 1024 / 1024)} MB`
+}

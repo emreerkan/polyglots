@@ -1,0 +1,5 @@
+.ui-page-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--gap-md) var(--gap-lg); }
+.ui-page-header > div:first-child { min-inline-size: 0; }
+.ui-page-section { color: var(--muted); font-size: var(--text-sm); }
+.ui-page-header h1 { font-size: var(--text-xl); overflow-wrap: anywhere; }
+.ui-page-detail { margin-block-start: 0.15rem; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }

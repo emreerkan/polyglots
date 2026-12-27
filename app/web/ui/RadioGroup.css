@@ -1,0 +1,4 @@
+.ui-radio-group { gap: 0.6rem; }
+.ui-radio { --choice-indent: 1.8rem; }
+.ui-radio .ui-mark { inline-size: 1.2rem; block-size: 1.2rem; margin-block-start: 0.1rem; border-radius: 50%; }
+.ui-radio [data-selected] .ui-mark { background: var(--panel); border-width: 0.38rem; }

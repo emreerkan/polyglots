@@ -1,0 +1,5 @@
+.ui-empty { display: grid; justify-items: center; gap: var(--gap-sm); padding-block: 3.5rem; padding-inline: var(--gap-lg); text-align: center; }
+.ui-empty > .ui-icon { inline-size: 2rem; block-size: 2rem; color: var(--accent); stroke-width: 1.5; }
+.ui-empty h1, .ui-empty h2 { font-size: 1.15rem; }
+.ui-empty p { max-inline-size: 32rem; color: var(--muted); }
+.ui-empty > .ui-button { margin-block-start: var(--gap-sm); }

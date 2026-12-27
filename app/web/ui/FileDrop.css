@@ -1,0 +1,7 @@
+.ui-drop { display: grid; justify-items: center; gap: var(--gap-sm); padding: 2rem 1.2rem; border: 1.5px dashed var(--field-rule); border-radius: var(--radius-panel); background: var(--bg); text-align: center; transition: background-color var(--ease), border-color var(--ease); }
+.ui-drop[data-drop-target] { border-color: var(--accent); background: var(--accent-soft); }
+.ui-drop[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ui-drop[data-disabled] { opacity: 0.55; }
+.ui-drop > .ui-icon { inline-size: 1.8rem; block-size: 1.8rem; color: var(--accent); stroke-width: 1.5; }
+.ui-drop-label { font-weight: 600; }
+.ui-drop-note { color: var(--muted); font-size: var(--text-sm); }

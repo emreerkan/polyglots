@@ -1,0 +1,10 @@
+.ui-tag {
+  flex: none;
+  padding: 0.15rem 0.6rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--tone) var(--tint), transparent);
+  color: color-mix(in srgb, var(--tone) var(--tone-in-words), var(--fg));
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}

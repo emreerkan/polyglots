@@ -1,0 +1,33 @@
+.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-block-size: 2.35rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: 600 0.9rem/1.2 var(--font-sans);
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color var(--ease), filter var(--ease);
+}
+.ui-button:focus-visible { border-radius: var(--radius); }
+.ui-button:hover { border-color: var(--field-rule); }
+.ui-button[data-pressed], .ui-button:active { filter: brightness(0.96); }
+
+.ui-button-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.ui-button-danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+.ui-button-primary:hover, .ui-button-danger:hover { border-color: transparent; filter: brightness(1.08); }
+.ui-button-quiet { background: transparent; border-color: transparent; }
+.ui-button-quiet:hover { background: var(--ground); border-color: transparent; }
+
+.ui-button-icon { padding: 0.5rem; min-inline-size: 2.35rem; }
+.ui-button[data-disabled] { opacity: 0.5; cursor: default; }
+.ui-button[data-pending] { cursor: progress; }
+.ui-button[data-pending] .ui-icon { animation: ui-turn 1s linear infinite; }
+@keyframes ui-turn { to { rotate: 1turn; } }
+
+.ui-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-sm); }

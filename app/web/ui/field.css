@@ -1,0 +1,34 @@
+/* What the fields share: the label, the help under it, the error, the box. */
+
+.ui-field { display: flex; flex-direction: column; gap: 0.35rem; min-inline-size: 0; }
+.ui-label { font-size: 0.9rem; font-weight: 600; }
+.ui-description { color: var(--muted); font-size: var(--text-sm); }
+.ui-error { color: var(--danger); font-size: var(--text-sm); font-weight: 500; }
+
+.ui-box {
+  inline-size: 100%;
+  min-block-size: 2.35rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--field-rule);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--fg);
+  font: var(--text-md) / 1.35 var(--font-sans);
+  text-align: start;
+}
+.ui-box:focus-visible, .ui-box[data-focused] { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); border-radius: var(--radius); }
+.ui-box[data-invalid], [data-invalid] > .ui-box { border-color: var(--danger); }
+.ui-box[data-disabled] { opacity: 0.55; }
+.ui-box::placeholder { color: var(--muted); opacity: 1; }
+.ui-box-mono { font-family: var(--font-mono); font-size: var(--text-sm); }
+textarea.ui-box { resize: vertical; line-height: 1.5; }
+
+/* A box or a circle or a track, and the words beside it. */
+.ui-choice { display: flex; flex-direction: column; gap: 0.15rem; }
+.ui-choice-row { display: inline-flex; align-items: flex-start; gap: 0.6rem; inline-size: fit-content; cursor: pointer; }
+.ui-choice-row[data-disabled] { opacity: 0.55; cursor: default; }
+.ui-choice .ui-description, .ui-choice .ui-error { padding-inline-start: var(--choice-indent); }
+.ui-choice-row[data-focus-visible] .ui-mark { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ui-mark { flex: none; border: 1.5px solid var(--field-rule); background: var(--panel); color: var(--on-accent); transition: background-color var(--ease), border-color var(--ease); }
+.ui-choice-row[data-selected] .ui-mark, .ui-choice-row[data-indeterminate] .ui-mark { background: var(--accent); border-color: var(--accent); }
+.ui-choice-row[data-invalid] .ui-mark { border-color: var(--danger); }

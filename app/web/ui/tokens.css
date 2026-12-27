@@ -1,0 +1,72 @@
+/* The values everything in the page is drawn with. The colours are the
+   website's (website/src/styles/global.css) and the ones its look needed
+   beside them when it became an application.
+
+   Each colour is written once with both its values. The system decides
+   between them, or the word on <html> that web/lib/theme.ts puts there. A
+   colour anywhere else would have one value only and be wrong in one of the
+   themes, so web/ui is the only place with styles and this file the only one
+   with colours; test/scripts/web-source.test.ts checks that, and that each
+   text can be read on each ground. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Grounds: the page, what lies on it, and what is sunk into either. */
+  --bg: light-dark(#fbfaf7, #131416);
+  --panel: light-dark(#ffffff, #1a1c1f);
+  --ground: light-dark(#f3f1ec, #202327);
+  --side: light-dark(#f3f1ec, #17191c);
+
+  /* Text. */
+  --fg: light-dark(#1c1b19, #e9e6e0);
+  --muted: light-dark(#6b675f, #9a968e);
+
+  /* Lines. --field-rule is the edge of what can be filled in, which has to be
+     seen by itself; the other two only divide. */
+  --rule: light-dark(#e2ded5, #2b2e33);
+  --side-rule: light-dark(#dcd7cc, #2b2e33);
+  --field-rule: light-dark(#8a8478, #72767e);
+  --track: light-dark(#e8e4db, #2b2e33);
+
+  --accent: light-dark(#0b6f6a, #5fd0d6);
+  --accent-soft: light-dark(#e3f1ef, #15302f);
+  --on-accent: light-dark(#ffffff, #0c1b1c);
+
+  /* What a thing means, with --accent and --muted: see Tone in tone.ts. */
+  --success: light-dark(#2f7d4a, #7fd28e);
+  --warn: light-dark(#8a5a00, #e8c15a);
+  --danger: light-dark(#b3261e, #f2857a);
+  --on-danger: light-dark(#ffffff, #2a0f0c);
+  /* A tag has its tone behind its words too, thinned to --tint, which takes
+     from their contrast. So the words are the tone with a part of --fg. */
+  --tint: 16%;
+  --tone-in-words: 82%;
+
+  --veil: light-dark(#1c1b1966, #000000a6);
+  --shadow: 0 1px 2px light-dark(#1c1b190f, #0000004d), 0 12px 32px -12px light-dark(#1c1b192e, #00000099);
+
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.85rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.05rem;
+  --text-xl: 1.35rem;
+
+  --radius: 12px;
+  --radius-panel: 16px;
+  --radius-small: 6px;
+  --radius-pill: 999px;
+
+  --gap-xs: 0.25rem;
+  --gap-sm: 0.5rem;
+  --gap-md: 0.75rem;
+  --gap-lg: 1rem;
+  --gap-xl: 1.75rem;
+
+  --ease: 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }

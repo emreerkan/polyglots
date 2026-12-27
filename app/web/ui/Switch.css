@@ -1,0 +1,4 @@
+.ui-switch { --choice-indent: 3.1rem; }
+.ui-switch .ui-mark { inline-size: 2.5rem; block-size: 1.4rem; padding: 2px; border-radius: var(--radius-pill); background: var(--track); }
+.ui-switch .ui-mark::before { content: ''; display: block; block-size: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--field-rule); transition: margin var(--ease); }
+.ui-switch [data-selected] .ui-mark::before { margin-inline-start: 1.1rem; background: var(--on-accent); }

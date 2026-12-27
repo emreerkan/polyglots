@@ -1,0 +1,3 @@
+.ui-checkbox { --choice-indent: 1.8rem; }
+.ui-checkbox .ui-mark { display: grid; place-items: center; inline-size: 1.2rem; block-size: 1.2rem; margin-block-start: 0.1rem; border-radius: var(--radius-small); }
+.ui-checkbox .ui-icon { inline-size: 0.95rem; block-size: 0.95rem; stroke-width: 3; }

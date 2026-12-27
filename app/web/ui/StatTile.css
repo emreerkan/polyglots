@@ -1,0 +1,4 @@
+.ui-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: var(--gap-md); }
+.ui-stat { padding: 0.6rem 0.75rem; border-radius: var(--radius); background: var(--ground); }
+.ui-stat b { display: block; font-size: var(--text-xl); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.ui-stat small { color: var(--muted); font-size: 0.78rem; }

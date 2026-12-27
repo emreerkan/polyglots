@@ -1,0 +1,10 @@
+.ui-key {
+  flex: none;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid var(--side-rule);
+  border-radius: var(--radius-small);
+  background: var(--bg);
+  color: var(--muted);
+  font: 500 0.72rem/1 var(--font-mono);
+}
+.ui-key-with-text { display: inline-flex; align-items: center; gap: var(--gap-sm); color: var(--muted); font-size: var(--text-sm); }

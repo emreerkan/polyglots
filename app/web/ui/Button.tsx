@@ -1,0 +1,72 @@
+import LoaderCircle from 'lucide-react/icons/loader-circle'
+import type { ReactNode } from 'react'
+import { Button as AriaButton } from 'react-aria-components/Button'
+import { useKey } from '../lib/keys.js'
+import { Icon, type IconType } from './Icon.js'
+import { KeyHint } from './KeyHint.js'
+import './Button.css'
+
+interface CommonProps {
+  /** What it does, a verb first. Text only, because it is also the button's name in the list of keys. */
+  children: string
+  /**
+   * primary: the one thing this screen is for, once in a screen at most.
+   * danger: something is lost by it; belongs into a Dialog that asks first.
+   * quiet: beside others that matter more, and for icons.
+   */
+  variant?: 'primary' | 'secondary' | 'quiet' | 'danger'
+  icon?: IconType
+  /** Shows the icon alone. The words stay for a screen reader. */
+  isIconOnly?: boolean
+}
+
+export type ButtonProps = CommonProps &
+  (
+    | {
+        onPress: () => void
+        /** A letter that does the same. It is shown on the button, works, and is in the list behind `?`. Not inside a Dialog, where no letter works. */
+        shortcut?: string
+        isDisabled?: boolean
+        /** It was pressed and is not done: it keeps its place and the focus, and does nothing. */
+        isPending?: boolean
+        href?: never
+      }
+    | {
+        /** Where it leads. It is a link then, which can be opened in another tab. */
+        href: string
+        onPress?: never
+        shortcut?: never
+        isDisabled?: never
+        isPending?: never
+      }
+  )
+
+/**
+ * Does something when it is pressed, or leads to another screen with `href`.
+ * Inside a sentence use a plain `<a href>`, which is styled and routed as it is.
+ */
+export function Button({ children, variant = 'secondary', icon, isIconOnly = false, href, onPress, shortcut, isDisabled = false, isPending = false }: ButtonProps) {
+  useKey(shortcut ?? '', () => onPress?.(), { label: children, isDisabled: shortcut === undefined || isDisabled || isPending })
+  const className = `ui-button ui-button-${variant}${isIconOnly ? ' ui-button-icon' : ''}`
+  const label = isIconOnly ? { 'aria-label': children, title: children } : {}
+  const inside = (
+    <>
+      {isPending ? <Icon of={LoaderCircle} /> : icon && <Icon of={icon} />}
+      {!isIconOnly && children}
+      {!isIconOnly && shortcut !== undefined && <KeyHint k={shortcut} />}
+    </>
+  )
+  // A plain link: the browser does everything a link can do, and the router
+  // listens for it.
+  if (href !== undefined) return <a className={className} href={href} {...label}>{inside}</a>
+  return (
+    <AriaButton className={className} onPress={() => onPress?.()} isDisabled={isDisabled} isPending={isPending} {...(isIconOnly ? { 'aria-label': children } : {})}>
+      {inside}
+    </AriaButton>
+  )
+}
+
+/** Buttons side by side, the first the most important. They wrap on a narrow window. */
+export function Actions({ children }: { children: ReactNode }) {
+  return <div className="ui-actions">{children}</div>
+}
