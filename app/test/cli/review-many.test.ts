@@ -111,6 +111,18 @@ describe('review with several files', () => {
     expect(r.stdout).toMatch(/done\s+2/)
   })
 
+  // E-01: the notice named p, which pauses and does not resume.
+  it('names the key that resumes when a batch is paused', async () => {
+    const r = await run(['review', a, b], {
+      reviewFile: async (opts) => {
+        opts.control!.pause()
+        opts.control!.resume()
+        return reviewSummary(opts.file)
+      },
+    })
+    expect(r.stderr).toContain('Pausing every running file after its current batch. Press r to resume.')
+  })
+
   it('passes the review options to every file', async () => {
     const calls: ReviewOptions[] = []
     await run(['review', a, b, '--no-ai', '--fresh', '--batch-size', '40', '--out-dir', '/tmp/out'], {

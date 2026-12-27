@@ -140,7 +140,7 @@ export async function runBatchJobs(
       events.write(controlEvent(state))
       return
     }
-    if (state === 'paused') cli.err(`Pausing every running ${opts.noun} after its current batch. Press p to resume.`)
+    if (state === 'paused') cli.err(`Pausing every running ${opts.noun} after its current batch. Press r to resume.`)
     if (state === 'running') cli.err('Resumed.')
     if (state === 'stopping' && !refusalSaid) cli.err(`Stopping after the current batches. ${capitalise(opts.noun)}s not started yet will not start.`)
   })
