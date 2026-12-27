@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JobEvent, JobInfo } from '../../src/serve/api-types.js'
 import { Router } from '../../web/app/router.js'
 import { session, TOKEN_KEY } from '../../web/lib/session.js'
-import { intentOf, refusalOf, RunControls, RunFiles, RunTag, useStartRun } from '../../web/runs/index.js'
+import { intentOf, refusalOf, RunControls, RunFiles, RunLink, runRow, RunTag, useStartRun } from '../../web/runs/index.js'
 import { ToastProvider } from '../../web/ui/index.js'
 import { fakeRuns, fileInfo, type FakeRuns } from './fake-runs.js'
 
@@ -75,6 +75,15 @@ it('a file is downloaded once, though its folder was asked for meanwhile', async
 it('a run has the word for its state, and one of a terminal says that', () => {
   const { container } = render(<><RunTag run={job({ state: 'lost' })} /><RunTag run={{ elsewhere: true, runId: 1, kind: 'review', title: 'x', startedAt: 1 }} /></>)
   expect([...container.querySelectorAll('.ui-tag')].map((t) => t.textContent)).toEqual(['Broke off', 'In a terminal'])
+})
+
+it('a run is a row of a table, with the way to it, and one of a terminal without one', () => {
+  const rows = [job({ id: 'a b' }), { elsewhere: true as const, runId: 1, kind: 'review', title: 'x.po', startedAt: 1 }].map(runRow)
+  expect(rows.map(({ id, href }) => [id, href])).toEqual([['a b', '/translate/a%20b'], ['elsewhere-1', undefined]])
+  render(<>{rows.map((row) => <RunLink key={row.id} row={row} />)}</>)
+  expect(screen.getByRole('link').textContent).toBe('a.po')
+  // The name is somebody else's text.
+  expect(screen.getByText('x.po').getAttribute('dir')).toBe('auto')
 })
 
 describe('a run that is told something', () => {

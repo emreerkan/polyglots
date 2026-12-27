@@ -4,6 +4,8 @@ import Sun from 'lucide-react/icons/sun'
 import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react'
 import type { SystemInfo } from '../../src/serve/api-types.js'
 import { useKey, useRegisteredKeys } from '../lib/keys.js'
+import { localeName } from '../lib/locale.js'
+import { useSectionTitle } from '../lib/page-title.js'
 import { session } from '../lib/session.js'
 import { setTheme, THEMES, useTheme } from '../lib/theme.js'
 import { useApi } from '../lib/use-api.js'
@@ -15,10 +17,10 @@ import SettingsScreen from '../screens/settings/index.js'
 import SetupScreen from '../screens/setup/index.js'
 import StatsScreen from '../screens/stats/index.js'
 import TranslateScreen from '../screens/translate/index.js'
-import { AppShell, Button, Dialog, EmptyState, KeyList, NavItem, Segments, SideLink, PageLanguage, ToastProvider } from '../ui/index.js'
+import { AppShell, Button, Dialog, EmptyState, KeyList, LiveRegion, NavItem, Segments, SideLink, PageLanguage, ToastProvider } from '../ui/index.js'
 import Gallery from './gallery/index.js'
-import { localeName } from './locale-name.js'
 import { SECTIONS, type Section, type SectionId } from './nav.js'
+import { NoticeBar } from './NoticeBar.js'
 import { Router, useRouter } from './router.js'
 import { ScreenFailure } from './ScreenFailure.js'
 import { SigningIn } from './SigningIn.js'
@@ -64,15 +66,18 @@ function SectionLink({ section, isCurrent }: { section: Section; isCurrent: bool
   return <NavItem href={section.path} icon={section.icon} shortcut={section.key} isCurrent={isCurrent}>{section.label}</NavItem>
 }
 
-function LocaleLink() {
-  const { data } = useApi<SystemInfo>('/api/system/info', { on: ['setup', 'settings'] })
+/** Where the locale is changed: in the settings, or first of all in the setup. */
+const localePath = (info: SystemInfo | undefined): string => (info !== undefined && info.locale === undefined ? '/setup' : '/settings')
+
+function LocaleLink({ info: data }: { info: SystemInfo | undefined }) {
   // Nothing until it is known: "no locale yet" for a moment at each start
   // would alarm the people who have one.
   if (!data) return null
   const { locale } = data
-  if (locale === undefined) return <SideLink href="/setup" title={strings.noLocale} />
+  const href = localePath(data)
+  if (locale === undefined) return <SideLink href={href} title={strings.noLocale} />
   const name = localeName(locale)
-  return name === undefined ? <SideLink href="/settings" title={locale} /> : <SideLink href="/settings" title={name} detail={locale} />
+  return name === undefined ? <SideLink href={href} title={locale} /> : <SideLink href={href} title={name} detail={locale} />
 }
 
 const THEME_ICONS = { light: Sun, dark: Moon, auto: Monitor }
@@ -91,7 +96,7 @@ function ThemeSwitch() {
 function AllKeys() {
   const [isOpen, setOpen] = useState(false)
   const keys = useRegisteredKeys()
-  const isOurs = ({ key }: { key: string }) => key === '?'
+  const isOurs = ({ key }: { key: string }) => key === '?' || key === 'l'
   const groups = [
     { title: strings.keysSections, keys: keys.filter((k) => k.group === strings.keysSections) },
     { title: strings.keysHere, keys: keys.filter((k) => k.group !== strings.keysSections && !isOurs(k)) },
@@ -105,6 +110,11 @@ function AllKeys() {
       </Dialog>
     </>
   )
+}
+
+function ChangeLocale({ info }: { info: SystemInfo | undefined }) {
+  const { navigate } = useRouter()
+  return <Button variant="quiet" shortcut="l" onPress={() => navigate(localePath(info))}>{strings.changeLocale}</Button>
 }
 
 // A file that is dropped beside its target is opened by the browser, in the
@@ -131,11 +141,9 @@ function Shell() {
   const { section, title, Screen } = placeAt(path)
   const main = useRef<HTMLElement>(null)
   const shown = useRef(path)
+  const { data: info } = useApi<SystemInfo>('/api/system/info', { on: ['setup', 'settings'] })
   useNoStrayFiles()
-
-  useEffect(() => {
-    document.title = `${title} · polyglots`
-  }, [title])
+  useSectionTitle(title)
 
   useEffect(() => {
     // Not at the start, where the browser reads the page from its top anyway.
@@ -152,8 +160,9 @@ function Shell() {
       mainRef={main}
       place={path}
       nav={SECTIONS.map((s) => <SectionLink key={s.id} section={s} isCurrent={s === section} />)}
-      footer={<><LocaleLink /><ThemeSwitch /></>}
-      foot={<AllKeys />}
+      footer={<><LocaleLink info={info} /><ThemeSwitch /></>}
+      notice={<NoticeBar />}
+      foot={<><AllKeys /><ChangeLocale info={info} /></>}
     >
       <ScreenFailure place={path}>
         <Screen />
@@ -180,6 +189,7 @@ export function App() {
   return (
     <PageLanguage>
       <Window />
+      <LiveRegion />
     </PageLanguage>
   )
 }

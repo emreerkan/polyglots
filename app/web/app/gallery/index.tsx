@@ -37,10 +37,10 @@ const REVIEWERS = [
 
 const LOCALES = [
   { id: 'ar', label: 'العربية', description: 'Arabic' },
-  { id: 'de_DE', label: 'Deutsch', description: 'German' },
-  { id: 'nl_NL', label: 'Nederlands', description: 'Dutch' },
-  { id: 'pt_BR', label: 'Português do Brasil', description: 'Portuguese (Brazil)' },
-  { id: 'tr_TR', label: 'Türkçe', description: 'Turkish' },
+  { id: 'de', label: 'Deutsch', description: 'German' },
+  { id: 'nl', label: 'Nederlands', description: 'Dutch' },
+  { id: 'pt-br', label: 'Português do Brasil', description: 'Portuguese (Brazil)' },
+  { id: 'tr', label: 'Türkçe', description: 'Turkish' },
 ]
 
 type Reviewer = (typeof REVIEWERS)[number]['id']
@@ -131,7 +131,7 @@ function FieldStatePart() {
       <Panel title="Fields that are off">
         <TextField label="User name" value="your-name" isDisabled />
         <Select label="Reviewer" options={REVIEWERS} value="claude" onChange={nothing} isDisabled />
-        <ComboBox label="Locale" options={LOCALES} value="tr_TR" onChange={nothing} isDisabled />
+        <ComboBox label="Locale" options={LOCALES} value="tr" onChange={nothing} isDisabled />
         <RadioGroup label="Draft engine" options={REVIEWERS} value="claude" onChange={nothing} isDisabled />
         <Switch label="Share usage totals" isSelected onChange={nothing} isDisabled />
         <Checkbox label="Rules only" isSelected onChange={nothing} isDisabled />

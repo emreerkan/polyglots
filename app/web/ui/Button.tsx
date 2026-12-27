@@ -2,8 +2,10 @@ import LoaderCircle from 'lucide-react/icons/loader-circle'
 import type { ComponentProps, ReactNode } from 'react'
 import { Button as AriaButton } from 'react-aria-components/Button'
 import { useKey } from '../lib/keys.js'
+import { leaving, NewTabHint } from './ExternalLink.js'
 import { Icon, type IconType } from './Icon.js'
 import { KeyHint } from './KeyHint.js'
+import { strings } from './strings.js'
 import './Button.css'
 
 interface CommonProps {
@@ -42,7 +44,7 @@ export type ButtonProps = CommonProps &
         href?: never
       }
     | {
-        /** Where it leads. It is a link then, which can be opened in another tab. */
+        /** Where it leads. It is a link then, which can be opened in another tab. An address of another site opens in one by itself, and says so. */
         href: string
         onPress?: never
         isSubmit?: never
@@ -69,7 +71,12 @@ export function Button({ children, variant = 'secondary', icon, isIconOnly = fal
   )
   // A plain link: the browser does everything a link can do, and the router
   // listens for it.
-  if (href !== undefined) return <a className={className} href={href} {...label}>{inside}</a>
+  if (href !== undefined) {
+    const away = leaving(href)
+    if (away.target === undefined) return <a className={className} href={href} {...label}>{inside}</a>
+    const name = `${children} (${strings.newTab})`
+    return <a className={className} href={href} {...away} {...(isIconOnly ? { 'aria-label': name, title: name } : {})}>{inside}{!isIconOnly && <NewTabHint />}</a>
+  }
   return (
     <AriaButton
       className={className}

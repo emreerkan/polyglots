@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
+import { useThingTitle } from '../lib/page-title.js'
 import { Actions } from './Button.js'
 import './PageHeader.css'
 
 export interface PageHeaderProps {
   /** What the page is about: a file, a project, a task. It keeps its own direction, as a name can come from a file. */
   title: string
-  /** The section it belongs to, when the title does not say it. */
+  /** The section it belongs to, when the title does not say it. The title is in the title of the window then, before the section. */
   section?: string
   /** One line of facts, with a file name in `<code>`. */
   children?: ReactNode
@@ -15,6 +16,7 @@ export interface PageHeaderProps {
 
 /** The first thing on every screen, once. It has the page's one main heading. */
 export function PageHeader({ title, section, children, actions }: PageHeaderProps) {
+  useThingTitle(section === undefined ? undefined : title)
   return (
     <header className="ui-page-header">
       <div>

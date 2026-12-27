@@ -14,7 +14,7 @@ it('keeps the mistake of one screen to that screen, and says what it was', () =>
   const page = (path: string, child: React.ReactNode) => <><nav>sections</nav><ScreenFailure place={path}>{child}</ScreenFailure></>
   const { rerender } = render(page('/a', <Broken />))
   expect(screen.getByRole('navigation')).toBeDefined()
-  expect(screen.getByRole('alert').textContent).toContain('cannot read x of undefined')
+  expect(screen.getByText('This page has stopped working').parentElement!.textContent).toContain('cannot read x of undefined')
   // Another screen is another try.
   rerender(page('/b', <p>fine</p>))
   expect(screen.getByText('fine')).toBeDefined()

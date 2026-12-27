@@ -17,6 +17,9 @@ export const strings = {
   theme: 'Theme',
   themes: { light: 'Light', dark: 'Dark', auto: 'Automatic' },
 
+  changeLocale: 'Change locale',
+  closeNotice: 'Close',
+
   allKeys: 'All keys',
   keys: 'Keys',
   keysSections: 'Sections',

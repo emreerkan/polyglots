@@ -40,7 +40,7 @@ function Review({ job, events, onControlled }: { job: JobInfo; events: ReadonlyA
   // reducer without a trace.
   const said = useMemo(() => events.map(({ event }) => event as unknown as ReviewEvent), [events])
   const state = useMemo(() => reduceReviewProgress(said), [said])
-  const { project, reviewer } = said.find((e) => e.type === 'start') ?? {}
+  const { project, reviewer, locale } = said.find((e) => e.type === 'start') ?? {}
   // Counted on from the batches of an earlier review, as the bar is.
   const failures = said.flatMap((e) => (e.type === 'batch-failed' ? [strings.batchFailed(state.skippedBatches + e.index, e.size, e.reason)] : []))
   const isGoing = job.endedAt === undefined
@@ -75,7 +75,7 @@ function Review({ job, events, onControlled }: { job: JobInfo; events: ReadonlyA
         </Callout>
       )}
       {/* The result has the counts and the file with all of them. */}
-      {state.summary === undefined && (isGoing || state.batchesDone > 0) && <LatestStrings state={state} events={events} />}
+      {state.summary === undefined && (isGoing || state.batchesDone > 0) && <LatestStrings state={state} events={events} locale={locale} />}
     </>
   )
 }

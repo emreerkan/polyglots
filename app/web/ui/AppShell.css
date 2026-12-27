@@ -28,6 +28,9 @@
 /* What a screen gives stands one below the other here, so a screen needs no
    element around it. */
 .ui-page { flex: 1; display: grid; align-content: start; gap: var(--gap-lg); grid-template-columns: minmax(0, 1fr); inline-size: 100%; max-inline-size: 64rem; }
+.ui-notices { display: grid; gap: var(--gap-sm); grid-template-columns: minmax(0, 1fr); inline-size: 100%; max-inline-size: 64rem; margin-block-end: var(--gap-lg); }
+/* Mostly there is none. */
+.ui-notices:empty { display: none; }
 .ui-main-foot { display: flex; flex-wrap: wrap; gap: var(--gap-lg); margin-block-start: var(--gap-lg); }
 
 .ui-skip { position: absolute; z-index: 10; inset-inline-start: 1rem; inset-block-start: -4rem; padding: 0.5rem 0.9rem; border-radius: var(--radius); background: var(--fg); color: var(--bg); }

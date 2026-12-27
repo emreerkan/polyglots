@@ -5,7 +5,7 @@ import { useState, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registeredKeys } from '../../../web/lib/keys.js'
 import {
-  Actions, AppShell, Button, Callout, Checkbox, ComboBox, CopyButton, Dialog, EmptyState, EntryList, FileDrop, Form, KeyHint, Loaded, NavItem,
+  Actions, AppShell, Button, Callout, Checkbox, ComboBox, CopyButton, Dialog, EmptyState, EntryList, ExternalLink, FileDrop, Form, KeyHint, LiveRegion, Loaded, NavItem,
   PageHeader, Panel, ProgressBar, RadioGroup, Select, StatGrid, StatTile, Steps, Switch, Table, Tag, TextField, timeText, ToastProvider, useToast,
 } from '../../../web/ui/index.js'
 
@@ -64,6 +64,31 @@ describe('Button', () => {
   it('that leads somewhere is a link', () => {
     render(<Button href="/review">Review a file</Button>)
     expect(screen.getByRole('link', { name: 'Review a file' }).getAttribute('href')).toBe('/review')
+  })
+})
+
+// In the window of the installed app there is no way back from another site.
+describe('a link that leaves polyglots', () => {
+  const attributes = (link: HTMLElement) => [link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]
+
+  it('opens in a new tab, and says so', () => {
+    render(<><ExternalLink href="https://wordpress.org/support/">the forum</ExternalLink><Button href="https://translate.wordpress.org/">Open the project</Button></>)
+    const link = screen.getByRole('link', { name: 'the forum (opens in a new tab)' })
+    expect(attributes(link)).toEqual(['https://wordpress.org/support/', '_blank', 'noopener noreferrer'])
+    expect(link.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true')
+    const button = screen.getByRole('link', { name: 'Open the project (opens in a new tab)' })
+    expect(attributes(button)).toEqual(['https://translate.wordpress.org/', '_blank', 'noopener noreferrer'])
+    expect(button.querySelector('svg')).not.toBeNull()
+  })
+
+  it('has the hint in the name of a button that is only an icon', () => {
+    render(<Button href="https://wordpress.org/" icon={House} isIconOnly>WordPress.org</Button>)
+    expect(attributes(screen.getByRole('link', { name: 'WordPress.org (opens in a new tab)' }))[1]).toBe('_blank')
+  })
+
+  it('is none that leads to a place in the page', () => {
+    render(<><Button href="/review">Review a file</Button><Button href={`${location.origin}/stats`}>Statistics</Button></>)
+    for (const name of ['Review a file', 'Statistics']) expect(attributes(screen.getByRole('link', { name })).slice(1)).toEqual([null, null])
   })
 })
 
@@ -241,11 +266,11 @@ describe('Loaded', () => {
 
   it('says what failed, with a way to try again, and keeps what it had', () => {
     const { rerender } = render(show({ error: { message: 'polyglots does not answer.' } }))
-    expect(screen.getByRole('alert').textContent).toContain('polyglots does not answer.')
+    expect(screen.getByText('polyglots does not answer.')).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(reload).toHaveBeenCalledTimes(1)
     rerender(show({ data: ['a.po'], error: { message: 'polyglots does not answer.' } }))
-    expect(screen.getByRole('alert')).toBeDefined()
+    expect(screen.getByText('polyglots does not answer.')).toBeDefined()
     expect(screen.getByText('a.po')).toBeDefined()
   })
 })
@@ -391,13 +416,31 @@ describe('what shows a state', () => {
     expect(screen.getByText('12 min')).toBeDefined()
   })
 
-  it('Callout is announced only when it comes as an answer', () => {
-    const { rerender } = render(<Callout tone="warn" title="No reviewer">Choose one.</Callout>)
+  // An element that comes together with its words is not read out by every
+  // screen reader. One that was there before, and is given words, is.
+  it('Callout is announced only when it comes as an answer, by the region that is always there', () => {
+    vi.useFakeTimers()
+    const page = (callout: ReactElement) => <><LiveRegion />{callout}</>
+    const { rerender } = render(page(<Callout tone="warn" title="No reviewer">Choose one.</Callout>))
+    const region = document.querySelector('.ui-hidden[data-live-announcer]')!
+    expect(region.getAttribute('aria-live')).toBe('polite')
+    // Those of the tests before this one are not gone yet.
+    const old = region.children.length
+    const news = () => [...region.children].slice(old).map((one) => one.textContent)
+    expect(news()).toEqual([])
+    rerender(page(<Callout tone="danger" title="It failed" isAnnounced><p>Not signed in.</p><p>Run <code>claude</code>.</p></Callout>))
+    expect(document.querySelector('.ui-hidden[data-live-announcer]')).toBe(region)
+    expect(news()).toEqual(['It failed Not signed in. Run claude.'])
+    // Drawn again it says nothing new.
+    rerender(page(<Callout tone="danger" title="It failed" isAnnounced><p>Not signed in.</p><p>Run <code>claude</code>.</p></Callout>))
+    expect(news()).toHaveLength(1)
+    rerender(page(<Callout tone="success" isAnnounced>Done.</Callout>))
+    expect(news().at(-1)).toBe('Done.')
+    // Nobody finds old news when they read through the page.
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(news()).toEqual([])
+    expect(region.children).toHaveLength(old)
     expect(screen.queryByRole('alert')).toBeNull()
-    rerender(<Callout tone="danger" isAnnounced>It failed.</Callout>)
-    expect(screen.getByRole('alert').textContent).toBe('It failed.')
-    rerender(<Callout tone="success" isAnnounced>Done.</Callout>)
-    expect(screen.getByRole('status').textContent).toBe('Done.')
   })
 
   it('Steps says which one is current, and goes only where it may', () => {

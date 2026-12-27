@@ -11,6 +11,7 @@ export const strings = {
   oneFile: 'Choose one file at a time.',
   notAFile: 'Drop a file here, not a folder or a text.',
   stepDone: 'done',
+  newTab: 'opens in a new tab',
   tryAgain: 'Try again',
   nothingFits: 'Nothing fits.',
   was: 'was',

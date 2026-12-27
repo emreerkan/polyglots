@@ -13,6 +13,8 @@ export interface AppShellProps {
   nav: ReactNode
   /** At the end of the sidebar. */
   footer?: ReactNode
+  /** What the whole page has to say: above the screen, whichever it is. */
+  notice?: ReactNode
   /** The screen. What it gives stands one below the other, with a gap between. */
   children: ReactNode
   /** Under the screen: the keys worth knowing. */
@@ -27,7 +29,7 @@ export interface AppShellProps {
  * narrow window the sidebar is a bar with a button that opens it. The app has
  * it once; a screen never uses it.
  */
-export function AppShell({ nav, footer, children, foot, place, mainRef }: AppShellProps) {
+export function AppShell({ nav, footer, notice, children, foot, place, mainRef }: AppShellProps) {
   // The place it was opened at, so that it is closed at any other.
   const [openAt, setOpenAt] = useState<string>()
   const isOpen = openAt === place
@@ -81,6 +83,7 @@ export function AppShell({ nav, footer, children, foot, place, mainRef }: AppShe
         </div>
       </aside>
       <main className="ui-main" id={`${id}-main`} tabIndex={-1} ref={mainRef}>
+        <div className="ui-notices">{notice}</div>
         <div className="ui-page">{children}</div>
         {foot !== undefined && <div className="ui-main-foot">{foot}</div>}
       </main>

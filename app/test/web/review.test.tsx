@@ -365,6 +365,30 @@ describe('a review that goes on', () => {
     expect(text()).toContain('woo-tr.po · 1,359 strings · claude:sonnet')
   })
 
+  // Two windows with a run each are told apart by it.
+  it('has its project, or its file, in the title of the window until it is left', async () => {
+    server.put({ id: 'a' }, START)
+    server.put({ id: 'b', title: 'other.po' }, [{ type: 'start', file: '/f/other.po', total: 1, reviewable: 1 }])
+    await open('/review/a')
+    await waitFor(() => expect(document.title).toBe('Plugins - WooCommerce · Review · polyglots'))
+    act(() => {
+      history.pushState(null, '', '/review/b')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await waitFor(() => expect(document.title).toBe('other.po · Review · polyglots'))
+    press('h')
+    expect(document.title).toBe('Home · polyglots')
+  })
+
+  // A screen reader would read Turkish as if it were English.
+  it('gives the strings the language of the file', async () => {
+    const start = { ...START[2], locale: 'pt-br' }
+    server.put({ id: 'a' }, [start, entries(1, 'repaired')])
+    await open('/review/a')
+    await says('Metin 1-0')
+    expect(['String 1-0', 'Metin 1-0', 'Eski'].map((words) => screen.getByText(words).getAttribute('lang'))).toEqual(['en', 'pt-BR', 'pt-BR'])
+  })
+
   it('has the file as its title when that names no project', async () => {
     server.put({ id: 'a' }, [{ type: 'start', file: '/f/woo-tr.po', total: 1, reviewable: 1 }])
     await open('/review/a')

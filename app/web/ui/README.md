@@ -91,8 +91,10 @@ starts a run once, however often it is pressed, and opens it at
 server's refusal, for a `Callout`.
 
 ```tsx
-<RunControls job={job} events={events} stopTitle="Stop this review?" onControlled={run.reload}>
-  What is reviewed is kept.</RunControls>
+const review = useJob(id)
+<Loaded from={review} label="Loading the review">
+  {({ job, events }) => <RunControls job={job} events={events} stopTitle="Stop this review?" onControlled={review.reload}>
+    What is reviewed is kept.</RunControls>}</Loaded>
 ```
 
 has Pause or Resume, and Stop with its question. `intentOf(job, events)` says
@@ -129,7 +131,10 @@ it loads; inside `Loaded` there always is.
 ```tsx
 const runs = useApi<RunInfo[]>('/api/runs', { on: ['jobs'] })
 <Loaded from={runs} label="Loading your runs">
-  {(rows) => <Table label="Runs" columns={columns} rows={rows} empty="No run yet." />}</Loaded>
+  {(all) => <Table label="Runs" rows={all.map(runRow)} empty="No run yet." columns={[
+    { id: 'file', label: 'File', render: (row) => <RunLink row={row} /> },
+    { id: 'state', label: 'State', render: ({ run }) => <RunTag run={run} /> },
+  ]} />}</Loaded>
 ```
 
 **Panel**, **Stack**: a sheet for what belongs together; a gap without the sheet.
@@ -142,7 +147,7 @@ const runs = useApi<RunInfo[]>('/api/runs', { on: ['jobs'] })
 **Button**, **Actions**: does something, or leads somewhere with `href`.
 
 ```tsx
-<Actions><Button variant="primary" isPending={isStarting} onPress={start}>Start the review</Button>
+<Actions><Button variant="primary" isPending={isStarting} onPress={startReview}>Start the review</Button>
   <Button icon={RotateCcw} isIconOnly onPress={reload}>Load again</Button></Actions>
 ```
 
@@ -173,7 +178,7 @@ or the id.
 
 ```tsx
 <ComboBox label="Locale" value={locale} onChange={setLocale} error={problem}
-  options={[{ id: 'tr_TR', label: 'Türkçe', description: 'Turkish' }]} />
+  options={[{ id: 'tr', label: 'Türkçe', description: 'Turkish' }]} />
 ```
 
 **Select**: one of many, up to about fifteen. **RadioGroup**: one of a few, all to be seen.
@@ -267,8 +272,8 @@ ones by itself, with a button for the rest.
 **Table**: things with several values each. A cell can hold a `Tag` or a link.
 
 ```tsx
-<Table label="Runs" rows={runs} empty="No run yet."
-  columns={[{ id: 'file', label: 'File', render: (run) => run.title }]} />
+<Table label="Terms" rows={[{ id: '1', term: 'cart', translation: 'sepet' }]} empty="No term yet."
+  columns={[{ id: 'term', label: 'Term', render: (row) => row.term }, { id: 'translation', label: 'Translation', render: (row) => <bdi dir="auto">{row.translation}</bdi> }]} />
 ```
 
 **Steps**: where a person is in something that has an order.

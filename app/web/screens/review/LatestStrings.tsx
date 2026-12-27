@@ -1,6 +1,7 @@
 import type { JobEvent } from '../../../src/serve/api-types.js'
 import type { ReviewEntry, ReviewEntryOutcome } from '../../../src/progress/events.js'
 import type { ReviewProgressState } from '../../../src/progress/review.js'
+import { languageTagOf } from '../../lib/locale.js'
 import { EntryList, Panel, type Entry, type Tone } from '../../ui/index.js'
 import { strings } from './strings.js'
 
@@ -31,13 +32,21 @@ function latest(events: ReadonlyArray<JobEvent>): Entry[] {
   return found
 }
 
-export function LatestStrings({ state, events }: { state: ReviewProgressState; events: ReadonlyArray<JobEvent> }) {
+interface LatestStringsProps {
+  state: ReviewProgressState
+  events: ReadonlyArray<JobEvent>
+  /** What the review judges against. Unknown before it has started, or in one of an earlier version. */
+  locale: string | undefined
+}
+
+export function LatestStrings({ state, events, locale }: LatestStringsProps) {
+  const lang = locale === undefined ? undefined : languageTagOf(locale)
   const { approved, repaired, flagged, unreviewed } = state.outcomes
   // What the memory and an earlier review settled is decided as well.
   const decided = approved + repaired + flagged + unreviewed + state.memoryApproved + state.memoryRepaired + state.cachedEntries
   return (
     <Panel>
-      <EntryList title={strings.latest} {...(state.started ? { note: strings.decided(decided, state.reviewable) } : {})} entries={latest(events)} empty={strings.noneYet} />
+      <EntryList title={strings.latest} {...(state.started ? { note: strings.decided(decided, state.reviewable) } : {})} entries={latest(events)} empty={strings.noneYet} {...(lang === undefined ? {} : { translationLang: lang })} />
     </Panel>
   )
 }

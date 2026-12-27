@@ -100,7 +100,7 @@ describe('the sections', () => {
 
   it('have the gallery of components at its address, without an entry for it', async () => {
     await open('/_ui')
-    expect(document.title).toBe('Components · polyglots')
+    expect(document.title).toBe('WooCommerce, development · Components · polyglots')
     expect(within(main()).getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(current()).toEqual([])
     expect(within(main()).getAllByRole('button').length).toBeGreaterThan(10)
@@ -149,6 +149,29 @@ describe('the list of keys', () => {
     await open()
     fireEvent.click(screen.getByRole('button', { name: 'All keys' }))
     expect(screen.getByRole('dialog', { name: 'Keys' })).toBeDefined()
+  })
+})
+
+// The mockup has it under the page, beside the list of keys.
+describe('the letter l', () => {
+  it('leads to where the locale is changed, from every page, and stands under each', async () => {
+    await open('/review')
+    await screen.findByRole('link', { name: /Türkçe/ })
+    press('l')
+    expect(location.pathname).toBe('/settings')
+    fireEvent.click(screen.getByRole('button', { name: 'Change locale' }))
+    fireEvent.click(screen.getByRole('button', { name: 'All keys' }))
+    const everywhere = screen.getByRole('heading', { name: 'Everywhere' }).parentElement!
+    expect(everywhere.textContent).toBe('Everywhere?All keyslChange locale')
+  })
+
+  it('leads to the setup while there is none', async () => {
+    const { locale: _, ...without } = INFO
+    info = () => json(without)
+    await open()
+    await screen.findByRole('link', { name: 'No locale yet' })
+    press('l')
+    expect(location.pathname).toBe('/setup')
   })
 })
 
