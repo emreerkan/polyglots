@@ -111,7 +111,7 @@ function FieldPart() {
       <ComboBox label="Locale" options={LOCALES} value={locale} onChange={setLocale} placeholder="Type to search" description="By its name, its English name or its code." />
       <Select label="Reviewer" options={REVIEWERS} value={reviewer} onChange={setReviewer} placeholder="Choose one" description="Who judges the translations." />
       <RadioGroup label="Draft engine" options={REVIEWERS} value={engine} onChange={setEngine} />
-      <NumberField label="Batch size" description="From 1 to 500 strings are sent at once." min={1} max={500} step={10} value={batchSize} onChange={setBatchSize} />
+      <NumberField label="Batch size" description="From 1 to 500 strings are sent at once." min={1} max={500} value={batchSize} onChange={setBatchSize} />
       <CheckboxGroup label="Reviewers to compare" description="Each reviews the whole file." options={REVIEWERS} value={chosen} onChange={setChosen} />
       <Switch label="Share usage totals" description="Counts only, no text and no names." isSelected={isOn} onChange={setOn} />
       <Checkbox label="Rules only" description="No AI is asked." isSelected={isChecked} onChange={setChecked} />

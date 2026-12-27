@@ -13,17 +13,16 @@ export interface NumberFieldProps extends FieldProps {
   /** A smaller number that is typed becomes this one. */
   min?: number
   max?: number
-  /** How far the buttons and the arrow keys go. */
-  step?: number
   isDisabled?: boolean
 }
 
 /**
  * A number that a person sets: the batch size. Not for digits that are a name,
  * an id or a port to copy, which are a TextField, nor for one of a few numbers,
- * which are a Select.
+ * which are a Select. The buttons go by one: React Aria's own step also moves
+ * what is there already, and a setting of 100 would stand here as 101.
  */
-export function NumberField({ label, description, error, value, onChange, min, max, step, isDisabled = false }: NumberFieldProps) {
+export function NumberField({ label, description, error, value, onChange, min, max, isDisabled = false }: NumberFieldProps) {
   return (
     <AriaNumberField
       className="ui-field"
@@ -32,7 +31,6 @@ export function NumberField({ label, description, error, value, onChange, min, m
       onChange={(next) => onChange(Number.isNaN(next) ? null : next)}
       {...(min === undefined ? {} : { minValue: min })}
       {...(max === undefined ? {} : { maxValue: max })}
-      {...(step === undefined ? {} : { step })}
       isInvalid={error !== undefined}
       isDisabled={isDisabled}
     >
