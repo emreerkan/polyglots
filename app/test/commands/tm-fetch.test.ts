@@ -176,6 +176,22 @@ describe('tm fetch', () => {
     expect(await leftovers().catch(() => [])).toEqual([])
   })
 
+  // The web interface's server does its other work in that time.
+  it('waits for a listener that answers with a promise before the next chunk', async () => {
+    await publish()
+    let answered = 0
+    const seen: number[] = []
+    await runTmFetch(await planTmFetch('tr', dataClient, db), dataClient, {
+      db,
+      onProgress: async (e) => {
+        await new Promise((resolve) => setImmediate(resolve))
+        answered += 1
+        if (e.phase === 'importing') seen.push(e.done)
+      },
+    })
+    expect([answered, seen]).toEqual([2, [1002]])
+  })
+
   it('says how many strings the memory already holds', async () => {
     await publish()
     upsertTm(db, [{ source: 'Save', target: 'Kaydet', locale: 'tr' }])

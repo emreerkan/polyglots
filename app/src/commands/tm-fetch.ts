@@ -106,11 +106,14 @@ export async function planTmFetch(locale: Locale, client: DataClient, db?: Datab
 export async function runTmFetch(
   plan: TmFetchPlan,
   client: DataClient,
-  opts: { db?: Database.Database; onProgress?: (e: TmFetchProgress) => void } = {},
+  // A listener may give a promise, which is waited for. The import itself never
+  // lets go of the thread, so without that a server could neither send the
+  // progress it is told of nor answer anybody else until the last row is in.
+  opts: { db?: Database.Database; onProgress?: (e: TmFetchProgress) => unknown } = {},
 ): Promise<TmFetchResult> {
   const started = Date.now()
   const { entry, locale } = plan
-  opts.onProgress?.({ phase: 'downloading' })
+  await opts.onProgress?.({ phase: 'downloading' })
   const temp = await client.download(entry.url, { maxBytes: entry.bytes, sha512: entry.sha512, dir: dataDir() })
   let xml: Buffer
   try {
@@ -149,7 +152,7 @@ export async function runTmFetch(
     for (let i = 0; i < rows.length; i += CHUNK) {
       const slice = rows.slice(i, i + CHUNK)
       added += insertTmIfAbsent(db, slice, entry.built, CHUNK).added
-      opts.onProgress?.({ phase: 'importing', done: i + slice.length, total: rows.length })
+      await opts.onProgress?.({ phase: 'importing', done: i + slice.length, total: rows.length })
     }
     return { units: rows.length, added, present: rows.length - added, projects: entry.projects.length, ms: Date.now() - started }
   } finally {
