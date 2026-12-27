@@ -802,6 +802,7 @@ describe('the reply', () => {
     const message = (await screen.findByRole('textbox', { name: 'Message for the requester' })) as HTMLTextAreaElement
     expect(message.value).toBe('I fixed 60 entries, <a href="">here</a>.')
     expect(text()).toContain('No reply template for this locale yet.')
+    expect(within(main()).getByRole('link', { name: 'Make a template' }).getAttribute('href')).toBe('/settings?tab=replies')
     expect(text()).not.toMatch(/terminal app|Configuration/)
     expect(screen.queryByRole('textbox', { name: 'Requester' })).toBeNull()
   })

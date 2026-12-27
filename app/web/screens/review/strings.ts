@@ -132,7 +132,6 @@ export const strings = {
   replyWhat: 'The source of a post for the WordPress.org forum.',
   copyReply: 'Copy the reply',
   copyMessage: 'Copy the message',
-  // For the Settings workstream: when templates can be made in the settings,
-  // say so here and lead there. Until then there is no way in this window.
   noTemplate: 'No reply template for this locale yet.',
+  makeTemplate: 'Make a template',
 }
