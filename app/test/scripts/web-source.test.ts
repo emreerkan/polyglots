@@ -11,11 +11,92 @@ const files = readdirSync(WEB, { recursive: true, encoding: 'utf8' }).map((f) =>
 const read = (file: string) => readFileSync(join(WEB, file), 'utf8')
 const code = files.filter((f) => /(?<!\.d)\.tsx?$/.test(f))
 const styles = files.filter((f) => f.endsWith('.css'))
-// Without its comments, which may name what the rule forbids.
-const css = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, '')
-/** The lines that break a rule, each with its file. */
-const breaking = (list: string[], rule: RegExp, text = read) =>
-  list.flatMap((file) => text(file).split('\n').filter((line) => rule.test(line)).map((line) => `${file}: ${line.trim()}`))
+// Without their comments, which may name what a rule forbids.
+const css = (file: string) => withoutBlocks(read(file))
+function withoutBlocks(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\//g, '')
+}
+/** A line of code has its comment after two slashes, which an address has too. */
+const codeOnly = (text: string) => withoutBlocks(text).replace(/(?<!:)\/\/.*$/gm, '')
+
+const isUi = (file: string) => file.startsWith('ui/')
+
+// Every name that CSS has for a colour, but not the two that are none:
+// transparent and currentColor.
+const COLOUR_NAMES = `aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue
+  chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki
+  darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise
+  darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod
+  gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral
+  lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey
+  lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen
+  mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive
+  olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple
+  rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow
+  springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen`.split(/\s+/)
+const COLOUR = new RegExp(`#[0-9a-f]{3,8}\\b|\\b(rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\\(|(?<![\\w-])(${COLOUR_NAMES.join('|')})(?![\\w-])`, 'i')
+
+// The styles that are written in code: a value that the component is given, for
+// which no class can exist. Nothing else, and a new line here is a decision.
+const STYLES_THAT_ARE_DATA: Record<string, string[]> = {
+  'ui/ProgressBar.tsx': ['style={{ inlineSize: `${percentage}%` }}'],
+}
+
+const matches = (text: string, rule: RegExp) => [...text.matchAll(new RegExp(rule, `${rule.flags.replace('g', '')}g`))].map((m) => m[0].replace(/\s+/g, ' ').trim())
+
+/** What a file of code has that it may not have, by the name of the rule. */
+const CODE_RULES: Record<string, (text: string, file: string) => string[]> = {
+  // Names, translations and replies come from files that other people wrote.
+  'makes no HTML out of text': (text) =>
+    matches(codeOnly(text), /dangerouslySetInnerHTML|\b(inner|outer)HTML\b|insertAdjacentHTML|document\.write|srcdoc|DOMParser|createContextualFragment|\b(set|parse)HTML\w*/i),
+  'takes each icon from a file of its own': (text) => matches(codeOnly(text), /['"]lucide-react(?!\/icons\/[\w-]+['"])[^'"]*['"]/),
+  'takes nothing of the app but the types of the API and the reducers': (text) =>
+    matches(codeOnly(text), /['"](\.\.\/)+src\/(?!serve\/api-types\.js['"]|progress\/)[^'"]*['"]/),
+  'has no emoji, which each system draws in its own way': (text) => matches(text, /\p{Extended_Pictographic}/u),
+  'has its styles in files, which only the components bring': (text, file) =>
+    isUi(file) ? [] : matches(codeOnly(text), /\bclassName\b|\bstyle\s*[=:]|['"][^'"]*\.css['"]|<svg\b|<style\b/),
+  'writes no style in code but for a value that is data': (text, file) => {
+    const allowed = (STYLES_THAT_ARE_DATA[file] ?? []).reduce((rest, one) => rest.replace(one, ''), codeOnly(text))
+    return matches(allowed, /\bstyle\s*[=:].*|\.style\b.*|\bcssText\b/)
+  },
+  'has no colour of its own': (text) => [
+    ...matches(codeOnly(text), /['"`][^'"`\n]*(#[0-9a-f]{3,8}\b|\b(rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\()[^'"`\n]*['"`]/i),
+    // A drawing takes the colour of the words around it.
+    ...matches(codeOnly(text), /\b(fill|stroke|stopColor|floodColor)=(?!["'](none|currentColor)["'])\S+/),
+  ],
+  'leads out of polyglots by ExternalLink': (text, file) => (isUi(file) ? [] : matches(codeOnly(text), /<a\b[^>]*?\bhref=\{?\s*["'`](https?:)?\/\/[^\s>]*/)),
+}
+
+/** Each declaration of a style sheet: "color: red". */
+const declarations = (text: string) =>
+  [...withoutBlocks(text).matchAll(/([\w-]+)\s*:\s*([^;{}]+)(?=[;}])/g)].map(([, name, value]) => ({ name: name!, value: value!.replace(/\s+/g, ' ').trim() }))
+/** How many values stand side by side. What is in brackets is one. */
+const valuesIn = (value: string) => {
+  let flat = value
+  while (/\([^()]*\)/.test(flat)) flat = flat.replace(/\([^()]*\)/g, '_')
+  return flat.split('/')[0]!.trim().split(/\s+/).length
+}
+
+const STYLE_RULES: Record<string, (text: string, file: string) => string[]> = {
+  'has its colours in the tokens only': (text, file) =>
+    file === 'ui/tokens.css' ? [] : declarations(text).filter(({ value }) => COLOUR.test(value.replace(/'[^']*'|"[^"]*"/g, ''))).map(({ name, value }) => `${name}: ${value}`),
+  // So the page can be turned round for a language that is written from the
+  // right, without another look at each rule.
+  'knows no left and no right, and no width and height': (text) =>
+    declarations(text)
+      .filter(
+        ({ name, value }) =>
+          !name.startsWith('--') &&
+          (/(^|-)(left|right|top|bottom|width|height)(-|$)/.test(name.replace(/^border-width$|^outline-width$|^stroke-width$|^line-height$/, '')) ||
+            /(?<![\w-])(left|right)(?![\w-])/.test(value) ||
+            // From the top, clockwise: the second is the right and the fourth the left.
+            (/^(margin|padding|inset|border-(width|style|color|radius)|scroll-(margin|padding))$/.test(name) && valuesIn(value) === 4)),
+      )
+      .map(({ name, value }) => `${name}: ${value}`),
+}
+
+const broken = (rules: Record<string, (text: string, file: string) => string[]>, name: string, list: string[]) =>
+  list.flatMap((file) => rules[name]!(read(file), file).map((found) => `${file}: ${found}`))
 
 it('finds the page', () => {
   expect(code).toContain('main.tsx')
@@ -23,41 +104,87 @@ it('finds the page', () => {
 })
 
 describe('the code of the page', () => {
-  // Names, translations and replies come from files that other people wrote.
-  it('never makes HTML out of text', () => {
-    expect(breaking(code, /dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|document\.write/)).toEqual([])
+  it.each(Object.keys(CODE_RULES))('%s', (name) => {
+    expect(broken(CODE_RULES, name, code)).toEqual([])
+  })
+})
+
+// The rules themselves. A reviewer planted most of these in the page, and the
+// test of that time stayed green.
+describe('the rules for code find', () => {
+  const SCREEN = 'screens/home/index.tsx'
+  const PART = 'ui/Tag.tsx'
+  it.each([
+    [SCREEN, `import '../../ui/tokens.css'`],
+    [SCREEN, `import "../../ui/tokens.css"`],
+    [SCREEN, `<div className="x">`],
+    [SCREEN, `<div style={{ color: 'red' }}>`],
+    [SCREEN, `<div {...{ style: look }}>`],
+    [SCREEN, `<svg viewBox="0 0 1 1">`],
+    [PART, `<div style={{ marginLeft: 4 }}>`],
+    [PART, `<div style={{ color: 'red' }}>`],
+    [PART, `<div style={look}>`],
+    [PART, `<div style={{ inlineSize: \`\${percentage}%\` }}>`],
+    ['ui/ProgressBar.tsx', `<div style={{ inlineSize: '12px' }}>`],
+    [PART, `node.style.width = '4px'`],
+    [PART, `<svg fill="#ff0000">`],
+    [PART, `<path stroke="red" />`],
+    [PART, `const tone = 'rgb(1 2 3)'`],
+    [PART, `import { House } from "lucide-react"`],
+    [SCREEN, `import House from 'lucide-react/dist/house'`],
+    [SCREEN, `import { join } from "../../../src/paths.js"`],
+    [SCREEN, `await import('../../../src/paths.js')`],
+    [SCREEN, `<iframe srcDoc={reply} />`],
+    [SCREEN, `new DOMParser()`],
+    [SCREEN, `node.insertAdjacentHTML('beforeend', text)`],
+    [SCREEN, `node.outerHTML = text`],
+    [SCREEN, `document.write(text)`],
+    [SCREEN, `range.createContextualFragment(text)`],
+    [SCREEN, `node.setHTMLUnsafe(text)`],
+    [SCREEN, `<a href="https://wordpress.org">`],
+    [SCREEN, `<a\n  className={x}\n  href={'https://wordpress.org'}>`],
+    [SCREEN, `<p>${String.fromCodePoint(0x1f600)}</p>`],
+  ])('in %s: %s', (file, line) => {
+    expect(Object.values(CODE_RULES).flatMap((rule) => rule(line, file))).not.toEqual([])
   })
 
-  it('takes each icon from a file of its own', () => {
-    expect(breaking(code, /from 'lucide-react'|from 'lucide-react\/(?!icons\/)/)).toEqual([])
-  })
-
-  it('takes nothing of the app but the types of the API and the reducers', () => {
-    expect(breaking(code, /from '(\.\.\/)+src\/(?!serve\/api-types\.js'|progress\/)/)).toEqual([])
-  })
-
-  it('has no emoji, which each system draws in its own way', () => {
-    expect(breaking(code, /\p{Extended_Pictographic}/u)).toEqual([])
-  })
-
-  it('has its styles in files, which the components bring', () => {
-    expect(breaking(code.filter((f) => !f.startsWith('ui/')), /className|style=|\.css'/)).toEqual([])
+  it.each([
+    ['ui/ProgressBar.tsx', '<div style={{ inlineSize: `${percentage}%` }} />'],
+    [PART, `<path fill="none" stroke="currentColor" />`],
+    [SCREEN, `// "from 'lucide-react'" is what #110 calls a style= of its own`],
+    [SCREEN, `<a href="/settings">`],
+    [SCREEN, `import type { RunInfo } from "../../../src/serve/api-types.js"`],
+    [SCREEN, `import House from "lucide-react/icons/house"`],
+  ])('nothing in %s: %s', (file, line) => {
+    expect(Object.values(CODE_RULES).flatMap((rule) => rule(line, file))).toEqual([])
   })
 })
 
 describe('the styles', () => {
   it('are all in the design system', () => {
-    expect(styles.filter((f) => !f.startsWith('ui/'))).toEqual([])
+    expect(styles.filter((f) => !isUi(f))).toEqual([])
   })
 
-  it('have their colours in the tokens only', () => {
-    expect(breaking(styles.filter((f) => f !== 'ui/tokens.css'), /#[0-9a-f]{3,8}\b|\b(rgb|hsl|oklch)a?\(|:\s*(white|black)\b/i, css)).toEqual([])
+  it.each(Object.keys(STYLE_RULES))('of each file: %s', (name) => {
+    expect(broken(STYLE_RULES, name, styles)).toEqual([])
   })
 
-  // So the page can be turned round for a language that is written from the
-  // right, without another look at each rule.
-  it('know no left and no right, and no width and height', () => {
-    expect(breaking(styles, /(^|[\s;{-])(left|right|top|bottom)\s*:|(margin|padding|border|inset)-(left|right|top|bottom)|text-align:\s*(left|right)|(^|[\s;{]|max-|min-)(width|height)\s*:/, css)).toEqual([])
+  it.each([
+    'color: red', 'background: WHITE', 'border: 1px solid black', 'color: gray', 'color: #fff', 'background: linear-gradient(red, #00f)',
+    'background: linear-gradient(to inline-end, rebeccapurple, var(--bg))', 'color: hwb(1 2% 3%)', 'color: color(display-p3 1 0 0)',
+    'float: left', 'text-align: right', 'margin-left: 1rem', 'left: 0', 'border-top-left-radius: 4px', 'width: 4rem', 'max-height: 4rem',
+    'margin: 0 1rem 0 0', 'padding: 1px 2px 3px calc(1px + 2px)', 'inset: 0 auto auto 0', 'border-radius: 4px 0 0 4px', 'scroll-margin: 0 0 0 1rem',
+  ])('may not have %s', (line) => {
+    // The last one of a rule needs no semicolon.
+    for (const text of [`.x { ${line}; }`, `.x { ${line} }`]) expect(Object.values(STYLE_RULES).flatMap((rule) => rule(text, 'ui/X.css'))).not.toEqual([])
+  })
+
+  it.each([
+    '.ui-red:hover { color: var(--red); }', '.x { border-color: transparent; color: currentColor; }', '.x { margin: 0 1rem; padding: 1px 2px 3px; }',
+    '.x { border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent); }', '@media (max-width: 40rem) { .x { inline-size: 1rem; } }',
+    ".x { font-family: 'Black Red', serif; border-width: 1px; line-height: 1.5; }",
+  ])('may have %s', (text) => {
+    expect(Object.values(STYLE_RULES).flatMap((rule) => rule(text, 'ui/X.css'))).toEqual([])
   })
 
   it('use no token that does not exist', () => {
