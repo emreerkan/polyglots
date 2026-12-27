@@ -4,5 +4,5 @@
 .ui-dialog { display: grid; gap: var(--gap-lg); grid-template-columns: minmax(0, 1fr); padding: 1.1rem 1.2rem; outline: none; }
 .ui-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-lg); }
 .ui-dialog-head h2 { font-size: 1.15rem; }
-.ui-dialog > .ui-actions { justify-content: flex-end; }
+.ui-dialog > .ui-actions, .ui-dialog > form > .ui-actions { justify-content: flex-end; }
 @keyframes ui-appear { from { opacity: 0; } }

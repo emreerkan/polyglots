@@ -1,6 +1,6 @@
 import Menu from 'lucide-react/icons/menu'
 import X from 'lucide-react/icons/x'
-import { useId, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useId, useRef, useState, type ComponentProps, type ReactNode, type Ref } from 'react'
 import { Button as AriaButton } from 'react-aria-components/Button'
 import { Icon, type IconType } from './Icon.js'
 import { KeyHint } from './KeyHint.js'
@@ -31,6 +31,9 @@ export function AppShell({ nav, footer, children, foot, place, mainRef }: AppShe
   // The place it was opened at, so that it is closed at any other.
   const [openAt, setOpenAt] = useState<string>()
   const isOpen = openAt === place
+  // Not only closed there but forgotten, or it would be open again when the
+  // person comes back.
+  if (openAt !== undefined && !isOpen) setOpenAt(undefined)
   const menu = useRef<HTMLButtonElement>(null)
   const id = useId()
   return (
@@ -51,7 +54,16 @@ export function AppShell({ nav, footer, children, foot, place, mainRef }: AppShe
             polyglots
           </a>
           <div className="ui-shell-menu">
-            <AriaButton ref={menu} className="ui-button ui-button-quiet ui-button-icon" aria-label={strings.sections} aria-expanded={isOpen} aria-controls={`${id}-side`} onPress={() => setOpenAt(isOpen ? undefined : place)}>
+            <AriaButton
+              ref={menu}
+              className="ui-button ui-button-quiet ui-button-icon"
+              aria-label={strings.sections}
+              aria-expanded={isOpen}
+              aria-controls={`${id}-side`}
+              onPress={() => setOpenAt(isOpen ? undefined : place)}
+              // As in Button.tsx: React Aria has no prop for a title.
+              render={(props: ComponentProps<'button'>) => <button {...props} title={strings.sections} />}
+            >
               <Icon of={isOpen ? X : Menu} />
             </AriaButton>
           </div>

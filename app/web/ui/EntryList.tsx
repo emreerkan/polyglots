@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Button as AriaButton } from 'react-aria-components/Button'
 import { strings } from './strings.js'
 import { Tag } from './Tag.js'
@@ -43,13 +43,14 @@ function beginning(text: string): string {
 function EntryRow({ entry, translationLang }: { entry: Entry; translationLang: string | undefined }) {
   const { source, translation, note, tone, status } = entry
   const [isWhole, setWhole] = useState(false)
+  const id = useId()
   const isLong = source.length > LONG || (translation?.length ?? 0) > LONG
   const shown = (text: string): string => (isWhole || text.length <= LONG ? text : beginning(text))
   return (
     <li className="ui-entry">
       <span className={`ui-entry-dot ${toneClass(tone)}`} />
       <div className="ui-entry-text">
-        <div dir="auto" lang="en">{shown(source)}</div>
+        <div id={id} dir="auto" lang="en">{shown(source)}</div>
         {(translation !== undefined || note !== undefined) && (
           <div className="ui-entry-translation">
             {translation !== undefined && <bdi dir="auto" {...(translationLang === undefined ? {} : { lang: translationLang })}>{shown(translation)}</bdi>}
@@ -58,7 +59,8 @@ function EntryRow({ entry, translationLang }: { entry: Entry; translationLang: s
           </div>
         )}
         {isLong && (
-          <AriaButton className="ui-entry-more" aria-expanded={isWhole} onPress={() => setWhole(!isWhole)}>
+          // Described, since every such button in the list has the same name.
+          <AriaButton className="ui-entry-more" aria-expanded={isWhole} aria-describedby={id} onPress={() => setWhole(!isWhole)}>
             {isWhole ? strings.showLess : strings.showAll}
           </AriaButton>
         )}

@@ -167,6 +167,13 @@ only a button closes it.
   actions={<Button variant="danger" onPress={stop}>Stop it</Button>}>What is done is kept.</Dialog>
 ```
 
+With fields in it, give it `onSubmit` and no `Form`; Enter in a field works then.
+
+```tsx
+<Dialog title="Add a term" isOpen={isAdding} onClose={close} onSubmit={add}
+  actions={<Button isSubmit variant="primary">Add</Button>}><TextField label="Term" value={term} onChange={setTerm} /></Dialog>
+```
+
 **Callout**: what a person must know to go on. **useToast**: news that may pass.
 
 ```tsx

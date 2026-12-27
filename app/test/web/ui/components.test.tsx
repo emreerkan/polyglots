@@ -268,6 +268,22 @@ describe('Dialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it.each([{}, { isPending: true }])('sends its fields with Enter and with its button, when that is %j', (state) => {
+    const onSubmit = vi.fn()
+    render(
+      <Dialog title="Add a term" isOpen onClose={() => {}} onSubmit={onSubmit} actions={<><Button onPress={() => {}}>Cancel</Button><Button isSubmit {...state}>Add</Button></>}>
+        <TextField label="Term" value="cart" onChange={() => {}} />
+      </Dialog>,
+    )
+    const button = screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement
+    const form = screen.getByRole('textbox').closest('form')!
+    expect(form.contains(button)).toBe(true)
+    fireEvent.click(button)
+    expect(onSubmit).toHaveBeenCalledTimes('isPending' in state ? 0 : 1)
+    fireEvent.submit(form)
+    expect(onSubmit).toHaveBeenCalledTimes('isPending' in state ? 0 : 2)
+  })
+
   function Asking() {
     const [isOpen, setOpen] = useState(false)
     return (
@@ -442,6 +458,8 @@ describe('what shows a catalogue', () => {
     expect(within(short).queryByRole('button')).toBeNull()
     const more = within(long).getByRole('button', { name: 'Show all' })
     expect(more.getAttribute('aria-expanded')).toBe('false')
+    // Every one of them has the same name.
+    expect(document.getElementById(more.getAttribute('aria-describedby')!)!.textContent).toMatch(/^word word/)
     pressOn(more, 'Enter')
     expect(long.textContent).toContain(source)
     expect(within(long).getByRole('button', { name: 'Show less' }).getAttribute('aria-expanded')).toBe('true')
@@ -558,6 +576,16 @@ describe('AppShell', () => {
     expect(within(nav).getByRole('link', { name: 'Review' }).textContent).toBe('Reviewr')
     expect(screen.getByRole('main').textContent).toBe('The page')
     expect(document.querySelector(screen.getByRole('link', { name: 'Skip to the page' }).getAttribute('href')!)).toBe(screen.getByRole('main'))
+  })
+
+  it('stays closed when the person comes back to where they opened it', () => {
+    const { rerender } = render(shell())
+    const menu = screen.getByRole('button', { name: 'Sections' })
+    expect(menu.getAttribute('title')).toBe('Sections')
+    pressOn(menu, 'Enter')
+    rerender(shell('/review'))
+    rerender(shell('/'))
+    expect(menu.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('opens and closes the sections on a narrow window, and closes them when one is chosen', () => {

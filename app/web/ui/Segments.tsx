@@ -1,10 +1,11 @@
+import type { ComponentProps } from 'react'
 import { ToggleButton, ToggleButtonGroup } from 'react-aria-components/ToggleButtonGroup'
 import { Icon, type IconType } from './Icon.js'
 import './Segments.css'
 
 export interface Segment<T extends string> {
   id: T
-  /** For a screen reader: only the icon is seen, so take it for things whose icon everybody knows. */
+  /** For a screen reader, and under the pointer: only the icon is seen, so take it for things whose icon everybody knows. */
   label: string
   icon: IconType
 }
@@ -31,7 +32,14 @@ export function Segments<T extends string>({ label, segments, value, onChange }:
       }}
     >
       {segments.map((segment) => (
-        <ToggleButton key={segment.id} id={segment.id} className="ui-segment" aria-label={segment.label}>
+        <ToggleButton
+          key={segment.id}
+          id={segment.id}
+          className="ui-segment"
+          aria-label={segment.label}
+          // As in Button.tsx: React Aria has no prop for a title.
+          render={(props: ComponentProps<'button'>) => <button {...props} title={segment.label} />}
+        >
           <Icon of={segment.icon} />
         </ToggleButton>
       ))}

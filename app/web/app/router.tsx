@@ -55,9 +55,13 @@ export function Router({ children }: { children: ReactNode }) {
   const navigate = useMemo(() => {
     return (to: string, { replace = false }: NavigateOptions = {}): void => {
       const same = to === location.pathname + location.search + location.hash
+      const before = location.pathname
       history[replace || same ? 'replaceState' : 'pushState'](null, '', to)
       setAt(currentPlace())
-      window.scrollTo(0, 0)
+      // A query is a filter or a tab of the page that is there: what the
+      // person looks at stays under their eyes. The same address once more is
+      // a press on the link of this very page, to go up.
+      if (same || location.pathname !== before) window.scrollTo(0, 0)
     }
   }, [])
 

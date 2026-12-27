@@ -54,6 +54,20 @@ describe('the router', () => {
     expect(at()[1]).toEqual(['review', '%zz'])
   })
 
+  // A filter that a table keeps in the address is no other page.
+  it('goes to the top of another page, and stays where it is when only the query changes', () => {
+    const scroll = vi.spyOn(window, 'scrollTo')
+    render(<Router><Page /></Router>)
+    fireEvent.click(screen.getByText('ask'))
+    expect(scroll).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('go'))
+    expect(scroll).toHaveBeenCalledTimes(1)
+    // The same link once more, as people press it to go up.
+    fireEvent.click(screen.getByText('go'))
+    expect(scroll).toHaveBeenCalledTimes(2)
+    scroll.mockRestore()
+  })
+
   it('follows a plain link without loading the page again', () => {
     render(<Router><Page /></Router>)
     const push = vi.spyOn(history, 'pushState')

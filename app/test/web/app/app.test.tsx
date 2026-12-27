@@ -167,6 +167,8 @@ describe('the end of the sidebar', () => {
   it('switches the theme', async () => {
     await open()
     const themes = within(screen.getByRole('radiogroup', { name: 'Theme' })).getAllByRole('radio')
+    // Only an icon is seen.
+    expect(themes.map((b) => b.getAttribute('title'))).toEqual(['Light', 'Dark', 'Automatic'])
     expect(themes.map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-checked')])).toEqual([['Light', 'false'], ['Dark', 'false'], ['Automatic', 'true']])
     fireEvent.click(themes[1]!)
     expect([document.documentElement.dataset.theme, localStorage.getItem(THEME_KEY)]).toEqual(['dark', 'dark'])
