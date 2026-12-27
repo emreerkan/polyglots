@@ -7,7 +7,7 @@ import Square from 'lucide-react/icons/square'
 import Sun from 'lucide-react/icons/sun'
 import { useState } from 'react'
 import {
-  Actions, Button, Callout, Checkbox, ComboBox, CopyButton, Dialog, EmptyState, EntryList, FileDrop, Form, KeyHint, Loaded, numberText, PageHeader,
+  Actions, Button, Callout, Checkbox, ComboBox, CopyButton, Dialog, Digits, EmptyState, EntryList, FileDrop, Form, KeyHint, Loaded, numberText, PageHeader,
   Panel, ProgressBar, RadioGroup, Segments, Select, StatGrid, StatTile, Steps, Switch, Table, Tag, TextField, useToast, type Entry,
 } from '../../ui/index.js'
 
@@ -197,6 +197,7 @@ function StatePart() {
           current={step}
           onSelect={setStep}
         />
+        <Digits value="482913" />
         <ProgressBar label="Reading the file" />
       </Panel>
     </>

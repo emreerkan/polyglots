@@ -1,0 +1,69 @@
+import { useEffect, useRef, useState } from 'react'
+import type { SignInRequests as Answer } from '../../src/serve/api-types.js'
+import { api, type ApiError } from '../lib/api.js'
+import { session } from '../lib/session.js'
+import { useApi } from '../lib/use-api.js'
+import { Button, Dialog, Digits, useToast } from '../ui/index.js'
+import { strings } from './strings.js'
+
+// A window in the same browser has the token as soon as this page has stored
+// it, and takes its request back. Nobody is to be asked about that one.
+const GRACE_MS = 2000
+// Between two questions, whose buttons stand in the same place: the second
+// press of a double click, or one meant for a request that has just gone,
+// must not allow a window whose number nobody has read.
+const PAUSE_MS = 700
+
+/** Asks the person about each window that waits to be signed in, one after the other. */
+export function SignInRequests() {
+  const { data } = useApi<Answer>('/api/session/requests', { on: ['session'] })
+  const toast = useToast()
+  // The list still has them until the server's notice is here.
+  const [answered, setAnswered] = useState<ReadonlyArray<string>>([])
+  const [askedKey, setAskedKey] = useState<string>()
+  const closedAt = useRef(-Infinity)
+  const request = data?.requests.find((r) => !answered.includes(r.key))
+  const key = request?.key
+
+  useEffect(() => {
+    if (key === undefined) return
+    const from = Math.max((session.signedInAt() ?? -Infinity) + GRACE_MS, closedAt.current + PAUSE_MS)
+    const timer = setTimeout(() => setAskedKey(key), Math.max(0, from - performance.now()))
+    return () => {
+      clearTimeout(timer)
+      closedAt.current = performance.now()
+      setAskedKey(undefined)
+    }
+  }, [key])
+
+  if (request === undefined || askedKey !== request.key) return null
+
+  const answer = (word: 'allow' | 'deny'): void => {
+    setAnswered((had) => [...had, request.key])
+    api.post(`/api/session/requests/${request.key}/${word}`).catch((error: ApiError) => {
+      toast(error.message, { tone: 'danger' })
+      // Not one that is gone. Any other is still to be answered.
+      if (error.status !== 404) setAnswered((had) => had.filter((k) => k !== request.key))
+    })
+  }
+  return (
+    <Dialog
+      key={request.key}
+      title={strings.asksToSignIn}
+      isWarning
+      isOpen
+      // The cross. Whoever closes the question did not allow it.
+      onClose={() => answer('deny')}
+      actions={
+        <>
+          <Button onPress={() => answer('deny')}>{strings.dontAllow}</Button>
+          <Button variant="primary" onPress={() => answer('allow')}>{strings.allow}</Button>
+        </>
+      }
+    >
+      <Digits value={request.number} />
+      <p>{request.agent}</p>
+      <p>{strings.asksWhich}</p>
+    </Dialog>
+  )
+}

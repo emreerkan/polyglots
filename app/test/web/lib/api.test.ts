@@ -22,6 +22,11 @@ afterEach(() => {
 })
 
 describe('a request', () => {
+  it('can be answered with nothing', async () => {
+    serve(() => new Response(null, { status: 204 }))
+    expect(await api.post('/api/x')).toBeUndefined()
+  })
+
   it('sends the token as a header and nowhere else, and gives the parsed answer', async () => {
     const asked = serve(() => json({ version: '1.16.0' }))
     expect(await api.get('/api/system/info')).toEqual({ version: '1.16.0' })

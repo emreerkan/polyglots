@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSession, TOKEN_KEY, type Session } from '../../../web/lib/session.js'
-import { json, otherTabStores, serve } from '../helpers.js'
+import { json, otherTabStores, serve, type Asked } from '../helpers.js'
 
 let session: Session
 
@@ -78,10 +78,9 @@ describe('a page with no code', () => {
     expect(session.state()).toEqual({ status: 'signing-in', opening: true })
   })
 
-  // The server opens one tab in ten seconds. Another window asked just now,
-  // and its tab signs this one in too.
-  it('takes "too many" as asked already', async () => {
-    serve(() => json({ message: 'a moment ago' }, 429))
+  // There was no place for its request, but the tab is opened all the same.
+  it('waits for the tab without a number when too many ask', async () => {
+    serve(() => json({ message: 'too many' }, 429))
     await session.start()
     expect(session.state()).toEqual({ status: 'signing-in', opening: true })
   })
@@ -110,6 +109,148 @@ describe('a page with no code', () => {
     expect(heard).toHaveBeenCalledTimes(1)
     expect(address()).toBe('/review/12')
   })
+})
+
+describe('a window that waits', () => {
+  const ID = /^[A-Za-z0-9_-]{43}$/
+  type Claim = () => Response | Promise<Response>
+  let asked: Asked[]
+  let claim: Claim
+  const sent = (path: string) => asked.filter((a) => a.path === `/api/session/${path}`).map((a) => JSON.parse(a.body as string) as { request: string; cancel?: true })
+  const claims = () => sent('claim').filter((c) => !c.cancel)
+  const cancels = () => sent('claim').filter((c) => c.cancel)
+  const waiting = () => json({ pending: true }, 202)
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    claim = waiting
+    let n = 0
+    asked = serve(({ path, body }) => {
+      if (path === '/api/session/request') return json({ opened: true, number: `00000${++n}` })
+      return (body as string).includes('cancel') ? new Response(null, { status: 204 }) : claim()
+    })
+  })
+  afterEach(() => void vi.useRealTimers())
+  const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+  it('has the number of its request, and asks once a second whether it was allowed', async () => {
+    await session.start()
+    expect(session.state()).toEqual({ status: 'signing-in', opening: true, number: '000001' })
+    const [{ request }] = sent('request') as [{ request: string }]
+    expect(request).toMatch(ID)
+    expect(sent('request')).toEqual([{ request }])
+    await pass(3000)
+    expect(claims()).toEqual([{ request }, { request }, { request }])
+  })
+
+  it('goes on where it was once it is allowed, and signs the other windows of its browser in', async () => {
+    history.replaceState(null, '', '/review/12')
+    await session.start()
+    expect(session.signedInAt()).toBeUndefined()
+    claim = () => json({ token: 'T9' })
+    await pass(1000)
+    expect(session.state()).toEqual({ status: 'signed-in', token: 'T9' })
+    expect(session.signedInAt()).toBe(performance.now())
+    expect([localStorage.getItem(TOKEN_KEY), address()]).toEqual(['T9', '/review/12'])
+    await pass(10_000)
+    expect([claims().length, cancels().length]).toEqual([1, 0])
+  })
+
+  it('takes its request back when another tab brings the token first', async () => {
+    await session.start()
+    const [{ request }] = sent('request') as [{ request: string }]
+    otherTabStores(TOKEN_KEY, 'T2')
+    expect(session.state()).toEqual({ status: 'signed-in', token: 'T2' })
+    await pass(10_000)
+    expect(sent('claim')).toEqual([{ request, cancel: true }])
+  })
+
+  // Sent before the server has the request, it would take back nothing.
+  it('takes it back also when the token comes before the number', async () => {
+    let answer!: (r: Response) => void
+    asked = serve(({ path }) => (path === '/api/session/request' ? new Promise((r) => (answer = r)) : new Response(null, { status: 204 })))
+    const started = session.start()
+    await pass(0)
+    otherTabStores(TOKEN_KEY, 'T2')
+    expect(cancels()).toEqual([])
+    answer(json({ opened: true, number: '000001' }))
+    await started
+    expect(session.state()).toEqual({ status: 'signed-in', token: 'T2' })
+    expect(cancels()).toHaveLength(1)
+    await pass(5000)
+    expect(claims()).toEqual([])
+  })
+
+  it('never asks a second time before the answer to the first is there', async () => {
+    let answer!: (r: Response) => void
+    claim = () => new Promise((r) => (answer = r))
+    await session.start()
+    await pass(10_000)
+    expect(claims()).toHaveLength(1)
+    answer(waiting())
+    await pass(1000)
+    expect(claims()).toHaveLength(2)
+  })
+
+  it('begins again with another id when its time is over, three times, and then says that nothing comes', async () => {
+    claim = () => json({ message: 'too old' }, 404)
+    await session.start()
+    await pass(1000)
+    expect(session.state()).toEqual({ status: 'signing-in', opening: true, number: '000002' })
+    await pass(60_000)
+    expect(session.state()).toEqual({ status: 'signing-in', opening: false })
+    const ids = sent('request').map((r) => r.request)
+    expect([ids.length, new Set(ids).size]).toEqual([4, 4])
+    expect(claims().map((c) => c.request)).toEqual(ids)
+  })
+
+  it('stops when it is not allowed', async () => {
+    claim = () => json({ message: 'no' }, 403)
+    await session.start()
+    await pass(60_000)
+    expect(session.state()).toEqual({ status: 'signing-in', opening: false })
+    expect([sent('request').length, claims().length]).toEqual([1, 1])
+  })
+
+  it.each([
+    ['fails', () => json({ message: 'no' }, 500)],
+    ['does not answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['says something else', () => json({ token: 5 })],
+  ] as Array<[string, Claim]>)('goes on asking when the server %s', async (_, answer) => {
+    claim = answer
+    await session.start()
+    await pass(2000)
+    expect(session.state()).toEqual({ status: 'signing-in', opening: true, number: '000001' })
+    claim = () => json({ token: 'T9' })
+    await pass(1000)
+    expect(session.state()).toEqual({ status: 'signed-in', token: 'T9' })
+  })
+
+  // The question on the other page would stay for two minutes, for a window
+  // that is not there.
+  it('takes its request back when it is closed', async () => {
+    await session.start()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(cancels()).toHaveLength(1)
+  })
+
+  it('stops when it ends', async () => {
+    await session.start()
+    session.end()
+    await pass(10_000)
+    expect([claims().length, cancels().length]).toEqual([0, 1])
+  })
+})
+
+it('knows when it was given its token, and nothing of one from before', async () => {
+  history.replaceState(null, '', '/auth?code=once')
+  serve(() => json({ token: 'T1' }))
+  await session.start()
+  expect(session.signedInAt()).toBeLessThanOrEqual(performance.now())
+  session.end()
+  session = createSession()
+  await session.start()
+  expect([session.state().status, session.signedInAt()]).toEqual(['signed-in', undefined])
 })
 
 describe('a token the server refuses', () => {

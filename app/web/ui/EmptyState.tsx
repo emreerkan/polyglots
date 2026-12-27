@@ -5,6 +5,8 @@ import './EmptyState.css'
 export interface EmptyStateProps {
   icon?: IconType
   title: string
+  /** What to look at first, between the title and the words: Digits. */
+  figure?: ReactNode
   /** Why there is nothing, or what comes here. */
   children?: ReactNode
   /** The Button that changes it, if there is one. */
@@ -17,12 +19,13 @@ export interface EmptyStateProps {
  * Stands where something will be, and says how it gets there. Not for a list
  * inside a Panel: EntryList and Table have a line of their own, `empty`.
  */
-export function EmptyState({ icon, title, children, action, isPage = false }: EmptyStateProps) {
+export function EmptyState({ icon, title, figure, children, action, isPage = false }: EmptyStateProps) {
   const Title = isPage ? 'h1' : 'h2'
   return (
     <div className="ui-empty">
       {icon && <Icon of={icon} />}
       <Title>{title}</Title>
+      {figure}
       {children !== undefined && <p>{children}</p>}
       {action}
     </div>

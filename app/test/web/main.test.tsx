@@ -12,7 +12,11 @@ it('opens with a code: the theme, the session and the first screen, and no code 
   localStorage.setItem('polyglots-theme', 'dark')
   history.replaceState(null, '', '/auth?code=once')
   document.body.innerHTML = '<div id="root"></div>'
-  serve(({ path, signal }) => (path === '/api/session' ? json({ token: 'T1' }) : path.startsWith('/api/events') ? openStream(signal).response : json({})))
+  serve(({ path, signal }) => {
+    if (path === '/api/session') return json({ token: 'T1' })
+    if (path === '/api/session/requests') return json({ requests: [] })
+    return path.startsWith('/api/events') ? openStream(signal).response : json({})
+  })
   await act(() => import('../../web/main.js'))
   expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Home')
   expect([location.pathname + location.search, localStorage.getItem(TOKEN_KEY), document.documentElement.dataset.theme]).toEqual(['/', 'T1', 'dark'])

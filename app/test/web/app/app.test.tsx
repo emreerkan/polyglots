@@ -22,7 +22,9 @@ beforeEach(() => {
   info = () => json(INFO)
   asked = serve(({ path, signal }) => {
     if (path.startsWith('/api/events')) return openStream(signal).response
-    if (path === '/api/session/request') return json({ opened: true })
+    if (path === '/api/session/request') return json({ opened: true, number: '482913' })
+    if (path === '/api/session/claim') return json({ pending: true }, 202)
+    if (path === '/api/session/requests') return json({ requests: [] })
     return info()
   })
   applyStoredTheme()
@@ -179,13 +181,14 @@ describe('a page that is not signed in', () => {
     vi.useFakeTimers()
     localStorage.removeItem(TOKEN_KEY)
     await open('/glossary')
-    expect(screen.getByRole('main').textContent).toBe('Signing in…A tab opens to sign this window in.')
+    expect(screen.getByRole('main').textContent).toBe('Signing in…482 913A tab opens in your browser. If it asks, check that it shows this number, and choose Allow.')
     expect(screen.queryByRole('navigation')).toBeNull()
     fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' })
     await act(() => vi.advanceTimersByTimeAsync(5000))
     expect(screen.getByRole('main').textContent).toContain('If nothing opens, open polyglots from its shortcut, or run polyglots serve --open.')
-    await act(() => vi.advanceTimersByTimeAsync(120_000))
-    expect(asked.map((a) => a.path)).toEqual(['/api/session/request'])
+    await act(() => vi.advanceTimersByTimeAsync(100_000))
+    expect(new Set(asked.map((a) => a.path))).toEqual(new Set(['/api/session/request', '/api/session/claim']))
+    expect(asked.filter((a) => a.path === '/api/session/request')).toHaveLength(1)
     await act(async () => otherTabStores(TOKEN_KEY, 'T2'))
     expect(location.pathname).toBe('/glossary')
     expect(within(main()).getByRole('heading', { level: 1 }).textContent).toBe('Glossary')
@@ -193,9 +196,18 @@ describe('a page that is not signed in', () => {
 
   it('says at once what to do when no tab comes', async () => {
     localStorage.removeItem(TOKEN_KEY)
-    serve(() => json({ opened: false }))
+    serve(({ path }) => (path === '/api/session/claim' ? json({ pending: true }, 202) : json({ opened: false, number: '482913' })))
     await open()
+    // A page that is open already can still let it in.
+    expect(screen.getByRole('main').textContent).toContain('482 913')
     expect(screen.getByRole('main').textContent).toContain('open polyglots from its shortcut')
+  })
+
+  it('has no number to look for when there is none', async () => {
+    localStorage.removeItem(TOKEN_KEY)
+    serve(() => json({ message: 'too many' }, 429))
+    await open()
+    expect(screen.getByRole('main').textContent).toBe('Signing in…A tab opens to sign this window in.')
   })
 
   it('is what an open page becomes when the server was started again', async () => {

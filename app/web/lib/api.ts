@@ -86,6 +86,8 @@ export function createApi(session: Session): Api {
     })
   const parsed = async <T>(asked: Promise<Response>): Promise<T> => {
     const answer = await asked
+    // Done, and nothing to say about it: there is no body to read.
+    if (answer.status === 204) return undefined as T
     return (await answer.json().catch((err: unknown) => {
       if (err instanceof DOMException && err.name === 'AbortError') throw err
       // A path the server does not know as part of the API answers the page.

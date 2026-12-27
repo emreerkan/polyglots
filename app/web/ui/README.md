@@ -189,6 +189,12 @@ number with `numberText(1359)`.
   <StatTile value={37} label="need you" /></StatGrid>
 ```
 
+**Digits**: a number a person compares with the same one elsewhere.
+
+```tsx
+<Digits value="482913" />
+```
+
 **Tag**: the state of one thing among others.
 
 ```tsx

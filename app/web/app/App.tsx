@@ -22,6 +22,7 @@ import { SECTIONS, type Section, type SectionId } from './nav.js'
 import { Router, useRouter } from './router.js'
 import { ScreenFailure } from './ScreenFailure.js'
 import { SigningIn } from './SigningIn.js'
+import { SignInRequests } from './SignInRequests.js'
 import { strings } from './strings.js'
 
 const SCREENS: Record<SectionId, ComponentType> = {
@@ -164,11 +165,12 @@ function Shell() {
 function Window() {
   const state = useSyncExternalStore(session.subscribe, session.state)
   // The address stays while the window waits, so it goes on where it was.
-  if (state.status !== 'signed-in') return <SigningIn isTabOpening={state.opening} />
+  if (state.status !== 'signed-in') return <SigningIn isTabOpening={state.opening} number={state.number} />
   return (
     <ToastProvider>
       <Router>
         <Shell />
+        <SignInRequests />
       </Router>
     </ToastProvider>
   )
