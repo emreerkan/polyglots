@@ -26,6 +26,10 @@ const TYPES = new Map([
   ['.woff2', 'font/woff2'],
 ])
 
+// Text files are not served, but for this one, which the About page shows: the
+// licences of what is in the bundle, which have to go with every copy of it.
+const NOTICES = 'THIRD-PARTY-NOTICES.txt'
+
 // What the page cannot be without. With one of them gone the document would
 // load, and be an empty or a bare window that says nothing of why.
 const NEEDED = ['index.html', 'app.js', 'app.css']
@@ -66,9 +70,9 @@ function read(dir: string): WebAssets {
   // is not the page's: everything read here is served to whoever opens it.
   const root = realpathSync(dir) + sep
   for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
-    const type = TYPES.get(extname(entry.name))
-    if (type === undefined || !entry.isFile()) continue
     const file = join(entry.parentPath, entry.name)
+    const type = relative(dir, file) === NOTICES ? 'text/plain; charset=utf-8' : TYPES.get(extname(entry.name))
+    if (type === undefined || !entry.isFile()) continue
     if (!realpathSync(file).startsWith(root)) continue
     files.set(`/${relative(dir, file).split(sep).join('/')}`, { body: readFileSync(file), type })
   }
