@@ -173,14 +173,34 @@ export interface ReviewRequest {
   fresh?: boolean
 }
 
-/**
- * The two that the "Fetch, and Translate" workstream fills, each as an
- * interface of its own beside ReviewRequest. Until then the server answers 501
- * and nothing is known of the rest of the body. Whatever goes in: a file by its
- * id, and else values of a closed set.
- */
-export type TranslateRequest = { kind: 'translate' } & Record<string, unknown>
-export type FetchRequest = { kind: 'fetch' } & Record<string, unknown>
+export interface TranslateRequest {
+  kind: 'translate'
+  fileId: string
+  // pending: the empty strings and the fuzzy ones, whose text is written over.
+  // all: every string of the file.
+  mode: 'pending' | 'all'
+  // Default: the one of the settings.
+  engine?: DraftEngineId
+  // Ask for each draft and its review again, instead of taking those of before.
+  fresh?: boolean
+}
+
+export interface FetchRequest {
+  kind: 'fetch'
+  // By the ids that the routes under /api/projects gave out.
+  projectIds: string[]
+  // It decides the work too: what waits is reviewed, what is untranslated is translated.
+  get: FetchGet
+  // A plugin's readme beside its code. Default: true.
+  readme?: boolean
+  fresh?: boolean
+  // The rules only. For what waits.
+  noAi?: boolean
+  // For what is untranslated. Default: the one of the settings.
+  engine?: DraftEngineId
+  // How many projects go side by side, 1 to 8. Default: 1.
+  parallel?: number
+}
 
 /** POST /api/runs, which answers the JobInfo. */
 export type RunRequest = ReviewRequest | TranslateRequest | FetchRequest
@@ -206,11 +226,26 @@ export interface ControlRequest {
 }
 
 /**
- * A 409 for a run over several files, which has a reply for each requester,
- * and while there is no result yet. A fetch of one project has one like a
- * review.
+ * GET /api/runs/:id/replies: what there is to post back after a fetch, or
+ * another run over several files. A 409 while it goes on.
  *
- * GET /api/runs/:id/reply?template=<name>&requester=<wp.org name>
+ * One for each project whose review was gone through to its end. A plugin's
+ * code and its readme are one, since they answer one request.
+ */
+export interface RepliesAnswer {
+  replies: Array<{
+    // For the `unit` of the next route.
+    unit: string
+    // The projects it is about, as the run names them.
+    inputs: string[]
+  }>
+}
+
+/**
+ * A 409 for a run over several files when no unit is named, and while there is
+ * no result yet. A fetch of one project has one like a review.
+ *
+ * GET /api/runs/:id/reply?template=<name>&requester=<wp.org name>&unit=<unit>
  *
  * message and reply are the source of a post in the WordPress.org forum: HTML
  * that is not escaped, with text in it from file names, templates and whoever
@@ -228,6 +263,73 @@ export interface ReplyAnswer {
   template?: string
   // What to check before the reply is posted.
   caution?: string
+}
+
+// --- Fetch, and Translate ---
+
+export type FetchGet = 'waiting' | 'untranslated'
+
+/** A project of translate.wordpress.org that a fetch can be given. The id is good until the server stops. */
+export interface ProjectInfo {
+  id: string
+  // As the run names it: "wp-plugins/woocommerce", or "astra" as it was typed.
+  path: string
+  // unknown: a name alone, which can be a theme or a plugin.
+  kind: 'plugin' | 'theme' | 'core' | 'meta' | 'app' | 'unknown'
+  name?: string
+  // At least so many sites have it.
+  installs?: number
+}
+
+/**
+ * GET /api/projects/search?text=<text>&chosen=<id>,<id>
+ *
+ * Projects by their name, the best first, without those that are chosen. None
+ * for a text that is no search: one under three letters, or an address.
+ */
+export interface ProjectSearchAnswer {
+  projects: ProjectInfo[]
+  // The text names a project that is chosen already.
+  isListed: boolean
+  // The places that did not answer. The rest is there all the same.
+  failed: Array<'listed' | 'plugins' | 'themes'>
+}
+
+/** POST /api/projects, with { text }: addresses, paths or names, one on each line. Nothing is asked of WordPress.org. */
+export interface ProjectsAnswer {
+  projects: ProjectInfo[]
+  // The lines that name no project.
+  unknown: string[]
+}
+
+/** POST /api/projects/check, which answers a ProjectWork for each. It takes some seconds for every project. */
+export interface CheckRequest {
+  projectIds: string[]
+  get: FetchGet
+  readme?: boolean
+}
+
+export interface ProjectWork {
+  id: string
+  // More than one for a plugin with a readme, and for a release of WordPress with its parts.
+  found: Array<{ path: string; state: 'ready' | 'nothing' | 'not-found' | 'unreachable'; count?: number; reason?: string }>
+  // What one that is not there may have been meant as.
+  suggestions: ProjectInfo[]
+}
+
+export type DraftEngineId = 'deepl' | 'openai' | 'local' | 'none'
+
+/** GET /api/draft-engines: what can write the first draft of a translation. No key is ever in it. */
+export interface DraftEngines {
+  // The one of the settings.
+  chosen: DraftEngineId
+  engines: Array<{
+    id: DraftEngineId
+    // What has to be set before it can be used.
+    needs?: 'key' | 'model'
+    // Which local model it is.
+    model?: string
+  }>
 }
 
 // --- The event stream ---
