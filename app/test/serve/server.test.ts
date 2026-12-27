@@ -56,6 +56,15 @@ describe('the page', () => {
     }
   })
 
+  // A browser that is told nothing keeps a file for as long as it likes, and
+  // would run the old page against the new server after an update.
+  it('has the browser ask again for the page and its files each time', async () => {
+    const port = await start()
+    for (const path of ['/', '/review/12', '/app.js']) {
+      expect([path, (await send(port, path)).headers['cache-control']]).toEqual([path, 'no-cache'])
+    }
+  })
+
   it('serves an asset with its own type', async () => {
     const port = await start()
     const res = await send(port, '/app.js?v=1')

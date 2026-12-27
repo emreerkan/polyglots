@@ -304,8 +304,7 @@ describe('serve, for real', () => {
     expect((await post(port, '/api/session/request', {})).body).toBe('{"opened":true}')
     expect(await signIn(first.opened[1]!)).toBe(token)
 
-    // The page says that there is no page yet, until the build has one.
-    expect((await send(port, '/')).body).toContain('not built')
+    expect((await send(port, '/')).body).toContain('<div id="root">')
 
     const third = real()
     expect(await third.run({ port, stop: true })).toBe(0)

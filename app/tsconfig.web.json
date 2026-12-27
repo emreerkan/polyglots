@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // The web interface's page: the DOM library, and no types of Node's by
+    // default. Never emits; esbuild bundles it into dist/web, and reads the
+    // jsx setting here.
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "rootDir": ".",
+    "noEmit": true
+  },
+  // The page may take these two from src, and nothing else: they reach
+  // nothing of Node's.
+  "include": ["web", "test/web", "src/serve/api-types.ts", "src/progress"],
+  "exclude": []
+}

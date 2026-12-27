@@ -255,7 +255,12 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
     // Any path that is not a file is a place in the page, which routes by
     // path itself, so a reload of /review/12 has to answer the page.
     const { body, type } = assets.get(path) ?? { body: assets.index, type: 'text/html; charset=utf-8' }
-    send(req, res, 200, type, body, type.startsWith('text/html') ? { 'content-security-policy': DOCUMENT_POLICY } : {})
+    send(req, res, 200, type, body, {
+      // Asked for again each time. The names do not change with a build, so a
+      // browser left to itself would keep an old page after an update.
+      'cache-control': 'no-cache',
+      ...(type.startsWith('text/html') ? { 'content-security-policy': DOCUMENT_POLICY } : {}),
+    })
   }
 
   // letIn is called once the caller has shown who they are; goAhead once the

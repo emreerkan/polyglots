@@ -10,6 +10,7 @@ const pkg = JSON.parse(await readFile(join(app, 'package.json'), 'utf8')) as {
   files?: string[]
   bin?: Record<string, string>
   scripts: Record<string, string>
+  dependencies: Record<string, string>
   repository?: { url: string; directory?: string }
   homepage?: string
   bugs?: { url: string }
@@ -42,6 +43,19 @@ describe('package.json', () => {
     }
     expect(pkg.scripts.prepare).toBe('npm run build')
     expect(pkg.scripts['update-locales']).toBe('node scripts/update-locales.mjs')
+  })
+
+  // clean-dist empties dist/, so a page built before it would be missing from
+  // the package, and the server would look for an esbuild no user has.
+  it('builds the web page into the dist/ that is published', () => {
+    const steps = pkg.scripts.build!.split(' && ')
+    expect(steps).toEqual(['node scripts/clean-dist.mjs', 'tsc', 'node scripts/web-build.mjs', 'node scripts/bin-mode.mjs'])
+  })
+
+  // They are inside the page's bundle. As dependencies every install would
+  // download them again, for nothing.
+  it('has no package that only the web page uses among its dependencies', () => {
+    for (const name of ['react-dom', 'react-aria-components', 'lucide-react']) expect(pkg.dependencies).not.toHaveProperty(name)
   })
 
   it('says where it comes from and where to report a problem', () => {

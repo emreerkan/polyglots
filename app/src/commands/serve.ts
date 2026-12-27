@@ -223,7 +223,7 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
       port,
       routes,
       services: defaultServices({ jobs, sessions }),
-      assets: loadAssets(),
+      assets: await loadAssets(),
       sessions,
       runningJobs: () => jobs.running(),
       openSignIn: async (url) => {
