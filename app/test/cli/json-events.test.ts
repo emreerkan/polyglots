@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ProviderRefusal } from '../../src/agent/agy-check.js'
 import { main, type CliDeps } from '../../src/cli.js'
 import { openJsonEvents } from '../../src/cli/json-events.js'
-import type { ReviewOptions } from '../../src/commands/review.js'
+import { reviewFile, type ReviewOptions } from '../../src/commands/review.js'
 import type { TranslateOptions, TranslateSummary } from '../../src/commands/translate.js'
+import { openDb, replaceGlossary } from '../../src/storage/index.js'
 import type { ReviewSummary } from '../../src/types.js'
 import { VERSION } from '../../src/version.js'
 
@@ -44,6 +45,12 @@ msgstr ""
 msgid "Save"
 msgstr "Kaydet"
 `
+
+// The last line without its stamp, which is all of it that varies.
+const ending = (lines: Line[]) => {
+  const { t: _t, ...rest } = lines.at(-1)!
+  return rest
+}
 
 let home: string
 let savedEnv: NodeJS.ProcessEnv
@@ -177,18 +184,19 @@ describe('openJsonEvents', () => {
 })
 
 describe('review --json-events', () => {
-  it('prints only JSON lines, from job to done', async () => {
+  it('prints only JSON lines, from job to end', async () => {
     const r = await run(['review', a, '--no-ai', '--json-events'], { reviewFile: review })
     expect(r.code).toBe(0)
     expect(r.stderr).toBe('')
     const lines = parse(r.stdout)
-    expect(types(lines)).toEqual(['job', 'warning', 'run', 'warning', ...RUN])
+    expect(types(lines)).toEqual(['job', 'warning', 'run', 'warning', ...RUN, 'end'])
     expect(lines[0]).toMatchObject({ pid: process.pid, version: VERSION, command: 'review' })
     expect(lines[1]!.message).toMatch(/^No locale rules for tr;/)
     expect(lines[2]).toMatchObject({ id: 41, file: a })
     expect(lines[3]!.message).toBe('Debug mode: prompts are saved')
     expect(lines[6]!.entries).toEqual([{ key: 'k', msgid: 'Save\n"now"', outcome: 'repaired' }])
-    expect(lines.at(-1)).toMatchObject({ type: 'done', summary: reviewSummary(a) })
+    expect(lines.at(-2)).toMatchObject({ type: 'done', summary: reviewSummary(a) })
+    expect(ending(lines)).toEqual({ type: 'end', exitCode: 0 })
     for (const line of lines) expect(line.t).toBeTypeOf('number')
   })
 
@@ -196,7 +204,7 @@ describe('review --json-events', () => {
     const file = join(home, 'jobs', '1', 'events.ndjson')
     const r = await run(['review', a, '--no-ai', `--json-events=${file}`], { reviewFile: review })
     expect(r).toMatchObject({ code: 0, stdout: '', stderr: '' })
-    expect(types(parse(readFileSync(file, 'utf8')))).toEqual(['job', 'warning', 'run', 'warning', ...RUN])
+    expect(types(parse(readFileSync(file, 'utf8')))).toEqual(['job', 'warning', 'run', 'warning', ...RUN, 'end'])
   })
 
   it('turns the hints and warnings before the run into events, without glyphs or colour', async () => {
@@ -208,7 +216,61 @@ describe('review --json-events', () => {
     expect(said).toContain('reviewProvider is none, so this review runs the rules only, with no AI.')
     expect(said.some((m) => /^No reply template for tr, so --requester is not used/.test(String(m)))).toBe(true)
     expect(types(lines).lastIndexOf('warning')).toBeLessThan(types(lines).indexOf('start'))
-    expect(lines.at(-1)!.type).toBe('done')
+    expect(types(lines).slice(-2)).toEqual(['done', 'end'])
+  })
+
+  it('ends a stopped review with the code the process exits with', async () => {
+    const reviewFile = async (opts: ReviewOptions) => {
+      const summary = reviewSummary(opts.file, { pending: 1 })
+      opts.onProgress!({ type: 'stopping', at: 1 })
+      opts.onProgress!({ type: 'done', summary })
+      return summary
+    }
+    const plain = await run(['review', a, '--no-ai'], { reviewFile })
+    const r = await run(['review', a, '--no-ai', '--json-events'], { reviewFile })
+    expect(r.code).toBe(plain.code)
+    expect(ending(parse(r.stdout))).toEqual({ type: 'end', exitCode: r.code })
+  })
+
+  it('says a failure after done before the end', async () => {
+    const reviewFile = async (opts: ReviewOptions) => {
+      opts.onProgress!({ type: 'done', summary: reviewSummary(opts.file) })
+      throw new Error('disk full')
+    }
+    const r = await run(['review', a, '--no-ai', '--json-events'], { reviewFile })
+    const lines = parse(r.stdout)
+    expect(r.code).toBe(1)
+    expect(types(lines).slice(-3)).toEqual(['done', 'error', 'end'])
+    expect(ending(lines)).toEqual({ type: 'end', exitCode: 1 })
+  })
+
+  // The real review, because the offer looks the run up in jobs.db.
+  it('says what --send-report sent before the end', async () => {
+    const db = openDb()
+    replaceGlossary(db, 'tr', [{ locale: 'tr', sourceTerm: 'sidebar', translation: 'kenar çubuğu', partOfSpeech: 'noun' }])
+    db.close()
+    let sent = 0
+    const r = await run(['review', a, '--send-report', '--json-events'], {
+      reviewFile: (opts) =>
+        reviewFile({
+          ...opts,
+          adjudicate: async () => {
+            throw new Error('claude exited with exit code 1')
+          },
+          mcpConfigPath: join(home, 'mcp.json'),
+        }),
+      providerVersion: async () => '2.0.0',
+      sendReport: async () => {
+        sent += 1
+        return { ok: true, id: 'r-1' }
+      },
+    })
+    expect(sent).toBe(1)
+    expect(r.stderr).toBe('')
+    const lines = parse(r.stdout)
+    expect(types(lines).slice(-2)).toEqual(['warning', 'end'])
+    expect(types(lines).indexOf('done')).toBeLessThan(lines.length - 2)
+    expect(ending(lines)).toEqual({ type: 'end', exitCode: r.code })
   })
 
   it('reads no keys, even on a terminal', async () => {
@@ -224,7 +286,8 @@ describe('review --json-events', () => {
     const r = await run(['review', a, '--no-ai', '--json-events'], { reviewFile })
     expect(r.code).toBe(plain.code)
     expect(r.stderr).toBe('')
-    expect(types(parse(r.stdout))).toEqual(['job', 'warning', 'error'])
+    expect(types(parse(r.stdout))).toEqual(['job', 'warning', 'error', 'end'])
+    expect(ending(parse(r.stdout))).toEqual({ type: 'end', exitCode: 1 })
     expect(messages(parse(r.stdout), 'error')).toEqual(['bad po syntax'])
   })
 
@@ -236,7 +299,8 @@ describe('review --json-events', () => {
     expect(r.code).toBe(2)
     expect(r.stderr).toBe('')
     const lines = parse(r.stdout)
-    expect(types(lines)).toEqual(['job', 'error'])
+    expect(types(lines)).toEqual(['job', 'error', 'end'])
+    expect(ending(lines)).toEqual({ type: 'end', exitCode: 2 })
     expect(lines[1]!.message).toMatch(message)
   })
 
@@ -309,6 +373,9 @@ describe('review --json-events with several files', () => {
     expect(r.rawModes).toEqual([])
     const lines = parse(r.stdout)
     expect(lines[0]!.type).toBe('job')
+    expect(ending(lines)).toEqual({ type: 'end', exitCode: 0 })
+    // Each file's own end names its item; only the job's has an exit code.
+    expect(lines.filter((l) => 'exitCode' in l)).toHaveLength(1)
     for (const [file, id] of [[a, 41], [b, 42]] as const) {
       const item = { input: file, file }
       expect(lines).toContainEqual(expect.objectContaining({ type: 'run', id, file }))
@@ -329,7 +396,8 @@ describe('review --json-events with several files', () => {
     expect(r.code).toBe(plain.code)
     expect(r.stderr).toBe('')
     const lines = parse(r.stdout)
-    expect(lines.filter((l) => l.type === 'end').map((l) => l.outcome)).toEqual([
+    expect(ending(lines)).toEqual({ type: 'end', exitCode: 1 })
+    expect(lines.filter((l) => l.type === 'end' && l.item).map((l) => l.outcome)).toEqual([
       { file: a, state: 'stopped', reason: 'signed out' },
       { file: b, state: 'stopped' },
     ])
@@ -337,13 +405,14 @@ describe('review --json-events with several files', () => {
 })
 
 describe('translate --json-events', () => {
-  it('prints only JSON lines, from job to done', async () => {
+  it('prints only JSON lines, from job to end', async () => {
     const r = await run(['translate', a, '--json-events'], { translate }, true)
     expect(r.code).toBe(0)
     expect(r.stderr).toBe('')
     const lines = parse(r.stdout)
-    expect(types(lines)).toEqual(['job', 'warning', 'run', 'start', 'warning', 'warning', 'done'])
+    expect(types(lines)).toEqual(['job', 'warning', 'run', 'start', 'warning', 'warning', 'done', 'end'])
     expect(lines[0]).toMatchObject({ command: 'translate' })
+    expect(ending(lines)).toEqual({ type: 'end', exitCode: 0 })
     expect(messages(lines, 'warning')).toEqual([expect.stringMatching(/^No locale rules/), 'a draft lost its placeholder', 'the run log could not be opened'])
   })
 
@@ -351,7 +420,7 @@ describe('translate --json-events', () => {
     const file = join(home, 'events.ndjson')
     const r = await run(['translate', a, `--json-events=${file}`], { translate })
     expect(r).toMatchObject({ code: 0, stdout: '', stderr: '' })
-    expect(types(parse(readFileSync(file, 'utf8')))).toEqual(['job', 'warning', 'run', 'start', 'warning', 'warning', 'done'])
+    expect(types(parse(readFileSync(file, 'utf8')))).toEqual(['job', 'warning', 'run', 'start', 'warning', 'warning', 'done', 'end'])
   })
 
   it('names a file that failed in an error event and goes on to the next', async () => {
@@ -365,10 +434,11 @@ describe('translate --json-events', () => {
     expect(r.stderr).toBe('')
     const lines = parse(r.stdout)
     expect(messages(lines, 'error')).toEqual([`${a}: bad po syntax`])
-    expect(lines.at(-1)!.type).toBe('done')
+    expect(ending(lines)).toEqual({ type: 'end', exitCode: 1 })
+    expect(types(lines).slice(-2)).toEqual(['done', 'end'])
   })
 
-  it('ends with done on a stopped run, exit 3', async () => {
+  it('ends a stopped run with done and exit code 3', async () => {
     const r = await run(['translate', a, '--json-events'], {
       translate: async (opts) => {
         const summary: TranslateSummary = { file: a, total: 1, pending: 1, fromTm: 0, translated: 0, fuzzy: 0, skipped: 0, stopped: 'DeepL quota exceeded' }
@@ -378,7 +448,8 @@ describe('translate --json-events', () => {
     })
     expect(r.code).toBe(3)
     expect(r.stderr).toBe('')
-    expect(parse(r.stdout).at(-1)).toMatchObject({ type: 'done', summary: { stopped: 'DeepL quota exceeded' } })
+    expect(ending(parse(r.stdout))).toEqual({ type: 'end', exitCode: 3 })
+    expect(parse(r.stdout).at(-2)).toMatchObject({ type: 'done', summary: { stopped: 'DeepL quota exceeded' } })
   })
 
   // The question would be human text on stderr, and nobody is reading it.
