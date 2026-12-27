@@ -565,7 +565,7 @@ describe('fetch --json-events', () => {
     expect(told).toContainEqual({ type: 'check', input: 'quiet', state: 'checked', results: [expect.objectContaining({ state: 'empty' })] })
     expect(told).toContainEqual({ type: 'download', input: 'koji', state: 'downloaded', result: { ...koji, state: 'fetched' } })
     // Before the first lookup, so a list can be shown whole while it is checked.
-    expect(told[0]).toEqual({ type: 'projects', get: 'waiting', locale: 'tr', inputs: ['koji', 'quiet', 'sydney'] })
+    expect(told[0]).toEqual({ type: 'projects', get: 'waiting', locale: 'tr', parallel: 1, inputs: ['koji', 'quiet', 'sydney'] })
     // The whole item, on a run's own events as on the batch's.
     expect(told).toContainEqual({ type: 'run', id: 41, file: koji.file, provider: 'claude', item: koji })
     expect(told).toContainEqual({ type: 'run', id: 42, file: sydney.file, provider: 'claude', item: sydney })

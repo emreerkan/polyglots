@@ -34,6 +34,8 @@ describe('the typecheck of the page', () => {
       'src/commands/translate-counts.ts',
       'src/progress/batch.ts',
       'src/progress/events.ts',
+      'src/progress/fetch.ts',
+      'src/progress/items.ts',
       'src/progress/review.ts',
       'src/progress/time.ts',
       'src/progress/translate.ts',

@@ -165,7 +165,7 @@ export async function runFetch(cli: FetchCli, names: string[], flags: FetchFlags
   try {
     // Here and not among the refusals above: from now on each project has an
     // end. The inputs are the lines, and a line can bring more than itself.
-    events?.write({ type: 'projects', get: status, locale, inputs: refs.map(projectInput) })
+    events?.write({ type: 'projects', get: status, locale, parallel, inputs: refs.map(projectInput) })
     // What each line ended with, for a stop: resolveProjects gives all or none.
     const checked = new Map<string, Resolution[]>()
     const checking = reporter(`Checking ${refs.length} ${refs.length === 1 ? 'project' : 'projects'} on translate.wordpress.org...`, {
