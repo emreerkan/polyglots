@@ -16,7 +16,7 @@
   font: var(--text-md) / 1.35 var(--font-sans);
   text-align: start;
 }
-.ui-box:focus-visible, .ui-box[data-focused] { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); border-radius: var(--radius); }
+.ui-box:focus-visible, .ui-box[data-focused] { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
 .ui-box[data-invalid], [data-invalid] > .ui-box { border-color: var(--danger); }
 .ui-box[data-disabled] { opacity: 0.55; }
 .ui-box::placeholder { color: var(--muted); opacity: 1; }

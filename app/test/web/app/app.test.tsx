@@ -102,6 +102,27 @@ describe('the sections', () => {
   })
 })
 
+// The page is written in English, from the left. React Aria would follow the
+// browser, and give each list and each word of its own another way.
+describe('in a browser that speaks Arabic', () => {
+  const speak = (language: string | undefined) => {
+    if (language === undefined) Reflect.deleteProperty(navigator, 'language')
+    else Object.defineProperty(navigator, 'language', { value: language, configurable: true })
+    window.dispatchEvent(new Event('languagechange'))
+  }
+  afterEach(() => act(() => speak(undefined)))
+
+  it('a list goes the way of the page, and every word is English', async () => {
+    await open('/_ui')
+    act(() => speak('ar'))
+    fireEvent.click(screen.getAllByRole('button', { name: /Reviewer/ })[0]!)
+    await screen.findByRole('listbox')
+    expect([...document.querySelectorAll('[dir="rtl"]')]).toEqual([])
+    const words = [...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')!).join(' ')
+    expect(words).not.toMatch(/\p{Script=Arabic}/u)
+  })
+})
+
 describe('the list of keys', () => {
   it('opens with ?, has what works now, and lets no letter through', async () => {
     await open('/_ui')

@@ -1,10 +1,11 @@
 import X from 'lucide-react/icons/x'
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from 'react'
 // Not final in React Aria yet, as the names say. They are used in this file
 // only, so a change of theirs is a change here.
 import {
   UNSTABLE_Toast as AriaToast,
   UNSTABLE_ToastContent as ToastContent,
+  UNSTABLE_ToastList as ToastList,
   UNSTABLE_ToastQueue as ToastQueue,
   UNSTABLE_ToastRegion as ToastRegion,
 } from 'react-aria-components/Toast'
@@ -29,10 +30,16 @@ export type ShowToast = (text: string, options?: ToastOptions) => void
 
 const ToastContext = createContext<ShowToast | undefined>(undefined)
 
+// How many show at once. The newest, since they answer what was just done.
+const SHOWN = 3
+
 /** Has the toasts of the whole page. The app has it once, around everything. */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [{ queue, show }] = useState(() => {
-    const queue = new ToastQueue<ToastText>({ maxVisibleToasts: 3 })
+    // All of them, and those that show are chosen below. The queue's own limit
+    // keeps the rest without a word, and a failure must not be lost behind
+    // three others.
+    const queue = new ToastQueue<ToastText>()
     // One that tells of a failure stays: the person may be looking elsewhere,
     // and there would be nothing left to say why it is not done.
     const show: ShowToast = (text, { tone = 'accent' } = {}) => void queue.add({ text, tone }, tone === 'danger' ? {} : { timeout: SHOWN_MS })
@@ -41,15 +48,29 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext value={show}>
       {children}
-      <ToastRegion queue={queue} className="ui-toasts" aria-label={strings.notices}>
+      <Toasts queue={queue} />
+    </ToastContext>
+  )
+}
+
+function Toasts({ queue }: { queue: ToastQueue<ToastText> }) {
+  const toasts = useSyncExternalStore((listener) => queue.subscribe(listener), () => queue.visibleToasts)
+  const [wantsAll, setWantsAll] = useState(false)
+  const behind = toasts.length - SHOWN
+  // Asked for once, not for every crowd to come.
+  if (wantsAll && behind <= 0) setWantsAll(false)
+  return (
+    <ToastRegion queue={queue} className="ui-toasts" aria-label={strings.notices}>
+      <ToastList<ToastText> className="ui-toast-list">
         {({ toast }) => (
-          <AriaToast toast={toast} className={`ui-toast ${toneClass(toast.content.tone)}`}>
+          <AriaToast toast={toast} className={`ui-toast ${toneClass(toast.content.tone)}`} hidden={!wantsAll && toasts.indexOf(toast) >= SHOWN} data-toast>
             <ToastContent className="ui-toast-text">{toast.content.text}</ToastContent>
             <Button variant="quiet" icon={X} isIconOnly onPress={() => queue.close(toast.key)}>{strings.close}</Button>
           </AriaToast>
         )}
-      </ToastRegion>
-    </ToastContext>
+      </ToastList>
+      {behind > 0 && <Button onPress={() => setWantsAll(!wantsAll)}>{wantsAll ? strings.fewerToasts : strings.moreToasts(behind)}</Button>}
+    </ToastRegion>
   )
 }
 

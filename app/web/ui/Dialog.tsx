@@ -2,6 +2,7 @@ import X from 'lucide-react/icons/x'
 import type { ReactNode } from 'react'
 import { Dialog as AriaDialog, Heading, Modal, ModalOverlay } from 'react-aria-components/Modal'
 import { Actions, Button } from './Button.js'
+import { Stack } from './Panel.js'
 import { strings } from './strings.js'
 import './Dialog.css'
 
@@ -11,10 +12,11 @@ export interface DialogProps {
   isOpen: boolean
   /** Escape, the cross, or a press beside it. */
   onClose: () => void
+  /** Stands one below the other, as in a Panel. */
   children: ReactNode
-  /** The Buttons at its foot, the one that does it last. */
+  /** The Buttons at its foot, the one that does it last. They stand side by side by themselves. */
   actions?: ReactNode
-  /** Something is lost by the answer: only a button answers it, and a screen reader reads it at once. */
+  /** Something is lost by the answer. Only a button closes it then, not Escape and not a press beside it, and a screen reader reads it at once. */
   isWarning?: boolean
 }
 
@@ -29,6 +31,9 @@ export function Dialog({ title, isOpen, onClose, children, actions, isWarning = 
       className="ui-veil"
       isOpen={isOpen}
       isDismissable={!isWarning}
+      isKeyboardDismissDisabled={isWarning}
+      // The letters of the page stop for it: web/lib/keys.ts.
+      data-modal
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
@@ -39,7 +44,7 @@ export function Dialog({ title, isOpen, onClose, children, actions, isWarning = 
             <Heading slot="title" level={2}>{title}</Heading>
             <Button variant="quiet" icon={X} isIconOnly onPress={onClose}>{strings.close}</Button>
           </div>
-          <div>{children}</div>
+          <Stack>{children}</Stack>
           {actions !== undefined && <Actions>{actions}</Actions>}
         </AriaDialog>
       </Modal>

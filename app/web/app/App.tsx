@@ -15,7 +15,7 @@ import SettingsScreen from '../screens/settings/index.js'
 import SetupScreen from '../screens/setup/index.js'
 import StatsScreen from '../screens/stats/index.js'
 import TranslateScreen from '../screens/translate/index.js'
-import { AppShell, Button, Dialog, EmptyState, KeyList, NavItem, Segments, SideLink, ToastProvider } from '../ui/index.js'
+import { AppShell, Button, Dialog, EmptyState, KeyList, NavItem, Segments, SideLink, PageLanguage, ToastProvider } from '../ui/index.js'
 import Gallery from './gallery/index.js'
 import { localeName } from './locale-name.js'
 import { SECTIONS, type Section, type SectionId } from './nav.js'
@@ -149,6 +149,7 @@ function Shell() {
   return (
     <AppShell
       mainRef={main}
+      place={path}
       nav={SECTIONS.map((s) => <SectionLink key={s.id} section={s} isCurrent={s === section} />)}
       footer={<><LocaleLink /><ThemeSwitch /></>}
       foot={<AllKeys />}
@@ -160,7 +161,7 @@ function Shell() {
   )
 }
 
-export function App() {
+function Window() {
   const state = useSyncExternalStore(session.subscribe, session.state)
   // The address stays while the window waits, so it goes on where it was.
   if (state.status !== 'signed-in') return <SigningIn isTabOpening={state.opening} />
@@ -170,5 +171,13 @@ export function App() {
         <Shell />
       </Router>
     </ToastProvider>
+  )
+}
+
+export function App() {
+  return (
+    <PageLanguage>
+      <Window />
+    </PageLanguage>
   )
 }

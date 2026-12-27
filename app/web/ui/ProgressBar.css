@@ -7,3 +7,7 @@
 .ui-progress-paused .ui-progress-fill { background: var(--muted); }
 .ui-progress-fill-unknown { inline-size: 35%; animation: ui-pass 1.6s ease-in-out infinite alternate; }
 @keyframes ui-pass { to { margin-inline-start: 65%; } }
+/* Standing still, a part of the track would say "a third is done". */
+@media (prefers-reduced-motion: reduce) {
+  .ui-progress-fill-unknown { inline-size: 100%; animation: none; background: repeating-linear-gradient(-45deg, var(--muted) 0 6px, transparent 6px 12px); opacity: 0.5; }
+}

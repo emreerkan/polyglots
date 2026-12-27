@@ -50,9 +50,17 @@ function register(binding: Binding): () => void {
   return () => change(bindings.filter((b) => b !== binding))
 }
 
-// Where letters are typed, or move through a list.
-const TAKES_KEYS =
-  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+// Where letters are typed, or find a row that begins with them. A toast is an
+// alertdialog to a screen reader, and nothing that a letter could go wrong in.
+const TAKES_KEYS = [
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+  '[role="dialog"], [role="alertdialog"]:not([data-toast])',
+  '[role="menu"], [role="listbox"], [role="grid"], [role="tree"]',
+].join()
+
+// web/ui/Dialog.tsx has this on what lies over the page. The focus alone does
+// not say that a dialog is open: a press on its text takes it away.
+const OVER_THE_PAGE = '[data-modal]'
 
 /** The key that was meant, as it is registered. Undefined when it is part of something else. */
 function keyOf(event: KeyboardEvent): string | undefined {
@@ -69,7 +77,7 @@ function keyOf(event: KeyboardEvent): string | undefined {
 }
 
 function onKeyDown(event: KeyboardEvent): void {
-  if (event.defaultPrevented || document.activeElement?.closest(TAKES_KEYS)) return
+  if (event.defaultPrevented || document.activeElement?.closest(TAKES_KEYS) || document.querySelector(OVER_THE_PAGE)) return
   const key = keyOf(event)
   const binding = key === undefined ? undefined : bindings.find((b) => b.key === key)
   if (!binding) return

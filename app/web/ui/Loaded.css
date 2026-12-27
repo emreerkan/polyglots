@@ -1,0 +1,4 @@
+/* Most answers are here in a few milliseconds, and a bar that flashes is worse
+   than none. */
+.ui-loading { animation: ui-arrive 200ms 300ms ease-out backwards; }
+@keyframes ui-arrive { from { opacity: 0; } }

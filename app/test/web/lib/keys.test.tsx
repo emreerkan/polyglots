@@ -1,9 +1,15 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { registeredKeys, useKey, type KeyOptions } from '../../../web/lib/keys.js'
+import { Dialog, ToastProvider, useToast } from '../../../web/ui/index.js'
 
 afterEach(cleanup)
+
+function Teller() {
+  const toast = useToast()
+  return <button onClick={() => toast('Failed.', { tone: 'danger' })}>tell</button>
+}
 
 function Bound({ k = 'r', on, ...options }: { k?: string; on: () => void } & Partial<KeyOptions>) {
   useKey(k, on, { label: 'Review', ...options })
@@ -68,6 +74,8 @@ describe('a key', () => {
     ['a dialog that warns', <div role="alertdialog"><button data-testid="t" /></div>],
     ['a menu', <div role="menu"><button data-testid="t" /></div>],
     ['an open list', <div role="listbox"><button data-testid="t" /></div>],
+    ['a table', <div role="grid"><button data-testid="t" /></div>],
+    ['a tree', <div role="tree"><button data-testid="t" /></div>],
   ])('does nothing while %s has the focus', (_, element) => {
     const on = vi.fn()
     render(<>{element}<Bound on={on} /></>)
@@ -76,6 +84,20 @@ describe('a key', () => {
     expect(document.activeElement).toBe(target)
     press({ key: 'r', code: 'KeyR' }, target)
     expect(on).not.toHaveBeenCalled()
+  })
+
+  // As after a press on the text of the dialog, which takes the focus nowhere.
+  it('does nothing while a dialog is open, wherever the focus is, and works beside a toast', () => {
+    const on = vi.fn()
+    const { rerender } = render(<><Bound on={on} /><Dialog title="Sure?" isOpen onClose={() => {}}>x</Dialog></>)
+    act(() => (document.activeElement as HTMLElement).blur())
+    press({ key: 'r', code: 'KeyR' })
+    expect(on).not.toHaveBeenCalled()
+    rerender(<ToastProvider><Bound on={on} /><Teller /></ToastProvider>)
+    fireEvent.click(screen.getByText('tell'))
+    act(() => screen.getByRole('button', { name: 'Close' }).focus())
+    press({ key: 'r', code: 'KeyR' }, document.activeElement!)
+    expect(on).toHaveBeenCalledTimes(1)
   })
 
   it('works while a button has the focus', () => {

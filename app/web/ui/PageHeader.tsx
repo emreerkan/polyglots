@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Actions } from './Button.js'
 import './PageHeader.css'
 
 export interface PageHeaderProps {
@@ -8,7 +9,7 @@ export interface PageHeaderProps {
   section?: string
   /** One line of facts, with a file name in `<code>`. */
   children?: ReactNode
-  /** What can be done with all of it: an Actions. */
+  /** What can be done with all of it: Buttons, which stand side by side by themselves. */
   actions?: ReactNode
 }
 
@@ -21,7 +22,7 @@ export function PageHeader({ title, section, children, actions }: PageHeaderProp
         <h1>{title}</h1>
         {children !== undefined && <p className="ui-page-detail">{children}</p>}
       </div>
-      {actions}
+      {actions !== undefined && <Actions>{actions}</Actions>}
     </header>
   )
 }

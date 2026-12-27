@@ -5,7 +5,7 @@ import { useState, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registeredKeys } from '../../../web/lib/keys.js'
 import {
-  Actions, AppShell, Button, Callout, Checkbox, CopyButton, Dialog, EmptyState, EntryList, FileDrop, KeyHint, NavItem,
+  Actions, AppShell, Button, Callout, Checkbox, ComboBox, CopyButton, Dialog, EmptyState, EntryList, FileDrop, Form, KeyHint, Loaded, NavItem,
   PageHeader, Panel, ProgressBar, RadioGroup, Select, StatGrid, StatTile, Steps, Switch, Table, Tag, TextField, ToastProvider, useToast,
 } from '../../../web/ui/index.js'
 
@@ -57,6 +57,8 @@ describe('Button', () => {
     const button = screen.getByRole('button', { name: 'Go home' })
     expect(button.textContent).toBe('')
     expect(button.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true')
+    // And for those who see it and do not know the icon.
+    expect(button.title).toBe('Go home')
   })
 
   it('that leads somewhere is a link', () => {
@@ -124,6 +126,66 @@ describe('the fields', () => {
     expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent).toBe('No AI is asked')
   })
 
+  it.each([
+    ['Select', <Select label="F" options={[]} value={null} onChange={() => {}} error="Choose one." />],
+    ['ComboBox', <ComboBox label="F" options={[]} value={null} onChange={() => {}} error="Choose one." />],
+    ['RadioGroup', <RadioGroup label="F" options={[{ id: 'a', label: 'A' }]} value={null} onChange={() => {}} error="Choose one." />],
+    ['Switch', <Switch label="F" isSelected={false} onChange={() => {}} error="Choose one." />],
+    ['Checkbox', <Checkbox label="F" isSelected={false} onChange={() => {}} error="Choose one." />],
+  ])('%s shows its error once, and only while there is one', (_, field) => {
+    const { rerender } = render(field)
+    expect(screen.getAllByText('Choose one.')).toHaveLength(1)
+    rerender({ ...field, props: { ...field.props, error: undefined } } as ReactElement)
+    expect(screen.queryByText('Choose one.')).toBeNull()
+  })
+
+  it('TextField shows the text of a catalogue in its own direction, and other text not', () => {
+    render(<><TextField label="Translation" isCatalogueText value="أضف" /><TextField label="Key" value="x" /></>)
+    expect(['Translation', 'Key'].map((name) => screen.getByRole('textbox', { name }).getAttribute('dir'))).toEqual(['auto', null])
+  })
+
+  describe('ComboBox', () => {
+    const LOCALES = [
+      { id: 'tr_TR', label: 'Türkçe', description: 'Turkish' },
+      { id: 'de_DE', label: 'Deutsch', description: 'German' },
+      { id: 'ar', label: 'العربية', description: 'Arabic' },
+    ]
+    const show = (onChange = vi.fn()) => {
+      render(<Held<string | null> first={null}>{(value, set) => <ComboBox label="Locale" description="What you translate into" options={LOCALES} value={value} onChange={(v) => { onChange(v); set(v) }} />}</Held>)
+      const input = screen.getByRole('combobox', { name: 'Locale' }) as HTMLInputElement
+      act(() => input.focus())
+      return { input, onChange }
+    }
+    const options = () => screen.queryAllByRole('option').map((o) => o.textContent)
+
+    // By any name the person knows it: Turkish, Türkçe without the right
+    // keyboard, or the code.
+    it.each([['turk'], ['türk'], ['TR_'], ['Turkish']])('finds a value by %j, and takes it with Enter', async (typed) => {
+      const { input, onChange } = show()
+      fireEvent.change(input, { target: { value: typed } })
+      await waitFor(() => expect(options()).toEqual(['TürkçeTurkish']))
+      fireEvent.keyDown(input, { key: 'ArrowDown' })
+      fireEvent.keyDown(input, { key: 'Enter' })
+      fireEvent.keyUp(input, { key: 'Enter' })
+      expect(onChange.mock.calls).toEqual([['tr_TR']])
+      expect(input.value).toBe('Türkçe')
+    })
+
+    it('opens with its button, on all of them', async () => {
+      show()
+      fireEvent.click(document.querySelector('.ui-combo button')!)
+      await waitFor(() => expect(options()).toHaveLength(3))
+    })
+
+    it('says so when nothing fits', async () => {
+      const { input } = show()
+      fireEvent.change(input, { target: { value: 'xyz' } })
+      expect(await screen.findByText('Nothing fits.')).toBeDefined()
+      fireEvent.change(input, { target: { value: '' } })
+      await waitFor(() => expect(options()).toHaveLength(3))
+    })
+  })
+
   it('RadioGroup moves with the arrows', () => {
     const onChange = vi.fn()
     render(<RadioGroup label="Engine" options={[{ id: 'deepl', label: 'DeepL', description: 'Needs a key' }, { id: 'none', label: 'None' }]} value="deepl" onChange={onChange} />)
@@ -133,7 +195,79 @@ describe('the fields', () => {
   })
 })
 
+describe('Form', () => {
+  const show = (button: object = {}) => {
+    const onSubmit = vi.fn()
+    render(<Form onSubmit={onSubmit}><TextField label="Name" value="x" error="Taken." onChange={() => {}} /><Button isSubmit {...button}>Save</Button></Form>)
+    return { onSubmit, form: document.querySelector('form')! }
+  }
+
+  it('is sent with its button and with Enter in a field, an error from the last time included, and the page stays', () => {
+    const { onSubmit, form } = show()
+    const button = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    // What makes a browser send the form with Enter.
+    expect([button.type, form.contains(button), form.noValidate || form.checkValidity()]).toEqual(['submit', true, true])
+    fireEvent.click(button)
+    expect(onSubmit.mock.calls).toEqual([[]])
+    // false: the browser's own way, which loads another page, is off.
+    expect(fireEvent.submit(form)).toBe(false)
+    expect(onSubmit).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([{ isPending: true }, { isDisabled: true }])('is not sent while its button is %j', (state) => {
+    const { onSubmit, form } = show(state)
+    fireEvent.click(screen.getByRole('button'))
+    fireEvent.submit(form)
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+})
+
+describe('Loaded', () => {
+  const reload = vi.fn()
+  const show = (from: { data?: string[]; error?: { message: string } }) => (
+    <Loaded from={{ data: from.data, error: from.error, reload }} label="Loading your runs">
+      {(runs) => <EntryList entries={runs.map((id) => ({ id, source: id, tone: 'neutral', status: 'x' }))} empty="No run yet." />}
+    </Loaded>
+  )
+
+  it('says that it loads, and not that there is nothing', () => {
+    const { rerender } = render(show({}))
+    expect(screen.getByRole('progressbar', { name: 'Loading your runs' })).toBeDefined()
+    expect(screen.queryByText('No run yet.')).toBeNull()
+    rerender(show({ data: [] }))
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    expect(screen.getByText('No run yet.')).toBeDefined()
+  })
+
+  it('says what failed, with a way to try again, and keeps what it had', () => {
+    const { rerender } = render(show({ error: { message: 'polyglots does not answer.' } }))
+    expect(screen.getByRole('alert').textContent).toContain('polyglots does not answer.')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(reload).toHaveBeenCalledTimes(1)
+    rerender(show({ data: ['a.po'], error: { message: 'polyglots does not answer.' } }))
+    expect(screen.getByRole('alert')).toBeDefined()
+    expect(screen.getByText('a.po')).toBeDefined()
+  })
+})
+
 describe('Dialog', () => {
+  it('that warns is answered with a button only', async () => {
+    const onClose = vi.fn()
+    render(<Dialog title="Stop?" isWarning isOpen onClose={onClose} actions={<><Button onPress={onClose}>Go on</Button><Button onPress={onClose}>Stop</Button></>}><p>a</p><p>b</p></Dialog>)
+    const dialog = screen.getByRole('alertdialog')
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    const veil = document.querySelector('.ui-veil')!
+    fireEvent.pointerDown(veil, { button: 0 })
+    fireEvent.pointerUp(veil, { button: 0 })
+    fireEvent.click(veil)
+    expect(onClose).not.toHaveBeenCalled()
+    // Beside each other without the author's help, and its text with a gap.
+    expect(screen.getByRole('button', { name: 'Stop' }).parentElement!.className).toBe('ui-actions')
+    expect(within(dialog).getByText('a').parentElement!.className).toBe('ui-stack')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   function Asking() {
     const [isOpen, setOpen] = useState(false)
     return (
@@ -195,6 +329,33 @@ describe('Toast', () => {
   })
 })
 
+describe('many toasts', () => {
+  function Teller() {
+    const toast = useToast()
+    const [n, setN] = useState(1)
+    return (
+      <>
+        <Button onPress={() => { toast(`Failure ${n}`, { tone: 'danger' }); setN(n + 1) }}>Fail</Button>
+        <Button onPress={() => toast('Saved.')}>Save</Button>
+      </>
+    )
+  }
+  const seen = () => screen.queryAllByText(/^(Failure|Saved)/).filter((e) => !e.closest('[hidden]')).map((e) => e.textContent)
+
+  it('show the newest three, and say how many failures lie behind them', () => {
+    vi.useFakeTimers()
+    render(<ToastProvider><Teller /></ToastProvider>)
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByText('Fail'))
+    expect(seen()).toEqual(['Failure 4', 'Failure 3', 'Failure 2'])
+    fireEvent.click(screen.getByText('Save'))
+    expect(seen()).toEqual(['Saved.', 'Failure 4', 'Failure 3'])
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }))
+    expect(seen()).toEqual(['Saved.', 'Failure 4', 'Failure 3', 'Failure 2', 'Failure 1'])
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }))
+    expect(seen()).toHaveLength(3)
+  })
+})
+
 describe('what shows a state', () => {
   it('ProgressBar says where it is, in numbers and in words', () => {
     render(<ProgressBar label="Batch 5 of 14" note="about 6 minutes left" value={5} max={14} />)
@@ -208,9 +369,9 @@ describe('what shows a state', () => {
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBeNull()
   })
 
-  it('StatTile writes its number as the reader does', () => {
+  it('StatTile writes its number as the page is written, whatever the browser speaks', () => {
     render(<StatGrid><StatTile value={1359} label="approved" /><StatTile value="12 min" label="time" /></StatGrid>)
-    expect(screen.getByText((1359).toLocaleString()).parentElement!.textContent).toContain('approved')
+    expect(screen.getByText('1,359').parentElement!.textContent).toContain('approved')
     expect(screen.getByText('12 min')).toBeDefined()
   })
 
@@ -236,12 +397,13 @@ describe('what shows a state', () => {
   it('Tag, KeyHint, Panel, PageHeader and EmptyState show what they are given', () => {
     render(
       <>
-        <PageHeader section="Review" title="WooCommerce" actions={<Actions><Button href="/x">Open</Button></Actions>}>1,359 strings</PageHeader>
+        <PageHeader section="Review" title="WooCommerce" actions={<><Button href="/x">Open</Button><Button href="/y">Save</Button></>}>1,359 strings</PageHeader>
         <Panel title="Result" note="today"><Tag tone="success">Approved</Tag><KeyHint k="?">all keys</KeyHint></Panel>
         <EmptyState icon={House} title="Nothing yet" action={<Button href="/review">Review a file</Button>}>Your runs appear here.</EmptyState>
       </>,
     )
     expect(screen.getByRole('heading', { level: 1, name: 'WooCommerce' })).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Open' }).parentElement!.className).toBe('ui-actions')
     expect(screen.getByRole('region', { name: 'Result' }).textContent).toBe('ResulttodayApproved?all keys')
     expect(screen.getByRole('heading', { level: 2, name: 'Nothing yet' })).toBeDefined()
     expect(screen.getByRole('link', { name: 'Review a file' })).toBeDefined()
@@ -267,6 +429,28 @@ describe('what shows a catalogue', () => {
     expect(screen.getByText('<b>Add</b> to cart').getAttribute('dir')).toBe('auto')
     const translation = screen.getByText('أضف إلى السلة')
     expect([translation.getAttribute('dir'), translation.getAttribute('lang')]).toEqual(['auto', 'tr'])
+  })
+
+  it('EntryList shows a long text whole when it is asked to, and never cuts what we say about it', () => {
+    const source = `${'word '.repeat(60)}end`
+    const note = `was “${'kelime '.repeat(60)}son”`
+    render(<EntryList entries={[{ id: '1', source, translation: 'kısa', note, tone: 'accent', status: 'Repaired' }, entries[1]]} />)
+    const [long, short] = screen.getAllByRole('listitem') as [HTMLElement, HTMLElement]
+    expect(long.textContent).not.toContain('end')
+    expect(long.textContent).toContain('…')
+    expect(long.textContent).toContain(note)
+    expect(within(short).queryByRole('button')).toBeNull()
+    const more = within(long).getByRole('button', { name: 'Show all' })
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    pressOn(more, 'Enter')
+    expect(long.textContent).toContain(source)
+    expect(within(long).getByRole('button', { name: 'Show less' }).getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('EntryList with a count and no title has no empty heading', () => {
+    render(<EntryList note="3 of 9" entries={entries} />)
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(screen.getByText('3 of 9')).toBeDefined()
   })
 
   it('EntryList says so when it is empty', () => {
@@ -362,15 +546,13 @@ describe('CopyButton', () => {
 })
 
 describe('AppShell', () => {
-  const shell = () =>
-    render(
-      <AppShell nav={<><NavItem href="/" icon={House} shortcut="h" isCurrent>Home</NavItem><NavItem href="/review" icon={House} shortcut="r">Review</NavItem></>} footer={<span>tr_TR</span>}>
+  const shell = (place = '/') =>
+      <AppShell place={place} nav={<><NavItem href="/" icon={House} shortcut="h" isCurrent>Home</NavItem><NavItem href="/review" icon={House} shortcut="r">Review</NavItem></>} footer={<span>tr_TR</span>}>
         <p>The page</p>
-      </AppShell>,
-    )
+      </AppShell>
 
   it('has the sections, the page, and a way past the sections', () => {
-    shell()
+    render(shell())
     const nav = screen.getByRole('navigation', { name: 'Sections' })
     expect(within(nav).getAllByRole('link').map((a) => [a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([['/', 'page'], ['/review', null]])
     expect(within(nav).getByRole('link', { name: 'Review' }).textContent).toBe('Reviewr')
@@ -379,7 +561,7 @@ describe('AppShell', () => {
   })
 
   it('opens and closes the sections on a narrow window, and closes them when one is chosen', () => {
-    shell()
+    const { rerender } = render(shell())
     const menu = screen.getByRole('button', { name: 'Sections' })
     expect(menu.getAttribute('aria-expanded')).toBe('false')
     pressOn(menu, 'Enter')
@@ -387,5 +569,16 @@ describe('AppShell', () => {
     expect(document.getElementById(menu.getAttribute('aria-controls')!)!.contains(screen.getByRole('navigation'))).toBe(true)
     fireEvent.click(screen.getByRole('link', { name: 'Review' }))
     expect(menu.getAttribute('aria-expanded')).toBe('false')
+    // A letter goes there too, and touches nothing in the sidebar.
+    pressOn(menu, 'Enter')
+    rerender(shell('/review'))
+    expect(menu.getAttribute('aria-expanded')).toBe('false')
+    pressOn(menu, 'Enter')
+    const link = screen.getByRole('link', { name: 'Review' })
+    act(() => link.focus())
+    fireEvent.keyDown(link, { key: 'Escape' })
+    expect(menu.getAttribute('aria-expanded')).toBe('false')
+    // What had the focus is hidden now.
+    expect(document.activeElement).toBe(menu)
   })
 })

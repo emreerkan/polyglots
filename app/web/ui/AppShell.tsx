@@ -1,6 +1,6 @@
 import Menu from 'lucide-react/icons/menu'
 import X from 'lucide-react/icons/x'
-import { useId, useState, type ReactNode, type Ref } from 'react'
+import { useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Button as AriaButton } from 'react-aria-components/Button'
 import { Icon, type IconType } from './Icon.js'
 import { KeyHint } from './KeyHint.js'
@@ -17,6 +17,8 @@ export interface AppShellProps {
   children: ReactNode
   /** Under the screen: the keys worth knowing. */
   foot?: ReactNode
+  /** Where the page is. The sidebar of a narrow window closes when it changes, by a letter too. */
+  place: string
   mainRef?: Ref<HTMLElement>
 }
 
@@ -25,20 +27,31 @@ export interface AppShellProps {
  * narrow window the sidebar is a bar with a button that opens it. The app has
  * it once; a screen never uses it.
  */
-export function AppShell({ nav, footer, children, foot, mainRef }: AppShellProps) {
-  const [isOpen, setOpen] = useState(false)
+export function AppShell({ nav, footer, children, foot, place, mainRef }: AppShellProps) {
+  // The place it was opened at, so that it is closed at any other.
+  const [openAt, setOpenAt] = useState<string>()
+  const isOpen = openAt === place
+  const menu = useRef<HTMLButtonElement>(null)
   const id = useId()
   return (
     <div className="ui-shell">
       <a className="ui-skip" href={`#${id}-main`}>{strings.skip}</a>
-      <aside className={`ui-side${isOpen ? ' ui-side-open' : ''}`}>
+      <aside
+        className={`ui-side${isOpen ? ' ui-side-open' : ''}`}
+        onKeyDownCapture={(event) => {
+          if (event.key !== 'Escape' || !isOpen) return
+          setOpenAt(undefined)
+          // What had the focus is about to be hidden.
+          menu.current?.focus()
+        }}
+      >
         <div className="ui-brand">
           <a className="ui-brand-name" href="/">
             <span className="ui-brand-mark" aria-hidden="true">pg</span>
             polyglots
           </a>
           <div className="ui-shell-menu">
-            <AriaButton className="ui-button ui-button-quiet ui-button-icon" aria-label={strings.sections} aria-expanded={isOpen} aria-controls={`${id}-side`} onPress={() => setOpen(!isOpen)}>
+            <AriaButton ref={menu} className="ui-button ui-button-quiet ui-button-icon" aria-label={strings.sections} aria-expanded={isOpen} aria-controls={`${id}-side`} onPress={() => setOpenAt(isOpen ? undefined : place)}>
               <Icon of={isOpen ? X : Menu} />
             </AriaButton>
           </div>
@@ -47,7 +60,8 @@ export function AppShell({ nav, footer, children, foot, mainRef }: AppShellProps
           className="ui-side-body"
           id={`${id}-side`}
           onClick={(event) => {
-            if ((event.target as Element).closest('a')) setOpen(false)
+            // Also one that leads to where the page is already.
+            if ((event.target as Element).closest('a')) setOpenAt(undefined)
           }}
         >
           <nav className="ui-side-nav" aria-label={strings.sections}>{nav}</nav>

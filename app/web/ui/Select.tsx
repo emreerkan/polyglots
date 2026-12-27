@@ -20,9 +20,20 @@ export interface SelectProps<T extends string> extends FieldProps {
   isDisabled?: boolean
 }
 
+/** One line of the list, here and in ComboBox. */
+export function OptionItem({ option }: { option: Option }) {
+  return (
+    <ListBoxItem id={option.id} textValue={option.label} className="ui-option">
+      <Text slot="label">{option.label}</Text>
+      {option.description !== undefined && <Text slot="description" className="ui-description">{option.description}</Text>}
+    </ListBoxItem>
+  )
+}
+
 /**
  * One of many values, in a list that opens. With five or fewer that a person
- * should compare, use RadioGroup, which shows them all.
+ * should compare, use RadioGroup, which shows them all. With more than about
+ * fifteen, use ComboBox, which can be searched.
  */
 export function Select<T extends string>({ label, description, error, options, value, onChange, placeholder = '', isDisabled = false }: SelectProps<T>) {
   return (
@@ -44,12 +55,7 @@ export function Select<T extends string>({ label, description, error, options, v
       <Help description={description} error={error} />
       <Popover className="ui-select-list">
         <ListBox>
-          {options.map((option) => (
-            <ListBoxItem key={option.id} id={option.id} textValue={option.label} className="ui-option">
-              <Text slot="label">{option.label}</Text>
-              {option.description !== undefined && <Text slot="description" className="ui-description">{option.description}</Text>}
-            </ListBoxItem>
-          ))}
+          {options.map((option) => <OptionItem key={option.id} option={option} />)}
         </ListBox>
       </Popover>
     </AriaSelect>

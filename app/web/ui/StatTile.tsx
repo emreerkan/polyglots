@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
+import { numberText } from './language.js'
 import './StatTile.css'
 
 export interface StatTileProps {
-  /** A number is written as the reader writes it; text stays as it is. */
+  /** A number gets its commas; text stays as it is. */
   value: number | string
   /** What is counted, in lower case, read after the number: "need you". */
   label: string
@@ -12,7 +13,7 @@ export interface StatTileProps {
 export function StatTile({ value, label }: StatTileProps) {
   return (
     <div className="ui-stat">
-      <b>{typeof value === 'number' ? value.toLocaleString() : value}</b>
+      <b>{typeof value === 'number' ? numberText(value) : value}</b>
       <small>{label}</small>
     </div>
   )

@@ -21,7 +21,6 @@
 
 .ui-nav { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0.6rem; border-radius: var(--radius); color: color-mix(in srgb, var(--fg) 82%, var(--side)); text-decoration: none; }
 .ui-nav:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
-.ui-nav:focus-visible { border-radius: var(--radius); }
 .ui-nav[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .ui-nav .ui-key { margin-inline-start: auto; }
 
@@ -36,7 +35,6 @@
 
 .ui-side-link { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-sm); padding: 0.5rem 0.6rem; border: 1px solid var(--side-rule); border-radius: var(--radius); color: inherit; font-size: var(--text-sm); text-decoration: none; }
 .ui-side-link:hover { border-color: var(--field-rule); }
-.ui-side-link:focus-visible { border-radius: var(--radius); }
 .ui-side-link b { font-weight: 600; }
 .ui-side-link span { color: var(--muted); }
 

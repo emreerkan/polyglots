@@ -1,5 +1,5 @@
 import LoaderCircle from 'lucide-react/icons/loader-circle'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Button as AriaButton } from 'react-aria-components/Button'
 import { useKey } from '../lib/keys.js'
 import { Icon, type IconType } from './Icon.js'
@@ -29,12 +29,23 @@ export type ButtonProps = CommonProps &
         isDisabled?: boolean
         /** It was pressed and is not done: it keeps its place and the focus, and does nothing. */
         isPending?: boolean
+        isSubmit?: never
+        href?: never
+      }
+    | {
+        /** Sends the Form it stands in, as Enter in a field does. What happens then is the Form's `onSubmit`. */
+        isSubmit: true
+        isDisabled?: boolean
+        isPending?: boolean
+        onPress?: never
+        shortcut?: never
         href?: never
       }
     | {
         /** Where it leads. It is a link then, which can be opened in another tab. */
         href: string
         onPress?: never
+        isSubmit?: never
         shortcut?: never
         isDisabled?: never
         isPending?: never
@@ -45,7 +56,7 @@ export type ButtonProps = CommonProps &
  * Does something when it is pressed, or leads to another screen with `href`.
  * Inside a sentence use a plain `<a href>`, which is styled and routed as it is.
  */
-export function Button({ children, variant = 'secondary', icon, isIconOnly = false, href, onPress, shortcut, isDisabled = false, isPending = false }: ButtonProps) {
+export function Button({ children, variant = 'secondary', icon, isIconOnly = false, isSubmit, href, onPress, shortcut, isDisabled = false, isPending = false }: ButtonProps) {
   useKey(shortcut ?? '', () => onPress?.(), { label: children, isDisabled: shortcut === undefined || isDisabled || isPending })
   const className = `ui-button ui-button-${variant}${isIconOnly ? ' ui-button-icon' : ''}`
   const label = isIconOnly ? { 'aria-label': children, title: children } : {}
@@ -60,7 +71,17 @@ export function Button({ children, variant = 'secondary', icon, isIconOnly = fal
   // listens for it.
   if (href !== undefined) return <a className={className} href={href} {...label}>{inside}</a>
   return (
-    <AriaButton className={className} onPress={() => onPress?.()} isDisabled={isDisabled} isPending={isPending} {...(isIconOnly ? { 'aria-label': children } : {})}>
+    <AriaButton
+      className={className}
+      type={isSubmit === true ? 'submit' : 'button'}
+      // For Form, since a pending button has another type.
+      {...(isSubmit === true ? { 'data-submit': true } : {})}
+      onPress={() => onPress?.()}
+      isDisabled={isDisabled}
+      isPending={isPending}
+      // React Aria has no prop for a title, only this way to the element.
+      {...(isIconOnly ? { 'aria-label': children, render: (props: ComponentProps<'button'>) => <button {...props} title={children} /> } : {})}
+    >
       {inside}
     </AriaButton>
   )

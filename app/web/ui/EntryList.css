@@ -1,10 +1,13 @@
-.ui-entries-head { display: flex; justify-content: space-between; gap: var(--gap-lg); margin-block-end: var(--gap-sm); color: var(--muted); font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.ui-entries-head { display: flex; gap: var(--gap-lg); margin-block-end: var(--gap-sm); color: var(--muted); font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.ui-entries-head span { margin-inline-start: auto; }
 .ui-entries-head h2 { font: inherit; letter-spacing: inherit; }
 .ui-entries { padding: 0; list-style: none; }
 .ui-entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.7rem; padding-block: 0.55rem; border-block-start: 1px solid var(--rule); }
 /* Under a title the first line has its rule too. */
 .ui-entries:first-child > .ui-entry:first-child { border-block-start: 0; }
 .ui-entry-dot { inline-size: 0.6rem; block-size: 0.6rem; border-radius: 50%; background: var(--tone); }
-.ui-entry-source, .ui-entry-translation { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-entry-text { min-inline-size: 0; overflow-wrap: anywhere; }
+.ui-entry-more { padding: 0.15rem 0; border: 0; background: none; color: var(--accent); font: 600 var(--text-sm) / 1.4 var(--font-sans); cursor: pointer; }
+.ui-entry-more[data-hovered] { text-decoration: underline; }
 .ui-entry-translation { color: var(--muted); font-size: 0.82rem; }
 .ui-entries-empty { color: var(--muted); }

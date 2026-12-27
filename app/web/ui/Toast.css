@@ -1,4 +1,6 @@
-.ui-toasts { position: fixed; z-index: 30; inset-block-end: var(--gap-lg); inset-inline-end: var(--gap-lg); display: grid; gap: var(--gap-sm); inline-size: min(24rem, calc(100vw - 2rem)); outline: none; }
+.ui-toasts { position: fixed; z-index: 30; inset-block-end: var(--gap-lg); inset-inline-end: var(--gap-lg); display: grid; gap: var(--gap-sm); inline-size: min(24rem, calc(100vw - 2rem)); max-block-size: calc(100dvh - 2rem); overflow-y: auto; }
+.ui-toast-list { display: grid; gap: var(--gap-sm); padding: 0; list-style: none; }
+.ui-toast[hidden] { display: none; }
 .ui-toast { display: flex; align-items: center; gap: var(--gap-md); padding-block: 0.6rem; padding-inline: 1rem 0.6rem; border: 1px solid var(--rule); border-inline-start: 4px solid var(--tone); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); animation: ui-rise 200ms ease-out; }
 .ui-toast-text { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
 @keyframes ui-rise { from { opacity: 0; translate: 0 0.5rem; } }

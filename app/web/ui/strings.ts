@@ -11,6 +11,12 @@ export const strings = {
   oneFile: 'Choose one file at a time.',
   notAFile: 'Drop a file here, not a folder or a text.',
   stepDone: 'done',
+  tryAgain: 'Try again',
+  nothingFits: 'Nothing fits.',
+  showAll: 'Show all',
+  showLess: 'Show less',
+  moreToasts: (n: number) => `Show ${n} more`,
+  fewerToasts: 'Show fewer',
 }
 
 /** 52428800 as "50 MB". */

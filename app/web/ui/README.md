@@ -17,15 +17,18 @@ open `/_ui` in the running page.
    and short, in sentence case: "Review a file", not "Review A File". Those
    the components bring themselves are in `web/ui/strings.ts`.
 5. **Text from a `.po` file is text.** Never HTML, and in its own direction:
-   `EntryList` and `<TextField isCatalogueText>` do that. Anywhere else, use
-   `<bdi dir="auto">`.
+   `EntryList` and `<TextField isCatalogueText>` do that. Anywhere else, a
+   `Table`'s cell included, put it into `<bdi dir="auto">` yourself.
 6. **Icons** come from lucide, each from its own file:
    `import House from 'lucide-react/icons/house'`. No emoji.
 7. **A tone has one meaning**, and words beside it that say the same:
    `success` is good as it is, `accent` was done by polyglots, `warn` needs the
    person, `danger` failed, `neutral` is none of these.
 
-`test/scripts/web-source.test.ts` checks 2, 3, 5 and 6.
+`test/scripts/web-source.test.ts` reads the code and checks 2, 3, 6 and, of 5,
+that no HTML is made out of text. That text from a file has its own direction
+is for you to see to: no test knows where a text comes from. Rules 1, 4 and 7
+are for a reviewer.
 
 ## Keys
 
@@ -37,7 +40,7 @@ A button takes its letter as a prop, shows it and works by it:
 
 A letter without a button is `useKey('n', add, { label: 'Add a term' })`, from
 `web/lib/keys.ts`. Both are in the list behind `?` by themselves, and do
-nothing while a field, a list or a dialog has the focus.
+nothing while a field, a list or a table has the focus or a dialog is open.
 
 Taken everywhere: `h r t f s g c` (the sections), `?` (all keys) and `l`
 (change locale). `p` and `x` pause and stop a run, and mean nothing else. A
@@ -46,14 +49,19 @@ letter that is taken twice throws.
 ## What else a screen uses
 
 - `useApi<T>(path, { on })` from `web/lib/use-api.ts`: what the server says,
-  asked again when it changes. The types are in `src/serve/api-types.ts`.
+  asked again when it changes. Show it through `Loaded`, below. The types are
+  in `src/serve/api-types.ts`.
 - `api.post<T>(path, body)` from `web/lib/api.ts`: what a button does. It
   throws an `ApiError` whose `message` can be shown.
 - `events.watchJob(id, onEvent)` from `web/lib/events.ts`: a run as it goes.
   It returns the way to stop, which a `useEffect` gives back.
 - `useRouter()` from `web/app/router.tsx`: `segments` for what follows the
-  section in the address, `navigate` after something was done. A link is a
+  section in the address, `query` for what follows the question mark,
+  `navigate` after something was done. A link is a
   plain `<a href="/settings">`.
+- A screen stays while the address changes inside its section, and so does
+  its state. What belongs to one run or file gets a key, so the next one starts
+  anew: `<Run key={id} id={id} />` for `/review/12` and `/review/13`.
 - A screen is the default export of `web/screens/<area>/index.tsx`, takes no
   props, and begins with one `PageHeader` or an `EmptyState isPage`.
 
@@ -64,6 +72,19 @@ letter that is taken twice throws.
 ```tsx
 <PageHeader section="Review" title="WooCommerce" actions={<Button onPress={save}>Download</Button>}>
   <code>woo-tr.po</code> · 1,359 strings</PageHeader>
+```
+
+The `actions` of a `PageHeader` and a `Dialog` are one or more Buttons, without
+an `Actions` around them.
+
+**Loaded**: what every answer of the server goes through. Before the first
+answer there is no data, so `rows={data ?? []}` would say "No run yet." while
+it loads; inside `Loaded` there always is.
+
+```tsx
+const runs = useApi<RunInfo[]>('/api/runs', { on: ['jobs'] })
+<Loaded from={runs} label="Loading your runs">
+  {(rows) => <Table label="Runs" columns={columns} rows={rows} empty="No run yet." />}</Loaded>
 ```
 
 **Panel**, **Stack**: a sheet for what belongs together; a gap without the sheet.
@@ -94,10 +115,26 @@ letter that is taken twice throws.
   value={name} onChange={setName} />
 ```
 
-**Select**: one of many. **RadioGroup**: one of a few, all to be seen.
+**Form**: fields and the button that uses them, so that Enter in a field works
+too. `isSubmit` takes the place of `onPress`.
 
 ```tsx
-<Select label="Locale" options={[{ id: 'tr', label: 'Türkçe' }]} value={locale} onChange={setLocale} />
+<Form onSubmit={find}><TextField label="Address" value={address} onChange={setAddress} />
+  <Actions><Button isSubmit variant="primary" isPending={isLooking}>Find</Button></Actions></Form>
+```
+
+**ComboBox**: one of very many, found by typing in the label, the description
+or the id.
+
+```tsx
+<ComboBox label="Locale" value={locale} onChange={setLocale} error={problem}
+  options={[{ id: 'tr_TR', label: 'Türkçe', description: 'Turkish' }]} />
+```
+
+**Select**: one of many, up to about fifteen. **RadioGroup**: one of a few, all to be seen.
+
+```tsx
+<Select label="Reviewer" options={reviewers} value={reviewer} onChange={setReviewer} />
 <RadioGroup label="Engine" options={engines} value={engine} onChange={setEngine} />
 ```
 
@@ -122,7 +159,8 @@ letter that is taken twice throws.
   maxBytes={MAX_UPLOAD_BYTES} onFile={upload} />
 ```
 
-**Dialog**: asks before going on. `isWarning` when something is lost by it.
+**Dialog**: asks before going on. `isWarning` when something is lost by it: then
+only a button closes it.
 
 ```tsx
 <Dialog title="Stop this review?" isWarning isOpen={isAsking} onClose={close}
@@ -143,7 +181,8 @@ const toast = useToast(); toast('Saved.', { tone: 'success' })
 <ProgressBar label="Reading the file" />
 ```
 
-**StatGrid**, **StatTile**: numbers at a glance.
+**StatGrid**, **StatTile**: numbers at a glance. In a sentence or a cell, write a
+number with `numberText(1359)`.
 
 ```tsx
 <StatGrid><StatTile value={312} label="approved" />
@@ -157,7 +196,8 @@ const toast = useToast(); toast('Saved.', { tone: 'success' })
 <Tag>Waiting</Tag>
 ```
 
-**EntryList**: strings of a catalogue and what became of them.
+**EntryList**: strings of a catalogue and what became of them. It shortens long
+ones by itself, with a button for the rest.
 
 ```tsx
 <EntryList title="Latest strings" note="490 of 1,359" empty="None yet." translationLang="tr"
@@ -198,5 +238,5 @@ const toast = useToast(); toast('Saved.', { tone: 'success' })
 <Icon of={House} />
 ```
 
-`AppShell`, `NavItem`, `SideLink`, `BarePage`, `KeyList` and `ToastProvider`
-are the app's (`web/app/App.tsx`). A screen does not use them.
+`AppShell`, `NavItem`, `SideLink`, `BarePage`, `KeyList`, `PageLanguage` and
+`ToastProvider` are the app's (`web/app/App.tsx`). A screen does not use them.

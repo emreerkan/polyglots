@@ -1,0 +1,5 @@
+.ui-combo { position: relative; }
+.ui-combo .ui-box { padding-inline-end: 2.6rem; }
+.ui-combo-button { position: absolute; inset-block: 0; inset-inline-end: 0; display: grid; place-items: center; inline-size: 2.5rem; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.ui-combo-button[data-disabled] { opacity: 0.55; cursor: default; }
+.ui-combo-empty { padding: 0.45rem 0.6rem; color: var(--muted); }
