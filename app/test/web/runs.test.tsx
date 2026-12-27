@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { JobInfo, RunRequest } from '../../src/serve/api-types.js'
+import type { JobInfo } from '../../src/serve/api-types.js'
 import { Router } from '../../web/app/router.js'
 import { session, TOKEN_KEY } from '../../web/lib/session.js'
 import { RunFiles, RunTag, useStartRun } from '../../web/runs/index.js'
@@ -33,7 +33,7 @@ it('a run opens under the section of its kind once it has started', async () => 
   function Start() {
     const { start } = useStartRun()
     // Its request comes with the Translate screen.
-    return <button onClick={() => void start({ kind: 'translate', fileId: 'f1' } as unknown as RunRequest)}>Start</button>
+    return <button onClick={() => void start({ kind: 'translate', fileId: 'f1' })}>Start</button>
   }
   render(<Router><Start /></Router>)
   fireEvent.click(screen.getByRole('button'))

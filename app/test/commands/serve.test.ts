@@ -20,7 +20,11 @@ import { fakeServices } from '../serve/services.js'
 
 const posix = process.platform !== 'win32'
 
-/** A port nothing listens on now. */
+/**
+ * A port nothing listens on now. Somebody else can take it before the test
+ * does, so this is only for the few that need the port to be free first. The
+ * others have a server bound to port 0 and keep what it was given: onAnyPort.
+ */
 async function freePort(): Promise<number> {
   const probe = createServer()
   await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve))
@@ -85,6 +89,25 @@ const real = (patch: Partial<ServeDeps> = {}) => {
   const h = harness({ probe: probeServer, start: startServe, stopWaitMs: 5000, ...patch })
   if (patch.call === undefined) delete h.deps.call
   return h
+}
+
+/** A real server started by the command, on a port that the system chooses, and stopped after the test. */
+async function onAnyPort(flags: ServeFlags = {}, patch: Partial<ServeDeps> = {}) {
+  let up!: (port: number) => void
+  const bound = new Promise<number>((resolve) => (up = resolve))
+  const h = real({
+    // Nobody can be on port 0, and a look at it finds an error.
+    probe: async () => 'free',
+    ...patch,
+    start: async (opts) => {
+      const server = await (patch.start ?? startServe)(opts)
+      up(server.port)
+      return server
+    },
+  })
+  const ended = h.keep({ ...flags, port: 0 })
+  const port = await Promise.race([bound, ended.then((code) => Promise.reject(new Error(`serve ended with ${code}: ${h.all()}`)))])
+  return { h, ended, port }
 }
 
 const listening = async (port: number): Promise<void> => {
@@ -287,9 +310,7 @@ describe('serve --stop', () => {
 
 describe('serve, for real', () => {
   it('starts, signs a page in, lets a second one use it, and stops when asked', async () => {
-    const port = await freePort()
-    const first = real()
-    const ended = first.keep({ port, open: true })
+    const { h: first, ended, port } = await onAnyPort({ open: true })
     await vi.waitFor(() => expect(first.opened).toHaveLength(1))
     const signIn = async (file: string): Promise<string> => {
       const res = await post(port, '/api/session', { code: codeIn(file) })
@@ -337,11 +358,10 @@ describe('serve, for real', () => {
   })
 
   it('takes over from an older version, and leaves one with a run alone', async () => {
-    const port = await freePort()
     const { routes } = await import('../../src/serve/api/index.js')
     let runs = 1
     const old = await startServe({
-      port,
+      port: 0,
       routes,
       services: fakeServices(),
       assets: { index: Buffer.from('old'), get: () => undefined },
@@ -349,6 +369,7 @@ describe('serve, for real', () => {
       version: '0.9.0',
       runningJobs: () => runs,
     })
+    const { port } = old
     servers.push(old)
     void old.done.then(() => old.close())
 
@@ -394,9 +415,7 @@ describe('serve, with runs', () => {
 
   /** A server started by the command, and a page that is signed in to it. */
   async function started() {
-    const port = await freePort()
-    const h = real()
-    const ended = h.keep({ port, open: true })
+    const { h, ended, port } = await onAnyPort({ open: true })
     await vi.waitFor(() => expect(h.opened).toHaveLength(1))
     const { token } = JSON.parse((await post(port, '/api/session', { code: codeIn(h.opened[0]!) })).body) as { token: string }
     const session = { 'x-polyglots-session': token }
@@ -423,20 +442,16 @@ describe('serve, with runs', () => {
   })
 
   it('starts no run once it has agreed to stop', async () => {
-    const port = await freePort()
     let kept: ServeOptions | undefined
     let finish!: () => void
     const closed = new Promise<void>((resolve) => (finish = resolve))
     // Holds the end back, so that there is a time between the two.
-    const h = real({
-      start: async (opts) => {
-        kept = opts
-        const server = await startServe(opts)
-        return { ...server, done: server.done.then(() => closed) }
-      },
-    })
-    const ended = h.keep({ port })
-    await listening(port)
+    const start: ServeDeps['start'] = async (opts) => {
+      kept = opts
+      const server = await startServe(opts)
+      return { ...server, done: server.done.then(() => closed) }
+    }
+    const { ended, port } = await onAnyPort({}, { start })
     const { localCall } = await import('../../src/serve/session.js')
     await localCall(port, loadSecret(), 'POST', '/api/system/stop', { pid: process.pid })
     expect(() => kept!.services.jobs.start('review', ['x'], 'x')).toThrow('stopping')
@@ -551,15 +566,15 @@ describe('serve, while a server on the port closes', () => {
   it('replaces an idle older one, however many commands ask at once', async () => {
     const { routes } = await import('../../src/serve/api/index.js')
     for (let round = 0; round < 40; round++) {
-      const port = await freePort()
       const old = await startServe({
-        port,
+        port: 0,
         routes,
         services: fakeServices(),
         assets: { index: Buffer.from('old'), get: () => undefined },
         sessions: createSessions(loadSecret()),
         version: '0.9.0',
       })
+      const { port } = old
       void old.done.then(() => old.close())
       // They are all in this process and so have one pid, by which a command
       // tells the old server from the next.
@@ -719,16 +734,12 @@ describe('the sign-in page', () => {
   })
 
   it('prints no code when the server cannot open a page that asked for a sign-in', async () => {
-    const port = await freePort()
     const seen: string[] = []
-    const h = real({
-      openBrowser: async (address) => {
-        seen.push(codeIn(fileURLToPath(address)))
-        return false
-      },
-    })
-    void h.keep({ port })
-    await listening(port)
+    const openBrowser = async (address: string): Promise<boolean> => {
+      seen.push(codeIn(fileURLToPath(address)))
+      return false
+    }
+    const { h, port } = await onAnyPort({}, { openBrowser })
     expect((await post(port, '/api/session/request', { request: 'A'.repeat(43) })).body).toContain('"opened":false')
     expect(h.said.err).toHaveLength(1)
     expect(h.said.out.join('\n')).toContain('If no page opens, open ')

@@ -1,229 +1,17 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
+import { describe, expect, it, vi } from 'vitest'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { serve } from '../../src/commands/serve.js'
 import { saveConfig } from '../../src/config.js'
-import { dbFile, serveJobsDir, visibleDir } from '../../src/paths.js'
-import type { FileInfo, JobEvent, JobInfo, ReplyAnswer, RunDetail, RunInfo, StreamMessage } from '../../src/serve/api-types.js'
-import { createTemplate } from '../../src/reply/templates.js'
-import { startServe, type ServeHandle } from '../../src/serve/server.js'
-import { loadSecret, localCall } from '../../src/serve/session.js'
-import { openDb, replaceGlossary } from '../../src/storage/index.js'
-import { fakeClaude, samplePo } from '../integration/helpers.js'
-import { own, send, type Reply } from './helpers.js'
+import { serveJobsDir, visibleDir } from '../../src/paths.js'
+import type { FileInfo, JobEvent, ReplyAnswer, RunDetail, RunInfo } from '../../src/serve/api-types.js'
+import { samplePo } from '../integration/helpers.js'
+import { EXPORT, follow, heldAgent, isGone, openPage, posix, session, signal, startServer, statusOf, TIMEOUT_MS, useFullServer } from './full-server.js'
+import { own, send } from './helpers.js'
 
-// The whole path once with nothing between the parts faked: the server as the
-// command starts it, the job manager, and the command line as its child, which
-// asks an agent. Only the agent is a stand-in. What each part does with odd
-// input is for its own tests.
+// The whole path once, with the parts of full-server.ts. What each part does
+// with odd input is for its own tests.
 
-const TIMEOUT_MS = 50_000
-// Less than that, so what a test waited for is in its failure.
-const EVENT_TIMEOUT_MS = 30_000
-// The agent is a script that starts by its first line, and the processes of a
-// run are looked for and ended as a group. Windows has neither.
-const posix = process.platform !== 'win32'
-// As GlotPress calls the export, which is where the reply has the project from.
-const EXPORT = 'wp-plugins-sample-forms-stable-tr.po'
-
-interface Server {
-  port: number
-  /** As Ctrl+C does. Resolves with the exit code of the command. */
-  stop(): Promise<number>
-  err: string[]
-}
-
-const servers: Server[] = []
-// The first process of each run. It leads a group, which has the command line,
-// the agents and all that they start.
-const groups = new Set<number>()
-
-const signal = (group: number, name: NodeJS.Signals | 0): boolean => {
-  try {
-    return process.kill(-group, name)
-  } catch {
-    return false
-  }
-}
-
-/** No process of the run is left. */
-const isGone = (group: number) => vi.waitFor(() => expect(signal(group, 0)).toBe(false), { timeout: 10_000, interval: 50 })
-
-beforeEach(() => {
-  vi.stubEnv('POLYGLOTS_CLAUDE_BIN', fakeClaude)
-  // The stand-in then finds what the rules suspected to be a problem, and has
-  // a repair for it.
-  vi.stubEnv('FAKE_CLAUDE_CONFIRM_HINTS', '1')
-  saveConfig({ defaultLocale: 'tr', wporgUsername: 'reviewer' })
-  const db = openDb(dbFile())
-  // The file has "Ayarlar", so one of its strings breaks the glossary.
-  replaceGlossary(db, 'tr', [{ locale: 'tr', sourceTerm: 'settings', translation: 'seçenekler', partOfSpeech: 'noun' }])
-  db.close()
-  createTemplate('tr', 'approved')
-})
-
-afterEach(async () => {
-  for (const server of servers.splice(0)) await server.stop()
-  // Only after a failure: each test sees for itself that they are gone.
-  for (const group of groups) signal(group, 'SIGKILL')
-  groups.clear()
-  vi.unstubAllEnvs()
-})
-
-/** Runs `polyglots serve` in this process, on a port that the system chooses. */
-async function startServer(): Promise<Server> {
-  const err: string[] = []
-  let stop!: () => void
-  const untilStopped = new Promise<void>((resolve) => (stop = resolve))
-  let up!: (handle: ServeHandle) => void
-  const started = new Promise<ServeHandle>((resolve) => (up = resolve))
-  const ended = serve(
-    { port: 0 },
-    {
-      // Nobody can be on port 0, and a look at it finds an error.
-      probe: async () => 'free',
-      start: async (opts) => {
-        const handle = await startServe(opts)
-        up(handle)
-        return handle
-      },
-      openBrowser: async () => false,
-      out: () => {},
-      err: (line) => void err.push(line),
-      untilStopped: () => untilStopped,
-    },
-  )
-  const { port } = await Promise.race([started, ended.then((code) => Promise.reject(new Error(`serve ended with ${code}: ${err.join()}`)))])
-  const server: Server = { port, err, stop: () => (stop(), ended) }
-  servers.push(server)
-  return server
-}
-
-/** The token of a page: a code, asked for as a second polyglots does, and exchanged for it. */
-async function signIn({ port }: Server): Promise<string> {
-  const { code } = (await localCall(port, loadSecret(), 'POST', '/api/session/code')) as { code: string }
-  const res = await send(port, '/api/session', { method: 'POST', headers: own(port), body: JSON.stringify({ code }) })
-  expect(res.status).toBe(200)
-  return (JSON.parse(res.body) as { token: string }).token
-}
-
-/** The status alone, without the body: an event stream that is let in has no end. */
-const statusOf = (port: number, path: string, opts: { method?: string; headers: Record<string, string>; body?: string | Buffer }): Promise<number> =>
-  new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port, path, method: opts.method ?? 'GET', headers: opts.headers, agent: false }, (res) => {
-      resolve(res.statusCode ?? 0)
-      req.destroy()
-    })
-    req.on('error', reject)
-    req.end(opts.body)
-  })
-
-const session = (token: string) => ({ 'x-polyglots-session': token })
-
-/** What the page has: the server and its token. */
-async function openPage(server: Server) {
-  const { port } = server
-  const token = await signIn(server)
-  const answer = async <T>(asked: Promise<Reply>): Promise<T> => {
-    const res = await asked
-    expect(res.status, res.body).toBe(200)
-    return JSON.parse(res.body) as T
-  }
-  const raw = (path: string) => send(port, path, { headers: session(token) })
-  const post = <T>(path: string, body: unknown): Promise<T> =>
-    answer<T>(send(port, path, { method: 'POST', headers: { ...own(port), ...session(token) }, body: JSON.stringify(body) }))
-  return {
-    port,
-    token,
-    raw,
-    get: <T>(path: string) => answer<T>(raw(path)),
-    upload: () =>
-      answer<FileInfo>(
-        send(port, `/api/files?name=${EXPORT}`, {
-          method: 'POST',
-          headers: { ...own(port), ...session(token), 'content-type': 'application/octet-stream' },
-          body: readFileSync(samplePo),
-        }),
-      ),
-    /** Starts the review of a file. The answer has the process that leads the group. */
-    review: async (fileId: string) => {
-      const job = await post<JobInfo>('/api/runs', { kind: 'review', fileId })
-      groups.add(job.pid)
-      return job
-    },
-  }
-}
-
-type Page = Awaited<ReturnType<typeof openPage>>
-
-/** Reads the event stream of a job, the events after a number first. */
-function follow(page: Page, job: string, after?: number) {
-  const events: JobEvent[] = []
-  const looks = new Set<() => void>()
-  let end = false
-  const look = (): void => looks.forEach((one) => one())
-  const query = after === undefined ? '' : `&after=${after}`
-  const req = request({ host: '127.0.0.1', port: page.port, path: `/api/events?job=${job}${query}`, headers: session(page.token), agent: false }, (res) => {
-    let rest = ''
-    res.setEncoding('utf8')
-    res.on('data', (chunk: string) => {
-      const blocks = (rest + chunk).split('\n\n')
-      rest = blocks.pop()!
-      for (const block of blocks) {
-        if (!block.startsWith('data: ')) continue
-        const message = JSON.parse(block.slice('data: '.length)) as StreamMessage
-        if ('changed' in message) continue
-        expect(message.job).toBe(job)
-        events.push({ seq: message.seq, event: message.event })
-      }
-      look()
-    })
-    // The server drops the connection when it closes.
-    res.on('error', () => {})
-    res.on('close', () => ((end = true), look()))
-  })
-  req.on('error', () => ((end = true), look()))
-  req.end()
-
-  /** What find gives, once it gives something. Asked again after each event, and rejects when find throws or the time is up. */
-  function waitFor<T>(what: string, find: () => T | undefined): Promise<T> {
-    return new Promise((resolve, reject) => {
-      const settle = (act: () => void): void => {
-        looks.delete(one)
-        clearTimeout(timer)
-        act()
-      }
-      const one = (): void => {
-        try {
-          const found = find()
-          if (found !== undefined) settle(() => resolve(found))
-        } catch (err) {
-          settle(() => reject(err as Error))
-        }
-      }
-      const timer = setTimeout(() => {
-        settle(() => reject(new Error(`waited ${EVENT_TIMEOUT_MS / 1000} s for ${what}, with these events: ${JSON.stringify(events)}`)))
-      }, EVENT_TIMEOUT_MS)
-      looks.add(one)
-      one()
-    })
-  }
-
-  return {
-    events,
-    /** Resolves when the connection has ended. */
-    ended: () => waitFor('the end of the stream', () => end || undefined),
-    /** The first event of this type, once it is there. */
-    until: (type: string) =>
-      waitFor(type, () => {
-        const found = events.find(({ event }) => event.type === type)
-        if (!found && end) throw new Error(`the stream ended before ${type}: ${JSON.stringify(events)}`)
-        return found?.event
-      }),
-    close: () => void req.destroy(),
-  }
-}
+useFullServer()
 
 const eventOf = <T>(events: JobEvent[], type: string) => events.find(({ event }) => event.type === type)?.event as T | undefined
 const seqs = (events: JobEvent[]): number[] => events.map(({ seq }) => seq)
@@ -251,7 +39,7 @@ describe.skipIf(!posix)('a review, from the upload to the reply', () => {
     const page = await openPage(server)
     const file = await page.upload()
     expect(file.name).toBe(EXPORT)
-    const started = await page.review(file.id)
+    const started = await page.start({ kind: 'review', fileId: file.id })
     const stream = follow(page, started.id)
     // The end of a job. A `done` comes for each file.
     expect(await stream.until('exit')).toMatchObject({ code: 0 })
@@ -294,7 +82,7 @@ describe.skipIf(!posix)('a review, from the upload to the reply', () => {
     const page = await openPage(await startServer())
     const elsewhere = await openPage(await startServer())
     const file = await page.upload()
-    const { id, pid } = await page.review(file.id)
+    const { id, pid } = await page.start({ kind: 'review', fileId: file.id })
     const stream = follow(page, id)
     await stream.until('exit')
     stream.close()
@@ -342,36 +130,13 @@ describe.skipIf(!posix)('a review, from the upload to the reply', () => {
 // after the other, and only the review has one of its own. So this is no proof
 // for a server whose process is killed.
 describe.skipIf(!posix)('a server that is stopped while a review goes', () => {
-  /** An agent that answers its nth question once it may. */
-  function heldAgent() {
-    const dir = join(visibleDir(), '..', 'held')
-    mkdirSync(dir)
-    const agent = join(dir, 'claude')
-    // It ends by itself when the test and its folder are gone.
-    writeFileSync(
-      agent,
-      `#!/bin/sh
-echo asked >> '${dir}/asked'
-n=$(($(wc -l < '${dir}/asked')))
-while [ ! -e '${dir}/may-'$n ] && [ ! -e '${dir}/may-all' ]; do
-  [ -d '${dir}' ] || exit 1
-  sleep 0.05
-done
-exec '${process.execPath}' '${fakeClaude}' "$@"
-`,
-      { mode: 0o755 },
-    )
-    vi.stubEnv('POLYGLOTS_CLAUDE_BIN', agent)
-    return { may: (what: number | 'all') => writeFileSync(join(dir, `may-${what}`), '') }
-  }
-
   it('leaves the review going, and a new server follows it to its end with every event once', async () => {
     const agent = heldAgent()
     // Six batches.
     saveConfig({ defaultLocale: 'tr', batchSize: 1 })
     const first = await startServer()
     const page = await openPage(first)
-    const { id, pid } = await page.review((await page.upload()).id)
+    const { id, pid } = await page.start({ kind: 'review', fileId: (await page.upload()).id })
     const before = follow(page, id)
     agent.may(1)
     await before.until('batch-done')

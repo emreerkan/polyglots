@@ -173,8 +173,17 @@ export interface ReviewRequest {
   fresh?: boolean
 }
 
-/** POST /api/runs, which answers the JobInfo. Each kind adds its own here. */
-export type RunRequest = ReviewRequest
+/**
+ * The two that the "Fetch, and Translate" workstream fills, each as an
+ * interface of its own beside ReviewRequest. Until then the server answers 501
+ * and nothing is known of the rest of the body. Whatever goes in: a file by its
+ * id, and else values of a closed set.
+ */
+export type TranslateRequest = { kind: 'translate' } & Record<string, unknown>
+export type FetchRequest = { kind: 'fetch' } & Record<string, unknown>
+
+/** POST /api/runs, which answers the JobInfo. */
+export type RunRequest = ReviewRequest | TranslateRequest | FetchRequest
 
 /** GET /api/runs/:id?after=<seq> */
 export interface RunDetail {

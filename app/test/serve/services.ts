@@ -17,13 +17,18 @@ export interface FakeJobs extends JobManager {
   put(info: Partial<JobInfo> & { id: string }, events?: Array<Record<string, unknown>>, paths?: string[]): void
   /** One more event, told as the real manager tells it. */
   emit(id: string, event: Record<string, unknown>): void
+  /** Another state, or another fact, which alone is told to nobody. */
   change(id: string, patch: Partial<JobInfo>): void
   // The limit of every call of events.
   limits: Array<number | undefined>
   listeners(): number
 }
 
-/** A job manager with no process and no file behind it, under the contract of the real one. */
+/**
+ * A job manager with no process and no file behind it. job-contract.test.ts
+ * holds it and the real one to the same cases. What a real run does by itself,
+ * a test does with emit and change: an event here changes no state.
+ */
 export function fakeJobs(): FakeJobs {
   const jobs = new Map<string, { info: JobInfo; events: JobEvent[] }>()
   const onEvent = new Set<(id: string, e: JobEvent) => void>()
@@ -36,6 +41,7 @@ export function fakeJobs(): FakeJobs {
   const held = new Map<string, string[]>()
   const written = new Map<string, string[]>()
   let closed = false
+  const tell = (info: JobInfo): void => onChange.forEach((listener) => listener({ ...info }))
   const fake: FakeJobs = {
     started: [],
     controlled: [],
@@ -56,8 +62,9 @@ export function fakeJobs(): FakeJobs {
     },
     change(id, patch) {
       const { info } = of(id)
+      const before = info.state
       Object.assign(info, patch)
-      for (const listener of onChange) listener({ ...info })
+      if (info.state !== before) tell(info)
     },
     start(kind, args, title, { files = [], writes = [], cwd } = {}) {
       if (closed) throw new JobsClosedError()
@@ -65,11 +72,11 @@ export function fakeJobs(): FakeJobs {
       const id = `job${fake.started.length}`
       fake.put({ id, kind, title }, [], files)
       written.set(id, writes)
-      fake.change(id, {})
+      tell(of(id).info)
       return { ...of(id).info }
     },
     holderOf: (file) => fake.list().find((job) => job.endedAt === undefined && [...(held.get(job.id) ?? []), ...(written.get(job.id) ?? [])].includes(file)),
-    pathsOf: (id) => held.get(id) ?? [],
+    pathsOf: (id) => [...(held.get(id) ?? [])],
     list: () => [...jobs.values()].map(({ info }) => ({ ...info })).sort((a, b) => b.startedAt - a.startedAt),
     events(id, after = -1, limit) {
       fake.limits.push(limit)
@@ -78,12 +85,18 @@ export function fakeJobs(): FakeJobs {
     subscribe: (listener) => (onEvent.add(listener), () => void onEvent.delete(listener)),
     onChange: (listener) => (onChange.add(listener), () => void onChange.delete(listener)),
     control(id, word) {
+      const { info } = of(id)
+      if (info.endedAt !== undefined || (info.state === 'stopping' && word !== 'end')) return
       fake.controlled.push([id, word])
-      if (word === 'stop') fake.change(id, { state: 'stopping' })
+      if (word === 'stop' || word === 'end') fake.change(id, { state: 'stopping' })
     },
     running: () => fake.list().filter((job) => job.endedAt === undefined).length,
     closing: () => void (closed = true),
-    close: () => void (closed = true),
+    close() {
+      closed = true
+      onEvent.clear()
+      onChange.clear()
+    },
   }
   return fake
 }
