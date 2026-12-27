@@ -160,6 +160,20 @@ describe('loadAssets', () => {
     expect(assets.get('/app.js')).toBeDefined()
   })
 
+  it('has the documents to embed under the same rules', async () => {
+    const page = join(dir, 'page')
+    mkdirSync(join(page, 'embed', 'stats'), { recursive: true })
+    mkdirSync(join(dir, 'outside'))
+    writePage(page)
+    writeFileSync(join(page, 'embed', 'stats', 'index.html'), 'statistics')
+    writeFileSync(join(page, 'embed', 'stats', 'notes.txt'), 'notes')
+    writeFileSync(join(dir, 'outside', 'index.html'), 'elsewhere')
+    symlinkSync(join(dir, 'outside'), join(page, 'embed', 'linked'), 'dir')
+    const assets = await loadAssets(page)
+    expect(assets.get('/embed/stats/index.html')).toEqual({ body: Buffer.from('statistics'), type: 'text/html; charset=utf-8' })
+    for (const path of ['/embed/stats/', '/embed/stats/notes.txt', '/embed/linked/index.html']) expect([path, assets.get(path)]).toEqual([path, undefined])
+  })
+
   it('serves a page whose own folder is reached through a link', async () => {
     const page = join(dir, 'page')
     mkdirSync(join(page, 'icons'), { recursive: true })

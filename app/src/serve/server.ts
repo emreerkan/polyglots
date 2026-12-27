@@ -13,7 +13,8 @@ import { PROOF_HEADER, SESSION_HEADER, sessionRoutes, type Sessions } from './se
 // the same checks in the same order, whatever route it is for: the fences
 // (src/serve/fences.ts), then who asks (src/serve/session.ts), then the
 // body, then the handler. A request refused on the way is refused with its
-// body unread.
+// body unread. What is not under /api/ is a file of the build and nothing
+// else: it needs no session, because it holds nothing of the person's.
 //
 // No CORS header is ever sent, so a preflight always fails.
 
@@ -41,8 +42,17 @@ const BASE_HEADERS = {
   'x-polyglots': 'serve',
 }
 
-const DOCUMENT_POLICY =
-  "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+// Who may show a document in a frame is all that differs between the two kinds.
+const documentPolicy = (framedBy: "'none'" | "'self'"): string =>
+  `default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self'; frame-ancestors ${framedBy}; base-uri 'none'; form-action 'none'`
+
+// Documents that the page shows in a frame: /embed/<name>/ is the file
+// embed/<name>/index.html of the build, with its script and styles beside it.
+// A frame's own request cannot carry the session's header, and a ticket in its
+// address would be a credential in an address. So anybody may have the
+// document, and it holds no data: its script takes the token from the storage
+// of this origin, which it shares with the page, and asks /api/ with it.
+const EMBED = '/embed/'
 
 /** The page's files, held in memory so a rebuild under a running server cannot serve half a file. */
 export interface WebAssets {
@@ -252,14 +262,18 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
       sendJson(req, res, 405, { message: 'Method not allowed.' }, { allow: 'GET' })
       return
     }
-    // Any path that is not a file is a place in the page, which routes by
-    // path itself, so a reload of /review/12 has to answer the page.
-    const { body, type } = assets.get(path) ?? { body: assets.index, type: 'text/html; charset=utf-8' }
+    const embedded = path.startsWith(EMBED)
+    const file = assets.get(embedded && path.endsWith('/') ? `${path}index.html` : path)
+    // Not the page: it would be a page within the page.
+    if (embedded && file === undefined) throw new ApiError(404, 'Not found.')
+    // Any other path that is not a file is a place in the page, which routes
+    // by path itself, so a reload of /review/12 has to answer the page.
+    const { body, type } = file ?? { body: assets.index, type: 'text/html; charset=utf-8' }
     send(req, res, 200, type, body, {
       // Asked for again each time. The names do not change with a build, so a
       // browser left to itself would keep an old page after an update.
       'cache-control': 'no-cache',
-      ...(type.startsWith('text/html') ? { 'content-security-policy': DOCUMENT_POLICY } : {}),
+      ...(type.startsWith('text/html') ? { 'content-security-policy': documentPolicy(embedded ? "'self'" : "'none'") } : {}),
     })
   }
 

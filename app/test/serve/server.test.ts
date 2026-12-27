@@ -11,11 +11,14 @@ import * as wire from './helpers.js'
 import { noServices, own, wait } from './helpers.js'
 
 const INDEX = '<!doctype html><title>polyglots</title>'
-const assets: WebAssets = {
-  index: Buffer.from(INDEX),
-  get: (path) =>
-    path === '/app.js' ? { body: Buffer.from('let a'), type: 'text/javascript; charset=utf-8' } : undefined,
-}
+const HTML = 'text/html; charset=utf-8'
+const SCRIPT = 'text/javascript; charset=utf-8'
+const FILES = new Map([
+  ['/app.js', { body: Buffer.from('let a'), type: SCRIPT }],
+  ['/embed/stats/index.html', { body: Buffer.from('the statistics'), type: HTML }],
+  ['/embed/stats/stats.js', { body: Buffer.from('let b'), type: SCRIPT }],
+])
+const assets: WebAssets = { index: Buffer.from(INDEX), get: (path) => FILES.get(path) }
 
 const sessions = createSessions(Buffer.alloc(32, 1))
 const session = { 'x-polyglots-session': sessions.redeem(sessions.issueCode())! }
@@ -120,6 +123,51 @@ describe('headers', () => {
     expect((await send(port, '/')).headers['content-security-policy']).toBe(
       "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     )
+  })
+})
+
+// The statistics and the glossary editor are documents of their own, which the
+// page shows in a frame. A frame's own request cannot carry the session, so a
+// document here is one that anybody may read: it holds no data.
+describe('a document to be shown inside the page', () => {
+  const policy = async (port: number, path: string) => String((await send(port, path)).headers['content-security-policy'])
+
+  it('is served at its folder, with its files, to whoever is past the fences', async () => {
+    const port = await start()
+    // With no session: wire.send, and not the one of this file.
+    expect(await wire.send(port, '/embed/stats/')).toMatchObject({ status: 200, body: 'the statistics', headers: { 'content-type': HTML, 'cache-control': 'no-cache' } })
+    expect((await wire.send(port, '/embed/stats/?theme=dark')).body).toBe('the statistics')
+    expect(await wire.send(port, '/embed/stats/stats.js')).toMatchObject({ status: 200, body: 'let b', headers: { 'content-type': SCRIPT } })
+    expect((await wire.send(port, '/embed/stats/', { headers: { host: 'evil.example' } })).status).toBe(421)
+  })
+
+  it('may be framed by this origin alone, and the page by nobody, and is else held to the same', async () => {
+    const port = await start()
+    const page = await policy(port, '/')
+    expect(page).toContain("frame-ancestors 'none'")
+    for (const path of ['/embed/stats/', '/embed/stats/index.html']) {
+      expect(await policy(port, path)).toBe(page.replace("frame-ancestors 'none'", "frame-ancestors 'self'"))
+    }
+    // An inline script would run whatever a file name or a string brought in.
+    expect(page).toContain("default-src 'self'")
+    expect(page).not.toMatch(/script-src|default-src [^;]*unsafe/)
+  })
+
+  it('is not answered with the page when there is none, nor under an address of the page', async () => {
+    const port = await start()
+    for (const path of ['/embed/', '/embed/nope/', '/embed/stats', '/embed/stats/nope.js', '/embed/../app.js', '/embed/%73tats/', '/embed/stats/index.html/']) {
+      const res = await send(port, path)
+      expect([path, res.status, res.headers['content-type']]).toEqual([path, 404, 'application/json; charset=utf-8'])
+      expect(res.body).not.toContain('<title>')
+    }
+    for (const path of ['/stats', '/stats/', '/glossary']) expect((await send(port, path)).body).toBe(INDEX)
+  })
+
+  it('takes no write, reads no body, and has no route', async () => {
+    const port = await start()
+    expect(await headOnly(port, '/embed/stats/', { ...own(port), 'content-length': String(50 * 1024 * 1024) })).toContain(' 405 ')
+    const routes: Route[] = [{ method: 'GET', path: '/embed/stats/data', open: true, handler: () => 1 }]
+    await expect(startServe({ port: 0, routes, services: noServices, assets, sessions })).rejects.toThrow('/embed/stats/data')
   })
 })
 
