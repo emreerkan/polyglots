@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import type { ReplyAnswer } from '../../../src/serve/api-types.js'
-import { withQuery } from '../../lib/api.js'
-import { useApi } from '../../lib/use-api.js'
-import { useSettled } from '../../lib/use-settled.js'
-import { Actions, Callout, CopyButton, Loaded, Panel, Select, TextField } from '../../ui/index.js'
+import type { ReplyAnswer } from '../../src/serve/api-types.js'
+import { withQuery } from '../lib/api.js'
+import { useApi } from '../lib/use-api.js'
+import { useSettled } from '../lib/use-settled.js'
+import { Actions, Callout, CopyButton, Loaded, Panel, Select, TextField } from '../ui/index.js'
 import { strings } from './strings.js'
 
 /**
@@ -13,13 +13,13 @@ import { strings } from './strings.js'
  * field, as text.
  *
  * isWhole: nothing was left undone. Only then can there be a reply, which is
- * a verdict on all of it.
+ * a verdict on all of it. unit: which one, for a run that has several.
  */
-export function Reply({ id, isWhole }: { id: string; isWhole: boolean }) {
+export function Reply({ id, isWhole, unit, title = strings.replyTitle }: { id: string; isWhole: boolean; unit?: string; title?: string }) {
   const [template, setTemplate] = useState<string>()
   const [requester, setRequester] = useState('')
   const asked = useSettled(requester)
-  const { data, error, reload } = useApi<ReplyAnswer>(withQuery(`/api/runs/${encodeURIComponent(id)}/reply`, { template, requester: asked || undefined }))
+  const { data, error, reload } = useApi<ReplyAnswer>(withQuery(`/api/runs/${encodeURIComponent(id)}/reply`, { unit, template, requester: asked || undefined }))
   // The last answer stays until the next: the fields are around it, and the
   // one that is typed in would be gone in the middle of a name. It is not to
   // be copied then, as it greets somebody else.
@@ -33,7 +33,7 @@ export function Reply({ id, isWhole }: { id: string; isWhole: boolean }) {
         const hasNoTemplate = isWhole && templates.length === 0
         if (reply === undefined && message === undefined && !hasNoTemplate) return null
         return (
-          <Panel title={strings.replyTitle}>
+          <Panel title={title}>
             {reply !== undefined && (
               <>
                 <Select label={strings.template} options={templates.map((name) => ({ id: name, label: name }))} value={template ?? used ?? null} onChange={setTemplate} />

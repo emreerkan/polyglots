@@ -1,34 +1,13 @@
+import { count, timeLeft } from '../../runs/index.js'
 import { numberText } from '../../ui/index.js'
 
-const count = (n: number, one: string, many: string): string => `${numberText(n)} ${n === 1 ? one : many}`
 const entryCount = (n: number): string => count(n, 'string', 'strings')
-
-/** "about 6 minutes", "about 1 hour and 5 minutes". */
-function about(ms: number): string {
-  const minutes = Math.round(ms / 60_000)
-  if (minutes < 1) return 'less than a minute'
-  if (minutes < 60) return `about ${count(minutes, 'minute', 'minutes')}`
-  const rest = minutes % 60
-  return `about ${count(Math.floor(minutes / 60), 'hour', 'hours')}${rest === 0 ? '' : ` and ${count(rest, 'minute', 'minutes')}`}`
-}
 
 export const strings = {
   title: 'Review',
 
   // --- Choosing a file ---
   what: 'Checks the translations in a .po file, repairs what it can, and writes the reply.',
-  loadingFiles: 'Looking into your folder',
-  drop: 'Drop a .po file here',
-  dropNote: 'It is copied to your folder.',
-  choose: 'Choose a file',
-  adding: (name: string) => `Adding ${name}`,
-  file: 'File',
-  filePlaceholder: 'Type a part of its name',
-  fileWhere: (folder: string | undefined) => (folder === undefined ? 'From your folder.' : `From ${folder}.`),
-  noFiles: 'There is no .po file in your folder yet.',
-  chooseFirst: 'Choose a file first.',
-  linkGone: 'The file of this link is not in your folder any more. Choose another, or add it again.',
-  isReviewOutput: (name: string) => `${name} was written by a review. Choose the file that was reviewed.`,
   address: 'Address on translate.wordpress.org',
   addressSoon: 'Comes with Fetch.',
   rulesOnly: 'Rules only',
@@ -45,10 +24,7 @@ export const strings = {
 
   // --- The reviews of before ---
   recent: 'Recent reviews',
-  loadingRecent: 'Loading your reviews',
   noRecent: 'No review yet.',
-  columns: { file: 'File', state: 'State', started: 'Started' },
-  elsewhereWhat: 'What runs in a terminal runs outside this window, so it can only be followed and stopped there.',
 
   // --- A review that goes on ---
   loading: 'Loading the review',
@@ -62,7 +38,7 @@ export const strings = {
   batchOf: (n: number, of: number) => `Batch ${numberText(n)} of ${numberText(of)}`,
   pausedAfter: (n: number, of: number) => `Paused after batch ${numberText(n)} of ${numberText(of)}`,
   batchesDone: (n: number, of: number) => `${numberText(n)} of ${numberText(of)} batches`,
-  left: (ms: number) => `${about(ms)} left`,
+  left: timeLeft,
   pausedFirst: 'Paused before the first batch',
   willPauseFirst: 'pauses before the first batch',
   willPause: 'pauses after this batch',
@@ -77,14 +53,9 @@ export const strings = {
   memoryNotTrusted: 'Your locale rules say not to trust the memory, so nothing was settled from it.',
   stopTitle: 'Stop this review?',
   stopWhat: 'The batch that runs now is finished first. What is reviewed is kept, and the next review of this file goes on from there.',
-  latest: 'Latest strings',
-  noneYet: 'No string is decided yet.',
   decided: (n: number, of: number) => `${numberText(n)} of ${numberText(of)}`,
-  outcomes: { approved: 'Approved', repaired: 'Repaired', flagged: 'Needs you', unreviewed: 'Not reviewed' },
   notReviewed: 'Not reviewed',
   batchFailed: (batch: number, size: number, reason: string) => `Batch ${numberText(batch)} failed (${entryCount(size)}): ${reason}`,
-  // The rules by their names, as the rules file of the locale has them.
-  rulesOf: (rules: readonly string[]) => rules.join(', '),
   markerIgnored: 'The unfinished review in your folder is from an earlier version, so this one begins from the start.',
 
   // --- A review that is over ---
@@ -120,19 +91,4 @@ export const strings = {
   lost: 'The review broke off',
   lostWhy: 'It ended without a last word, as when the computer was turned off. The file with what was done may still be in your folder.',
   lostNext: 'Try it again to go on from there.',
-
-  // --- The reply ---
-  reply: 'Reply',
-  replyTitle: 'Reply to the requester',
-  loadingReply: 'Writing the reply',
-  template: 'Template',
-  requester: 'Requester',
-  requesterWhat: 'Their WordPress.org user name, for the greeting. You can leave it empty.',
-  message: 'Message for the requester',
-  replyWhat: 'The source of a post for the WordPress.org forum.',
-  copyReply: 'Copy the reply',
-  copyMessage: 'Copy the message',
-  // For the Settings workstream: when templates can be made in the settings,
-  // say so here and lead there. Until then there is no way in this window.
-  noTemplate: 'No reply template for this locale yet.',
 }

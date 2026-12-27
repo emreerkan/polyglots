@@ -4,10 +4,9 @@ import type { JobInfo } from '../../../src/serve/api-types.js'
 import type { ReviewSummary } from '../../../src/progress/events.js'
 import type { ReviewProgressState } from '../../../src/progress/review.js'
 import { withQuery } from '../../lib/api.js'
-import { RunFiles, useStartRun } from '../../runs/index.js'
+import { Reply, RunFiles, useStartRun } from '../../runs/index.js'
 import { Button, Callout, Panel, StatGrid, StatTile } from '../../ui/index.js'
 import { Counts } from './Counts.js'
-import { Reply } from './Reply.js'
 import { strings } from './strings.js'
 
 interface ResultProps {

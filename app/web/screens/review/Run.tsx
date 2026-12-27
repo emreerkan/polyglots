@@ -4,8 +4,8 @@ import type { JobEvent, JobInfo } from '../../../src/serve/api-types.js'
 import type { ReviewEvent } from '../../../src/progress/events.js'
 import { reduceReviewProgress } from '../../../src/progress/review.js'
 import { useJob } from '../../lib/use-job.js'
+import { LatestStrings } from '../../runs/index.js'
 import { Button, Callout, EmptyState, Loaded, PageHeader } from '../../ui/index.js'
-import { LatestStrings } from './LatestStrings.js'
 import { Progress } from './Progress.js'
 import { Result } from './Result.js'
 import { strings } from './strings.js'
@@ -43,6 +43,9 @@ function Review({ job, events, onControlled }: { job: JobInfo; events: ReadonlyA
   const { project, reviewer, locale } = said.find((e) => e.type === 'start') ?? {}
   // Counted on from the batches of an earlier review, as the bar is.
   const failures = said.flatMap((e) => (e.type === 'batch-failed' ? [strings.batchFailed(state.skippedBatches + e.index, e.size, e.reason)] : []))
+  const { approved, repaired, flagged, unreviewed } = state.outcomes
+  // What the memory and an earlier review settled is decided as well.
+  const decided = approved + repaired + flagged + unreviewed + state.memoryApproved + state.memoryRepaired + state.cachedEntries
   const isGoing = job.endedAt === undefined
   // An end that is seen to come is news. One that was there when the page was
   // opened is not.
@@ -75,7 +78,7 @@ function Review({ job, events, onControlled }: { job: JobInfo; events: ReadonlyA
         </Callout>
       )}
       {/* The result has the counts and the file with all of them. */}
-      {state.summary === undefined && (isGoing || state.batchesDone > 0) && <LatestStrings state={state} events={events} locale={locale} />}
+      {state.summary === undefined && (isGoing || state.batchesDone > 0) && <LatestStrings events={events} locale={locale} note={state.started ? strings.decided(decided, state.reviewable) : undefined} />}
     </>
   )
 }

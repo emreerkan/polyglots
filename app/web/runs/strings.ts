@@ -1,3 +1,20 @@
+import { numberText } from '../ui/index.js'
+
+/** "1 string", "1,359 strings". */
+export const count = (n: number, one: string, many: string): string => `${numberText(n)} ${n === 1 ? one : many}`
+
+/** "about 6 minutes", "about 1 hour and 5 minutes". */
+function about(ms: number): string {
+  const minutes = Math.round(ms / 60_000)
+  if (minutes < 1) return 'less than a minute'
+  if (minutes < 60) return `about ${count(minutes, 'minute', 'minutes')}`
+  const rest = minutes % 60
+  return `about ${count(Math.floor(minutes / 60), 'hour', 'hours')}${rest === 0 ? '' : ` and ${count(rest, 'minute', 'minutes')}`}`
+}
+
+/** "about 6 minutes left". */
+export const timeLeft = (ms: number): string => `${about(ms)} left`
+
 /** The words that belong to every run, whatever it does. */
 export const strings = {
   states: { running: 'Running', paused: 'Paused', stopping: 'Stopping', done: 'Finished', stopped: 'Stopped', failed: 'Failed', lost: 'Broke off' },
@@ -22,4 +39,42 @@ export const strings = {
   download: 'Download',
   reveal: 'Show in folder',
   notRevealed: 'The folder could not be opened on this computer.',
+
+  loadingFiles: 'Looking into your folder',
+  drop: 'Drop a .po file here',
+  dropNote: 'It is copied to your folder.',
+  choose: 'Choose a file',
+  adding: (name: string) => `Adding ${name}`,
+  file: 'File',
+  filePlaceholder: 'Type a part of its name',
+  fileWhere: (folder: string | undefined) => (folder === undefined ? 'From your folder.' : `From ${folder}.`),
+  noFiles: 'There is no .po file in your folder yet.',
+  chooseFirst: 'Choose a file first.',
+  linkGone: 'The file of this link is not in your folder any more. Choose another, or add it again.',
+  isReviewOutput: (name: string) => `${name} was written by a review. Choose the file that was reviewed.`,
+
+  loadingRecent: 'Loading your runs',
+  columns: { file: 'File', state: 'State', started: 'Started' },
+  elsewhereWhat: 'What runs in a terminal runs outside this window, so it can only be followed and stopped there.',
+
+  latest: 'Latest strings',
+  noneYet: 'No string is decided yet.',
+  outcomes: { approved: 'Approved', repaired: 'Repaired', flagged: 'Needs you', unreviewed: 'Not reviewed' },
+  // The rules by their names, as the rules file of the locale has them.
+  rulesOf: (rules: readonly string[]) => rules.join(', '),
+
+  // --- The reply ---
+  reply: 'Reply',
+  replyTitle: 'Reply to the requester',
+  loadingReply: 'Writing the reply',
+  template: 'Template',
+  requester: 'Requester',
+  requesterWhat: 'Their WordPress.org user name, for the greeting. You can leave it empty.',
+  message: 'Message for the requester',
+  replyWhat: 'The source of a post for the WordPress.org forum.',
+  copyReply: 'Copy the reply',
+  copyMessage: 'Copy the message',
+  // For the Settings workstream: when templates can be made in the settings,
+  // say so here and lead there. Until then there is no way in this window.
+  noTemplate: 'No reply template for this locale yet.',
 }

@@ -198,6 +198,27 @@ wants, since a run of a terminal has no `id`. The table of runs under **Loaded**
 has all three. What a run was started with is in `job.files`, by ids that a new
 request takes. Never look for a file by its name.
 
+```tsx
+const choice = useFileChoice()
+const { start } = useStartRun()
+<FileUpload choice={choice} />
+<Form onSubmit={() => { const file = choice.take(); if (file) void start({ kind: 'review', fileId: file.id }) }}>
+  <FileField choice={choice} folder="/home/me/polyglots" />
+  <Actions><Button isSubmit variant="primary" isPending={isStarting} isDisabled={choice.isAdding}>Start</Button></Actions></Form>
+<RecentRuns kind="review" title="Recent reviews" empty="No review yet." />
+```
+
+are the file a run works on, sent or taken from the folder, and the last runs of
+a kind. `take()` has the field ask for a file when there is none.
+
+```tsx
+<LatestStrings events={events} locale={summary.locale} note="490 of 1,359" />
+<Reply id={job.id} isWhole />
+```
+
+are the strings a run has just decided, and what to post to who asked for the
+review. The reply is HTML source, and stands in a field.
+
 ## The components
 
 **PageHeader**: the first thing on a screen, once.
