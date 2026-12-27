@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import type { SystemInfo } from '../../../src/serve/api-types.js'
+import { useRouter } from '../../app/router.js'
+import { withQuery } from '../../lib/api.js'
 import { useApi } from '../../lib/use-api.js'
 import { FileField, FileUpload, RecentRuns, useFileChoice, useStartRun } from '../../runs/index.js'
 import { Actions, Button, Callout, Checkbox, Form, PageHeader, Panel, TextField } from '../../ui/index.js'
@@ -9,11 +11,18 @@ export function ChooseFile() {
   const system = useApi<SystemInfo>('/api/system/info', { on: ['setup', 'settings'] })
   const choice = useFileChoice()
   const { start, isStarting, problem } = useStartRun()
+  const { navigate } = useRouter()
+  const [address, setAddress] = useState('')
   const [rulesOnly, setRulesOnly] = useState(false)
   const [fresh, setFresh] = useState(false)
 
   const info = system.data
   const hasNoReviewer = info?.reviewer === 'none'
+
+  // Fetch has the rest of what there is to choose about a project.
+  function fetchAddress(): void {
+    if (address.trim() !== '') navigate(withQuery('/fetch', { project: address.trim() }))
+  }
 
   async function review(): Promise<void> {
     const file = choice.take()
@@ -32,7 +41,10 @@ export function ChooseFile() {
       )}
       <Panel>
         <FileUpload choice={choice} />
-        <TextField label={strings.address} type="url" value="" isDisabled description={strings.addressSoon} />
+        <Form onSubmit={fetchAddress}>
+          <TextField label={strings.address} description={strings.addressWhat} value={address} onChange={setAddress} />
+          <Actions><Button isSubmit>{strings.fetchIt}</Button></Actions>
+        </Form>
         <Form onSubmit={() => void review()}>
           <FileField choice={choice} folder={info?.workingFolder} />
           <Checkbox

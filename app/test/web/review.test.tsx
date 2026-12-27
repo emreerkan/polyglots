@@ -92,16 +92,21 @@ const ended = (patch: Partial<ReviewSummary> = {}) => [...GOING, { type: 'done',
 const without = <K extends keyof ReviewSummary>(key: K) => ({ [key]: undefined }) as unknown as Partial<ReviewSummary>
 
 describe('choosing a file', () => {
-  it('takes one by dropping, choosing or picking, and has a place for an address that comes with Fetch', async () => {
+  it('takes one by dropping, choosing or picking, and an address to Fetch', async () => {
     server.files = [fileInfo('woo-tr.po')]
     await open()
     await screen.findByRole('combobox', { name: 'File' })
     expect(within(main()).getByRole('heading', { level: 1 }).textContent).toBe('Review')
     expect(button('Choose a file')).toBeDefined()
-    const address = within(main()).getByRole('textbox', { name: /translate\.wordpress\.org/ }) as HTMLInputElement
-    expect(address.disabled).toBe(true)
-    expect(text()).toContain('Comes with Fetch')
     expect(within(main()).queryByText(/^[px]$/)).toBeNull()
+    const address = within(main()).getByRole('textbox', { name: /translate\.wordpress\.org/ })
+    // Nothing is there to be fetched yet.
+    fireEvent.click(button('Fetch it'))
+    expect(location.pathname).toBe('/review')
+    fireEvent.change(address, { target: { value: ' https://translate.wordpress.org/projects/wp-themes/koji/tr/default/ ' } })
+    fireEvent.click(button('Fetch it'))
+    expect(location.pathname).toBe('/fetch')
+    await waitFor(() => expect(within(screen.getByRole('grid', { name: 'Chosen projects' })).getByText('wp-themes/koji')).toBeDefined())
   })
 
   it('sends the bytes with the name in the query, and reviews the file under the name the server gave it', async () => {

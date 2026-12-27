@@ -9,7 +9,8 @@ export const strings = {
   // --- Choosing a file ---
   what: 'Checks the translations in a .po file, repairs what it can, and writes the reply.',
   address: 'Address on translate.wordpress.org',
-  addressSoon: 'Comes with Fetch.',
+  addressWhat: 'Instead of a file: what waits for a review in this project is fetched first.',
+  fetchIt: 'Fetch it',
   rulesOnly: 'Rules only',
   rulesOnlyWhat: (reviewer: string) => `Fast. ${reviewer} is not asked.`,
   rulesOnlyAlways: 'No AI reviewer is set up, so only the rules are checked.',
