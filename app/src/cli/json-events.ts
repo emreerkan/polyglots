@@ -1,6 +1,8 @@
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { BatchItem } from '../commands/batch.js'
+import type { DraftEngineInput } from '../draft/index.js'
+import type { ReviewChoice } from '../types.js'
 import { plainPainter, type Painter } from '../ui/paint.js'
 
 /** One event of a run, or one the command line adds; anything JSON can hold. */
@@ -53,10 +55,15 @@ export function openJsonEvents(target: true | string, stdout: { write(s: string)
 }
 
 /**
- * A run has its row in jobs.db. provider is the agent a review asks, for
- * whoever has to know how long one of its batches can take. A translate names
- * none: it waits for its draft engine too, which has no such limit.
+ * The agent a run asks, for whoever has to know how long one of its batches
+ * can take. `rules` when it asks none, so there is no answer to wait for. A
+ * translate that drafts names none: it waits for its draft engine too, which
+ * has no such limit.
  */
+export const reviewAgent = (provider: ReviewChoice, noAi: boolean): string => (noAi || provider === 'none' ? 'rules' : provider)
+export const translateAgent = (engine: DraftEngineInput): string | undefined => (engine === 'none' ? 'rules' : undefined)
+
+/** A run has its row in jobs.db. provider is what reviewAgent or translateAgent says. */
 export const runEvent = (id: number, file: string, provider?: string): JsonEvent => ({
   type: 'run',
   id,

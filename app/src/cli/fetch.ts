@@ -8,6 +8,7 @@ import { loadSecrets } from '../config.js'
 import { loadLocaleRules } from '../rules/load.js'
 import { watchControlFile } from '../run-control-file.js'
 import { controlEvent, createRunControl, type RunState } from '../run-control.js'
+import type { FoundProject } from '../wporg/directory-search.js'
 import { parseProjectLines, type FetchStatus } from '../wporg/projects.js'
 import { UsageError, parseDraftEngine, parsePositiveInt, secretForEngine } from './args.js'
 import { parseParallel, printBatchEnd, runBatchJobs, startProviderCheck, writeBatchEnd, type BatchCli } from './batch.js'
@@ -162,6 +163,11 @@ export async function runFetch(cli: FetchCli, names: string[], flags: FetchFlags
   // After the subscription, so a word already in the file is told too.
   const unwatchFile = flags.controlFile === undefined ? () => {} : watchControlFile(flags.controlFile, control)
   try {
+    // Here and not among the refusals above: from now on each project has an
+    // end. The inputs are the lines, and a line can bring more than itself.
+    events?.write({ type: 'projects', get: status, locale, inputs: refs.map(projectInput) })
+    // What each line ended with, for a stop: resolveProjects gives all or none.
+    const checked = new Map<string, Resolution[]>()
     const checking = reporter(`Checking ${refs.length} ${refs.length === 1 ? 'project' : 'projects'} on translate.wordpress.org...`, {
       title: 'Checking projects',
       verb: 'checked',
@@ -175,15 +181,23 @@ export async function runFetch(cli: FetchCli, names: string[], flags: FetchFlags
         onWait: noteWait(checking),
         onProgress: (e) => {
           events?.write({ type: 'check', ...e })
-          if (e.state === 'checking') checking?.working(e.input)
-          else checking?.ended(e.input, describeChecked(e.results, status))
+          if (e.state === 'checking') return checking?.working(e.input)
+          checked.set(e.input, e.results)
+          checking?.ended(e.input, describeChecked(e.results, status))
         },
         readme: flags.readme !== false,
       })
       .catch(unlessStopped)
       .finally(() => checking?.finish())
-    if (resolutions === undefined) return endWith(refs.map((ref) => ({ input: projectInput(ref), end: NOT_STARTED })))
-    const suggested = await suggestProjects(resolutions, cli.projectSearch)
+    if (resolutions === undefined) {
+      return endWith(
+        refs.map(projectInput).flatMap((input) => {
+          const known = checked.get(input)
+          return known === undefined ? [{ input, end: NOT_STARTED }] : known.map((r) => ({ input: r.input, end: endOfResolution(r, status) ?? NOT_STARTED }))
+        }),
+      )
+    }
+    const suggested = (await suggestProjects(resolutions, cli.projectSearch, leaving.signal).catch(unlessStopped)) ?? new Map<string, FoundProject[]>()
     if (events) {
       // The check events have how each one resolved, and only this is new.
       for (const [input, projects] of suggested) events.write({ type: 'suggested', input, projects })
@@ -208,7 +222,9 @@ export async function runFetch(cli: FetchCli, names: string[], flags: FetchFlags
     }
 
     const ready = resolutions.filter((r): r is Extract<Resolution, { state: 'ready' }> => r.state === 'ready')
-    if (ready.length > 0) {
+    if (leaving.signal.aborted) for (const r of ready) ends.set(r.input, NOT_STARTED)
+    else if (ready.length > 0) {
+      const over = new Map<string, Fetched>()
       const downloading = reporter(`Downloading ${ready.length} ${ready.length === 1 ? 'export' : 'exports'} to ${outDir}...`, {
         title: 'Downloading exports',
         verb: 'downloaded',
@@ -224,8 +240,9 @@ export async function runFetch(cli: FetchCli, names: string[], flags: FetchFlags
           onWait: noteWait(downloading),
           onProgress: (e) => {
             events?.write({ type: 'download', ...e })
-            if (e.state === 'downloading') downloading?.working(e.input)
-            else downloading?.ended(e.input, describeDownload(e.result))
+            if (e.state === 'downloading') return downloading?.working(e.input)
+            over.set(e.input, e.result)
+            downloading?.ended(e.input, describeDownload(e.result))
           },
           ...(flags.force ? { force: true } : {}),
         })
@@ -234,7 +251,7 @@ export async function runFetch(cli: FetchCli, names: string[], flags: FetchFlags
       const toRun: Array<Extract<Fetched, { file: string }>> = []
       // An export saved before the stop stays on disk, as after a Ctrl+C.
       if (fetched === undefined) for (const r of ready) ends.set(r.input, NOT_STARTED)
-      for (const f of fetched ?? []) {
+      for (const f of fetched ?? [...over.values()].filter((f) => f.state === 'failed')) {
         if (f.state === 'failed') ends.set(f.input, { tally: 'failed', detail: `download failed: ${f.reason}` })
         else toRun.push(f)
       }

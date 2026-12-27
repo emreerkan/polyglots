@@ -295,6 +295,19 @@ describe('suggestProjects', () => {
     expect(found.get('forum')).toHaveLength(3)
   })
 
+  // The sources can take 25 seconds for five names, and one that waits for the
+  // list of core projects does not listen to a signal.
+  it('ends at once when it is cancelled, also while a source goes on', async () => {
+    const leaving = new AbortController()
+    const search = { kept: () => undefined, search: vi.fn(() => new Promise<ProjectResults>(() => {})) }
+    const asked = suggestProjects([missing('yoast'), missing('forum')], search, leaving.signal)
+    leaving.abort(new Error('left'))
+    await expect(asked).rejects.toThrow('left')
+    expect(search.search).toHaveBeenCalledTimes(1)
+    await expect(suggestProjects([missing('yoast')], search, leaving.signal)).rejects.toThrow('left')
+    expect(search.search).toHaveBeenCalledTimes(1)
+  })
+
   // A pasted list of the wrong thing must not become a hundred requests, nor
   // an outage a wait of five seconds for each line.
   it('asks for a few only, and stops when nothing answers', async () => {

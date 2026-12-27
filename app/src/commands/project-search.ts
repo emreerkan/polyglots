@@ -101,6 +101,20 @@ async function inTime<T>(work: Promise<T>, ms: number): Promise<T> {
   }
 }
 
+/** Not left to the search: it waits for all its sources, and the list of core projects is not cancelled with one search. */
+async function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  let leave = () => {}
+  const aborted = new Promise<never>((_resolve, reject) => {
+    leave = () => reject(signal.reason)
+    signal.addEventListener('abort', leave, { once: true })
+  })
+  try {
+    return await Promise.race([work, aborted])
+  } finally {
+    signal.removeEventListener('abort', leave)
+  }
+}
+
 const SHOWN: Record<SearchSource, number> = { listed: 3, plugins: 5, themes: 3 }
 
 const names = (ref: ProjectRef, row: FoundProject): boolean =>
@@ -144,9 +158,14 @@ const squash = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N
  * with hide-my-wp. No suggestion is better than a wrong one. It does not
  * correct a misspelling either, so one of those gets none.
  *
- * Nothing here fails the caller. A search that did not answer suggests nothing.
+ * Nothing here fails the caller but its own signal. A search that did not
+ * answer suggests nothing.
  */
-export async function suggestProjects(resolutions: readonly Resolution[], search: ProjectSearch): Promise<Map<string, FoundProject[]>> {
+export async function suggestProjects(
+  resolutions: readonly Resolution[],
+  search: ProjectSearch,
+  signal: AbortSignal = new AbortController().signal,
+): Promise<Map<string, FoundProject[]>> {
   const found = new Map<string, FoundProject[]>()
   const list = parseProjectLines(resolutions.map((r) => r.input).join('\n'))
   const missing = resolutions.filter((r) => r.state === 'not-found' && !/^https?:/i.test(r.input))
@@ -155,7 +174,8 @@ export async function suggestProjects(resolutions: readonly Resolution[], search
     const slug = parseProjectLines(input)[0]?.slug.split('/').at(-1) ?? ''
     const key = searchKey(slug.replace(/[-_]+/g, ' '))
     if (key === undefined) continue
-    const results = await search.search(key, new AbortController().signal)
+    signal.throwIfAborted()
+    const results = await unlessAborted(search.search(key, signal), signal)
     if (results.failed.length === SOURCES.length) break
     const words = key.split(' ').map(squash)
     const rows = arrangeResults(key, results, list).rows.filter((row) => {

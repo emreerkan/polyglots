@@ -351,12 +351,19 @@ describe('review --json-events', () => {
 
   // How long a stop may take depends on the agent, and whoever ends a run that
   // does not stop has to know. A translate waits for its drafts too.
-  it('names the agent with the run, of one file and of several, and none for a translate', async () => {
+  it('names the agent with the run, of one file and of several, and none for a translate that drafts', async () => {
     await config({ defaultLocale: 'tr', reviewProvider: 'antigravity' })
     const runs = async (argv: string[]) => parse((await run([...argv, '--json-events'], { reviewFile: review, translate, checkProvider: async () => ({ signIn: { state: 'unknown', ms: 0 }, at: 0 }) })).stdout).filter((l) => l.type === 'run')
     expect(await runs(['review', a])).toMatchObject([{ provider: 'antigravity' }])
     expect(await runs(['review', a, b])).toMatchObject([{ provider: 'antigravity' }, { provider: 'antigravity' }])
     for (const line of await runs(['translate', a])) expect(line).not.toHaveProperty('provider')
+    for (const line of await runs(['translate', a, b])) expect(line).not.toHaveProperty('provider')
+    // Nobody is asked, so there is no answer to wait for (N-64).
+    for (const argv of [['review', a, '--no-ai'], ['review', a, b, '--no-ai'], ['translate', a, '--draft-engine', 'none']]) {
+      for (const line of await runs(argv)) expect(line).toMatchObject({ provider: 'rules' })
+    }
+    await config({ defaultLocale: 'tr', reviewProvider: 'none' })
+    for (const argv of [['review', a], ['review', a, b]]) for (const line of await runs(argv)) expect(line).toMatchObject({ provider: 'rules' })
   })
 
   it('reads no keys, even on a terminal', async () => {
@@ -467,7 +474,8 @@ describe('review --json-events with several files', () => {
       const item = { input: file, file }
       expect(lines).toContainEqual(expect.objectContaining({ type: 'run', id, file, item }))
       const own = lines.filter((l) => (l.item as { file?: string } | undefined)?.file === file)
-      expect(types(own)).toEqual(['item-start', 'run', ...RUN, 'item-end'])
+      // Its warning came through onWarn, and names its file all the same (N-03).
+      expect(types(own)).toEqual(['item-start', 'run', 'warning', ...RUN, 'item-end'])
       expect(own.every((l) => JSON.stringify(l.item) === JSON.stringify(item))).toBe(true)
       expect(own.find((l) => l.type === 'written')!.file).toBe(file.replace(/\.po$/, '-repaired.po'))
       expect(own.at(-1)!.outcome).toMatchObject({ file, state: 'done', summary: reviewSummary(file) })
@@ -538,7 +546,8 @@ describe('translate --json-events', () => {
     const lines = parse(r.stdout)
     for (const file of [a, b]) {
       const own = lines.filter((l) => (l.item as { file?: string } | undefined)?.file === file)
-      expect(types(own)).toEqual(['run', 'start', 'warning', 'done'])
+      // The second warning came through onWarn (N-03).
+      expect(types(own)).toEqual(['run', 'start', 'warning', 'warning', 'done'])
       for (const line of own) expect(line.item).toEqual({ input: file, file })
     }
   })

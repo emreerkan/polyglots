@@ -555,6 +555,7 @@ describe('fetch --json-events', () => {
     const sydney = { input: 'sydney', file: join(home, 'wp-themes-sydney-tr.po') }
     const told = events.filter((e) => e.type !== 'job' && e.type !== 'warning')
     expect(told.map((e) => [e.type, e.state, e.input ?? (e.item as { input: string } | undefined)?.input])).toEqual([
+      ['projects', undefined, undefined],
       ...['koji', 'quiet', 'sydney'].flatMap((p) => [['check', 'checking', p], ['check', 'checked', p]]),
       ...['koji', 'sydney'].flatMap((p) => [['download', 'downloading', p], ['download', 'downloaded', p]]),
       ...['koji', 'sydney'].flatMap((p) => ['item-start', 'run', 'start', 'done', 'item-end'].map((type) => [type, undefined, p])),
@@ -563,6 +564,8 @@ describe('fetch --json-events', () => {
     ])
     expect(told).toContainEqual({ type: 'check', input: 'quiet', state: 'checked', results: [expect.objectContaining({ state: 'empty' })] })
     expect(told).toContainEqual({ type: 'download', input: 'koji', state: 'downloaded', result: { ...koji, state: 'fetched' } })
+    // Before the first lookup, so a list can be shown whole while it is checked.
+    expect(told[0]).toEqual({ type: 'projects', get: 'waiting', locale: 'tr', inputs: ['koji', 'quiet', 'sydney'] })
     // The whole item, on a run's own events as on the batch's.
     expect(told).toContainEqual({ type: 'run', id: 41, file: koji.file, provider: 'claude', item: koji })
     expect(told).toContainEqual({ type: 'run', id: 42, file: sydney.file, provider: 'claude', item: sydney })
@@ -691,6 +694,65 @@ describe('fetch --control-file', () => {
     const events = eventsIn(r.stdout)
     stoppingOnce(events)
     expect(events.at(-2)).toMatchObject({ type: 'batch-end', tally: { done: 0, failed: 0, skipped: 0, stopped: 2 } })
+  })
+
+  // N-08: what was found out before the stop is still so.
+  it('keeps how a lookup ended that was over before the stop', async () => {
+    const results: Record<string, Resolution> = {
+      gone: { input: 'gone', state: 'not-found', reason: 'no theme or plugin' },
+      quiet: { input: 'quiet', state: 'empty', reason: 'nothing waiting or fuzzy' },
+      down: { input: 'down', state: 'unreachable', reason: 'answered 500' },
+      koji: { input: 'koji', state: 'ready', type: 'wp-themes', slug: 'koji', count: 5 },
+    }
+    const r = await run(['fetch', ...Object.keys(results), 'sydney', '--get', 'waiting', '--out-dir', home, `--control-file=${control}`, '--json-events'], {
+      ...fakeWporg(),
+      resolveProjects: async (refs, opts) => {
+        for (const { slug } of refs.slice(0, 4)) opts.onProgress?.({ input: slug, state: 'checked', results: [results[slug]!] })
+        writeFileSync(control, 'stop')
+        await vi.waitFor(() => expect(opts.signal?.aborted).toBe(true), { timeout: 4_000 })
+        throw opts.signal!.reason
+      },
+    })
+    const end = eventsIn(r.stdout).at(-2)!
+    expect(end).toMatchObject({ type: 'batch-end', tally: { done: 0, failed: 1, skipped: 2, stopped: 2 } })
+    expect((end.rows as Array<{ input: string; end: { detail: string } }>).map((row) => [row.input, row.end.detail])).toEqual([
+      ['gone', 'not found'], ['quiet', 'nothing waiting or fuzzy'], ['down', 'could not check: answered 500'], ['koji', 'not started'], ['sydney', 'not started'],
+    ])
+  })
+
+  it('keeps how a download ended that had failed before the stop', async () => {
+    const r = await run(['fetch', 'broken', 'koji', 'sydney', '--get', 'waiting', '--out-dir', home, `--control-file=${control}`, '--json-events'], {
+      ...fakeWporg(),
+      fetchProjects: async (ready, opts) => {
+        opts.onProgress?.({ input: 'broken', state: 'downloaded', result: { input: 'broken', state: 'failed', reason: 'export answered 500' } })
+        opts.onProgress?.({ input: 'koji', state: 'downloaded', result: { input: 'koji', state: 'fetched', file: join(home, 'koji.po') } })
+        writeFileSync(control, 'stop')
+        await vi.waitFor(() => expect(opts.signal?.aborted).toBe(true), { timeout: 4_000 })
+        throw opts.signal!.reason
+      },
+    })
+    expect(eventsIn(r.stdout).at(-2)).toMatchObject({
+      tally: { failed: 1, stopped: 2 },
+      rows: [{ end: { detail: 'download failed: export answered 500' } }, { end: { detail: 'not started' } }, { end: { detail: 'not started' } }],
+    })
+  })
+
+  // N-07: up to 25 seconds of searches that nobody waits for any more.
+  it('cancels the suggestions on a stop, and downloads nothing', async () => {
+    const wporg = fakeWporg()
+    const r = await run(['fetch', 'missing', 'koji', '--get', 'waiting', '--out-dir', home, `--control-file=${control}`, '--json-events'], {
+      ...wporg,
+      projectSearch: {
+        kept: () => undefined,
+        search: () => {
+          writeFileSync(control, 'stop')
+          return new Promise(() => {})
+        },
+      },
+    })
+    expect(r.code).toBe(3)
+    expect(wporg.fetchOpts).toEqual([])
+    expect(eventsIn(r.stdout).at(-2)).toMatchObject({ tally: { skipped: 1, stopped: 1 }, rows: [{ end: { detail: 'not found' } }, { end: { detail: 'not started' } }] })
   })
 
   it('holds the first project after a pause during the downloads, and says it once', async () => {

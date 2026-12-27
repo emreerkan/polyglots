@@ -17,7 +17,7 @@ import { fetchTally, tallyCell } from './summaries.js'
 import { errorLine, warnLine } from '../ui/messages.js'
 import { countEntries } from '../po/count.js'
 import { formatDuration } from './progress.js'
-import { eventReporter, eventsOfItem, runEvent, type JsonEvents } from './json-events.js'
+import { eventReporter, eventsOfItem, reviewAgent, runEvent, translateAgent, type JsonEvents } from './json-events.js'
 
 /** What a batch on the command line needs from the CLI: fetch's and review's. */
 export interface BatchCli {
@@ -162,10 +162,15 @@ export async function runBatchJobs(
         bin: agentBinOverride(cli.config().reviewProvider, process.env),
         wporgUsername: cli.config().wporgUsername,
         debug: debugEnabled({ ...(flag === undefined ? {} : { flag }), config: cli.config(), env: cli.env ?? process.env }),
-        onWarn: (line) => cli.err(warnLine(cli.ui.err, line)),
+        // The printed line has no name: the file's own start and end lines are
+        // around it. A reader of events sorts by the item.
+        onWarn: (line, file) => {
+          if (events) eventsOfFile(events, items, file).write({ type: 'warning', message: line.trim() })
+          else cli.err(warnLine(cli.ui.err, line))
+        },
         onRunStarted: (id, file) => {
           cli.onRunStarted?.(id, file)
-          if (events) eventsOfFile(events, items, file).write(runEvent(id, file, opts.review ? cli.config().reviewProvider : undefined))
+          if (events) eventsOfFile(events, items, file).write(runEvent(id, file, opts.review ? reviewAgent(cli.config().reviewProvider, opts.noAi === true) : translateAgent(opts.draftEngine)))
         },
         onProgress: lines.onProgress,
         onEvent: (e) => {
