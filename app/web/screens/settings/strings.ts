@@ -66,7 +66,7 @@ export const strings = {
   } satisfies Record<DraftEngine, Choice>,
   engineNeedsKey: (label: string) => `${label} cannot translate without a key. Add it below.`,
   keysTitle: 'API keys',
-  keysWhat: 'A key is kept on this computer. It is never shown again, here or anywhere else.',
+  keysWhat: 'A key is kept on this computer. It is not shown here again.',
   keyNames: { DEEPL_API_KEY: 'DeepL key', OPENAI_API_KEY: 'OpenAI key' } satisfies Record<KeyName, string>,
   keyStates: {
     saved: 'A key is saved. Paste another to replace it.',
@@ -147,7 +147,7 @@ export const strings = {
   glossaryTitle: 'Glossary',
   autoSync: 'Update a changed glossary by itself',
   autoSyncWhat: 'For the terminal app: when WordPress.org has a newer glossary, it is taken over at the start, unless a run is going or a change of yours would be lost.',
-  sharingTitle: 'What leaves this computer',
+  sharingTitle: 'Sharing and problems',
   usage: 'Share usage totals',
   usageWhat: 'Counts for the polyglots website, at most once a week. Never your locale, your name, a project, a file or a text.',
   usageBlocked: 'Nothing is sent all the same: your computer’s environment says not to track you.',
@@ -157,7 +157,7 @@ export const strings = {
   reports: 'Offer to report a problem',
   reportsWhat: 'After a run that failed, polyglots asks whether to send a report. Nothing is sent before you say so.',
   debug: 'Keep everything a run says',
-  debugWhat: 'Saves what the AI is asked and what it answers, with the texts of your files. It helps to find the reason for a problem.',
+  debugWhat: 'Saves what the AI is asked and what it answers, with the texts of your files, on this computer. It helps to find the reason for a problem.',
 
   // --- About ---
   aboutWhat: 'Translates and reviews WordPress translation files, with your translation memory, your glossary and an AI of your choice.',
@@ -183,4 +183,5 @@ export const strings = {
   notices: 'Show the licences of other software',
   noticesWhat: 'This window is made with the work of others.',
   noticesLabel: 'Licences of other software',
+  noticesText: 'Who made what, and on which terms',
 }

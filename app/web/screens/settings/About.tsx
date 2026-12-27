@@ -3,7 +3,7 @@ import type { AboutInfo } from '../../../src/serve/api-types.js'
 import { api } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
 import { useApi } from '../../lib/use-api.js'
-import { Actions, Button, Callout, ExternalLink, Loaded, Panel, TextField } from '../../ui/index.js'
+import { Actions, Button, Callout, Dialog, ExternalLink, Loaded, Panel, TextField } from '../../ui/index.js'
 import { useShowFolder } from './ShowFolder.js'
 import { strings } from './strings.js'
 
@@ -50,11 +50,10 @@ function Licence() {
     <Panel title={strings.licenceTitle}>
       <p>{strings.licenceBefore}<ExternalLink href={strings.licenceHref}>{strings.licence}</ExternalLink>{strings.licenceAfter}</p>
       <p>{strings.noticesWhat}</p>
-      {notices === undefined ? (
-        <Actions><Button isPending={show.isPending} onPress={() => void show.run()}>{strings.notices}</Button></Actions>
-      ) : (
-        <TextField label={strings.noticesLabel} rows={16} isMono isReadOnly value={notices} />
-      )}
+      <Actions><Button isPending={show.isPending} onPress={() => void show.run()}>{strings.notices}</Button></Actions>
+      <Dialog title={strings.noticesLabel} isOpen={notices !== undefined} onClose={() => setNotices(undefined)}>
+        <TextField label={strings.noticesText} rows={16} isMono isReadOnly value={notices ?? ''} />
+      </Dialog>
       {show.problem !== undefined && <Callout tone="danger" isAnnounced>{show.problem}</Callout>}
     </Panel>
   )

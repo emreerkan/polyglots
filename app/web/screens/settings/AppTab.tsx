@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { UsageInfo } from '../../../src/serve/api-types.js'
 import { setTheme, THEMES, useTheme } from '../../lib/theme.js'
 import { useApi } from '../../lib/use-api.js'
-import { Actions, Button, Callout, Loaded, Panel, RadioGroup, Switch, TextField } from '../../ui/index.js'
+import { Actions, Button, Callout, Dialog, Loaded, Panel, RadioGroup, Switch, TextField } from '../../ui/index.js'
 import { SettingSwitch } from './SettingSwitch.js'
 import { strings } from './strings.js'
 import { useSetting, type SettingsProps } from './use-setting.js'
@@ -45,13 +45,12 @@ function Usage() {
   return (
     <>
       {usage.data?.status === 'do-not-track' && <Callout>{strings.usageBlocked}</Callout>}
-      {isOpen ? (
+      <Actions><Button onPress={() => setOpen(true)}>{strings.usageShow}</Button></Actions>
+      <Dialog title={strings.usageShow} isOpen={isOpen} onClose={() => setOpen(false)}>
         <Loaded from={usage} label={strings.loadingUsage}>
-          {({ payload }) => <TextField label={strings.usagePayload} rows={10} isMono isReadOnly value={payload} />}
+          {({ payload }) => <TextField label={strings.usagePayload} rows={12} isMono isReadOnly value={payload} />}
         </Loaded>
-      ) : (
-        <Actions><Button onPress={() => setOpen(true)}>{strings.usageShow}</Button></Actions>
-      )}
+      </Dialog>
     </>
   )
 }

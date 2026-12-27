@@ -3,7 +3,7 @@ import type { FilesFolder, FolderList } from '../../../src/serve/api-types.js'
 import { api, withQuery } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
 import { useApi } from '../../lib/use-api.js'
-import { Actions, Button, Callout, Loaded, Panel, Select, useToast } from '../../ui/index.js'
+import { Actions, Button, Callout, Dialog, Loaded, Panel, Select, useToast } from '../../ui/index.js'
 import { useShowFolder } from './ShowFolder.js'
 import { strings } from './strings.js'
 
@@ -32,7 +32,7 @@ export function Files() {
               {isDefault && <p>{strings.folderUsual}</p>}
               <Actions>
                 {show.button}
-                {!isChoosing && <Button onPress={() => setChoosing(true)}>{strings.chooseFolder}</Button>}
+                <Button onPress={() => setChoosing(true)}>{strings.chooseFolder}</Button>
                 {!isDefault && <Button isPending={reset.isPending} onPress={() => void reset.run()}>{strings.usualFolder}</Button>}
               </Actions>
             </>
@@ -44,12 +44,12 @@ export function Files() {
             is when another is needed most. */}
         {folder.data === undefined && folder.error !== undefined && (
           <Actions>
-            {!isChoosing && <Button onPress={() => setChoosing(true)}>{strings.chooseFolder}</Button>}
+            <Button onPress={() => setChoosing(true)}>{strings.chooseFolder}</Button>
             <Button isPending={reset.isPending} onPress={() => void reset.run()}>{strings.usualFolder}</Button>
           </Actions>
         )}
       </Panel>
-      {isChoosing && <ChooseFolder onChosen={done} onCancel={() => setChoosing(false)} />}
+      {isChoosing && <ChooseFolder onChosen={done} onClose={() => setChoosing(false)} />}
     </>
   )
 }
@@ -57,7 +57,7 @@ export function Files() {
 const Path = ({ path }: { path: string }) => <p><bdi dir="auto"><code>{path}</code></bdi></p>
 
 /** A walk through the folders of the person. The server gives each an id, and no path is typed: see src/serve/api/settings-folders.ts. */
-function ChooseFolder({ onChosen, onCancel }: { onChosen: () => void; onCancel: () => void }) {
+function ChooseFolder({ onChosen, onClose }: { onChosen: () => void; onClose: () => void }) {
   const [at, setAt] = useState<string>()
   const list = useApi<FolderList>(withQuery('/api/settings/folders', { in: at }))
   // The last one stays until the next is here, as the field in it has the focus.
@@ -68,10 +68,24 @@ function ChooseFolder({ onChosen, onCancel }: { onChosen: () => void; onCancel: 
     await api.put('/api/settings/folder', { id })
     onChosen()
   })
+  // After a folder that cannot be opened it is the way back to the last one that could.
+  const isStuck = isStale && list.error !== undefined
+  const up = isStuck ? shown?.id : shown?.parent
   return (
-    <Panel title={strings.chooseFolder}>
+    <Dialog
+      title={strings.chooseFolder}
+      isOpen
+      onClose={onClose}
+      actions={
+        <>
+          <Button onPress={onClose}>{strings.cancel}</Button>
+          <Button isDisabled={up === undefined} onPress={() => setAt(up)}>{strings.folderUp}</Button>
+          <Button variant="primary" isDisabled={isStale} isPending={choose.isPending} onPress={() => void choose.run(shown!.id)}>{strings.useFolder}</Button>
+        </>
+      }
+    >
       <Loaded from={{ ...list, data: shown }} label={strings.loadingFolders}>
-        {({ id, path, parent, folders }) => (
+        {({ path, folders }) => (
           <>
             <p>{strings.chosenFolder}</p>
             <Path path={path} />
@@ -86,17 +100,11 @@ function ChooseFolder({ onChosen, onCancel }: { onChosen: () => void; onCancel: 
               value={null}
               onChange={setAt}
             />
-            <Callout>{strings.folderMoves}</Callout>
-            {choose.problem !== undefined && <Callout tone="danger" isAnnounced>{choose.problem}</Callout>}
-            <Actions>
-              <Button variant="primary" isDisabled={isStale} isPending={choose.isPending} onPress={() => void choose.run(id)}>{strings.useFolder}</Button>
-              {/* Also after a folder that cannot be opened: from the last one that could. */}
-              <Button isDisabled={parent === undefined && !(isStale && list.error !== undefined)} onPress={() => setAt(isStale ? id : parent)}>{strings.folderUp}</Button>
-              <Button variant="quiet" onPress={onCancel}>{strings.cancel}</Button>
-            </Actions>
+            <p>{strings.folderMoves}</p>
           </>
         )}
       </Loaded>
-    </Panel>
+      {choose.problem !== undefined && <Callout tone="danger" isAnnounced>{choose.problem}</Callout>}
+    </Dialog>
   )
 }
