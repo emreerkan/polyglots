@@ -306,6 +306,16 @@ describe('the events file', () => {
     expect(errors[0]!.message).toContain(eventsFile(id))
   })
 
+  // What a run writes after a write that failed, whether or not a part of the
+  // line had arrived.
+  it('passes over an empty line without a word', async () => {
+    const { jobs, id, append } = await idle()
+    append('\n{"t":1,"type":"after"}\n')
+    await seen(jobs, id, 'after')
+    expect(jobs.events(id).map((e) => e.seq)).toEqual([0, 1, 3])
+    expect(errors).toEqual([])
+  })
+
   it('reads a long file in parts, and its end from memory', async () => {
     const { jobs, id, append } = await idle()
     const pad = 'x'.repeat(1000)

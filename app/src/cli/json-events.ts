@@ -21,20 +21,33 @@ export interface JsonEvents {
  * the cost is nothing beside the batch.
  *
  * A file that cannot be written throws here, before anything is paid for.
- * Once it has opened, a write that fails is dropped: it is called from inside
- * the run's onProgress, where a throw fails a run whose batches are fine over
- * the loss of the view of them. The run log and jobs.db still have the run.
+ * Once it has opened, a write that fails is dropped, and the first one is said
+ * on stderr: it is called from inside the run's onProgress, where a throw fails
+ * a run whose batches are fine over the loss of the view of them. The run log
+ * and jobs.db still have the run.
  */
-export function openJsonEvents(target: true | string, stdout: { write(s: string): unknown }): JsonEvents {
+export function openJsonEvents(target: true | string, stdout: { write(s: string): unknown }, stderr?: { write(s: string): unknown }): JsonEvents {
   const line = (event: JsonEvent) => `${JSON.stringify({ t: Date.now(), ...event })}\n`
   if (target === true) return { write: (event) => void stdout.write(line(event)) }
   mkdirSync(dirname(target), { recursive: true })
   appendFileSync(target, '')
+  let isBroken = false
+  let isSaid = false
   return {
     write: (event) => {
       try {
-        appendFileSync(target, line(event))
-      } catch {}
+        // A disk that fills up takes the start of a line, and this one would be
+        // joined to it. An empty line, when nothing was taken, does no harm.
+        appendFileSync(target, `${isBroken ? '\n' : ''}${line(event)}`)
+        isBroken = false
+      } catch (err) {
+        isBroken = true
+        if (isSaid) return
+        isSaid = true
+        try {
+          stderr?.write(`Could not write to ${target}: ${err instanceof Error ? err.message : String(err)}. The run goes on.\n`)
+        } catch {}
+      }
     },
   }
 }

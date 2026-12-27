@@ -334,7 +334,7 @@ function createCli(deps: CliDeps): Cli {
     startEvents: (command, target) => {
       // A flag given twice: the first is already open and has its job line.
       if (cli.events !== undefined) return
-      const events = openJsonEvents(target, streams.stdout)
+      const events = openJsonEvents(target, streams.stdout, streams.stderr)
       events.write({ type: 'job', pid: process.pid, version: VERSION, command })
       cli.events = events
       cli.ui = { ...cli.ui, err: messagePainter }

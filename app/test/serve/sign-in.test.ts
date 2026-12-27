@@ -3,12 +3,28 @@ import { syncBuiltinESMExports } from 'node:module'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { serveDir, visibleDir } from '../../src/paths.js'
+import { pathToFileURL } from 'node:url'
 import { openSignInPage, sweepSignInPages } from '../../src/serve/sign-in.js'
 
 const posix = process.platform !== 'win32'
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 const open = () => openSignInPage('http://127.0.0.1:29118/auth?code=x', async () => true)
 const pagesIn = (dir: string): string[] => readdirSync(dir).filter((name) => name.startsWith('sign-in-'))
+
+// Windows hands it to its shell, where an & in the name of the person's folder
+// ends the command.
+it('is given to the browser as an address with no & in it', async () => {
+  const home = join(process.env.POLYGLOTS_HOME!, 'R&D files')
+  mkdirSync(home)
+  process.env.POLYGLOTS_HOME = home
+  const given: string[] = []
+  const { file } = await openSignInPage('http://127.0.0.1:29118/auth?code=x', async (address) => given.push(address) > 0)
+  expect(given).toEqual([pathToFileURL(file).href.replaceAll('&', '%26')])
+  expect(given[0]).toMatch(/^file:.*R%26D%20files/)
+  expect(existsSync(new URL(given[0]!))).toBe(true)
+  // The one that is printed is for a person.
+  expect(file).toContain('R&D files')
+})
 
 // Linux is where the page goes to the folder the person sees.
 describe.skipIf(!posix)('the folder of the sign-in page, on Linux', () => {
@@ -92,6 +108,28 @@ describe.skipIf(!posix)('the folder of the sign-in page, on Linux', () => {
     sweepSignInPages(29118)()
     expect(existsSync(file)).toBe(false)
   })
+})
+
+// "Remove it, and polyglots makes a new one" would go round for ever there.
+it.skipIf(!posix)('says that the disk is the cause when even a new folder is open to others (N-40)', async () => {
+  const { lstatSync: real } = fs
+  fs.lstatSync = ((path: string, options?: object) => {
+    const found = real(path, options)
+    return found?.isDirectory() ? Object.assign(found, { mode: 0o40777 }) : found
+  }) as typeof real
+  syncBuiltinESMExports()
+  try {
+    // The second time as the first: what was made is not left there.
+    for (let i = 0; i < 2; i++) {
+      const refused = await open().then(() => '', (err: Error) => err.message)
+      expect(refused).toMatch(/permissions cannot be changed.*disk that has file permissions/)
+      expect(refused).not.toContain('Remove it')
+    }
+  } finally {
+    fs.lstatSync = real
+    syncBuiltinESMExports()
+  }
+  expect(existsSync(join(serveDir(), 'sign-in'))).toBe(false)
 })
 
 describe.skipIf(!posix)('the sign-in page, on a disk that keeps no modes (N-22)', () => {

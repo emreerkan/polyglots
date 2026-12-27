@@ -748,6 +748,8 @@ function createEventLog(path: string, onError: (err: Error) => void): EventLog {
         if (at - marks.at(-1)!.at >= MARK_EVERY) marks.push({ seq, at })
         lines += 1
         end = next
+        // Empty where a write had failed: src/cli/json-events.ts.
+        if (text === '') return true
         const event = parseEvent(text)
         if (event === undefined) {
           onError(new Error(`Line ${seq + 1} of ${path} is not an event.`))

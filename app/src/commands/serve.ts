@@ -58,8 +58,8 @@ export type Probed = RunningServer | 'other' | 'free'
 export interface ServeDeps {
   probe(port: number): Promise<Probed>
   start: typeof startServe
-  // Given the path of a file, never the sign-in address (src/serve/sign-in.ts).
-  openBrowser(file: string): Promise<boolean>
+  // Given the address of a file, never the one that signs in (src/serve/sign-in.ts).
+  openBrowser(address: string): Promise<boolean>
   out(line: string): void
   err(line: string): void
   // Seams for tests. The defaults are a proven call with this person's

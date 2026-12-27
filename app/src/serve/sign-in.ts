@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto'
-import { lstatSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { serveDir, signInDir, visibleDir } from '../paths.js'
+import { fileAddress } from './file-address.js'
 import { openToOthers } from './session.js'
 
 // How the browser gets the address that signs a page in. The address holds a
@@ -44,8 +45,10 @@ const exists = (path: string): boolean => lstatSync(path, { throwIfNoEntry: fals
  */
 function makePrivate(dir: string): void {
   mkdirSync(dirname(dir), { recursive: true, mode: 0o700 })
+  let isNew = false
   try {
     mkdirSync(dir, { mode: 0o700 })
+    isNew = true
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
   }
@@ -55,6 +58,12 @@ function makePrivate(dir: string): void {
   // Windows has neither, and keeps the folder to its owner through the
   // profile folder's own rights.
   const own = process.platform === 'win32' || (found.uid === process.getuid!() && (found.mode & 0o777) === 0o700)
+  if (isNew && !own) {
+    // The disk keeps no modes, and the next new one would be the same. It is
+    // removed, or the next try would find it and ask for its removal.
+    rmdirSync(dir)
+    throw new Error(`Other users can read ${dir}, and its permissions cannot be changed, so the sign-in page is not safe there. Keep it on a disk that has file permissions.`)
+  }
   if (!real || !own) {
     throw new Error(`${dir} is not a folder that only you can use, so the sign-in page is not safe there. Remove it, and polyglots makes a new one.`)
   }
@@ -74,12 +83,13 @@ function pageFolder(): { dir: string; note?: string } {
 }
 
 /**
- * Opens the address in the browser by way of a file. The file stays in every
+ * Opens the address in the browser by way of a file, which openBrowser is
+ * given as an address too (src/serve/file-address.ts). The file stays in every
  * case, for a person to open by hand, and the server on that port removes it
  * (sweepSignInPages): the command that wrote it has often ended long before
  * the browser reads it.
  */
-export async function openSignInPage(url: string, openBrowser: (file: string) => Promise<boolean>): Promise<SignInPage> {
+export async function openSignInPage(url: string, openBrowser: (address: string) => Promise<boolean>): Promise<SignInPage> {
   const { dir, note } = pageFolder()
   const file = join(dir, `sign-in-${new URL(url).port}-${randomBytes(8).toString('hex')}.html`)
   // wx, so a link that somebody left under the name is not written through.
@@ -93,7 +103,7 @@ export async function openSignInPage(url: string, openBrowser: (file: string) =>
     rmSync(file, { force: true })
     throw new Error(`Other users can read the files in ${dir}, and their permissions cannot be changed, so the sign-in page is not safe there.`)
   }
-  return { file, opened: await openBrowser(file).catch(() => false), ...(note === undefined ? {} : { note }) }
+  return { file, opened: await openBrowser(fileAddress(file)).catch(() => false), ...(note === undefined ? {} : { note }) }
 }
 
 // Best effort, for each file by itself: one that stays holds a code nobody

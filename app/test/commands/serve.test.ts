@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { basename, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { main, type CliDeps } from '../../src/cli.js'
 import { findServer, probeServer, serve, type Probed, type RunningServer, type ServeDeps, type ServeFlags } from '../../src/commands/serve.js'
 import { saveConfig } from '../../src/config.js'
@@ -57,7 +58,7 @@ function harness(patch: Partial<ServeDeps> = {}) {
       // Ended at once unless a test wants the real one.
       return { url: `http://127.0.0.1:${opts.port}/`, port: opts.port!, done: Promise.resolve(), close: async () => {} }
     },
-    openBrowser: async (file) => (opened.push(file), true),
+    openBrowser: async (address) => (opened.push(fileURLToPath(address)), true),
     out: (line) => void said.out.push(line),
     err: (line) => void said.err.push(line),
     call: async (_port, path, body) => {
@@ -642,7 +643,7 @@ describe('probe', () => {
 // S-02: `ps` shows every user the arguments of the process that opens the
 // browser, so what it is given may hold no code.
 describe('the sign-in page', () => {
-  it('is a file only its owner reads, and the opener is given its path and not the code', async () => {
+  it('is a file only its owner reads, and the opener is given its address and not the code', async () => {
     const h = harness({ probe: async () => ours() })
     await h.run({ open: true })
     const [file] = h.opened
@@ -721,8 +722,8 @@ describe('the sign-in page', () => {
     const port = await freePort()
     const seen: string[] = []
     const h = real({
-      openBrowser: async (file) => {
-        seen.push(codeIn(file))
+      openBrowser: async (address) => {
+        seen.push(codeIn(fileURLToPath(address)))
         return false
       },
     })
@@ -738,7 +739,7 @@ describe('the sign-in page', () => {
   it('goes after 60 seconds, one that another process wrote included, and at the close', async () => {
     const write = async (port: number): Promise<string> => {
       let written = ''
-      await openSignInPage(`http://127.0.0.1:${port}/auth?code=x`, async (file) => ((written = file), true))
+      await openSignInPage(`http://127.0.0.1:${port}/auth?code=x`, async (address) => ((written = fileURLToPath(address)), true))
       return written
     }
     const leftover = await write(29118)

@@ -1,6 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs'
+import fs, { existsSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -180,6 +181,60 @@ describe('openJsonEvents', () => {
     const events = openJsonEvents(file, sink(false))
     await rm(join(home, 'jobs'), { recursive: true })
     expect(() => events.write({ type: 'late' })).not.toThrow()
+  })
+})
+
+// A disk that is full takes the start of a line and no more. What came next was
+// joined to it, and with it lost: when that was `exit`, a finished run was
+// taken for one that broke off.
+describe('an event that was written in part', () => {
+  const { appendFileSync: real } = fs
+  let full: boolean
+  beforeEach(() => {
+    full = false
+    fs.appendFileSync = ((path: string, text: string) => {
+      real(path, full ? text.slice(0, 9) : text)
+      if (full) throw new Error('ENOSPC: no space left on device, write')
+    }) as typeof real
+    syncBuiltinESMExports()
+  })
+  afterEach(() => {
+    fs.appendFileSync = real
+    syncBuiltinESMExports()
+  })
+
+  it('does not take the next one with it, and is told once on stderr', () => {
+    const file = join(home, 'events.ndjson')
+    const err = sink(false)
+    const events = openJsonEvents(file, sink(false), err)
+    events.write({ type: 'one' })
+    full = true
+    events.write({ type: 'two' })
+    events.write({ type: 'three' })
+    full = false
+    events.write({ type: 'exit', code: 0 })
+    events.write({ type: 'after' })
+    const whole = readFileSync(file, 'utf8').split('\n').flatMap((line) => {
+      try {
+        return [(JSON.parse(line) as Line).type]
+      } catch {
+        return []
+      }
+    })
+    expect(whole).toEqual(['one', 'exit', 'after'])
+    expect(err.text).toBe(`Could not write to ${file}: ENOSPC: no space left on device, write. The run goes on.\n`)
+  })
+
+  it('is told on the stderr of the command', async () => {
+    const file = join(home, 'events.ndjson')
+    const r = await run(['review', a, '--no-ai', `--json-events=${file}`], {
+      reviewFile: async (opts) => {
+        full = true
+        return review(opts)
+      },
+    })
+    expect(r).toMatchObject({ code: 0, stdout: '' })
+    expect(r.stderr.split('\n')).toEqual([expect.stringContaining('ENOSPC'), ''])
   })
 })
 

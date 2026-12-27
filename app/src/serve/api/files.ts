@@ -3,9 +3,9 @@ import { open } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
 import { basename, dirname } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import { pathToFileURL } from 'node:url'
 import { MAX_UPLOAD_BYTES, type FileInfo, type RevealAnswer } from '../api-types.js'
 import { mediaType } from '../fences.js'
+import { fileAddress } from '../file-address.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { checkUploadName, moveToFreeName, partialUpload, removeOldPartials } from '../working-folder.js'
 
@@ -88,10 +88,7 @@ export const routes: Route[] = [
     method: 'POST',
     path: '/api/files/:id/reveal',
     handler: async ({ params, services }): Promise<RevealAnswer> => {
-      // As an address, because Windows opens it through its shell, where a
-      // space or an & in a folder's name would end the name.
-      const folder = pathToFileURL(dirname(services.files.pathOf(params.id))).href.replaceAll('&', '%26')
-      return { opened: await services.openInBrowser(folder) }
+      return { opened: await services.openInBrowser(fileAddress(dirname(services.files.pathOf(params.id)))) }
     },
   },
 ]
