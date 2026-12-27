@@ -1,0 +1,77 @@
+import { useState } from 'react'
+import type { DraftEngine, ReviewersAnswer } from '../../../src/serve/api-types.js'
+import { useRouter } from '../../app/router.js'
+import { api } from '../../lib/api.js'
+import { useAction } from '../../lib/use-action.js'
+import { useApi } from '../../lib/use-api.js'
+import { Actions, Button, ExternalLink, Form, Panel, RadioGroup, TextField } from '../../ui/index.js'
+import { Refused, StepNav, type StepProps } from './Step.js'
+import { pathOf } from './steps.js'
+import { strings } from './strings.js'
+
+const needsKey = (engine: DraftEngine | null): engine is 'deepl' | 'openai' => engine === 'deepl' || engine === 'openai'
+
+export function DraftsStep({ setup }: StepProps) {
+  // It says whether a local model is there, which the drafts can use too.
+  const reviewers = useApi<ReviewersAnswer>('/api/setup/reviewers', { on: ['setup'] })
+  const { navigate } = useRouter()
+  const isDone = setup.setup.steps.keys === 'done'
+  // The settings always name one, also when nobody has chosen it.
+  const [picked, setPicked] = useState<DraftEngine | null>(isDone ? setup.draftEngine : null)
+  const [key, setKey] = useState('')
+  const [isMissing, setMissing] = useState(false)
+  const hasLocal = setup.draftEngine === 'local' || reviewers.data?.choices.some(({ id }) => id === 'local') === true
+  const engines = (['deepl', 'openai', ...(hasLocal ? ['local' as const] : []), 'none'] as const).map((id) => ({ id, label: strings.engines[id], description: strings.engineCosts[id] }))
+  const hasKey = needsKey(picked) && setup.keys[picked]
+  const isKeyMissing = needsKey(picked) && !hasKey && key.trim() === ''
+
+  const save = useAction(async () => {
+    // The key first: an engine without one would count as chosen.
+    if (needsKey(picked) && key.trim() !== '') await api.put('/api/setup/key', { engine: picked, key })
+    await api.put('/api/setup/drafts', { engine: picked })
+    navigate(pathOf('glossary'))
+  })
+  const skip = useAction(async () => {
+    await api.post('/api/setup/skip', { step: 'keys' })
+    navigate(pathOf('glossary'))
+  })
+
+  return (
+    <>
+      <Panel>
+        <Form onSubmit={() => (picked === null || isKeyMissing ? setMissing(true) : void save.run())}>
+          <RadioGroup
+            label={strings.whichEngine}
+            options={engines}
+            value={picked}
+            onChange={(engine) => {
+              setPicked(engine)
+              // A key of one is nothing to the other.
+              setKey('')
+              setMissing(false)
+            }}
+            error={isMissing && picked === null ? strings.engineMissing : undefined}
+          />
+          {needsKey(picked) && (
+            <>
+              <TextField
+                label={strings.key(picked)}
+                type="password"
+                isMono
+                value={key}
+                onChange={setKey}
+                description={hasKey ? strings.keyThere : strings.keyHow}
+                error={isMissing && isKeyMissing ? strings.keyMissing : undefined}
+              />
+              <p><ExternalLink href={strings.keyPages[picked]}>{strings.keyWhere}</ExternalLink></p>
+            </>
+          )}
+          <Refused why={save.problem} />
+          <Actions><Button isSubmit variant="primary" isPending={save.isPending}>{strings.save}</Button></Actions>
+        </Form>
+      </Panel>
+      <Refused why={skip.problem} />
+      <StepNav step="drafts" isDone={isDone} isQuiet onSkip={() => void skip.run()} isSkipping={skip.isPending} />
+    </>
+  )
+}
