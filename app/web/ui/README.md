@@ -230,7 +230,10 @@ const runs = useApi<RunInfo[]>('/api/runs', { on: ['jobs'] })
 ```tsx
 <Panel title="Result" note="today">…</Panel>
 <Stack>…</Stack>
+<Stack isTight><p>One of several</p><ProgressBar label="Batch 5 of 14" value={5} max={14} /></Stack>
 ```
+
+`isTight` keeps the parts of one thing together, where several stand in a list.
 
 **Button**, **Actions**: does something, or leads somewhere with `href`.
 

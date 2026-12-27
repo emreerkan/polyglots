@@ -31,8 +31,10 @@ export function Panel({ title, note, children }: PanelProps) {
 /**
  * Things one below the other, with the same gap as in a Panel. A page and a
  * Panel do this for what is directly in them, so it is only for what needs an
- * element around it, as a form does.
+ * element around it, as a form does. `isTight` is for the parts of one thing in
+ * a list of several: with the same gap inside as between them, nobody sees
+ * where one ends.
  */
-export function Stack({ children }: { children: ReactNode }) {
-  return <div className="ui-stack">{children}</div>
+export function Stack({ children, isTight = false }: { children: ReactNode; isTight?: boolean }) {
+  return <div className={`ui-stack${isTight ? ' ui-stack-tight' : ''}`}>{children}</div>
 }

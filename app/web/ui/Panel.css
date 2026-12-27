@@ -13,3 +13,4 @@
 .ui-panel-head span { color: var(--muted); font-size: var(--text-sm); }
 
 .ui-stack { display: grid; gap: var(--gap-lg); grid-template-columns: minmax(0, 1fr); }
+.ui-stack-tight { gap: var(--gap-xs); }
