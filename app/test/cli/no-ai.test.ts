@@ -45,7 +45,7 @@ function harness() {
     stdout,
     stderr,
     run: (argv: string[], deps: Omit<CliDeps, 'streams'> = {}) =>
-      main(argv, { env: {}, ...deps, streams: { stdin: stdin(), stdout, stderr } }),
+      main(argv, { env: {}, findServer: async () => ({ state: 'stopped' }), ...deps, streams: { stdin: stdin(), stdout, stderr } }),
   }
 }
 
@@ -219,12 +219,13 @@ describe('doctor with reviewProvider none', () => {
     expect(await h.run(['doctor'], { discoverAgents: discover.fn })).toBe(0)
     expect(discover.calls).toEqual([])
     expect(h.stdout.text).toContain('Review provider: none (rules only, no AI)')
+    expect(h.stdout.text).toContain('Web interface: not running')
   })
 
   it('says the same in JSON', async () => {
     await writeConfig({ reviewProvider: 'none' })
     const h = harness()
     expect(await h.run(['doctor', '--json'], { discoverAgents: discoverNothing().fn })).toBe(0)
-    expect(JSON.parse(h.stdout.text)).toEqual({ configured: 'none', agents: [] })
+    expect(JSON.parse(h.stdout.text)).toEqual({ configured: 'none', agents: [], webInterface: { state: 'stopped' } })
   })
 })

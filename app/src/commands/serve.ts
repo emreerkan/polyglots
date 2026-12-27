@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { serveJobsDir } from '../paths.js'
+import { serveFile, serveJobsDir } from '../paths.js'
 import { routes } from '../serve/api/index.js'
 import { loadAssets } from '../serve/assets.js'
 import { createJobManager } from '../serve/jobs.js'
@@ -110,7 +111,7 @@ function provenCall(): NonNullable<ServeDeps['call']> {
 }
 
 /** 'gone' when the server left meanwhile. Any other failure is thrown, or it would be taken for that. */
-async function ask(port: number, path: string, deps: ServeDeps, body?: unknown): Promise<Asked> {
+async function ask(port: number, path: string, deps: Pick<ServeDeps, 'call'>, body?: unknown): Promise<Asked> {
   // Outside the try: a secret that cannot be read is not a server that left.
   const call = deps.call ?? provenCall()
   try {
@@ -189,6 +190,48 @@ async function openForCommand(port: number, code: string, deps: ServeDeps): Prom
   } catch (err) {
     deps.err(`Could not write the sign-in page: ${message(err)}`)
   }
+}
+
+/** What doctor says of the web interface. */
+export type WebInterface =
+  | ({ state: 'running'; port: number } & Omit<RunningServer, 'polyglots'>)
+  | { state: 'stopped' }
+  | { state: 'port-taken'; port: number }
+  | { state: 'unknown'; problem: string }
+
+/** The port in the file of the last server that started, which one that was killed leaves behind. */
+function recordedPort(): number | undefined {
+  try {
+    const { port } = JSON.parse(readFileSync(serveFile(), 'utf8')) as { port?: unknown }
+    return Number.isInteger(port) && (port as number) > 0 && (port as number) < 65_536 ? (port as number) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Whether the web interface runs, on the port it wrote down or the usual one. Never throws. */
+export async function findServer({ probe = probeServer, call }: Partial<Pick<ServeDeps, 'probe' | 'call'>> = {}): Promise<WebInterface> {
+  let answer: WebInterface = { state: 'stopped' }
+  for (const port of new Set([recordedPort() ?? SERVE_PORT, SERVE_PORT])) {
+    const found = await probe(port)
+    if (found === 'free') continue
+    if (found === 'other') {
+      // On the port of an old file it is no trouble: the next start does not go
+      // there.
+      if (port === SERVE_PORT) answer = { state: 'port-taken', port }
+      continue
+    }
+    try {
+      // The code is not used, and nobody else learns of it. It is asked for
+      // because the server proves itself on the way.
+      const asked = await ask(port, '/api/session/code', call ? { call } : {})
+      if (asked === 'other') answer = { state: 'port-taken', port }
+      else if (asked !== 'gone') return { state: 'running', port, version: found.version, pid: found.pid, runs: found.runs }
+    } catch (err) {
+      answer = { state: 'unknown', problem: message(err) }
+    }
+  }
+  return answer
 }
 
 /** The first SIGINT or SIGTERM. The listeners go with it, so a second one during a slow close still kills. */

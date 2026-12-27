@@ -71,6 +71,7 @@ const INJECTABLE = {
   writeStats: true,
   serveStats: true,
   serve: true,
+  findServer: true,
   resolveProjects: true,
   fetchProjects: true,
   projectSearch: true,

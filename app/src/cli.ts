@@ -39,7 +39,7 @@ import { watchControlFile } from './run-control-file.js'
 import { controlEvent, createRunControl, type RunState } from './run-control.js'
 import { importTmx } from './commands/tm-import.js'
 import { translateFile, type TranslateSummary } from './commands/translate.js'
-import { probeServer, serve } from './commands/serve.js'
+import { findServer, probeServer, serve, type WebInterface } from './commands/serve.js'
 import { SERVE_PORT, startServe } from './serve/server.js'
 import { DEFAULT_STATS_FILE, serveStats, writeStats } from './commands/stats.js'
 import { openJobsDb } from './jobs/db.js'
@@ -150,6 +150,9 @@ export interface CliDeps {
   // The web interface (src/commands/serve.ts). Injected so no test of the
   // command line, and no website demo, starts a server or finds a real one.
   serve?: typeof serve
+  // Whether the web interface runs, for doctor. Injected so no test, and no
+  // website demo, opens a socket or finds the developer's own server.
+  findServer?: () => Promise<WebInterface>
   resolveProjects?: typeof resolveProjects
   fetchProjects?: typeof fetchProjects
   // Suggests a project for one fetch did not find. Injected so no test, and no
@@ -217,6 +220,7 @@ interface Cli {
   writeStats: typeof writeStats
   serveStats: typeof serveStats
   serve: typeof serve
+  findServer: () => Promise<WebInterface>
   resolveProjects: typeof resolveProjects
   fetchProjects: typeof fetchProjects
   projectSearch: ProjectSearch
@@ -290,6 +294,7 @@ function createCli(deps: CliDeps): Cli {
     writeStats: deps.writeStats ?? writeStats,
     serveStats: deps.serveStats ?? serveStats,
     serve: deps.serve ?? serve,
+    findServer: deps.findServer ?? (() => findServer()),
     resolveProjects: deps.resolveProjects ?? resolveProjects,
     fetchProjects: deps.fetchProjects ?? fetchProjects,
     projectSearch: deps.projectSearch ?? createProjectSearch({ http: httpGet, loadList: () => loadProjectList(deps.dataClient ?? dataClient) }),
@@ -1436,17 +1441,40 @@ function doctorInstallSteps(a: AgentStatus, configured: string): FixStep[] {
 const USAGE_QUESTION_NOTE =
   'Usage statistics: counts only, at most once a week; never locale, project names, files, strings or your username. polyglots usage-stats show prints it.'
 
+// Not running is no fault, so it has no mark of one, and only says what to type:
+// whoever uses the page may not know that a command starts it.
+function webInterfaceLine(p: Painter, web: WebInterface): string {
+  const start = 'polyglots serve --open'
+  switch (web.state) {
+    case 'running':
+      return okLine(p, `Web interface: running at http://127.0.0.1:${web.port}/ (polyglots ${web.version}, ${plural(web.runs, 'run')}, process ${web.pid})`)
+    case 'stopped':
+      return hintLine(p, `Web interface: not running. Start it with: ${start}`)
+    case 'port-taken': {
+      // Only the usual port is in the way of the next start.
+      const how = web.port === SERVE_PORT ? `on another port with: ${start} --port <number>` : `with: ${start}`
+      return warnLine(p, `Web interface: not running, and port ${web.port} is in use by another program. Start it ${how}`)
+    }
+    case 'unknown':
+      return warnLine(p, `Web interface: could not be checked. ${web.problem}`)
+  }
+}
+
 async function runDoctor(cli: Cli, flags: { json?: boolean; live?: boolean }): Promise<number> {
   const configured = cli.config().reviewProvider
+  // Said in every mode, and never a part of the exit code, which is about the
+  // reviewer.
+  const webInterface = await cli.findServer()
   // No reviewer is a mode, not a missing agent. Discovery is not run at all:
   // it spawns every agent CLI to ask its version and sign-in, which is exactly
   // what someone who chose to work without AI asked not to have done, and its
   // answer could not change the exit code.
   if (configured === 'none') {
     if (flags.json) {
-      cli.out(JSON.stringify({ configured, agents: [] }, null, 2))
+      cli.out(JSON.stringify({ configured, agents: [], webInterface }, null, 2))
       return EXIT_OK
     }
+    cli.out(webInterfaceLine(cli.ui.out, webInterface))
     cli.out(okLine(cli.ui.out, 'Review provider: none (rules only, no AI)'))
     cli.out(hintLine(cli.ui.out, 'Reviews run the rules only. Choose an agent with: polyglots config set reviewProvider claude'))
     return EXIT_OK
@@ -1491,7 +1519,7 @@ async function runDoctor(cli: Cli, flags: { json?: boolean; live?: boolean }): P
       const fixSteps = agySteps.get(a)
       return fixSteps === undefined ? a : { ...a, fixSteps }
     })
-    cli.out(JSON.stringify({ configured, agents: rows, ...(local ? { local } : {}) }, null, 2))
+    cli.out(JSON.stringify({ configured, agents: rows, ...(local ? { local } : {}), webInterface }, null, 2))
     return ok ? EXIT_OK : EXIT_ERROR
   }
   const p = cli.ui.out
@@ -1532,6 +1560,7 @@ async function runDoctor(cli: Cli, flags: { json?: boolean; live?: boolean }): P
       cli.out(hintLine(p, codexHint(agentModel('codex', cli.config()))))
     }
   })
+  cli.out(webInterfaceLine(p, webInterface))
   // The closing line is the answer the exit code gives, so it carries the
   // glyph; the table above is detail.
   const status = (good: boolean, msg: string) => cli.out((good ? okLine : errorLine)(p, msg))

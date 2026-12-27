@@ -3,9 +3,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync,
 import { createServer } from 'node:net'
 import { basename, dirname, join, resolve } from 'node:path'
 import { main, type CliDeps } from '../../src/cli.js'
-import { probeServer, serve, type Probed, type RunningServer, type ServeDeps, type ServeFlags } from '../../src/commands/serve.js'
+import { findServer, probeServer, serve, type Probed, type RunningServer, type ServeDeps, type ServeFlags } from '../../src/commands/serve.js'
 import { saveConfig } from '../../src/config.js'
-import { configDir, dbFile, serveDir, serveJobsDir, signInDir } from '../../src/paths.js'
+import { configDir, dbFile, serveDir, serveFile, serveJobsDir, signInDir } from '../../src/paths.js'
 import { createTemplate } from '../../src/reply/templates.js'
 import { createJobManager, type JobManager } from '../../src/serve/jobs.js'
 import { ApiError } from '../../src/serve/router.js'
@@ -470,6 +470,79 @@ describe('serve, with runs', () => {
     expect(file.name).toBe('sample-problems.po')
     expect((await send(port, `/api/files/${file.id}`, { headers: session })).body).toBe(readFileSync(summary.problemsFile, 'utf8'))
     expect(h.said.err).toEqual([])
+  })
+})
+
+// For doctor, which says of nothing that it runs before it has proved itself.
+describe('findServer', () => {
+  const record = (text: string): void => {
+    mkdirSync(dirname(serveFile()), { recursive: true })
+    writeFileSync(serveFile(), text)
+  }
+  const on = (ports: Record<number, Probed>) => async (port: number): Promise<Probed> => ports[port] ?? 'free'
+  const proves = async () => ({ code: 'x' })
+  const cannot = (port: number) => Promise.reject(new WrongServerError(port))
+
+  it('looks on the usual port, and finds none', async () => {
+    const probe = vi.fn(on({}))
+    expect(await findServer({ probe, call: proves })).toEqual({ state: 'stopped' })
+    expect(probe.mock.calls).toEqual([[SERVE_PORT]])
+  })
+
+  it('says what a server says of itself once it has proved itself', async () => {
+    const calls: Array<[number, string]> = []
+    const call = async (port: number, path: string) => void calls.push([port, path])
+    expect(await findServer({ probe: on({ [SERVE_PORT]: ours({ runs: 2 }) }), call })).toEqual({ state: 'running', port: SERVE_PORT, version: VERSION, pid: 42, runs: 2 })
+    expect(calls).toEqual([[SERVE_PORT, '/api/session/code']])
+  })
+
+  it('does not believe one that cannot, nor another program', async () => {
+    expect(await findServer({ probe: on({ [SERVE_PORT]: ours() }), call: cannot })).toEqual({ state: 'port-taken', port: SERVE_PORT })
+    expect(await findServer({ probe: on({ [SERVE_PORT]: 'other' }), call: proves })).toEqual({ state: 'port-taken', port: SERVE_PORT })
+  })
+
+  it('finds one on the port that was written down', async () => {
+    record(JSON.stringify({ port: 30000, pid: 42, version: VERSION }))
+    expect(await findServer({ probe: on({ 30000: ours(), [SERVE_PORT]: 'other' }), call: proves })).toMatchObject({ state: 'running', port: 30000 })
+  })
+
+  // A server that was killed leaves its file, and the port to anybody.
+  it('goes on to the usual port when what was written down is old', async () => {
+    record(JSON.stringify({ port: 30000, pid: 42, version: VERSION }))
+    for (const old of ['free', 'other'] as const) {
+      expect(await findServer({ probe: on({ 30000: old, [SERVE_PORT]: ours() }), call: proves })).toMatchObject({ state: 'running', port: SERVE_PORT })
+      expect(await findServer({ probe: on({ 30000: old }), call: proves })).toEqual({ state: 'stopped' })
+    }
+    expect(await findServer({ probe: on({ 30000: ours() }), call: cannot })).toEqual({ state: 'port-taken', port: 30000 })
+  })
+
+  it.each(['', '{', 'null', '{"port":"30000"}', '{"port":0}', '{"port":70000}'])('takes %j for no port', async (text) => {
+    record(text)
+    const probe = vi.fn(on({}))
+    expect(await findServer({ probe, call: proves })).toEqual({ state: 'stopped' })
+    expect(probe.mock.calls).toEqual([[SERVE_PORT]])
+  })
+
+  it('takes one that left meanwhile for none, and says why when it cannot ask', async () => {
+    const probe = on({ [SERVE_PORT]: ours() })
+    const gone = Object.assign(new Error('refused'), { code: 'ECONNREFUSED' })
+    expect(await findServer({ probe, call: () => Promise.reject(gone) })).toEqual({ state: 'stopped' })
+    expect(await findServer({ probe, call: () => Promise.reject(new Error('no answer')) })).toEqual({
+      state: 'unknown',
+      problem: `Could not ask the web interface on port ${SERVE_PORT}: no answer`,
+    })
+  })
+
+  it('finds a real one by its file, and not one with another secret', async () => {
+    const start = (secret: Buffer) => startServe({ port: 0, routes: [], services: noServices, assets: { index: Buffer.from(''), get: () => undefined }, sessions: createSessions(secret) })
+    // The usual port is not looked at: something of the developer's may be there.
+    const probe: ServeDeps['probe'] = async (port) => (port === SERVE_PORT ? 'free' : probeServer(port))
+    const mine = await start(loadSecret())
+    servers.push(mine)
+    expect(await findServer({ probe })).toEqual({ state: 'running', port: mine.port, version: VERSION, pid: process.pid, runs: 0 })
+    const theirs = await start(Buffer.alloc(32, 9))
+    servers.push(theirs)
+    expect(await findServer({ probe })).toEqual({ state: 'port-taken', port: theirs.port })
   })
 })
 

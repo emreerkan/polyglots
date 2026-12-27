@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { parse as parseYaml } from 'yaml'
+import type { WebInterface } from '../../src/commands/serve.js'
 import { main, type CliDeps } from '../../src/cli.js'
 import type { RunTuiOptions } from '../../src/tui/index.js'
 import { displayWidth } from '../../src/ui/layout.js'
@@ -96,7 +97,8 @@ function harness(): Harness {
       const { stdin, tty, stdoutTty, ...rest } = deps
       stderr.isTTY = tty === true
       stdout.isTTY = stdoutTty === true
-      return main(argv, { env: {}, ...rest, streams: { stdin: stdin ?? stdinWith(undefined, false), stdout, stderr } })
+      // Never the real look: a server of the developer's own may be on the port.
+      return main(argv, { env: {}, findServer: async () => ({ state: 'stopped' }), ...rest, streams: { stdin: stdin ?? stdinWith(undefined, false), stdout, stderr } })
     },
   }
 }
@@ -1344,6 +1346,32 @@ describe('doctor', () => {
       const h = harness()
       await h.run(['doctor'], { discoverAgents: fakeDiscover([agent('claude')]).fn })
       expect(h.stdout.text).not.toContain('auth login')
+    })
+  })
+
+  describe('the web interface', () => {
+    const claude = () => fakeDiscover([agent('claude')]).fn
+    const running = { state: 'running', port: 29118, version: '1.16.0', pid: 4242, runs: 1 } as const
+
+    it.each<[string, WebInterface, RegExp]>([
+      ['where it runs, with its version, its runs and its process', running, /Web interface: running at http:\/\/127\.0\.0\.1:29118\/ \(polyglots 1\.16\.0, 1 run, process 4242\)/],
+      ['how to start one that does not run', { state: 'stopped' }, /Web interface: not running\. Start it with: polyglots serve --open\n/],
+      ['that another program has the port', { state: 'port-taken', port: 29118 }, /Web interface: not running, and port 29118 is in use by another program\. Start it on another port with: polyglots serve --open --port <number>/],
+      ['that another program has the port of an earlier one, where the usual port is free', { state: 'port-taken', port: 30000 }, /port 30000 is in use by another program\. Start it with: polyglots serve --open\n/],
+      ['why it could not find out', { state: 'unknown', problem: 'Could not read the secret.' }, /Web interface: could not be checked\. Could not read the secret\./],
+    ])('says %s, before the line that answers for the exit code', async (_, found, line) => {
+      const h = harness()
+      expect(await h.run(['doctor'], { discoverAgents: claude(), findServer: async () => found })).toBe(0)
+      expect(h.stdout.text).toMatch(line)
+      expect(h.stdout.text.trim().split('\n').at(-1)).toContain('Review provider')
+    })
+
+    it('is one object in --json, and no reason to exit with 1', async () => {
+      for (const found of [running, { state: 'stopped' }, { state: 'port-taken', port: 29118 }] as const) {
+        const h = harness()
+        expect(await h.run(['doctor', '--json'], { discoverAgents: claude(), findServer: async () => found })).toBe(0)
+        expect((JSON.parse(h.stdout.text) as { webInterface: unknown }).webInterface).toEqual(found)
+      }
     })
   })
 
