@@ -107,6 +107,14 @@ function Install-Polyglots {
     }
   }
 
+  # Not Get-FileHash: under a Command Prompt that PowerShell 7 opened, 5.1
+  # inherits the module path of 7 and does not find it.
+  function Get-Sha256([string]$file) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($file)
+    try { [BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-' } finally { $stream.Dispose(); $sha.Dispose() }
+  }
+
   function Install-Node {
     $installed = Join-Path $Root 'node'
     $exe = Join-Path $installed 'node.exe'
@@ -120,7 +128,7 @@ function Install-Polyglots {
     } catch {
       throw "Node.js could not be downloaded. Check your connection and run the same line again. ($($_.Exception.Message))"
     }
-    if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $NodeSha256[$target]) {
+    if ((Get-Sha256 $zip) -ne $NodeSha256[$target]) {
       throw 'The Node.js download is damaged. Run the same line again.'
     }
     # Windows has had tar since 2018, and Expand-Archive takes minutes for the

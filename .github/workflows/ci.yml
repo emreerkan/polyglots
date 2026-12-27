@@ -145,12 +145,12 @@ jobs:
         if: matrix.runner == 'ubuntu-26.04'
         run: shellcheck website/public/install.sh .github/installer-check.sh
       # Write-Host is how a script run with iex talks to a person, and nobody
-      # passes -WhatIf to its inner functions.
+      # passes -WhatIf to its inner functions. The plural noun is polyglots.
       - name: The PowerShell script is clean
         if: matrix.runner == 'windows-2025'
         shell: pwsh
         run: |
-          $found = Invoke-ScriptAnalyzer website/public/install.ps1 -Severity Error, Warning -ExcludeRule PSAvoidUsingWriteHost, PSUseShouldProcessForStateChangingFunctions
+          $found = Invoke-ScriptAnalyzer website/public/install.ps1 -Severity Error, Warning -ExcludeRule PSAvoidUsingWriteHost, PSUseShouldProcessForStateChangingFunctions, PSUseSingularNouns
           $found | Format-Table -AutoSize -Wrap | Out-String -Width 200
           if ($found) { exit 1 }
       # Only what is packed is needed, so better-sqlite3 is not compiled.
