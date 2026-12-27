@@ -97,17 +97,19 @@ export async function runBatchJobs(
   items: BatchItem[],
   // debug here is the --debug flag alone; config and POLYGLOTS_DEBUG are
   // added below, so fetch, which has no flag, still honours both.
-  opts: Omit<FileBatchOptions, 'control' | 'onEvent' | 'onProgress' | 'onWarn' | 'wporgUsername' | 'bin' | 'onRunStarted'> & {
+  opts: Omit<FileBatchOptions, 'onEvent' | 'onProgress' | 'onWarn' | 'wporgUsername' | 'bin' | 'onRunStarted'> & {
     // Files that were already there and kept, which fetch notes as they start.
     kept?: ReadonlySet<string>
-    // --control-file, which drives the batch's control as the keys do.
+    // --control-file, which drives the batch's control as the keys do. Not
+    // given with a `control`: fetch has one from before its lookups, and
+    // watches the file for it itself.
     controlFile?: string
     noun: string
   },
 ): Promise<ProjectEnd[]> {
   // Before the keys and signals are watched, which only the finally below
   // lets go of: nothing here may throw outside it.
-  const control: RunControl = createRunControl()
+  const control: RunControl = opts.control ?? createRunControl()
   const { events } = cli
   const lines = events
     ? batchEvents(events, items)
@@ -160,7 +162,10 @@ export async function runBatchJobs(
         wporgUsername: cli.config().wporgUsername,
         debug: debugEnabled({ ...(flag === undefined ? {} : { flag }), config: cli.config(), env: cli.env ?? process.env }),
         onWarn: (line) => cli.err(warnLine(cli.ui.err, line)),
-        ...(cli.onRunStarted === undefined ? {} : { onRunStarted: cli.onRunStarted }),
+        onRunStarted: (id, file) => {
+          cli.onRunStarted?.(id, file)
+          if (events) eventsOfFile(events, items, file).write({ type: 'run', id, file })
+        },
         onProgress: lines.onProgress,
         onEvent: (e) => {
           // Called from the pool between files, so a throw here would end
@@ -208,12 +213,14 @@ function batchEvents(
   events: JsonEvents,
   items: BatchItem[],
 ): { onProgress: NonNullable<FileBatchOptions['onProgress']>; onEvent: NonNullable<FileBatchOptions['onEvent']> } {
-  const itemOf = new Map(items.map((item) => [item.file, item]))
   return {
-    onProgress: (file) => eventReporter(eventsOfItem(events, itemOf.get(file) ?? { input: file, file })),
+    onProgress: (file) => eventReporter(eventsOfFile(events, items, file)),
     onEvent: (e) => events.write(e),
   }
 }
+
+const eventsOfFile = (events: JsonEvents, items: BatchItem[], file: string): JsonEvents =>
+  eventsOfItem(events, items.find((item) => item.file === file) ?? { input: file, file })
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -335,6 +342,19 @@ export function printBatchEnd(
   cli.out('')
   for (const line of fetchTally(cli.ui.out, tally, verb)) cli.out(line)
   return batchExitCode(rows.map((r) => r.end))
+}
+
+/**
+ * The same end as one event, for --json-events: the table's rows, what there
+ * is to post back, and the tally. A fetch needs it, since a project that was
+ * not found or not downloaded never reached the batch and has no `end` event.
+ * No reply is filled in, as for a review: whoever reads the events chooses the
+ * template, and a unit has what one needs.
+ */
+export function writeBatchEnd(events: JsonEvents, rows: Array<{ input: string; end: ProjectEnd }>, wporgUsername = ''): number {
+  const ends = rows.map((r) => r.end)
+  events.write({ type: 'batch-end', tally: tallyOf(ends), rows, replyUnits: replyUnits(rows, wporgUsername) })
+  return batchExitCode(ends)
 }
 
 /** The exit code a batch ends with, whether or not its end is printed. */

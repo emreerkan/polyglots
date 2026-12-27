@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync, realpathSync } from 'node:fs'
 import { docsUrl } from './docs-links.js'
-import { basename, resolve } from 'node:path'
+import { basename, extname, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { Writable } from 'node:stream'
 import { text } from 'node:stream/consumers'
@@ -350,14 +350,22 @@ function createCli(deps: CliDeps): Cli {
  * has its reason in the events too. A server that starts the command with no
  * stdio has nowhere else to read it.
  */
-function withJsonEvents(cli: Cli, command: Command): Command {
+function withJsonEvents(
+  cli: Cli,
+  command: Command,
+  // Whether a value is more likely one of the command's own arguments: the
+  // flag's value is optional, so in `--json-events a.po b.po` commander takes
+  // the first catalogue as the file, and events would be appended to it.
+  taken: { isArgument: (value: string) => boolean; instead: string } = {
+    isArgument: (value) => /\.pot?$/i.test(value),
+    instead: 'Put the flag after the .po files, or name a file with --json-events=<file>.',
+  },
+): Command {
   return command
     .option('--json-events [file]', 'Write the run as JSON lines, one event each, to stdout or to a file, instead of progress and a summary')
     .on('option:json-events', (value: string | null) => {
-      // The value is optional, so in `--json-events a.po b.po` commander takes
-      // the first catalogue as the file, and events would be appended to it.
-      if (value !== null && (value === '' || /\.pot?$/i.test(value))) {
-        throw new UsageError(`--json-events cannot write to "${value}". Put the flag after the .po files, or name a file with --json-events=<file>.`)
+      if (value !== null && (value === '' || taken.isArgument(value))) {
+        throw new UsageError(`--json-events cannot write to "${value}". ${taken.instead}`)
       }
       cli.startEvents(command.name(), value ?? true)
     })
@@ -842,7 +850,7 @@ async function runReviewMany(cli: Cli, files: string[], flags: ReviewFlags): Pro
     translate: cli.translate,
     stopRunsOnSignal: cli.stopRunsOnSignal,
     checkProvider: cli.checkProvider,
-    onRunStarted: (id, file) => noteRunOf(cli, file, eventsFor(cli, file, files.length))(id),
+    onRunStarted: cli.noteRun,
     ...(cli.events ? { events: cli.events } : {}),
     env: cli.env,
     ui: cli.ui,
@@ -1854,7 +1862,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
       )
     })
 
-  program
+  const fetchCommand = program
     .command('fetch [names...]')
     .description('Fetch themes, plugins, core, meta and app projects from translate.wordpress.org and review or translate every one')
     .option('--get <status>', 'waiting (waiting and fuzzy strings, reviewed) or untranslated (translated)')
@@ -1900,6 +1908,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
             stopRunsOnSignal: cli.stopRunsOnSignal,
             checkProvider: cli.checkProvider,
             onRunStarted: cli.noteRun,
+            ...(cli.events ? { events: cli.events } : {}),
             env: cli.env,
             checkLocalModel: cli.checkLocalModel,
             // The batch size and parallel are runFetch's to resolve, since
@@ -1917,6 +1926,14 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
         ),
       )
     })
+  withControlFile(
+    withJsonEvents(cli, fetchCommand, {
+      // A slug, a path or an address has no extension. The one that does, an
+      // old core branch such as wp/6.9.x, is not worth refusing a file for.
+      isArgument: (value) => extname(value) === '',
+      instead: 'Put the flag after the projects, or name a file with an extension, as in --json-events=events.ndjson.',
+    }),
+  )
 
   const reviewCommand = program
     .command('review <files...>')

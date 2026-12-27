@@ -1,3 +1,4 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +11,7 @@ import type { ReviewOptions } from '../../src/commands/review.js'
 import type { TranslateOptions, TranslateSummary } from '../../src/commands/translate.js'
 import type { ProjectRef } from '../../src/wporg/projects.js'
 import type { ReviewSummary } from '../../src/types.js'
+import type { RunControl, RunState } from '../../src/run-control.js'
 import type { ModelCheck } from '../../src/draft/discover.js'
 
 function sink() {
@@ -499,3 +501,220 @@ describe('fetch, before anything is downloaded', () => {
   })
 })
 
+// The fakes above, with the progress the real lookups and downloads send.
+function reportingWporg() {
+  const wporg = fakeWporg()
+  const resolveProjects: CliDeps['resolveProjects'] = async (refs, opts) => {
+    const results = await wporg.resolveProjects!(refs, opts)
+    for (const r of results) {
+      opts.onProgress?.({ input: r.input, state: 'checking' })
+      opts.onProgress?.({ input: r.input, state: 'checked', results: [r] })
+    }
+    return results
+  }
+  const fetchProjects: CliDeps['fetchProjects'] = async (ready, opts) => {
+    const fetched = await wporg.fetchProjects!(ready, opts)
+    for (const f of fetched) {
+      opts.onProgress?.({ input: f.input, state: 'downloading' })
+      opts.onProgress?.({ input: f.input, state: 'downloaded', result: f })
+    }
+    return fetched
+  }
+  return { ...wporg, resolveProjects, fetchProjects }
+}
+
+type Line = { type: string } & Record<string, unknown>
+// Every line must parse: a stray human line on the stream fails here.
+const eventsIn = (text: string): Line[] =>
+  text
+    .split('\n')
+    .slice(0, -1)
+    .map((line) => {
+      const { t: _t, ...event } = JSON.parse(line) as Line
+      return event as Line
+    })
+
+const reviewing = (id: number): NonNullable<CliDeps['reviewFile']> => async (opts) => {
+  const summary = reviewSummary(opts.file)
+  opts.onRunStarted?.(id++)
+  opts.onProgress!({ type: 'start', file: opts.file, total: 20, reviewable: 20 })
+  opts.onProgress!({ type: 'done', summary })
+  return summary
+}
+
+describe('fetch --json-events', () => {
+  it('writes the lookups, the downloads and the batch in order, each naming its project', async () => {
+    const r = await run(['fetch', 'koji', 'quiet', 'sydney', '--get', 'waiting', '--out-dir', home, '--json-events'], {
+      ...reportingWporg(),
+      reviewFile: reviewing(41),
+    })
+    expect(r).toMatchObject({ code: 0, stderr: '' })
+    const events = eventsIn(r.stdout)
+    expect(events[0]).toMatchObject({ type: 'job', command: 'fetch' })
+    const koji = { input: 'koji', file: join(home, 'wp-themes-koji-tr.po') }
+    const sydney = { input: 'sydney', file: join(home, 'wp-themes-sydney-tr.po') }
+    const told = events.filter((e) => e.type !== 'job' && e.type !== 'warning')
+    expect(told.map((e) => [e.type, e.state, e.input ?? (e.item as { input: string } | undefined)?.input])).toEqual([
+      ...['koji', 'quiet', 'sydney'].flatMap((p) => [['check', 'checking', p], ['check', 'checked', p]]),
+      ...['koji', 'sydney'].flatMap((p) => [['download', 'downloading', p], ['download', 'downloaded', p]]),
+      ...['koji', 'sydney'].flatMap((p) => ['start', 'run', 'start', 'done', 'end'].map((type) => [type, undefined, p])),
+      ['batch-end', undefined, undefined],
+      ['exit', undefined, undefined],
+    ])
+    expect(told).toContainEqual({ type: 'check', input: 'quiet', state: 'checked', results: [expect.objectContaining({ state: 'empty' })] })
+    expect(told).toContainEqual({ type: 'download', input: 'koji', state: 'downloaded', result: { ...koji, state: 'fetched' } })
+    // The whole item, on a run's own events as on the batch's.
+    expect(told).toContainEqual({ type: 'run', id: 41, file: koji.file, item: koji })
+    expect(told).toContainEqual({ type: 'run', id: 42, file: sydney.file, item: sydney })
+    expect(told).toContainEqual({ type: 'done', summary: reviewSummary(sydney.file), item: sydney })
+  })
+
+  it('ends with what the table, the messages and the tally say', async () => {
+    const file = join(home, 'events.ndjson')
+    const argv = ['fetch', 'koji', 'broken', 'missing', '--get', 'waiting', '--out-dir', home]
+    const deps = () => ({ ...reportingWporg(), reviewFile: async (opts: ReviewOptions) => reviewSummary(opts.file, { byGroup: { terminology: 2 } }) })
+    const plain = await run(argv, deps())
+    const r = await run([...argv, `--json-events=${file}`], deps())
+    expect(r).toEqual({ code: plain.code, stdout: '', stderr: '' })
+    const [end, exit] = eventsIn(readFileSync(file, 'utf8')).slice(-2)
+    expect(exit).toEqual({ type: 'exit', code: 1 })
+    expect(end).toMatchObject({
+      type: 'batch-end',
+      tally: { done: 1, failed: 1, skipped: 1, stopped: 0 },
+      rows: [
+        { input: 'koji', end: { tally: 'done' } },
+        { input: 'broken', end: { tally: 'failed', detail: 'download failed: export answered 500' } },
+        { input: 'missing', end: { tally: 'skipped', detail: 'not found' } },
+      ],
+      replyUnits: [{ inputs: ['koji'] }],
+    })
+    const [unit] = end!.replyUnits as Array<{ message: string }>
+    expect(unit!.message).not.toBe('')
+    expect(plain.stdout).toContain(unit!.message)
+  })
+
+  it('has the suggestions for a project it did not find', async () => {
+    const link = { path: 'wp-plugins/missing-link', type: 'wp-plugins' as const, slug: 'missing-link', name: 'The Missing Link' }
+    const search = async () => ({ listed: [], plugins: [link], themes: [], failed: [] })
+    const r = await run(['fetch', 'missing', '--get', 'waiting', '--out-dir', home, '--json-events'], {
+      ...fakeWporg(),
+      projectSearch: { kept: () => undefined, search },
+    })
+    expect(eventsIn(r.stdout)).toContainEqual({ type: 'suggested', input: 'missing', projects: [expect.objectContaining({ path: link.path, name: link.name })] })
+  })
+
+  it('has a wait wp.org asked for as a warning', async () => {
+    const wporg = fakeWporg()
+    const r = await run(['fetch', 'koji', '--get', 'waiting', '--out-dir', home, '--json-events'], {
+      ...wporg,
+      resolveProjects: async (refs, opts) => {
+        opts.onWait?.(15_000, 'https://translate.wordpress.org/')
+        return wporg.resolveProjects!(refs, opts)
+      },
+      reviewFile: reviewing(1),
+    })
+    expect(r.stderr).toBe('')
+    expect(eventsIn(r.stdout)).toContainEqual({ type: 'warning', message: expect.stringMatching(/asked to slow down.*waiting 15s/) })
+  })
+
+  // commander takes the next word as the flag's optional value.
+  it('refuses a project taken for the events file', async () => {
+    const wporg = fakeWporg()
+    for (const name of ['koji', 'wp/dev', 'https://translate.wordpress.org/locale/tr/default/wp-themes/koji/']) {
+      const r = await run(['fetch', '--json-events', name, 'sydney', '--get', 'waiting', '--out-dir', home], wporg)
+      expect(r.code).toBe(2)
+      expect(r.stderr).toContain(`--json-events cannot write to "${name}"`)
+    }
+    expect(wporg.resolved).toEqual([])
+    expect(existsSync('koji')).toBe(false)
+  })
+})
+
+describe('fetch --control-file', () => {
+  let control: string
+  beforeEach(() => void (control = join(home, 'control')))
+  const stoppingOnce = (events: Line[]) => expect(events.filter((e) => e.type === 'stopping')).toHaveLength(1)
+
+  // Writes the word from inside the fetch and goes on once it was heard.
+  const say = async (word: string, heard: RunState, of: RunControl | undefined) => {
+    writeFileSync(control, word)
+    await vi.waitFor(() => expect(of?.state).toBe(heard), { timeout: 4_000 })
+  }
+
+  it('ends the batch on a stop: the project in progress ends, the others never start', async () => {
+    const files: string[] = []
+    const deps = () => ({
+      ...fakeWporg(),
+      reviewFile: async (opts: ReviewOptions) => {
+        files.push(opts.file)
+        await say('stop', 'stopping', opts.control)
+        return reviewSummary(opts.file, { pending: 5 })
+      },
+    })
+    const argv = ['fetch', 'koji', 'sydney', '--get', 'waiting', '--out-dir', home, `--control-file=${control}`]
+    const plain = await run(argv, deps())
+    expect(plain.code).toBe(3)
+    expect(files).toEqual([join(home, 'wp-themes-koji-tr.po')])
+    expect(plain.stderr).toContain('Stopping after the current batches.')
+    expect(plain.stdout).toMatch(/sydney .*not started/)
+    await rm(control)
+    const r = await run([...argv, '--json-events'], deps())
+    expect(r).toMatchObject({ code: 3, stderr: '' })
+    const events = eventsIn(r.stdout)
+    stoppingOnce(events)
+    expect(events.at(-2)).toMatchObject({ type: 'batch-end', tally: { done: 0, stopped: 2 } })
+  })
+
+  // Both are minutes long for a list, and whoever asks for a stop then must
+  // not have to wait for every download first.
+  it.each(['resolveProjects', 'fetchProjects'] as const)('cancels %s on a stop, and runs nothing', async (phase) => {
+    const deps = () => ({
+      ...fakeWporg(),
+      // As the real ones do: they reject with the signal's reason.
+      [phase]: async (_: unknown, opts: { signal?: AbortSignal }) => {
+        writeFileSync(control, 'stop')
+        await vi.waitFor(() => expect(opts.signal?.aborted).toBe(true), { timeout: 4_000 })
+        throw opts.signal!.reason
+      },
+      reviewFile: async () => {
+        throw new Error('nothing may run')
+      },
+    })
+    const argv = ['fetch', 'koji', 'sydney', '--get', 'waiting', '--out-dir', home, `--control-file=${control}`]
+    const plain = await run(argv, deps())
+    expect(plain.code).toBe(3)
+    expect(plain.stdout).toMatch(/koji .*not started/)
+    expect(plain.stdout).toMatch(/sydney .*not started/)
+    await rm(control)
+    const r = await run([...argv, '--json-events'], deps())
+    expect(r).toMatchObject({ code: 3, stderr: '' })
+    const events = eventsIn(r.stdout)
+    stoppingOnce(events)
+    expect(events.at(-2)).toMatchObject({ type: 'batch-end', tally: { done: 0, failed: 0, skipped: 0, stopped: 2 } })
+  })
+
+  it('holds the first project after a pause during the downloads, and says it once', async () => {
+    const wporg = fakeWporg()
+    const seen: string[] = []
+    const r = await run(['fetch', 'koji', '--get', 'waiting', '--out-dir', home, `--control-file=${control}`, '--json-events'], {
+      ...wporg,
+      fetchProjects: async (ready, opts) => {
+        writeFileSync(control, 'pause')
+        // Past at least one poll. Nothing here can see the control.
+        await new Promise((resolve) => setTimeout(resolve, 1_500))
+        setTimeout(() => {
+          seen.push('resume')
+          writeFileSync(control, 'resume')
+        }, 300)
+        return wporg.fetchProjects!(ready, opts)
+      },
+      reviewFile: async (opts) => {
+        seen.push('review')
+        return reviewSummary(opts.file)
+      },
+    })
+    expect(r.code).toBe(0)
+    expect(seen).toEqual(['resume', 'review'])
+    expect(eventsIn(r.stdout).map((e) => e.type).filter((t) => t === 'paused' || t === 'resumed' || t === 'start')).toEqual(['paused', 'resumed', 'start'])
+  })
+})
