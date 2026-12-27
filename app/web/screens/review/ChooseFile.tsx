@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { MAX_UPLOAD_BYTES, type FileInfo, type SystemInfo } from '../../../src/serve/api-types.js'
 import { useRouter } from '../../app/router.js'
-import { api, type ApiError } from '../../lib/api.js'
+import { api } from '../../lib/api.js'
+import { useAction } from '../../lib/use-action.js'
 import { useApi } from '../../lib/use-api.js'
 import { useStartRun } from '../../runs/index.js'
 import { Actions, Button, Callout, Checkbox, ComboBox, FileDrop, Form, Loaded, PageHeader, Panel, ProgressBar, TextField, timeText } from '../../ui/index.js'
@@ -14,8 +15,8 @@ export function ChooseFile() {
   const system = useApi<SystemInfo>('/api/system/info', { on: ['setup', 'settings'] })
   const { query } = useRouter()
   const { start, isStarting, problem } = useStartRun()
-  const [adding, setAdding] = useState<string>()
-  const [addProblem, setAddProblem] = useState<string>()
+  // The name of the file that is sent.
+  const [adding, setAdding] = useState('')
   // Beside the list that was there when it was sent. The next list has the last
   // word: when that one lacks the file, somebody has removed it since.
   const [added, setAdded] = useState<{ file: FileInfo; list: FileInfo[] | undefined }>()
@@ -32,28 +33,24 @@ export function ChooseFile() {
   const known = added !== undefined && added.list === files.data && !listed.some((f) => f.id === added.file.id) ? [added.file, ...listed] : listed
   const wanted = query.get('file')
   const id = picked ?? wanted
-  const file = known.find((f) => f.id === id)
+  const asked = known.find((f) => f.id === id)
+  // A review would write its result beside its own last result.
+  const offered = known.filter((f) => f.isReviewOutput !== true)
+  const file = asked?.isReviewOutput === true ? undefined : asked
   // An id is good for one start of the server, so an old link says this too.
-  const isLinkGone = picked === null && wanted !== null && files.data !== undefined && file === undefined
+  const isLinkGone = picked === null && wanted !== null && files.data !== undefined && asked === undefined
 
   const info = system.data
   const hasNoReviewer = info?.reviewer === 'none'
 
-  async function add(chosen: File): Promise<void> {
+  const add = useAction(async (chosen: File) => {
     setAdding(chosen.name)
-    setAddProblem(undefined)
-    try {
-      const saved = await api.upload<FileInfo>('/api/files', chosen, { query: { name: chosen.name } })
-      setAdded({ file: saved, list: latestList.current })
-      setPicked(saved.id)
-      setMissing(false)
-      files.reload()
-    } catch (err) {
-      setAddProblem((err as ApiError).message)
-    } finally {
-      setAdding(undefined)
-    }
-  }
+    const saved = await api.upload<FileInfo>('/api/files', chosen, { query: { name: chosen.name } })
+    setAdded({ file: saved, list: latestList.current })
+    setPicked(saved.id)
+    setMissing(false)
+    files.reload()
+  })
 
   async function review(): Promise<void> {
     if (file === undefined) {
@@ -79,26 +76,26 @@ export function ChooseFile() {
           buttonLabel={strings.choose}
           accept={['.po']}
           maxBytes={MAX_UPLOAD_BYTES}
-          onFile={(chosen) => void add(chosen)}
-          isDisabled={adding !== undefined}
+          onFile={(chosen) => void add.run(chosen)}
+          isDisabled={add.isPending}
         />
-        {adding !== undefined && <ProgressBar label={strings.adding(adding)} />}
-        {addProblem !== undefined && <Callout tone="danger" isAnnounced>{addProblem}</Callout>}
+        {add.isPending && <ProgressBar label={strings.adding(adding)} />}
+        {add.problem !== undefined && <Callout tone="danger" isAnnounced>{add.problem}</Callout>}
         <TextField label={strings.address} type="url" value="" isDisabled description={strings.addressSoon} />
         <Form onSubmit={() => void review()}>
           <Loaded from={files} label={strings.loadingFiles}>
             {() => (
               <ComboBox
                 label={strings.file}
-                description={known.length === 0 ? strings.noFiles : strings.fileWhere(info?.workingFolder)}
+                description={offered.length === 0 ? strings.noFiles : strings.fileWhere(info?.workingFolder)}
                 placeholder={strings.filePlaceholder}
-                options={known.map(({ id, name, modifiedAt }) => ({ id, label: name, description: timeText(modifiedAt) }))}
+                options={offered.map(({ id, name, modifiedAt }) => ({ id, label: name, description: timeText(modifiedAt) }))}
                 value={file?.id ?? null}
                 onChange={(id) => {
                   setPicked(id)
                   setMissing(false)
                 }}
-                error={isMissing ? strings.chooseFirst : isLinkGone ? strings.linkGone : undefined}
+                error={asked?.isReviewOutput === true ? strings.isReviewOutput(asked.name) : isMissing ? strings.chooseFirst : isLinkGone ? strings.linkGone : undefined}
               />
             )}
           </Loaded>
@@ -111,7 +108,7 @@ export function ChooseFile() {
           />
           <Checkbox label={strings.fresh} description={strings.freshWhat} isSelected={fresh} onChange={setFresh} />
           {problem !== undefined && <Callout tone="danger" isAnnounced>{problem}</Callout>}
-          <Actions><Button isSubmit variant="primary" isPending={isStarting} isDisabled={adding !== undefined}>{strings.start}</Button></Actions>
+          <Actions><Button isSubmit variant="primary" isPending={isStarting} isDisabled={add.isPending}>{strings.start}</Button></Actions>
         </Form>
       </Panel>
       <RecentReviews />

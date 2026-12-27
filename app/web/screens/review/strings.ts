@@ -28,6 +28,7 @@ export const strings = {
   noFiles: 'There is no .po file in your folder yet.',
   chooseFirst: 'Choose a file first.',
   linkGone: 'The file of this link is not in your folder any more. Choose another, or add it again.',
+  isReviewOutput: (name: string) => `${name} was written by a review. Choose the file that was reviewed.`,
   address: 'Address on translate.wordpress.org',
   addressSoon: 'Comes with Fetch.',
   rulesOnly: 'Rules only',

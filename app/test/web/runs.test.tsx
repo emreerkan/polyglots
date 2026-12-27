@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { JobInfo } from '../../src/serve/api-types.js'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { JobEvent, JobInfo } from '../../src/serve/api-types.js'
 import { Router } from '../../web/app/router.js'
 import { session, TOKEN_KEY } from '../../web/lib/session.js'
-import { RunFiles, RunTag, useStartRun } from '../../web/runs/index.js'
+import { intentOf, refusalOf, RunControls, RunFiles, RunTag, useStartRun } from '../../web/runs/index.js'
 import { ToastProvider } from '../../web/ui/index.js'
 import { fakeRuns, fileInfo, type FakeRuns } from './fake-runs.js'
 
@@ -74,4 +74,72 @@ it('a file is downloaded once, though its folder was asked for meanwhile', async
 it('a run has the word for its state, and one of a terminal says that', () => {
   const { container } = render(<><RunTag run={job({ state: 'lost' })} /><RunTag run={{ elsewhere: true, runId: 1, kind: 'review', title: 'x', startedAt: 1 }} /></>)
   expect([...container.querySelectorAll('.ui-tag')].map((t) => t.textContent)).toEqual(['Broke off', 'In a terminal'])
+})
+
+describe('a run that is told something', () => {
+  const said = (...events: Array<Record<string, unknown>>): JobEvent[] => events.map((event, seq) => ({ seq, event: { t: seq, ...event } as JobEvent['event'] }))
+  const REFUSED = [
+    { type: 'error', message: 'Claude is not signed in.', item: { index: 2 } },
+    { type: 'stopping', at: 1, cause: 'refused' },
+  ]
+  const going = (state: JobInfo['state'] = 'running') => {
+    const { endedAt: _, ...rest } = job({ state })
+    return rest
+  }
+  const show = (state: JobInfo['state'], events: JobEvent[] = [], onControlled = () => {}) =>
+    render(<ToastProvider><RunControls job={going(state)} events={events} stopTitle="Stop this translation?" onControlled={onControlled}>What is done is kept.</RunControls></ToastProvider>)
+  const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
+  const words = () => server.to('POST /api/runs/a/control').map(({ body }) => (JSON.parse(String(body)) as { word: string }).word)
+  beforeEach(() => server.put(going()))
+
+  // The page would say that the person has stopped it, who has done nothing.
+  it('is not taken for stopped by the person when the agent refused', () => {
+    expect(intentOf(going('stopping'), said(...REFUSED))).toBeUndefined()
+    expect(intentOf(going('stopping'), said({ type: 'paused', at: 1 }, ...REFUSED))).toBeUndefined()
+    expect(intentOf(going('stopping'), said({ type: 'stopping', at: 1 }, ...REFUSED))).toBe('stop')
+    // The server knows of a stop before the run does.
+    expect(intentOf(going('stopping'), [])).toBe('stop')
+    expect(intentOf(going(), said({ type: 'paused', at: 1 }))).toBe('pause')
+    expect(intentOf(going(), said({ type: 'paused', at: 1 }, { type: 'resumed', at: 2 }))).toBeUndefined()
+  })
+
+  it('says why it stops by itself, and takes no pause then', () => {
+    expect(refusalOf(said(...REFUSED))).toBe('Claude is not signed in.')
+    // An error of one file is no end of the others.
+    expect(refusalOf(said(REFUSED[0]!))).toBeUndefined()
+    show('stopping', said(...REFUSED))
+    expect(document.body.textContent).toContain('This run stops by itself')
+    expect(document.body.textContent).toContain('Claude is not signed in.')
+    expect([button('Pause').disabled, button('Stop').disabled]).toEqual([true, true])
+  })
+
+  it('is ended at once only while it stops, and only after a question that says what is lost', async () => {
+    const { unmount } = show('running')
+    expect(screen.queryByRole('button', { name: 'End it now' })).toBeNull()
+    unmount()
+    const onControlled = vi.fn()
+    show('stopping', [], onControlled)
+    fireEvent.click(button('End it now'))
+    const dialog = screen.getByRole('alertdialog', { name: 'End it now?' })
+    expect(dialog.textContent).toMatch(/batch.*lost/)
+    expect(dialog.textContent).toMatch(/finished.*kept/)
+    expect(words()).toEqual([])
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Let it finish' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(words()).toEqual([])
+    fireEvent.click(button('End it now'))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'End it now' }))
+    await waitFor(() => expect(words()).toEqual(['end']))
+    await waitFor(() => expect(onControlled).toHaveBeenCalled())
+    // It is gone in a moment. Until then there is nothing more to say to it.
+    await waitFor(() => expect(button('End it now').getAttribute('aria-disabled')).toBe('true'))
+  })
+
+  it('says beside the buttons why the server did not take the word', async () => {
+    server.refuse('POST /api/runs/a/control', 500, 'It did not work.')
+    show('running')
+    fireEvent.click(button('Pause'))
+    await waitFor(() => expect(document.querySelector('.ui-callout')?.textContent).toBe('It did not work.'))
+    expect(button('Pause').getAttribute('aria-disabled')).toBeNull()
+  })
 })

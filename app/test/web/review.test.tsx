@@ -157,6 +157,19 @@ describe('choosing a file', () => {
     await waitFor(() => expect(field().value).toBe(''))
   })
 
+  // To review what a review wrote would review the review.
+  it('does not offer what a review wrote, and says so of a link to one', async () => {
+    server.files = [fileInfo('a.po', 'f1'), { ...fileInfo('a-repaired.po', 'f2'), isReviewOutput: true }]
+    await open('/review?file=f2')
+    await says('was written by a review')
+    fireEvent.click(document.querySelector('.ui-combo button')!)
+    await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringMatching(/^a\.po/)]))
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    fireEvent.click(button('Start the review'))
+    await act(async () => {})
+    expect(server.to('POST /api/runs')).toEqual([])
+  })
+
   it('starts one review however fast the button is pressed', async () => {
     server.files = [fileInfo('a.po', 'f1')]
     server.answersAfterMs = 20
@@ -623,7 +636,7 @@ describe('a review that is over', () => {
 
   // The stop came while the last batch ran, so there is nothing to go on with.
   it('that was stopped with nothing left to do is finished', async () => {
-    put('stopped', [...GOING, { type: 'stopping', at: T }, { type: 'done', summary: SUMMARY }, { type: 'exit', code: 0 }])
+    put('done', [...GOING, { type: 'stopping', at: T }, { type: 'done', summary: SUMMARY }, { type: 'exit', code: 0 }])
     await open('/review/a')
     await says('The review is finished')
     expect(text()).not.toContain('was stopped')

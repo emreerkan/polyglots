@@ -8,6 +8,13 @@ export const strings = {
   stop: 'Stop',
   goOn: 'Go on',
   stopIt: 'Stop it',
+  end: 'End it now',
+  endTitle: 'End it now?',
+  endWhat: 'The batch in progress is lost, with what it has cost. What was finished before it is kept.',
+  letItFinish: 'Let it finish',
+  stopsItself: 'This run stops by itself',
+  stopsItselfWhat: 'It ends after the batch in progress. What was finished is kept.',
+  noReason: 'It gave no reason.',
 
   looking: 'Looking for the file',
   gone: 'The file with the result is not in your folder any more.',

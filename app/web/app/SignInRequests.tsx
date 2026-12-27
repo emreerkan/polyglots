@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SignInRequest, SignInRequests as Answer } from '../../src/serve/api-types.js'
-import { api, type ApiError } from '../lib/api.js'
+import { api, ApiError } from '../lib/api.js'
 import { session } from '../lib/session.js'
+import { problemOf } from '../lib/use-action.js'
 import { useApi } from '../lib/use-api.js'
 import { Button, Dialog, Digits, useToast } from '../ui/index.js'
 import { strings } from './strings.js'
@@ -45,10 +46,10 @@ export function SignInRequests() {
 
   const answer = (word: 'allow' | 'deny'): void => {
     setAnswered((had) => [...had, request.key])
-    api.post(`/api/session/requests/${request.key}/${word}`).catch((error: ApiError) => {
-      toast(error.message, { tone: 'danger' })
+    api.post(`/api/session/requests/${request.key}/${word}`).catch((error: unknown) => {
+      toast(problemOf(error), { tone: 'danger' })
       // Not one that is gone. Any other is still to be answered.
-      if (error.status !== 404) setAnswered((had) => had.filter((k) => k !== request.key))
+      if (!(error instanceof ApiError && error.status === 404)) setAnswered((had) => had.filter((k) => k !== request.key))
     })
   }
   return <Question key={request.key} request={request} onAnswer={answer} />

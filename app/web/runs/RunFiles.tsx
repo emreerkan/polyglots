@@ -1,9 +1,9 @@
 import Download from 'lucide-react/icons/download'
 import FolderOpen from 'lucide-react/icons/folder-open'
-import { useState } from 'react'
 import type { FileInfo, JobInfo, RevealAnswer } from '../../src/serve/api-types.js'
-import { api, type ApiError } from '../lib/api.js'
+import { api } from '../lib/api.js'
 import { saveFile } from '../lib/save-file.js'
+import { useAction } from '../lib/use-action.js'
 import { useApi } from '../lib/use-api.js'
 import { Actions, Button, Callout, Loaded, timeText, useToast } from '../ui/index.js'
 import { strings } from './strings.js'
@@ -37,31 +37,22 @@ const isChangedSince = (job: JobInfo, file: FileInfo): boolean =>
 /** onTaken: the page knows the file from a while ago, and nothing tells it when a run writes to it. */
 function RunFile({ job, file, isMain, onTaken }: { job: JobInfo; file: FileInfo; isMain: boolean; onTaken: () => void }) {
   const toast = useToast()
-  // Each on its own: with one place for both, the second button that is pressed
-  // would set the first free while its download still goes.
-  const [busy, setBusy] = useState({ download: false, reveal: false })
   const path = `/api/files/${encodeURIComponent(file.id)}`
-
-  async function take(how: keyof typeof busy): Promise<void> {
-    setBusy((now) => ({ ...now, [how]: true }))
-    try {
-      if (how === 'download') saveFile(file.name, await api.blob(path))
-      else if (!(await api.post<RevealAnswer>(`${path}/reveal`)).opened) toast(strings.notRevealed, { tone: 'warn' })
-    } catch (err) {
-      toast((err as ApiError).message, { tone: 'danger' })
-    }
-    setBusy((now) => ({ ...now, [how]: false }))
-    onTaken()
-  }
+  const download = useAction(async () => saveFile(file.name, await api.blob(path)))
+  const reveal = useAction(async () => {
+    if (!(await api.post<RevealAnswer>(`${path}/reveal`)).opened) toast(strings.notRevealed, { tone: 'warn' })
+  })
+  const problems = [download.problem, reveal.problem].filter((one) => one !== undefined)
 
   return (
     <>
       <p><bdi dir="auto"><code>{file.name}</code></bdi></p>
       {isChangedSince(job, file) && <Callout tone="warn">{strings.changed(timeText(file.modifiedAt))}</Callout>}
       <Actions>
-        <Button variant={isMain ? 'primary' : 'secondary'} icon={Download} isPending={busy.download} onPress={() => void take('download')}>{strings.download}</Button>
-        <Button icon={FolderOpen} isPending={busy.reveal} onPress={() => void take('reveal')}>{strings.reveal}</Button>
+        <Button variant={isMain ? 'primary' : 'secondary'} icon={Download} isPending={download.isPending} onPress={() => void download.run().then(onTaken)}>{strings.download}</Button>
+        <Button icon={FolderOpen} isPending={reveal.isPending} onPress={() => void reveal.run().then(onTaken)}>{strings.reveal}</Button>
       </Actions>
+      {problems.map((problem, i) => <Callout key={i} tone="danger" isAnnounced>{problem}</Callout>)}
     </>
   )
 }
