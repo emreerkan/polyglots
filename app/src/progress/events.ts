@@ -72,8 +72,10 @@ export interface ReviewEntry {
   //
   // The translation as it stands after the review.
   text?: string
-  // What was submitted, on an entry that was repaired. Absent when the two look
-  // the same like this, as when only a space at the end went.
+  // What was submitted, on an entry that was repaired. Absent when the two are
+  // the same on one line, as when only a space at the end went. Compared before
+  // the cut, so when only the part that is cut off differs, `was` is there and
+  // reads the same as `text`.
   was?: string
   // Why the entry needs the person: what was found, or that it could not be reviewed.
   reason?: string
@@ -82,7 +84,7 @@ export interface ReviewEntry {
 export type ReviewEvent =
   // `project` is the name in the file's header, and `reviewer` the words of the
   // command's own header: "rules only", or the provider with its model. Both
-  // are for the web interface, and optional like the entry texts below.
+  // are for the web interface, and optional like the texts of a ReviewEntry.
   | { type: 'start'; file: string; total: number; reviewable: number; project?: string; reviewer?: string }
   // Every entry a batch decided, emitted once per batch just before its
   // batch-done or batch-failed. Per batch rather than per entry, so a

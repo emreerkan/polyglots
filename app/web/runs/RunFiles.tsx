@@ -37,18 +37,20 @@ const isChangedSince = (job: JobInfo, file: FileInfo): boolean =>
 /** onTaken: the page knows the file from a while ago, and nothing tells it when a run writes to it. */
 function RunFile({ job, file, isMain, onTaken }: { job: JobInfo; file: FileInfo; isMain: boolean; onTaken: () => void }) {
   const toast = useToast()
-  const [busyWith, setBusyWith] = useState<'download' | 'reveal'>()
+  // Each on its own: with one place for both, the second button that is pressed
+  // would set the first free while its download still goes.
+  const [busy, setBusy] = useState({ download: false, reveal: false })
   const path = `/api/files/${encodeURIComponent(file.id)}`
 
-  async function take(how: 'download' | 'reveal'): Promise<void> {
-    setBusyWith(how)
+  async function take(how: keyof typeof busy): Promise<void> {
+    setBusy((now) => ({ ...now, [how]: true }))
     try {
       if (how === 'download') saveFile(file.name, await api.blob(path))
       else if (!(await api.post<RevealAnswer>(`${path}/reveal`)).opened) toast(strings.notRevealed, { tone: 'warn' })
     } catch (err) {
       toast((err as ApiError).message, { tone: 'danger' })
     }
-    setBusyWith(undefined)
+    setBusy((now) => ({ ...now, [how]: false }))
     onTaken()
   }
 
@@ -57,8 +59,8 @@ function RunFile({ job, file, isMain, onTaken }: { job: JobInfo; file: FileInfo;
       <p><bdi dir="auto"><code>{file.name}</code></bdi></p>
       {isChangedSince(job, file) && <Callout tone="warn">{strings.changed(timeText(file.modifiedAt))}</Callout>}
       <Actions>
-        <Button variant={isMain ? 'primary' : 'secondary'} icon={Download} isPending={busyWith === 'download'} onPress={() => void take('download')}>{strings.download}</Button>
-        <Button icon={FolderOpen} isPending={busyWith === 'reveal'} onPress={() => void take('reveal')}>{strings.reveal}</Button>
+        <Button variant={isMain ? 'primary' : 'secondary'} icon={Download} isPending={busy.download} onPress={() => void take('download')}>{strings.download}</Button>
+        <Button icon={FolderOpen} isPending={busy.reveal} onPress={() => void take('reveal')}>{strings.reveal}</Button>
       </Actions>
     </>
   )

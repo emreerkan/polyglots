@@ -289,15 +289,19 @@ function landed(verdict: Verdict, entry: AuditEntry | undefined): ReviewEntry {
   // not a fault anyone needs named.
   const rules = [...new Set(verdict.findings.map((f) => f.rule))].filter((r) => r !== 'repaired')
   const line = (text: string | undefined): string => displayLine(text ?? '', TEXT_DISPLAY_MAX)
-  const was = line(entry?.msgstr[0])
-  const text = verdict.text === undefined ? was : line(verdict.text[0])
+  const before = entry?.msgstr[0]
+  const after = verdict.text === undefined ? before : verdict.text[0]
+  const text = line(after)
+  // Compared before the cut: a repair near the end of a long text is a repair,
+  // and an entry that said nothing of what it replaced would look like less.
+  const differs = displayLine(before ?? '', Infinity) !== displayLine(after ?? '', Infinity)
   return {
     key: verdict.key,
     msgid: shortMsgid(entry?.msgid ?? verdict.key),
     outcome,
     ...(rules.length > 0 ? { rules } : {}),
     ...(text === '' ? {} : { text }),
-    ...(outcome === 'repaired' && was !== text ? { was } : {}),
+    ...(outcome === 'repaired' && differs ? { was: line(before) } : {}),
     ...(outcome === 'flagged' || outcome === 'unreviewed' ? { reason: line(whyFlagged(verdict)) } : {}),
   }
 }

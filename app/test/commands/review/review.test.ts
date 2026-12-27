@@ -666,6 +666,17 @@ describe('reviewFile per-entry events', () => {
     expect(await told('%d file', { problem: true, categories: ['fluency'], reason: 'no plural', fix: ['%d belge', '%d belge'] })).toMatchObject({ text: '%d belge', was: '%d dosya' })
   })
 
+  // Both are cut at the same place, so the page shows two texts that look the
+  // same. "Repaired" with nothing beside it would look like less.
+  it('says what stood there when only the part that is cut off differs', async () => {
+    const long = 'çok uzun '.repeat(40)
+    await writeFile(file, `${PO}\nmsgid "A long text"\nmsgstr "${long}eski"\n`, 'utf8')
+    const entry = await told('A long text', { problem: true, categories: ['fluency'], reason: 'the end is wrong', fix: [`${long}yeni`] })
+    expect(entry.outcome).toBe('repaired')
+    expect(entry.was).toMatch(/^çok uzun .*…$/)
+    expect(entry.was).toBe(entry.text)
+  })
+
   it('does not say what was there when the difference cannot be seen', async () => {
     await writeFile(file, PO.replace('kaydet"', 'kaydet "'), 'utf8')
     const spaced = await told('Save all changes')

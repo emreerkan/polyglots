@@ -9,5 +9,12 @@
   background: color-mix(in srgb, var(--tone) 8%, var(--panel));
 }
 .ui-callout > .ui-icon { margin-block-start: 0.15rem; color: var(--tone); }
-.ui-callout-text { flex: 1 1 16rem; min-inline-size: 0; overflow-wrap: anywhere; }
+/* Never wider than what is left beside the icon, or in a narrow place the text
+   would go to the next line and leave the icon alone above it. The action still
+   goes below when there is no room for it. */
+.ui-callout-text {
+  flex: 1 1 min(16rem, calc(100% - 1.15rem - var(--gap-md)));
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
 .ui-callout-text strong { display: block; }

@@ -24,6 +24,7 @@ afterEach(() => {
   session.end()
   localStorage.clear()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 const job = (patch: Partial<JobInfo> = {}): JobInfo => ({ id: 'a', kind: 'translate', title: 'a.po', state: 'done', startedAt: 1, endedAt: 1000, pid: 4, runIds: [], ...patch })
@@ -47,6 +48,27 @@ it('every file of a run is there to take, and only the one that changed says so'
   expect(document.body.textContent!.match(/changed after this run ended/g)).toHaveLength(1)
   expect(document.body.textContent).toMatch(/one\.po.*two\.po.*changed after/)
   await act(async () => {})
+})
+
+// Each button waits for its own answer: the one that is pressed second must not
+// let the first be pressed again.
+it('a file is downloaded once, though its folder was asked for meanwhile', async () => {
+  server.put(job())
+  server.results.set('a', [fileInfo('one.po', 'r1')])
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x')
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  render(<ToastProvider><RunFiles job={job()} /></ToastProvider>)
+  const button = (name: string) => screen.getByRole('button', { name })
+  await waitFor(() => button('Download'))
+  server.answersAfterMs = 30
+  for (const name of ['Download', 'Show in folder', 'Download', 'Show in folder']) fireEvent.click(button(name))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 120)))
+  expect(server.to('GET /api/files/r1')).toHaveLength(1)
+  expect(server.to('POST /api/files/r1/reveal')).toHaveLength(1)
+  // And both can be pressed again.
+  fireEvent.click(button('Download'))
+  await waitFor(() => expect(server.to('GET /api/files/r1')).toHaveLength(2))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 80)))
 })
 
 it('a run has the word for its state, and one of a terminal says that', () => {
