@@ -35,6 +35,20 @@ export interface SystemInfo {
   problem?: string
 }
 
+/**
+ * GET /api/system/whats-new?seen=<version>: the lines that the terminal app
+ * shows once after an update, for every version after the one that this
+ * browser has shown them for. Without `seen` it goes by the terminal app's own.
+ */
+export interface WhatsNewAnswer {
+  // The newest version first. Empty when there is nothing to tell.
+  news: Array<{ version: string; items: string[] }>
+  // What to keep as seen once the news was read, or at once when there is none.
+  seen: string
+  // The page with the notes of every release.
+  releases: string
+}
+
 // --- Signing in ---
 
 /**

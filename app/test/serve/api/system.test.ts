@@ -6,6 +6,9 @@ import { configFile, visibleDir } from '../../../src/paths.js'
 import { routes } from '../../../src/serve/api/index.js'
 import type { Services } from '../../../src/serve/services.js'
 import { sessionRoutes } from '../../../src/serve/session.js'
+import { RELEASES_URL } from '../../../src/docs-links.js'
+import { DEFAULT_TUI_STATE } from '../../../src/tui/state.js'
+import { WHATS_NEW } from '../../../src/tui/whats-new.js'
 import { agentStatus } from '../../tui/helpers.js'
 import { send } from '../helpers.js'
 import { fakeServices, startApi, type Api } from '../services.js'
@@ -81,6 +84,41 @@ describe('GET /api/system/info', () => {
     writeFileSync(configFile(), '{}')
     writeFileSync(visibleDir(), 'a file')
     expect(await info(fakeServices())).toMatchObject({ problem: expect.stringContaining(visibleDir()) })
+  })
+})
+
+describe('GET /api/system/whats-new', () => {
+  const news = async (seen: string | undefined, patch: Partial<Services> = {}) => {
+    await api?.server.close()
+    api = await startApi(fakeServices({ version: '1.14.0', ...patch }))
+    const { status, value } = await api.get(`/api/system/whats-new${seen === undefined ? '' : `?seen=${encodeURIComponent(seen)}`}`)
+    expect(status).toBe(200)
+    return { versions: value.news.map((one: { version: string }) => one.version), ...value }
+  }
+  const terminalSaw = (seen: string | undefined): Partial<Services> => ({
+    loadTuiState: () => ({ ...DEFAULT_TUI_STATE, whatsNew: seen === undefined ? {} : { seen } }),
+  })
+
+  it("has the terminal app's lines for every version since the one that was seen", async () => {
+    const answer = await news('1.11.0')
+    expect(answer.versions).toEqual(['1.14.0', '1.13.0', '1.12.0'])
+    expect(answer.news[1]).toEqual({ version: '1.13.0', items: WHATS_NEW['1.13.0'] })
+    expect(answer).toMatchObject({ seen: '1.14.0', releases: `https://${RELEASES_URL}` })
+    expect((await news('1.14.0')).versions).toEqual([])
+  })
+
+  it('does not tell again after a way back to an older version', async () => {
+    expect(await news('1.15.0')).toMatchObject({ versions: [], seen: '1.15.0' })
+  })
+
+  // The first visit of a browser: whoever used the terminal app has read there
+  // what it showed, and to a new person nothing is new.
+  it('goes by what the terminal app has shown when the browser remembers nothing, or nonsense', async () => {
+    for (const seen of [undefined, '', '../../etc', '1.2']) {
+      expect((await news(seen, terminalSaw('1.12.0'))).versions).toEqual(['1.14.0', '1.13.0'])
+      expect((await news(seen, terminalSaw('1.14.0'))).versions).toEqual([])
+      expect((await news(seen, terminalSaw(undefined))).versions).toEqual(['1.14.0'])
+    }
   })
 })
 

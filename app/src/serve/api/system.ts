@@ -1,9 +1,11 @@
 import type { AgentStatus } from '../../agent/discover.js'
 import { configuredLocale, DEFAULT_CONFIG } from '../../config.js'
+import { RELEASES_URL } from '../../docs-links.js'
 import { memoryState, setupStatus } from '../../tui/setup.js'
 import { migrateTuiState } from '../../tui/state.js'
+import { laterVersion, whatsNewFor } from '../../tui/whats-new.js'
 import type { PolyglotsConfig } from '../../types.js'
-import type { SystemInfo } from '../api-types.js'
+import type { SystemInfo, WhatsNewAnswer } from '../api-types.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import type { Services } from '../services.js'
 
@@ -74,8 +76,26 @@ async function info({ services }: RequestContext): Promise<SystemInfo> {
   }
 }
 
+const VERSION_LIKE = /^\d{1,9}\.\d{1,9}\.\d{1,9}(-[0-9A-Za-z.-]{1,40})?$/
+
+/** What is new since the version that the browser has shown the lines of. */
+function whatsNew({ query, services }: RequestContext): WhatsNewAnswer {
+  const given = query.get('seen') ?? ''
+  // A browser that remembers nothing is asked for by what the terminal app has
+  // shown. It keeps the running version for a person who is new here, so that
+  // one is told of nothing. Anything that is no version counts as nothing
+  // too: a refusal would silence the notice in that browser for good.
+  const seen = VERSION_LIKE.test(given) ? given : services.loadTuiState().whatsNew.seen
+  return {
+    news: whatsNewFor(seen, services.version).map(({ version, items }) => ({ version, items: [...items] })),
+    seen: laterVersion(seen, services.version),
+    releases: `https://${RELEASES_URL}`,
+  }
+}
+
 export const routes: Route[] = [
   { method: 'GET', path: '/api/system/info', handler: info },
+  { method: 'GET', path: '/api/system/whats-new', handler: whatsNew },
   {
     // For `polyglots serve --stop` and for a newer version that takes over.
     // Not for the page, whose session a stop would end.
