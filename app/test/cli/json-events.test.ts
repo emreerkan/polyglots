@@ -244,6 +244,27 @@ describe('review --json-events', () => {
     expect(ending(lines)).toEqual({ type: 'exit', code: 1 })
   })
 
+  // The real review, with the project's name and each translation as the page
+  // of the web interface shows them.
+  it('has the project, the reviewer and the translations of a real review', async () => {
+    const db = openDb()
+    replaceGlossary(db, 'tr', [{ locale: 'tr', sourceTerm: 'sidebar', translation: 'kenar çubuğu', partOfSpeech: 'noun' }])
+    db.close()
+    const real = (opts: ReviewOptions) =>
+      reviewFile({
+        ...opts,
+        adjudicate: async (batch) => batch.map((c) => ({ id: c.id, problem: true, categories: ['meaning'], reason: 'wrong word', fix: ['Sakla'] })),
+        mcpConfigPath: join(home, 'mcp.json'),
+      })
+    const lines = parse((await run(['review', a, '--json-events'], { reviewFile: real })).stdout)
+    const start = lines.find((l) => l.type === 'start')!
+    expect(start).toMatchObject({ project: 'Themes - Koji', reviewer: expect.stringMatching(/^claude/) })
+    expect(lines.find((l) => l.type === 'entries')!.entries).toMatchObject([{ msgid: 'Save', outcome: 'repaired', text: 'Sakla', was: 'Kaydet' }])
+    // The same words as in the header of the command.
+    const plain = await run(['review', b, '--batch-size', '7'], { reviewFile: real })
+    expect(plain.stdout + plain.stderr).toContain(String(start.reviewer))
+  })
+
   // The real review, because the offer looks the run up in jobs.db.
   it('says what --send-report sent before the exit', async () => {
     const db = openDb()

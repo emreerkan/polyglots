@@ -80,6 +80,9 @@ describe('reviewFile: the run log', () => {
     expect(kinds).not.toContain('entries')
     expect(kinds.at(-1)).toBe('run-end')
     expect(text).not.toContain('Tüm değişiklikleri kaydet')
+    // What the start event has for the web interface's page is not for the log.
+    const { kind: _k, ...started } = JSON.parse(text.split('\n').find((l) => JSON.parse(l).kind === 'start')!)
+    expect(Object.keys(started).filter((k) => !['t', 'run', 'runId'].includes(k)).sort()).toEqual(['file', 'reviewable', 'total'])
     const start = JSON.parse(text.split('\n')[0]!)
     expect(start).toMatchObject({
       command: 'review',

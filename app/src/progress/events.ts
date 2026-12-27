@@ -65,10 +65,25 @@ export interface ReviewEntry {
   // The rules that fired on it, and the categories the model named. Absent
   // rather than empty on an entry nothing fired on.
   rules?: string[]
+  // For the web interface, which shows the strings themselves; the terminal
+  // screens read none of these. Catalogue text on one line, cut when it is very
+  // long, and the first form of a plural. Optional, so an event from before
+  // there were any still reads.
+  //
+  // The translation as it stands after the review.
+  text?: string
+  // What was submitted, on an entry that was repaired. Absent when the two look
+  // the same like this, as when only a space at the end went.
+  was?: string
+  // Why the entry needs the person: what was found, or that it could not be reviewed.
+  reason?: string
 }
 
 export type ReviewEvent =
-  | { type: 'start'; file: string; total: number; reviewable: number }
+  // `project` is the name in the file's header, and `reviewer` the words of the
+  // command's own header: "rules only", or the provider with its model. Both
+  // are for the web interface, and optional like the entry texts below.
+  | { type: 'start'; file: string; total: number; reviewable: number; project?: string; reviewer?: string }
   // Every entry a batch decided, emitted once per batch just before its
   // batch-done or batch-failed. Per batch rather than per entry, so a
   // seven-thousand-entry run is a few hundred events, not seven thousand. The

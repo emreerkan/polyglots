@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { openDb, replaceGlossary, upsertTm } from '../../../src/storage/index.js'
 import { loadPo } from '../../../src/po/po-file.js'
-import { reviewFile } from '../../../src/commands/review.js'
+import { reviewFile, type ReviewOptions } from '../../../src/commands/review.js'
 import { openJobsDb } from '../../../src/jobs/db.js'
 import { batchFailures } from '../../../src/jobs/runs.js'
 
@@ -617,6 +617,7 @@ describe('reviewFile per-entry events', () => {
       key: 'Save all changes',
       msgid: 'Save all changes',
       outcome: 'approved',
+      text: 'Tüm değişiklikleri kaydet',
     })
     const sidebar = landed.find((e) => e.msgid === 'Open the sidebar')!
     expect(sidebar.outcome).toBe('flagged')
@@ -629,6 +630,70 @@ describe('reviewFile per-entry events', () => {
     expect(events.find((e) => e.type === 'entries')).toMatchObject({ index: 1 })
   })
 
+  /** What is told of one string, reviewed by a model that answers like this. */
+  const told = async (msgid: string, answer: Record<string, unknown> = {}) => {
+    const events: ReviewEvent[] = []
+    const adjudicate = vi.fn(async (batch: { id: number; msgid: string }[]) =>
+      batch.map((c) => ({ id: c.id, problem: false, categories: [] as never[], reason: 'ok', ...(c.msgid === msgid ? answer : {}) })),
+    )
+    await reviewFile({ file, locale: 'tr', db, adjudicate, onProgress: (e) => events.push(e) })
+    return entriesOf(events).find((e) => e.msgid === msgid)!
+  }
+
+  it('says what stood there before a repair, and what stands there now', async () => {
+    const entry = await told('%s comments', { problem: true, categories: ['placeholders'], reason: 'lost %s', fix: ['%s yorum'] })
+    expect(entry).toMatchObject({ outcome: 'repaired', text: '%s yorum', was: 'yorumlar' })
+    expect(entry).not.toHaveProperty('reason')
+  })
+
+  it('says why an entry needs the person: what the model found, on one line', async () => {
+    const entry = await told('Open the sidebar', { problem: true, categories: ['glossary'], reason: 'the glossary\nsays  kenar çubuğu' })
+    expect(entry).toMatchObject({ outcome: 'flagged', text: 'Yan menüyü aç', reason: 'the glossary says kenar çubuğu' })
+    expect(entry).not.toHaveProperty('was')
+  })
+
+  // The model cannot clear what a rule has proved, so its "looks fine" is no
+  // reason to give.
+  it('says what the rule found when the model saw nothing wrong', async () => {
+    const entry = await told('%s comments', { reason: 'looks fine' })
+    expect(entry.outcome).toBe('flagged')
+    expect(entry.reason).toMatch(/%s/)
+    expect(entry.reason).not.toContain('looks fine')
+  })
+
+  it('has the first form of a plural', async () => {
+    await writeFile(file, `${PO}\nmsgid "%d file"\nmsgid_plural "%d files"\nmsgstr[0] "%d dosya"\nmsgstr[1] "%d dosyalar"\n`, 'utf8')
+    expect(await told('%d file', { problem: true, categories: ['fluency'], reason: 'no plural', fix: ['%d belge', '%d belge'] })).toMatchObject({ text: '%d belge', was: '%d dosya' })
+  })
+
+  it('does not say what was there when the difference cannot be seen', async () => {
+    await writeFile(file, PO.replace('kaydet"', 'kaydet "'), 'utf8')
+    const spaced = await told('Save all changes')
+    expect(spaced).toMatchObject({ outcome: 'repaired', text: 'Tüm değişiklikleri kaydet' })
+    expect(spaced).not.toHaveProperty('was')
+  })
+
+  it('cuts a translation that is very long', async () => {
+    await writeFile(file, PO.replace('Yan menüyü aç', 'çok uzun '.repeat(100).trim()), 'utf8')
+    const { text } = await told('Open the sidebar')
+    expect(text!.length).toBeLessThan(400)
+    expect(text!.endsWith('…')).toBe(true)
+  })
+
+  it('names the project of the file, and who reviews it as the header of the command does', async () => {
+    await writeFile(file, PO.replace('"Language: tr', '"Project-Id-Version: Themes - Koji\\n"\n"Language: tr'), 'utf8')
+    const start = async (opts: Partial<ReviewOptions>) => {
+      const events: ReviewEvent[] = []
+      const adjudicate = async (batch: { id: number }[]) => batch.map((c) => ({ id: c.id, problem: false, categories: [] as never[], reason: 'ok' }))
+      await reviewFile({ file, locale: 'tr', db, adjudicate, onProgress: (e) => events.push(e), ...opts })
+      return events.find((e) => e.type === 'start')
+    }
+    expect(await start({ noAi: true })).toMatchObject({ project: 'Themes - Koji', reviewer: 'rules only' })
+    expect(await start({ provider: 'claude', model: 'opus' })).toMatchObject({ reviewer: 'claude:opus' })
+    await writeFile(file, PO, 'utf8')
+    expect(await start({ provider: 'claude' })).not.toHaveProperty('project')
+  })
+
   it('marks every entry of a failed batch unreviewed', async () => {
     const events: ReviewEvent[] = []
     const adjudicate = vi.fn().mockRejectedValue(new Error('claude exited with exit code 1'))
@@ -637,5 +702,6 @@ describe('reviewFile per-entry events', () => {
     const landed = entriesOf(events)
     expect(landed).toHaveLength(3)
     expect(new Set(landed.map((e) => e.outcome))).toEqual(new Set(['unreviewed']))
+    expect(landed.every((e) => e.text !== undefined && /needs a human look/.test(e.reason!))).toBe(true)
   })
 })

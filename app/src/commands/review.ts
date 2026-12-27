@@ -250,15 +250,34 @@ const MSGID_DISPLAY_MAX = 80
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
 export function shortMsgid(msgid: string): string {
-  const flat = msgid.replace(/\s+/g, ' ').trim()
+  return displayLine(msgid, MSGID_DISPLAY_MAX)
+}
+
+// A translation is shown to be read, and beside the one it replaced, so it may
+// be longer than a msgid. A readme's page of prose is still cut.
+const TEXT_DISPLAY_MAX = 300
+
+function displayLine(text: string, max: number): string {
+  const flat = text.replace(/\s+/g, ' ').trim()
   const parts = Array.from(graphemes.segment(flat), (g) => g.segment)
-  return parts.length <= MSGID_DISPLAY_MAX ? flat : `${parts.slice(0, MSGID_DISPLAY_MAX - 1).join('').trimEnd()}…`
+  return parts.length <= max ? flat : `${parts.slice(0, max - 1).join('').trimEnd()}…`
+}
+
+/**
+ * Why a person has to look. What a rule proved stands whatever the model said,
+ * and the model's reason can then be that the text looks fine. Otherwise the
+ * reason is the model's own, or that the batch failed.
+ */
+function whyFlagged(verdict: Verdict): string {
+  const isModels = verdict.unreviewed === true || verdict.findings.some((f) => f.rule.startsWith('ai:'))
+  const proved = isModels ? undefined : verdict.findings.find((f) => f.severity === 'error')
+  return proved?.message ?? verdict.reason
 }
 
 // The order matters: a failed batch's entries are also problems, and a repair is
 // the more useful thing to say about an entry than that it was wrong, since
 // the file already holds the fix.
-function landed(verdict: Verdict, msgid: string): ReviewEntry {
+function landed(verdict: Verdict, entry: AuditEntry | undefined): ReviewEntry {
   const outcome: ReviewEntryOutcome = verdict.unreviewed
     ? 'unreviewed'
     : verdict.text !== undefined
@@ -269,7 +288,28 @@ function landed(verdict: Verdict, msgid: string): ReviewEntry {
   // `repaired` is the rules' note to themselves that they rewrote the text,
   // not a fault anyone needs named.
   const rules = [...new Set(verdict.findings.map((f) => f.rule))].filter((r) => r !== 'repaired')
-  return { key: verdict.key, msgid: shortMsgid(msgid), outcome, ...(rules.length > 0 ? { rules } : {}) }
+  const line = (text: string | undefined): string => displayLine(text ?? '', TEXT_DISPLAY_MAX)
+  const was = line(entry?.msgstr[0])
+  const text = verdict.text === undefined ? was : line(verdict.text[0])
+  return {
+    key: verdict.key,
+    msgid: shortMsgid(entry?.msgid ?? verdict.key),
+    outcome,
+    ...(rules.length > 0 ? { rules } : {}),
+    ...(text === '' ? {} : { text }),
+    ...(outcome === 'repaired' && was !== text ? { was } : {}),
+    ...(outcome === 'flagged' || outcome === 'unreviewed' ? { reason: line(whyFlagged(verdict)) } : {}),
+  }
+}
+
+/**
+ * An event as the run log keeps it. The log has the engine and the file in its
+ * run-start line, and stays as it was before the web interface wanted more.
+ */
+function logged(event: ReviewEvent): ReviewEvent {
+  if (event.type !== 'start') return event
+  const { project: _project, reviewer: _reviewer, ...rest } = event
+  return rest
 }
 
 function addTally(into: Record<string, number>, from: Record<string, number>): Record<string, number> {
@@ -335,6 +375,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
   const pluralDistribution = po.pluralDistribution()
   const all = po.auditEntries()
   const reviewable = all.filter(submitted)
+  const project = displayLine(po.headers['Project-Id-Version'] ?? '', TEXT_DISPLAY_MAX)
   // Every event reaches the run log before the caller's handler, so an event
   // whose handler throws is still on record, and the run log cannot drift from
   // what the screen was told. Nothing is logged before the run row exists: a
@@ -342,7 +383,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
   let runLog: RunLog | undefined
   const forward = opts.onProgress ?? (() => {})
   const emit = (event: ReviewEvent) => {
-    if (runLog) logRunEvent(runLog, event)
+    if (runLog) logRunEvent(runLog, logged(event))
     forward(event)
   }
   // Whatever an earlier run in this process left unreported (a rules try in
@@ -468,6 +509,10 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
         file: opts.file,
         total: all.length,
         reviewable: reviewable.length,
+        ...(project === '' ? {} : { project }),
+        // The same words as reviewerLabel in src/cli.ts, which has the config
+        // and not what this run resolved from it.
+        reviewer: noAi ? 'rules only' : local ? localModelId(local) : engine,
       })
 
       if (agent === 'antigravity' && !noAi) {
@@ -567,7 +612,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
 
       const remembered = readMemory(reviewable, opts.locale, opts.db)
       // A verdict carries the key, which glues the msgctxt on; the list shows the msgid.
-      const msgidOf = new Map(reviewable.map((e) => [e.key, e.msgid]))
+      const entryOf = new Map(reviewable.map((e) => [e.key, e]))
       const verdicts = await auditEntries({
         entries: reviewable,
         tm: remembered.memory,
@@ -652,7 +697,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
           await persist()
           // Before the batch's terminal event, so a screen that redraws on that one
           // already has the entries it is about to list.
-          emit({ type: 'entries', index: b.index, entries: b.verdicts.map((v) => landed(v, msgidOf.get(v.key) ?? v.key)) })
+          emit({ type: 'entries', index: b.index, entries: b.verdicts.map((v) => landed(v, entryOf.get(v.key))) })
           // A batch given up is the moment the quota is most worth reading
           // again: three in a row trip the breaker, and the log should say
           // whether an empty quota was why.
