@@ -34,6 +34,21 @@ describe('buildWeb', () => {
     expect(text('dist/web/app.js')).not.toContain('process.env')
   })
 
+  // docs/install.md promises macOS 13.5, which came with Safari 16.6. A colour
+  // that a browser cannot read leaves the page without any.
+  it('has only styles that the oldest browser of a system we support can read', async () => {
+    await buildWeb(dir)
+    expect(text('app.css')).not.toMatch(/light-dark\(|oklch\(|@starting-style|:popover-open|(^|[;{])\s*&/)
+  })
+
+  // The page is English. React Aria brings its words in thirty more languages.
+  it('has the words of React Aria in English only', async () => {
+    await buildWeb(dir)
+    // Not Arabic: the page of components has a line of it.
+    expect(text('app.js')).not.toMatch(/\p{Script=Hangul}{2}|\p{Script=Cyrillic}{4}/u)
+    expect(text('app.js')).toMatch(/Dismiss/)
+  })
+
   // The server's policy lets the page load only its own files. An inline
   // script, or one from elsewhere, would be blocked and leave an empty window.
   it('gives a document that loads its files by address and has no script of its own', async () => {

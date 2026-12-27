@@ -36,6 +36,10 @@ describe('the code of the page', () => {
     expect(breaking(code, /from '(\.\.\/)+src\/(?!serve\/api-types\.js'|progress\/)/)).toEqual([])
   })
 
+  it('has no emoji, which each system draws in its own way', () => {
+    expect(breaking(code, /\p{Extended_Pictographic}/u)).toEqual([])
+  })
+
   it('has its styles in files, which the components bring', () => {
     expect(breaking(code.filter((f) => !f.startsWith('ui/')), /className|style=|\.css'/)).toEqual([])
   })
@@ -71,9 +75,30 @@ describe('the styles', () => {
 })
 
 describe('the colours', () => {
-  const tokens = Object.fromEntries(
-    [...css('ui/tokens.css').matchAll(/(--[\w-]+):\s*light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/g)].map((m) => [m[1]!, [m[2]!, m[3]!] as const]),
-  )
+  const text = css('ui/tokens.css').replace(/\s+/g, ' ')
+  /** What a rule sets, by name. */
+  const block = (start: string) => {
+    const at = text.indexOf(start)
+    if (at < 0) throw new Error(`no ${start}`)
+    const from = at + start.length
+    return Object.fromEntries([...text.slice(from, text.indexOf('}', from)).matchAll(/([\w-]+): ([^;]+);/g)].map((m) => [m[1]!, m[2]!]))
+  }
+  const light = block(':root {')
+  const chosen = block(":root[data-theme='dark'] {")
+  const bySystem = block("@media (prefers-color-scheme: dark) { :root:not([data-theme='light'], [data-theme='dark']) {")
+  const isColour = (value: string) => /#[0-9a-f]{3,8}\b/i.test(value)
+  const palettes = [light, chosen]
+
+  // CSS has no way to say one rule for "chosen" and for "as the system says",
+  // so the dark values are written twice.
+  it('are the same in the dark that is chosen and in the system’s', () => {
+    expect(bySystem).toEqual(chosen)
+  })
+
+  it('all have a dark value', () => {
+    expect(Object.keys(chosen).sort()).toEqual(['color-scheme', ...Object.keys(light).filter((name) => isColour(light[name]!))].sort())
+  })
+
   const parts = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
   const luminance = (rgb: number[]) =>
     rgb.map((c) => c / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0)
@@ -83,8 +108,9 @@ describe('the colours', () => {
   }
   const mix = (over: number[], under: number[], share: number) => over.map((c, i) => c * share + under[i]! * (1 - share))
   const get = (name: string, theme: number) => {
-    if (!tokens[name]) throw new Error(`no token ${name}`)
-    return parts(tokens[name][theme]!)
+    const value = palettes[theme]![name]
+    if (value === undefined) throw new Error(`no token ${name}`)
+    return parts(value)
   }
 
   it.each([['light', 0], ['dark', 1]] as const)('can be read in %s: 4.5 to 1 for text', (_, theme) => {

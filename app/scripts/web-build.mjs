@@ -20,6 +20,19 @@ import { build, context } from 'esbuild'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
+// React Aria has its words for screen readers in over thirty languages, one
+// file each, and imports them all: a quarter of the script. The page is
+// English and says so to it (web/ui/language.tsx), so the others are left
+// empty. When the page is translated, its languages belong into this pattern.
+const englishOnly = {
+  name: 'english-only',
+  setup(build) {
+    build.onLoad({ filter: /[\\/]react-(aria|stately)(-components)?[\\/].*[\\/]intl[\\/](.*[\\/])?[a-z]{2}-[A-Z]{2}\.mjs$/ }, ({ path }) =>
+      path.endsWith('en-US.mjs') ? undefined : { contents: 'export default {}' },
+    )
+  },
+}
+
 function options(outDir) {
   return {
     absWorkingDir: ROOT,
@@ -35,7 +48,11 @@ function options(outDir) {
     bundle: true,
     format: 'esm',
     platform: 'browser',
-    target: 'es2022',
+    // The oldest browser of a system docs/install.md promises: macOS 13.5 came
+    // with Safari 16.6. esbuild writes newer syntax so that these read it. A
+    // function or a CSS value they lack it cannot replace.
+    target: ['es2022', 'safari16.4', 'chrome111', 'firefox114'],
+    plugins: [englishOnly],
     tsconfig: join(ROOT, 'tsconfig.web.json'),
     // Which of its two builds React loads.
     define: { 'process.env.NODE_ENV': '"production"' },

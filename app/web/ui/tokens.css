@@ -2,49 +2,54 @@
    website's (website/src/styles/global.css) and the ones its look needed
    beside them when it became an application.
 
-   Each colour is written once with both its values. The system decides
-   between them, or the word on <html> that web/lib/theme.ts puts there. A
-   colour anywhere else would have one value only and be wrong in one of the
-   themes, so web/ui is the only place with styles and this file the only one
-   with colours; test/scripts/web-source.test.ts checks that, and that each
-   text can be read on each ground. */
+   The light values come first and the dark ones after them, twice: for the
+   person who chose dark (web/lib/theme.ts puts the word on <html>) and for
+   the system that is dark. CSS has one function for both, light-dark(), but
+   the Safari of a macOS we support cannot read it, and would show the page
+   with no colour at all. test/scripts/web-source.test.ts holds the two dark
+   lists the same and complete.
+
+   web/ui is the only place with styles and this file the only one with
+   colours: a colour anywhere else would have one value and be wrong in one of
+   the themes. The same test checks that, and that each text can be read on
+   each ground. */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   /* Grounds: the page, what lies on it, and what is sunk into either. */
-  --bg: light-dark(#fbfaf7, #131416);
-  --panel: light-dark(#ffffff, #1a1c1f);
-  --ground: light-dark(#f3f1ec, #202327);
-  --side: light-dark(#f3f1ec, #17191c);
+  --bg: #fbfaf7;
+  --panel: #ffffff;
+  --ground: #f3f1ec;
+  --side: #f3f1ec;
 
   /* Text. */
-  --fg: light-dark(#1c1b19, #e9e6e0);
-  --muted: light-dark(#6b675f, #9a968e);
+  --fg: #1c1b19;
+  --muted: #6b675f;
 
   /* Lines. --field-rule is the edge of what can be filled in, which has to be
      seen by itself; the other two only divide. */
-  --rule: light-dark(#e2ded5, #2b2e33);
-  --side-rule: light-dark(#dcd7cc, #2b2e33);
-  --field-rule: light-dark(#8a8478, #72767e);
-  --track: light-dark(#e8e4db, #2b2e33);
+  --rule: #e2ded5;
+  --side-rule: #dcd7cc;
+  --field-rule: #8a8478;
+  --track: #e8e4db;
 
-  --accent: light-dark(#0b6f6a, #5fd0d6);
-  --accent-soft: light-dark(#e3f1ef, #15302f);
-  --on-accent: light-dark(#ffffff, #0c1b1c);
+  --accent: #0b6f6a;
+  --accent-soft: #e3f1ef;
+  --on-accent: #ffffff;
 
   /* What a thing means, with --accent and --muted: see Tone in tone.ts. */
-  --success: light-dark(#2f7d4a, #7fd28e);
-  --warn: light-dark(#8a5a00, #e8c15a);
-  --danger: light-dark(#b3261e, #f2857a);
-  --on-danger: light-dark(#ffffff, #2a0f0c);
+  --success: #2f7d4a;
+  --warn: #8a5a00;
+  --danger: #b3261e;
+  --on-danger: #ffffff;
   /* A tag has its tone behind its words too, thinned to --tint, which takes
      from their contrast. So the words are the tone with a part of --fg. */
   --tint: 16%;
   --tone-in-words: 82%;
 
-  --veil: light-dark(#1c1b1966, #000000a6);
-  --shadow: 0 1px 2px light-dark(#1c1b190f, #0000004d), 0 12px 32px -12px light-dark(#1c1b192e, #00000099);
+  --veil: #1c1b1966;
+  --shadow: 0 1px 2px #1c1b190f, 0 12px 32px -12px #1c1b192e;
 
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
@@ -68,5 +73,51 @@
   --ease: 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
-:root[data-theme='light'] { color-scheme: light; }
-:root[data-theme='dark'] { color-scheme: dark; }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #131416;
+  --panel: #1a1c1f;
+  --ground: #202327;
+  --side: #17191c;
+  --fg: #e9e6e0;
+  --muted: #9a968e;
+  --rule: #2b2e33;
+  --side-rule: #2b2e33;
+  --field-rule: #72767e;
+  --track: #2b2e33;
+  --accent: #5fd0d6;
+  --accent-soft: #15302f;
+  --on-accent: #0c1b1c;
+  --success: #7fd28e;
+  --warn: #e8c15a;
+  --danger: #f2857a;
+  --on-danger: #2a0f0c;
+  --veil: #000000a6;
+  --shadow: 0 1px 2px #0000004d, 0 12px 32px -12px #00000099;
+}
+
+/* The same once more, for the system's own dark while nobody has chosen. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light'], [data-theme='dark']) {
+    color-scheme: dark;
+    --bg: #131416;
+    --panel: #1a1c1f;
+    --ground: #202327;
+    --side: #17191c;
+    --fg: #e9e6e0;
+    --muted: #9a968e;
+    --rule: #2b2e33;
+    --side-rule: #2b2e33;
+    --field-rule: #72767e;
+    --track: #2b2e33;
+    --accent: #5fd0d6;
+    --accent-soft: #15302f;
+    --on-accent: #0c1b1c;
+    --success: #7fd28e;
+    --warn: #e8c15a;
+    --danger: #f2857a;
+    --on-danger: #2a0f0c;
+    --veil: #000000a6;
+    --shadow: 0 1px 2px #0000004d, 0 12px 32px -12px #00000099;
+  }
+}
