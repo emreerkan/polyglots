@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
+import type { BatchItem } from '../commands/batch.js'
 import { plainPainter, type Painter } from '../ui/paint.js'
 
 /** One event of a run, or one the command line adds; anything JSON can hold. */
@@ -46,6 +47,17 @@ export function openJsonEvents(target: true | string, stdout: { write(s: string)
 export const messagePainter: Painter = {
   ...plainPainter,
   glyphs: { ...plainPainter.glyphs, ok: '', fail: '', warn: '', next: '' },
+}
+
+/**
+ * The same output, with every event naming the item it belongs to. For a
+ * command given several files: runs overlap, or follow each other, and a
+ * reader should not have to work out from the order whose batch closed. Under
+ * `item`, the key the batch layer's own events use, and not `file`, which some
+ * run events already have for the file they wrote.
+ */
+export function eventsOfItem(events: JsonEvents, item: BatchItem): JsonEvents {
+  return { write: (event) => events.write({ ...event, item }) }
 }
 
 /** The events in the shape of a progress reporter, so a run is handed either. */

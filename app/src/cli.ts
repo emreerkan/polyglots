@@ -63,7 +63,7 @@ import {
 import { createProgressReporter, createReviewProgressReporter } from './cli/progress.js'
 import { loadPo } from './po/po-file.js'
 import { headerLocaleNotice, localeDefaultHelp, requireLocale, resolveFileLocale } from './cli/locale.js'
-import { eventReporter, messagePainter, openJsonEvents, type JsonEvents } from './cli/json-events.js'
+import { eventReporter, eventsOfItem, messagePainter, openJsonEvents, type JsonEvents } from './cli/json-events.js'
 import { batchExitCode, parseParallel, printBatchEnd, runBatchJobs, startProviderCheck, type BatchCli } from './cli/batch.js'
 import { buildReport } from './review/message.js'
 import { addInstallDirs } from './agent/install-dirs.js'
@@ -368,11 +368,15 @@ function sayHeader(cli: Cli, ...facts: [command: string, subject: string, facts:
   for (const line of header(cli.ui.err, ...facts)) cli.err(line)
 }
 
+// Where one file's events go: with its item when it is one of several.
+const eventsFor = (cli: Cli, file: string, of: number): JsonEvents | undefined =>
+  cli.events && of > 1 ? eventsOfItem(cli.events, { input: file, file }) : cli.events
+
 // A run's row in jobs.db, noted for the problem report and, with
 // --json-events, told to whoever follows the run.
-const noteRunOf = (cli: Cli, file: string) => (id: number) => {
+const noteRunOf = (cli: Cli, file: string, events = cli.events) => (id: number) => {
   cli.noteRun(id)
-  cli.events?.write({ type: 'run', id, file })
+  events?.write({ type: 'run', id, file })
 }
 
 // Resolves to undefined when the interface closes without an answer (Ctrl-D, Ctrl-C in
@@ -666,7 +670,8 @@ async function runTranslate(cli: Cli, patterns: string[], flags: TranslateFlags)
       ['draft', draftEngine === 'none' ? 'none (translation memory only)' : draftEngine],
       ['review', translateReviewerLabel(config, draftEngine, flags.model)],
     ])
-    const report = cli.events ? eventReporter(cli.events) : createProgressReporter(cli.streams.stderr, cli.ui.err)
+    const events = eventsFor(cli, file, files.length)
+    const report = events ? eventReporter(events) : createProgressReporter(cli.streams.stderr, cli.ui.err)
     let summary: TranslateSummary
     const unwatchSignals = cli.stopRunsOnSignal()
     try {
@@ -686,7 +691,7 @@ async function runTranslate(cli: Cli, patterns: string[], flags: TranslateFlags)
         debug,
         onWarn: (line) => cli.err(warnLine(cli.ui.err, line)),
         ...(preflight === undefined ? {} : { preflight }),
-        onRunStarted: noteRunOf(cli, file),
+        onRunStarted: noteRunOf(cli, file, events),
         onProgress: report,
       })
     } catch (error) {
@@ -697,7 +702,9 @@ async function runTranslate(cli: Cli, patterns: string[], flags: TranslateFlags)
         cli.fail(error.message)
         return EXIT_ERROR
       }
-      cli.fail(`${file}: ${errorMessage(error)}`)
+      const message = `${file}: ${errorMessage(error)}`
+      if (events) events.write({ type: 'error', message })
+      else cli.fail(message)
       failed += 1
       continue
     } finally {
@@ -803,7 +810,7 @@ async function runReviewMany(cli: Cli, files: string[], flags: ReviewFlags): Pro
     translate: cli.translate,
     stopRunsOnSignal: cli.stopRunsOnSignal,
     checkProvider: cli.checkProvider,
-    onRunStarted: (id, file) => noteRunOf(cli, file)(id),
+    onRunStarted: (id, file) => noteRunOf(cli, file, eventsFor(cli, file, files.length))(id),
     ...(cli.events ? { events: cli.events } : {}),
     env: cli.env,
     ui: cli.ui,

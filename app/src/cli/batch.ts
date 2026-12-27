@@ -16,7 +16,7 @@ import { fetchTally, tallyCell } from './summaries.js'
 import { errorLine, warnLine } from '../ui/messages.js'
 import { countEntries } from '../po/count.js'
 import { formatDuration } from './progress.js'
-import type { JsonEvents } from './json-events.js'
+import { eventReporter, eventsOfItem, type JsonEvents } from './json-events.js'
 
 /** What a batch on the command line needs from the CLI: fetch's and review's. */
 export interface BatchCli {
@@ -197,10 +197,7 @@ export async function runBatchJobs(
 
 /**
  * The batch as events, for --json-events: the batch layer's own as they are,
- * and each run's events with the item they belong to. Files run beside each
- * other, so without it nobody could say whose batch closed. Under `item`, the
- * key the batch layer's events already use, and not `file`, which some run
- * events have for the file they wrote.
+ * and each run's events with the item they belong to (eventsOfItem).
  */
 function batchEvents(
   events: JsonEvents,
@@ -208,7 +205,7 @@ function batchEvents(
 ): { onProgress: NonNullable<FileBatchOptions['onProgress']>; onEvent: NonNullable<FileBatchOptions['onEvent']> } {
   const itemOf = new Map(items.map((item) => [item.file, item]))
   return {
-    onProgress: (file) => (e) => events.write({ ...e, item: itemOf.get(file) ?? { input: file, file } }),
+    onProgress: (file) => eventReporter(eventsOfItem(events, itemOf.get(file) ?? { input: file, file })),
     onEvent: (e) => events.write(e),
   }
 }

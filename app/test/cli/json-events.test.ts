@@ -377,9 +377,9 @@ describe('review --json-events with several files', () => {
     expect(types(lines).filter((t) => t === 'exit')).toHaveLength(1)
     for (const [file, id] of [[a, 41], [b, 42]] as const) {
       const item = { input: file, file }
-      expect(lines).toContainEqual(expect.objectContaining({ type: 'run', id, file }))
+      expect(lines).toContainEqual(expect.objectContaining({ type: 'run', id, file, item }))
       const own = lines.filter((l) => (l.item as { file?: string } | undefined)?.file === file)
-      expect(types(own)).toEqual(['start', ...RUN, 'end'])
+      expect(types(own)).toEqual(['start', 'run', ...RUN, 'end'])
       expect(own.every((l) => JSON.stringify(l.item) === JSON.stringify(item))).toBe(true)
       expect(own.find((l) => l.type === 'written')!.file).toBe(file.replace(/\.po$/, '-repaired.po'))
       expect(own.at(-1)!.outcome).toMatchObject({ file, state: 'done', summary: reviewSummary(file) })
@@ -433,8 +433,25 @@ describe('translate --json-events', () => {
     expect(r.stderr).toBe('')
     const lines = parse(r.stdout)
     expect(messages(lines, 'error')).toEqual([`${a}: bad po syntax`])
+    expect(lines.find((l) => l.type === 'error')!.item).toEqual({ input: a, file: a })
+    for (const type of ['run', 'start', 'done']) expect(lines.find((l) => l.type === type)!.item).toEqual({ input: b, file: b })
     expect(ending(lines)).toEqual({ type: 'exit', code: 1 })
     expect(types(lines).slice(-2)).toEqual(['done', 'exit'])
+  })
+
+  it('names the item of every run event when there are several files, as a review does', async () => {
+    const r = await run(['translate', a, b, '--json-events'], { translate })
+    const lines = parse(r.stdout)
+    for (const file of [a, b]) {
+      const own = lines.filter((l) => (l.item as { file?: string } | undefined)?.file === file)
+      expect(types(own)).toEqual(['run', 'start', 'warning', 'done'])
+      for (const line of own) expect(line.item).toEqual({ input: file, file })
+    }
+  })
+
+  it('adds no item for one file, which needs none', async () => {
+    const r = await run(['translate', a, '--json-events'], { translate })
+    expect(parse(r.stdout).filter((l) => 'item' in l)).toEqual([])
   })
 
   it('ends a stopped run with done and exit code 3', async () => {
