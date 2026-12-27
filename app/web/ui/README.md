@@ -32,13 +32,14 @@ example here and a place in the gallery (`web/app/gallery/`).
 7. **A tone has one meaning**, and words beside it that say the same:
    `success` is good as it is, `accent` was done by polyglots, `warn` needs the
    person, `danger` failed, `neutral` is none of these.
-
 8. **A button that changes something** is a `useAction`, below. When the server
    refuses, the person can act on it, so the reason is a `Callout` beside the
    button. A result that needs nothing more is a toast.
 9. **A link to another site** is an `ExternalLink`, or a `Button` with that
    `href`. Both open a new tab and say so. A plain `<a>` would put the other
-   site in the place of polyglots, whose own window has no way back.
+   site in the place of polyglots, whose own window has no way back. What is no
+   `http` or `https` address, or cannot be read, they show as words without a
+   link.
 
 `test/scripts/web-source.test.ts` reads the code, without its comments, and
 checks this much:
@@ -49,15 +50,18 @@ checks this much:
   or a function, in a gradient too. In every `.css` file: no `left`, `right`,
   `top`, `bottom`, `width` or `height`, in a name or (the first two) in a value,
   and no four values where the second and the fourth are the sides. In code: no
-  colour as a number or a function in a string, `fill` and `stroke` only `none` or `currentColor`, and
-  `style` only in the lines that the test lists;
+  string that is a colour by its number or has one in a CSS value, no colour
+  function in a string, `fill` and `stroke` only `none` or `currentColor`, and
+  `style` only in the lines that the test lists. A colour by its name in a
+  string it does not find;
 - of 5: nothing that makes HTML out of text (`innerHTML`, `srcDoc`, `DOMParser`
   and their like);
-- of 6: icons from their own files, and no emoji;
+- of 6: icons from their own files, and no emoji (© ™ and arrows are text);
 - of 9, outside `web/ui`: no `<a>` with an address of another site written in
-  it. An address that comes from a variable it cannot see;
+  it, `https://…` or `//…`. An address that comes from a variable it cannot see;
 - and that the page takes nothing from `src/` but the types of the API and
-  `src/progress/`.
+  `src/progress/`. The documents for Statistics and Glossary may also take their
+  own code, as CLAUDE.md says.
 
 That text from a file has its own direction is for you to see to: no test knows
 where a text comes from. Rules 1, 4, 7 and 8 are for a reviewer.
@@ -420,6 +424,14 @@ components.
 <Embedded name="stats" title="Statistics" />
 ```
 
+One that needs a window of a height gets it with `isFilling`: it is as high as
+the window has room under the header, and scrolls inside.
+
+```tsx
+<PageHeader title="Glossary" />
+<Embedded name="glossary" title="Glossary" isFilling />
+```
+
 The document is a folder, `web/embed/stats/`, with an `index.html` and a
 `main.ts` or `main.tsx`; `web/embed/sample/` is one to copy. The build finds it
 by itself, and the server has it at `/embed/stats/`. The document asks for its
@@ -427,8 +439,11 @@ script and its styles by their full paths, `/embed/stats/main.js` and
 `main.css`, and has no script and no data in it: anybody may have it. Its script
 begins with `startEmbedded()` from `web/lib/embed.ts`, which gives it the `api`
 with the page's token, the theme, a frame as high as the document, and the
-letters of the page. It brings its own styles, made of the tokens. The frame has
-no height of its own, so a menu that opens in it needs its place inside.
+letters of the page. It brings its own styles, made of the tokens.
+
+Without `isFilling` the frame has no height of its own. `100vh` and
+`position: sticky` do not work in the document then, both of which the glossary
+editor's styles have, and a menu that opens in it needs its place inside.
 
 **KeyHint**: shows a key that `useKey` made work. A `Button` shows its own.
 

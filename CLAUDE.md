@@ -119,7 +119,33 @@ statistics and the glossary editor, is shown by `<Embedded>`. The document goes
 into `web/embed/<name>/` (`index.html` and `main.ts`), and the build finds it
 there. Its data goes into routes in `src/serve/api/<name>.ts`, under the session
 like every other. The server answers `/embed/<name>/` by itself, so neither needs
-a change in `server.ts`, `router.ts` or the policy.
+a change in `server.ts` or `router.ts`, and the policy is not loosened for
+either. For Statistics and Glossary this is prepared, and this is left to them:
+
+- **Imports.** `web/embed/stats/` may import from `src/stats/page/`, and
+  `web/embed/glossary/` from `src/glossary/editor/page/`. `web-source.test.ts`
+  opens these two and nothing else.
+- **Types.** That code reaches Node's types by `import type` (`better-sqlite3`,
+  `dotenv`), and in the page's program one such line would let `process` pass in
+  every screen. So the two folders and their tests, in `test/embed/`, have a
+  program of their own, `tsconfig.embed.json`, and `tsconfig.web.json` leaves
+  them out. The page's program stays as it is: no screen imports from these
+  folders. If a row type is to be shared with a screen, move it to a module that
+  imports nothing of Node's.
+- **HTML.** Nothing in `web/embed/` makes HTML out of text, by the same test. The
+  `innerHTML` that there is stands in `src/stats/page/client.ts` and
+  `src/glossary/editor/page/editor.ts`, which that test does not read. There,
+  `esc` (`src/stats/page/html.ts`, `src/glossary/editor/page/render.ts`) goes on
+  every value from a catalogue, a project or a glossary, with a test that puts
+  markup into each. It matters more than in the old pages: the frame shares the
+  origin and can read the token, and the policy stops an inline script but not
+  markup that was let in.
+- **The share image.** `share()` in `src/stats/page/client.ts` loads its SVG from
+  a `blob:` address, which the policy refuses (`img-src 'self' data:`). It has to
+  use a `data:` address.
+- **Height.** A frame is as high as its document, so `100vh` and
+  `position: sticky`, which the glossary editor's styles use, do not work in it.
+  `<Embedded isFilling>` is as high as the window has room and scrolls inside.
 
 **What a workstream owns**: every file with a line `// Owner: <workstream>.` that
 names it, in `web/screens/` and in `src/serve/api/` (`run-kinds/` included), the
@@ -127,7 +153,6 @@ rest of such a screen's folder, and the tests of these. The line decides, not
 the file name: `api/projects.ts` is Fetch and Translate's, `api/locales.ts` is
 Setup's. It stays when the file is filled, for as long as #110 is open, and
 `test/scripts/web-owners.test.ts` holds it. These files are registered already.
-The documents workstream has none here.
 
 The files a workstream adds beside those it owns are its own too: a second
 component of its screen, a helper of its route, a document in `web/embed/`. Two
@@ -153,12 +178,6 @@ it. These are expected:
   end") and about polyglots stopping, and Home has what is new.
 - `test/web/fake-runs.ts` and `test/page-and-server/fake.test.ts`: when the
   server's answers about files or runs change, both do.
-- `test/scripts/web-source.test.ts` and `web-typecheck.test.ts`, for Statistics
-  and Glossary alone: their documents take their code from `src/stats/page/` and
-  `src/glossary/editor/page/`, which the page may not import today and which
-  make HTML out of strings. Allow it for those two folders of `web/embed/` by
-  name, and check that every text in it is escaped. The rules for the screens
-  stay as they are.
 
 **The security of the server** is in `fences.ts`, `session.ts`, `sign-in.ts`, the
 order of the checks and the policy in `server.ts`, `open` and `local` in
@@ -172,6 +191,19 @@ in `src/cli.ts`, `scripts/web-build.mjs`, `src/serve/assets.ts` and
 `web/index.html` for the manifest, the icons and the service worker,
 `web/main.tsx` to register that one, and `website/public/install.sh`,
 `install.ps1` and the two `.github/installer-check.*` for the shortcut.
+
+**The user guide and website workstream** owns no file here either. It works in
+`docs/` (a new `web.md`, and `install.md`, `getting-started.md`,
+`interactive.md` and `agents.md`), in the README at the root, and in `website/`,
+whose install page is made from `docs/install.md`. The two install scripts in
+`website/public/` are the installed app's.
+
+**A run over several files**, as every fetch is, gives the events of all of them
+in one list, and files can go side by side. `item-start` and `item-end` frame
+each file, and every event of a run between them carries its `item` (`input`,
+what the person chose, and `file`). Sort them by `item.file` before they reach a
+reducer: the reducers know one run, and would add all of them up. There is no
+helper for it yet. Fetch writes it, in `src/progress/`.
 
 **Two things have two halves.** "Start polyglots when I sign in": the switch is
 Settings', the login item that it writes is the installed app's. Notifications:
@@ -192,7 +224,7 @@ the button that asks for the permission stands on the screen of a run, in
   those it reads, so that no other run gets one of them.
 
 **Before you report**, run your own tests, and `test/serve/api`, `test/web/app`,
-`test/scripts` and the typecheck: they hold what the workstreams share. Two more
+`test/page-and-server`, `test/scripts` and the typecheck: they hold what the workstreams share. Two more
 are there for you. `test/serve/full-server.ts` says how to test a whole run
 against the real command line, which Translate and Fetch each want once.
 `test/serve/job-contract.test.ts` holds the fake job manager to the real one:
@@ -216,7 +248,7 @@ extend it with every change to `JobManager`.
 **One person's computer.** The port is fixed, because the browser keeps an
 installed app by its origin. On a computer that several people use, another user
 who holds the port while no server runs can stay between a window and the next
-server. Decided on 2026-12-27: this is accepted for 1.16.0, the documents must
+server. Decided on 2026-12-27: this is accepted for 1.16.0, the user guide must
 say that the web interface is for a computer that one person uses, and the step
 after 1.16.0 removes the fixed port. Do not try to close it in the pairing: that
 was tried, and the header of `src/serve/session.ts` says what is left and why.
