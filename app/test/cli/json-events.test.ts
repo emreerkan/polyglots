@@ -1,0 +1,417 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ProviderRefusal } from '../../src/agent/agy-check.js'
+import { main, type CliDeps } from '../../src/cli.js'
+import { openJsonEvents } from '../../src/cli/json-events.js'
+import type { ReviewOptions } from '../../src/commands/review.js'
+import type { TranslateOptions, TranslateSummary } from '../../src/commands/translate.js'
+import type { ReviewSummary } from '../../src/types.js'
+import { VERSION } from '../../src/version.js'
+
+type Line = { t: number; type: string } & Record<string, unknown>
+
+function sink(isTTY: boolean) {
+  return {
+    isTTY,
+    text: '',
+    write(chunk: string) {
+      this.text += chunk
+      return true
+    },
+  }
+}
+
+// Every line must parse: a stray human line on the stream fails here.
+const parse = (text: string): Line[] => {
+  if (text === '') return []
+  expect(text.endsWith('\n')).toBe(true)
+  return text.slice(0, -1).split('\n').map((line) => JSON.parse(line) as Line)
+}
+const types = (lines: Line[]) => lines.map((l) => l.type)
+const messages = (lines: Line[], type: string) => lines.filter((l) => l.type === type).map((l) => l.message)
+
+const po = `msgid ""
+msgstr ""
+"Project-Id-Version: Themes - Koji\\n"
+"Language: tr\\n"
+"MIME-Version: 1.0\\n"
+"Content-Type: text/plain; charset=UTF-8\\n"
+
+msgid "Save"
+msgstr "Kaydet"
+`
+
+let home: string
+let savedEnv: NodeJS.ProcessEnv
+let a: string
+let b: string
+
+const config = (values: Record<string, unknown>) => writeFile(join(home, 'config', 'config.json'), JSON.stringify(values))
+
+beforeEach(async () => {
+  savedEnv = { ...process.env }
+  home = await mkdtemp(join(tmpdir(), 'polyglots-cli-json-events-'))
+  process.env.POLYGLOTS_HOME = home
+  process.env.DEEPL_API_KEY = 'dpl-test-key-0123456789:fx'
+  await mkdir(join(home, 'config'), { recursive: true })
+  await config({ defaultLocale: 'tr' })
+  a = join(home, 'a-tr.po')
+  b = join(home, 'b-tr.po')
+  await writeFile(a, po)
+  await writeFile(b, po)
+})
+
+afterEach(async () => {
+  for (const key of Object.keys(process.env)) if (!(key in savedEnv)) delete process.env[key]
+  Object.assign(process.env, savedEnv)
+  await rm(home, { recursive: true, force: true, maxRetries: 3 })
+})
+
+async function run(argv: string[], deps: Omit<CliDeps, 'streams'> = {}, tty = false) {
+  const stdout = sink(tty)
+  const stderr = sink(tty)
+  const stdin = new PassThrough() as PassThrough & { isTTY?: boolean; setRawMode?: (on: boolean) => void }
+  const rawModes: boolean[] = []
+  stdin.isTTY = tty
+  stdin.setRawMode = (on) => void rawModes.push(on)
+  stdin.end()
+  const code = await main(argv, {
+    // The glyphs are the same on every machine this runs on.
+    env: { POLYGLOTS_ASCII: '0' },
+    sendUsage: () => undefined,
+    checkUpdate: async () => '99.0.0',
+    checkGlossary: async () => [],
+    ...deps,
+    streams: { stdin, stdout, stderr },
+  })
+  return { code, stdout: stdout.text, stderr: stderr.text, rawModes }
+}
+
+const reviewSummary = (file: string, patch: Partial<ReviewSummary> = {}): ReviewSummary => ({
+  file,
+  locale: 'tr',
+  total: 1,
+  skipped: 0,
+  reviewed: 1,
+  problems: 1,
+  needsReview: 0,
+  approvable: 0,
+  unreviewed: 0,
+  repaired: 1,
+  written: 1,
+  pending: 0,
+  byRule: {},
+  byGroup: {},
+  problemsFile: file.replace(/\.po$/, '-repaired.po'),
+  ...patch,
+})
+
+// The events of a small run, in the order the real one sends them.
+let nextRun = 41
+const review = async (opts: ReviewOptions): Promise<ReviewSummary> => {
+  const summary = reviewSummary(opts.file)
+  const emit = opts.onProgress!
+  opts.onRunStarted?.(nextRun++)
+  opts.onWarn?.('Debug mode: prompts are saved')
+  emit({ type: 'start', file: opts.file, total: 1, reviewable: 1 })
+  emit({ type: 'batch-start', index: 1, of: 1, size: 1, at: 5 })
+  emit({ type: 'entries', index: 1, entries: [{ key: 'k', msgid: 'Save\n"now"', outcome: 'repaired' }] })
+  emit({ type: 'batch-done', index: 1, problems: 1, at: 9 })
+  emit({ type: 'written', file: summary.problemsFile! })
+  emit({ type: 'done', summary })
+  return summary
+}
+
+const translate = async (opts: TranslateOptions): Promise<TranslateSummary> => {
+  const summary: TranslateSummary = { file: opts.file, total: 1, pending: 1, fromTm: 0, translated: 1, fuzzy: 0, skipped: 0 }
+  opts.onRunStarted?.(nextRun++)
+  opts.onProgress!({ type: 'start', file: opts.file, total: 1, pending: 1 })
+  opts.onProgress!({ type: 'warning', message: 'a draft lost its placeholder' })
+  opts.onWarn?.('the run log could not be opened')
+  opts.onProgress!({ type: 'done', summary })
+  return summary
+}
+
+beforeEach(() => void (nextRun = 41))
+
+const RUN = ['start', 'batch-start', 'entries', 'batch-done', 'written', 'done']
+
+describe('openJsonEvents', () => {
+  it('writes one stamped object a line to stdout', () => {
+    const out = sink(false)
+    const before = Date.now()
+    const events = openJsonEvents(true, out)
+    events.write({ type: 'one', text: 'a\nb' })
+    events.write({ type: 'two' })
+    const lines = parse(out.text)
+    expect(lines).toMatchObject([{ type: 'one', text: 'a\nb' }, { type: 'two' }])
+    expect(Object.keys(lines[0]!)[0]).toBe('t')
+    expect(lines[0]!.t).toBeGreaterThanOrEqual(before)
+  })
+
+  it('appends to a file, creating its folder, and has each line there when write returns', () => {
+    const out = sink(false)
+    const file = join(home, 'jobs', '7', 'events.ndjson')
+    openJsonEvents(file, out).write({ type: 'one' })
+    expect(types(parse(readFileSync(file, 'utf8')))).toEqual(['one'])
+    openJsonEvents(file, out).write({ type: 'two' })
+    expect(types(parse(readFileSync(file, 'utf8')))).toEqual(['one', 'two'])
+    expect(out.text).toBe('')
+  })
+
+  it('throws at once for a file it cannot write', () => {
+    expect(() => openJsonEvents(join(a, 'events.ndjson'), sink(false))).toThrow()
+  })
+
+  // The batches are paid for: losing the view of a run must not fail it.
+  it('does not throw into the run when the file goes away', async () => {
+    const file = join(home, 'jobs', 'events.ndjson')
+    const events = openJsonEvents(file, sink(false))
+    await rm(join(home, 'jobs'), { recursive: true })
+    expect(() => events.write({ type: 'late' })).not.toThrow()
+  })
+})
+
+describe('review --json-events', () => {
+  it('prints only JSON lines, from job to done', async () => {
+    const r = await run(['review', a, '--no-ai', '--json-events'], { reviewFile: review })
+    expect(r.code).toBe(0)
+    expect(r.stderr).toBe('')
+    const lines = parse(r.stdout)
+    expect(types(lines)).toEqual(['job', 'warning', 'run', 'warning', ...RUN])
+    expect(lines[0]).toMatchObject({ pid: process.pid, version: VERSION, command: 'review' })
+    expect(lines[1]!.message).toMatch(/^No locale rules for tr;/)
+    expect(lines[2]).toMatchObject({ id: 41, file: a })
+    expect(lines[3]!.message).toBe('Debug mode: prompts are saved')
+    expect(lines[6]!.entries).toEqual([{ key: 'k', msgid: 'Save\n"now"', outcome: 'repaired' }])
+    expect(lines.at(-1)).toMatchObject({ type: 'done', summary: reviewSummary(a) })
+    for (const line of lines) expect(line.t).toBeTypeOf('number')
+  })
+
+  it('writes to the file it is given and nothing to either stream', async () => {
+    const file = join(home, 'jobs', '1', 'events.ndjson')
+    const r = await run(['review', a, '--no-ai', `--json-events=${file}`], { reviewFile: review })
+    expect(r).toMatchObject({ code: 0, stdout: '', stderr: '' })
+    expect(types(parse(readFileSync(file, 'utf8')))).toEqual(['job', 'warning', 'run', 'warning', ...RUN])
+  })
+
+  it('turns the hints and warnings before the run into events, without glyphs or colour', async () => {
+    await config({ reviewProvider: 'none' })
+    const r = await run(['review', a, '--requester', 'someone', '--json-events'], { reviewFile: review }, true)
+    expect(r.stderr).toBe('')
+    const lines = parse(r.stdout)
+    const said = messages(lines, 'warning')
+    expect(said).toContain('reviewProvider is none, so this review runs the rules only, with no AI.')
+    expect(said.some((m) => /^No reply template for tr, so --requester is not used/.test(String(m)))).toBe(true)
+    expect(types(lines).lastIndexOf('warning')).toBeLessThan(types(lines).indexOf('start'))
+    expect(lines.at(-1)!.type).toBe('done')
+  })
+
+  it('reads no keys, even on a terminal', async () => {
+    const r = await run(['review', a, '--no-ai', '--json-events'], { reviewFile: review }, true)
+    expect(r.rawModes).toEqual([])
+  })
+
+  it('ends with an error event and the same exit code when the run throws', async () => {
+    const reviewFile = async () => {
+      throw new Error('bad po syntax')
+    }
+    const plain = await run(['review', a, '--no-ai'], { reviewFile })
+    const r = await run(['review', a, '--no-ai', '--json-events'], { reviewFile })
+    expect(r.code).toBe(plain.code)
+    expect(r.stderr).toBe('')
+    expect(types(parse(r.stdout))).toEqual(['job', 'warning', 'error'])
+    expect(messages(parse(r.stdout), 'error')).toEqual(['bad po syntax'])
+  })
+
+  it.each([
+    ['a flag refused by polyglots', ['--batch-size', 'many'], /--batch-size/],
+    ['a flag refused by commander', ['--no-such-flag'], /^unknown option '--no-such-flag'/],
+  ])('says %s as an error event, exit 2', async (_name, extra, message) => {
+    const r = await run(['review', a, '--json-events', ...extra], { reviewFile: review })
+    expect(r.code).toBe(2)
+    expect(r.stderr).toBe('')
+    const lines = parse(r.stdout)
+    expect(types(lines)).toEqual(['job', 'error'])
+    expect(lines[1]!.message).toMatch(message)
+  })
+
+  it('says what moved out of config.json as an event after job', async () => {
+    await config({ defaultLocale: 'tr', properNouns: { tr: ['Koji'] } })
+    const r = await run(['review', a, '--no-ai', '--json-events'], { reviewFile: review })
+    expect(r.stderr).toBe('')
+    const lines = parse(r.stdout)
+    expect(types(lines).slice(0, 2)).toEqual(['job', 'warning'])
+    expect(lines[1]!.message).toMatch(/^Moved 1 proper noun for tr/)
+  })
+
+  // The value is optional, so the word after the flag is taken as the file:
+  // the first catalogue would have had JSON appended to it.
+  it('refuses a catalogue as its file and leaves it as it was', async () => {
+    const r = await run(['review', '--json-events', a, b], { reviewFile: review })
+    expect(r.code).toBe(2)
+    expect(r.stdout).toBe('')
+    expect(r.stderr).toContain('--json-events')
+    expect(readFileSync(a, 'utf8')).toBe(po)
+  })
+
+  it('fails on stderr when the file cannot be written, before any run', async () => {
+    let called = false
+    const r = await run(['review', b, `--json-events=${join(a, 'x')}`], {
+      reviewFile: async (opts) => {
+        called = true
+        return review(opts)
+      },
+    })
+    expect(r.code).toBe(1)
+    expect(r.stderr).not.toBe('')
+    expect(called).toBe(false)
+  })
+
+  it('prints what it always did without the flag', async () => {
+    const r = await run(['review', a, '--no-ai'], { reviewFile: review })
+    expect(r.stderr.replaceAll(home, 'HOME')).toMatchInlineSnapshot(`
+      "! No locale rules for tr; only the universal checks run. Fetch your locale team's file with: polyglots rules fetch tr, or start one with: polyglots rules edit tr
+      polyglots review  HOME/a-tr.po
+        locale  tr
+        review  rules only
+      ! Debug mode: prompts are saved
+      Reviewing HOME/a-tr.po: 1 of 1 entries submitted
+      ▰▰▰▰▰▰▰▰▰▰ batch 1/1  flagged 1
+      "
+    `)
+    expect(r.stdout.replaceAll(home, 'HOME')).toMatchInlineSnapshot(`
+      "╭─ ✓ Reviewed ─────────────────────╮
+      │  reviewed    1  0 not submitted  │
+      │  flagged     1                   │
+      │  approvable  0                   │
+      │  repaired    1  0 left for you   │
+      ╰──────────────────────────────────╯
+
+      Message for the requester:
+      I fixed 1 entry, which you can see <a href="">here</a>.
+
+      › Wrote HOME/a-tr-repaired.po
+      "
+    `)
+  })
+})
+
+describe('review --json-events with several files', () => {
+  it('writes the batch events as they are, and each run event with its item', async () => {
+    const r = await run(['review', a, b, '--no-ai', '--parallel', '2', '--json-events'], { reviewFile: review }, true)
+    expect(r.code).toBe(0)
+    expect(r.stderr).toBe('')
+    expect(r.rawModes).toEqual([])
+    const lines = parse(r.stdout)
+    expect(lines[0]!.type).toBe('job')
+    for (const [file, id] of [[a, 41], [b, 42]] as const) {
+      const item = { input: file, file }
+      expect(lines).toContainEqual(expect.objectContaining({ type: 'run', id, file }))
+      const own = lines.filter((l) => (l.item as { file?: string } | undefined)?.file === file)
+      expect(types(own)).toEqual(['start', ...RUN, 'end'])
+      expect(own.every((l) => JSON.stringify(l.item) === JSON.stringify(item))).toBe(true)
+      expect(own.find((l) => l.type === 'written')!.file).toBe(file.replace(/\.po$/, '-repaired.po'))
+      expect(own.at(-1)!.outcome).toMatchObject({ file, state: 'done', summary: reviewSummary(file) })
+    }
+  })
+
+  it('keeps the exit code, and a refusal is the reason its file ended with', async () => {
+    const reviewFile = async () => {
+      throw new ProviderRefusal('signed out')
+    }
+    const plain = await run(['review', a, b, '--no-ai'], { reviewFile })
+    const r = await run(['review', a, b, '--no-ai', '--json-events'], { reviewFile })
+    expect(r.code).toBe(plain.code)
+    expect(r.stderr).toBe('')
+    const lines = parse(r.stdout)
+    expect(lines.filter((l) => l.type === 'end').map((l) => l.outcome)).toEqual([
+      { file: a, state: 'stopped', reason: 'signed out' },
+      { file: b, state: 'stopped' },
+    ])
+  })
+})
+
+describe('translate --json-events', () => {
+  it('prints only JSON lines, from job to done', async () => {
+    const r = await run(['translate', a, '--json-events'], { translate }, true)
+    expect(r.code).toBe(0)
+    expect(r.stderr).toBe('')
+    const lines = parse(r.stdout)
+    expect(types(lines)).toEqual(['job', 'warning', 'run', 'start', 'warning', 'warning', 'done'])
+    expect(lines[0]).toMatchObject({ command: 'translate' })
+    expect(messages(lines, 'warning')).toEqual([expect.stringMatching(/^No locale rules/), 'a draft lost its placeholder', 'the run log could not be opened'])
+  })
+
+  it('writes to the file it is given and nothing to either stream', async () => {
+    const file = join(home, 'events.ndjson')
+    const r = await run(['translate', a, `--json-events=${file}`], { translate })
+    expect(r).toMatchObject({ code: 0, stdout: '', stderr: '' })
+    expect(types(parse(readFileSync(file, 'utf8')))).toEqual(['job', 'warning', 'run', 'start', 'warning', 'warning', 'done'])
+  })
+
+  it('names a file that failed in an error event and goes on to the next', async () => {
+    const r = await run(['translate', a, b, '--json-events'], {
+      translate: async (opts) => {
+        if (opts.file === a) throw new Error('bad po syntax')
+        return translate(opts)
+      },
+    })
+    expect(r.code).toBe(1)
+    expect(r.stderr).toBe('')
+    const lines = parse(r.stdout)
+    expect(messages(lines, 'error')).toEqual([`${a}: bad po syntax`])
+    expect(lines.at(-1)!.type).toBe('done')
+  })
+
+  it('ends with done on a stopped run, exit 3', async () => {
+    const r = await run(['translate', a, '--json-events'], {
+      translate: async (opts) => {
+        const summary: TranslateSummary = { file: a, total: 1, pending: 1, fromTm: 0, translated: 0, fuzzy: 0, skipped: 0, stopped: 'DeepL quota exceeded' }
+        opts.onProgress!({ type: 'done', summary })
+        return summary
+      },
+    })
+    expect(r.code).toBe(3)
+    expect(r.stderr).toBe('')
+    expect(parse(r.stdout).at(-1)).toMatchObject({ type: 'done', summary: { stopped: 'DeepL quota exceeded' } })
+  })
+
+  // The question would be human text on stderr, and nobody is reading it.
+  it('asks nothing before --all, even on a terminal: it needs --yes', async () => {
+    const r = await run(['translate', a, '--all', '--json-events'], { translate }, true)
+    expect(r.code).toBe(2)
+    expect(r.stderr).toBe('')
+    expect(messages(parse(r.stdout), 'error')[0]).toMatch(/^--all requires --yes/)
+  })
+
+  it('prints what it always did without the flag', async () => {
+    const r = await run(['translate', a], { translate })
+    expect(r.stderr.replaceAll(home, 'HOME')).toMatchInlineSnapshot(`
+      "! No locale rules for tr; only the universal checks run. Fetch your locale team's file with: polyglots rules fetch tr, or start one with: polyglots rules edit tr
+      polyglots translate  HOME/a-tr.po
+        locale  tr
+        draft   deepl
+        review  claude
+      Translating HOME/a-tr.po: 1 of 1 entries selected
+      ! a draft lost its placeholder
+      ! the run log could not be opened
+      "
+    `)
+    expect(r.stdout.replaceAll(home, 'HOME')).toMatchInlineSnapshot(`
+      "╭─ ✓ Done ────────╮
+      │  translated  1  │
+      │  from TM     0  │
+      │  fuzzy       0  │
+      │  skipped     0  │
+      ╰─────────────────╯
+      › Open HOME/a-tr.po in your .po editor to review.
+      "
+    `)
+    expect(existsSync(join(home, 'events.ndjson'))).toBe(false)
+  })
+})

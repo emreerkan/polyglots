@@ -16,6 +16,7 @@ import { fetchTally, tallyCell } from './summaries.js'
 import { errorLine, warnLine } from '../ui/messages.js'
 import { countEntries } from '../po/count.js'
 import { formatDuration } from './progress.js'
+import type { JsonEvents } from './json-events.js'
 
 /** What a batch on the command line needs from the CLI: fetch's and review's. */
 export interface BatchCli {
@@ -29,7 +30,10 @@ export interface BatchCli {
   checkProvider: (opts?: { model?: string }) => Promise<ProviderCheck>
   // Told each file's run id as it starts, for the problem report offered
   // after the batch (src/cli/problem-report.ts).
-  onRunStarted?: (runId: number) => void
+  onRunStarted?: (runId: number, file: string) => void
+  // Set under --json-events: the batch's own events go here instead of the
+  // lines it prints.
+  events?: JsonEvents
   // Read for POLYGLOTS_DEBUG; process.env when not given.
   env?: NodeJS.ProcessEnv
   ui: { out: Painter; err: Painter }
@@ -101,17 +105,23 @@ export async function runBatchJobs(
   // Before the keys and signals are watched, which only the finally below
   // lets go of: nothing here may throw outside it.
   const control: RunControl = createRunControl()
-  const lines = await batchLines(cli, items, {
-    parallel: opts.parallel,
-    action: opts.review ? 'review' : 'translate',
-    held: () => (control.state === 'paused' ? 'pause' : control.state === 'stopping' ? 'stop' : undefined),
-  })
-  const unwatchKeys = watchKeys(cli.stdin, control, {
-    onInterrupt: () => {
-      unwatchKeys()
-      process.kill(process.pid, 'SIGINT')
-    },
-  })
+  const { events } = cli
+  const lines = events
+    ? batchEvents(events, items)
+    : await batchLines(cli, items, {
+        parallel: opts.parallel,
+        action: opts.review ? 'review' : 'translate',
+        held: () => (control.state === 'paused' ? 'pause' : control.state === 'stopping' ? 'stop' : undefined),
+      })
+  // No keys under --json-events: a program reads the run, not a person.
+  const unwatchKeys = events
+    ? () => {}
+    : watchKeys(cli.stdin, control, {
+        onInterrupt: () => {
+          unwatchKeys()
+          process.kill(process.pid, 'SIGINT')
+        },
+      })
   const unwatchSignals = cli.stopRunsOnSignal()
   // Said once, on the first file it stopped. With several files running at
   // once each meets the same refusal, and the table still names it per line.
@@ -121,6 +131,11 @@ export async function runBatchJobs(
   // pressed nothing, and the refusal line has said what to do.
   let refusalSaid = false
   const unsubscribe = control.subscribe((state: RunState) => {
+    if (events) {
+      const type = ({ paused: 'paused', running: 'resumed', stopping: 'stopping' } as const)[state]
+      events.write({ type, at: Date.now() })
+      return
+    }
     if (state === 'paused') cli.err(`Pausing every running ${opts.noun} after its current batch. Press p to resume.`)
     if (state === 'running') cli.err('Resumed.')
     if (state === 'stopping' && !refusalSaid) cli.err(`Stopping after the current batches. ${capitalise(opts.noun)}s not started yet will not start.`)
@@ -157,6 +172,7 @@ export async function runBatchJobs(
           try {
             lines.onEvent(e)
           } catch {}
+          if (events) return
           try {
             if (e.type === 'start') {
               const note = kept?.has(e.item.file) ? ' (existing file kept)' : ''
@@ -176,6 +192,24 @@ export async function runBatchJobs(
     unwatchSignals()
     unsubscribe()
     unwatchKeys()
+  }
+}
+
+/**
+ * The batch as events, for --json-events: the batch layer's own as they are,
+ * and each run's events with the item they belong to. Files run beside each
+ * other, so without it nobody could say whose batch closed. Under `item`, the
+ * key the batch layer's events already use, and not `file`, which some run
+ * events have for the file they wrote.
+ */
+function batchEvents(
+  events: JsonEvents,
+  items: BatchItem[],
+): { onProgress: NonNullable<FileBatchOptions['onProgress']>; onEvent: NonNullable<FileBatchOptions['onEvent']> } {
+  const itemOf = new Map(items.map((item) => [item.file, item]))
+  return {
+    onProgress: (file) => (e) => events.write({ ...e, item: itemOf.get(file) ?? { input: file, file } }),
+    onEvent: (e) => events.write(e),
   }
 }
 
@@ -298,6 +332,12 @@ export function printBatchEnd(
   const tally = tallyOf(rows.map((r) => r.end))
   cli.out('')
   for (const line of fetchTally(cli.ui.out, tally, verb)) cli.out(line)
-  if (tally.failed > 0 || rows.some((r) => r.end.refused)) return EXIT_ERROR
+  return batchExitCode(rows.map((r) => r.end))
+}
+
+/** The exit code a batch ends with, whether or not its end is printed. */
+export function batchExitCode(ends: ProjectEnd[]): number {
+  const tally = tallyOf(ends)
+  if (tally.failed > 0 || ends.some((end) => end.refused)) return EXIT_ERROR
   return tally.stopped > 0 ? EXIT_STOPPED : EXIT_OK
 }

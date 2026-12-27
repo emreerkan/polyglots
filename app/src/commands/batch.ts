@@ -228,7 +228,7 @@ export interface FileBatchOptions {
   onProgress?: (file: string) => (e: ReviewEvent | TranslateEvent) => void
   onEvent?: (e: BatchItemEvent) => void
   // Told each file's run id as its run starts; see ReviewOptions.onRunStarted.
-  onRunStarted?: (runId: number) => void
+  onRunStarted?: (runId: number, file: string) => void
 }
 
 /**
@@ -269,7 +269,7 @@ export async function runFileBatch(items: BatchItem[], jobs: FileBatchJobs, opts
                 ...(opts.debug ? { debug: true } : {}),
                 ...(opts.onWarn === undefined ? {} : { onWarn: opts.onWarn }),
                 ...(opts.preflight === undefined ? {} : { preflight: opts.preflight }),
-                ...(opts.onRunStarted === undefined ? {} : { onRunStarted: opts.onRunStarted }),
+                ...(opts.onRunStarted === undefined ? {} : { onRunStarted: (id: number) => opts.onRunStarted?.(id, file) }),
                 ...(onProgress === undefined ? {} : { onProgress }),
               })
             : jobs.translateFile({
@@ -287,7 +287,7 @@ export async function runFileBatch(items: BatchItem[], jobs: FileBatchJobs, opts
                 ...(opts.debug ? { debug: true } : {}),
                 ...(opts.onWarn === undefined ? {} : { onWarn: opts.onWarn }),
                 ...(opts.preflight === undefined ? {} : { preflight: opts.preflight }),
-                ...(opts.onRunStarted === undefined ? {} : { onRunStarted: opts.onRunStarted }),
+                ...(opts.onRunStarted === undefined ? {} : { onRunStarted: (id: number) => opts.onRunStarted?.(id, file) }),
                 ...(onProgress === undefined ? {} : { onProgress }),
               })
         },

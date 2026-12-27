@@ -63,7 +63,8 @@ import {
 import { createProgressReporter, createReviewProgressReporter } from './cli/progress.js'
 import { loadPo } from './po/po-file.js'
 import { headerLocaleNotice, localeDefaultHelp, requireLocale, resolveFileLocale } from './cli/locale.js'
-import { parseParallel, printBatchEnd, runBatchJobs, startProviderCheck, type BatchCli } from './cli/batch.js'
+import { eventReporter, messagePainter, openJsonEvents, type JsonEvents } from './cli/json-events.js'
+import { batchExitCode, parseParallel, printBatchEnd, runBatchJobs, startProviderCheck, type BatchCli } from './cli/batch.js'
 import { buildReport } from './review/message.js'
 import { addInstallDirs } from './agent/install-dirs.js'
 import { agentBinOverride, agentEngineLabel, agentModel, batchAdvice, codexBelowMinimum, codexHint, isReviewProvider, MIN_CODEX_VERSION } from './agent/providers.js'
@@ -237,8 +238,17 @@ interface Cli {
   // One painter per stream, because the two can disagree: stdout piped into
   // a file while stderr is still on a terminal.
   ui: { out: Painter; err: Painter }
+  // Set while --json-events is in force; see startEvents.
+  events?: JsonEvents
+  // Starts writing events instead of text for this command.
+  startEvents(command: string, target: true | string): void
+  // Lines main had to say before --json-events was parsed, held for it.
+  // Built when they are said, since the painter changes with the mode.
+  heldForEvents: Array<() => string>
   out(line: string): void
   err(line: string): void
+  // Why the command, or one of its files, failed.
+  fail(message: string): void
 }
 
 // Loaded lazily so subcommands never pay for ink/react startup.
@@ -256,7 +266,7 @@ function createCli(deps: CliDeps): Cli {
   let cached: PolyglotsConfig | undefined
   const env = deps.env ?? process.env
   const report: Cli['report'] = { runIds: [] }
-  return {
+  const cli: Cli = {
     streams,
     env,
     ui: { out: createPainter(streams.stdout, env, streams.stderr), err: createPainter(streams.stderr, env, streams.stdout) },
@@ -301,9 +311,68 @@ function createCli(deps: CliDeps): Cli {
         ...(deps.raiseSignal === undefined ? {} : { raise: deps.raiseSignal }),
       }),
     config: () => (cached ??= loadConfig()),
+    // Every line meant for stderr is a warning event from here on, at the one
+    // place they all pass, rather than at each hint and notice: a call site
+    // missed, or added later, would be human text in a stream a program is
+    // parsing. The painter goes with it, so an event holds the sentence and
+    // not the glyph and colour it is printed with. Failures are the one kind
+    // of line that is not a warning, and go through fail.
+    startEvents: (command, target) => {
+      // A flag given twice: the first is already open and has its job line.
+      if (cli.events !== undefined) return
+      const events = openJsonEvents(target, streams.stdout)
+      events.write({ type: 'job', pid: process.pid, version: VERSION, command })
+      cli.events = events
+      cli.ui = { ...cli.ui, err: messagePainter }
+      cli.err = (line) => {
+        const message = line.trim()
+        if (message !== '') events.write({ type: 'warning', message })
+      }
+      for (const line of cli.heldForEvents.splice(0)) cli.err(line())
+    },
+    heldForEvents: [],
     out: (line) => streams.stdout.write(`${line}\n`),
     err: (line) => streams.stderr.write(`${line}\n`),
+    fail: (message) => {
+      if (cli.events) cli.events.write({ type: 'error', message })
+      else cli.err(errorLine(cli.ui.err, message))
+    },
   }
+  return cli
+}
+
+/**
+ * --json-events, on the commands that run something.
+ *
+ * Opened by the option's own event, as the flag is parsed, and not in the
+ * action: a command line refused after it, by commander or by polyglots, then
+ * has its reason in the events too. A server that starts the command with no
+ * stdio has nowhere else to read it.
+ */
+function withJsonEvents(cli: Cli, command: Command): Command {
+  return command
+    .option('--json-events [file]', 'Write the run as JSON lines, one event each, to stdout or to a file, instead of progress and a summary')
+    .on('option:json-events', (value: string | null) => {
+      // The value is optional, so in `--json-events a.po b.po` commander takes
+      // the first catalogue as the file, and events would be appended to it.
+      if (value !== null && (value === '' || /\.pot?$/i.test(value))) {
+        throw new UsageError(`--json-events cannot write to "${value}". Put the flag after the .po files, or name a file with --json-events=<file>.`)
+      }
+      cli.startEvents(command.name(), value ?? true)
+    })
+}
+
+// The header names the run for a person; events carry the same facts.
+function sayHeader(cli: Cli, ...facts: [command: string, subject: string, facts: Array<[string, string]>]): void {
+  if (cli.events) return
+  for (const line of header(cli.ui.err, ...facts)) cli.err(line)
+}
+
+// A run's row in jobs.db, noted for the problem report and, with
+// --json-events, told to whoever follows the run.
+const noteRunOf = (cli: Cli, file: string) => (id: number) => {
+  cli.noteRun(id)
+  cli.events?.write({ type: 'run', id, file })
 }
 
 // Resolves to undefined when the interface closes without an answer (Ctrl-D, Ctrl-C in
@@ -546,6 +615,9 @@ async function runTranslate(cli: Cli, patterns: string[], flags: TranslateFlags)
   // The prompt is written to stderr, so a redirected stderr would leave the user staring at
   // a silent process waiting for input.
   const interactive = cli.streams.stdin.isTTY === true && cli.streams.stderr.isTTY === true
+  if (mustConfirm && cli.events) {
+    throw new UsageError('--all requires --yes with --json-events (it re-translates already-translated entries)')
+  }
   if (mustConfirm && !interactive) {
     throw new UsageError('--all requires --yes when stdin or stderr is not a terminal (it re-translates already-translated entries)')
   }
@@ -589,12 +661,12 @@ async function runTranslate(cli: Cli, patterns: string[], flags: TranslateFlags)
   // One unreadable file must not abort the rest of a multi-file run; report it and move on.
   let failed = 0
   for (const file of files) {
-    for (const line of header(cli.ui.err, 'translate', file, [
+    sayHeader(cli, 'translate', file, [
       ['locale', locale],
       ['draft', draftEngine === 'none' ? 'none (translation memory only)' : draftEngine],
       ['review', translateReviewerLabel(config, draftEngine, flags.model)],
-    ])) cli.err(line)
-    const report = createProgressReporter(cli.streams.stderr, cli.ui.err)
+    ])
+    const report = cli.events ? eventReporter(cli.events) : createProgressReporter(cli.streams.stderr, cli.ui.err)
     let summary: TranslateSummary
     const unwatchSignals = cli.stopRunsOnSignal()
     try {
@@ -614,7 +686,7 @@ async function runTranslate(cli: Cli, patterns: string[], flags: TranslateFlags)
         debug,
         onWarn: (line) => cli.err(warnLine(cli.ui.err, line)),
         ...(preflight === undefined ? {} : { preflight }),
-        onRunStarted: cli.noteRun,
+        onRunStarted: noteRunOf(cli, file),
         onProgress: report,
       })
     } catch (error) {
@@ -622,16 +694,21 @@ async function runTranslate(cli: Cli, patterns: string[], flags: TranslateFlags)
       // Signed out or out of quota is true of every file still to come, so
       // the command ends here rather than refusing each one in turn.
       if (error instanceof ProviderRefusal) {
-        cli.err(errorLine(cli.ui.err, error.message))
+        cli.fail(error.message)
         return EXIT_ERROR
       }
-      cli.err(errorLine(cli.ui.err, `${file}: ${errorMessage(error)}`))
+      cli.fail(`${file}: ${errorMessage(error)}`)
       failed += 1
       continue
     } finally {
       unwatchSignals()
     }
     report.finish()
+    // The done event has the summary, and in it why the run stopped.
+    if (cli.events) {
+      if (summary.stopped) return EXIT_STOPPED
+      continue
+    }
     for (const line of translateSummary(cli.ui.out, summary, dryRun)) cli.out(line)
     if (summary.stopped) {
       cli.err(warnLine(cli.ui.err, `Stopped: ${summary.stopped}`))
@@ -713,11 +790,11 @@ async function runReviewMany(cli: Cli, files: string[], flags: ReviewFlags): Pro
   }
   const rulesOnly = flags.ai === false || noReviewer
   refuseSharedOutputs(files, { ...(flags.outDir ? { outDir: flags.outDir } : {}), noAi: rulesOnly })
-  for (const line of header(cli.ui.err, 'review', `${files.length} files`, [
+  sayHeader(cli, 'review', `${files.length} files`, [
     ['locale', locales.join(', ')],
     ['review', rulesOnly ? 'rules only' : reviewerLabel(config, undefined)],
     ['parallel', String(parallel)],
-  ])) cli.err(line)
+  ])
 
   const batchCli: BatchCli = {
     stdin: cli.streams.stdin,
@@ -726,7 +803,8 @@ async function runReviewMany(cli: Cli, files: string[], flags: ReviewFlags): Pro
     translate: cli.translate,
     stopRunsOnSignal: cli.stopRunsOnSignal,
     checkProvider: cli.checkProvider,
-    onRunStarted: cli.noteRun,
+    onRunStarted: (id, file) => noteRunOf(cli, file)(id),
+    ...(cli.events ? { events: cli.events } : {}),
     env: cli.env,
     ui: cli.ui,
     out: cli.out,
@@ -754,6 +832,8 @@ async function runReviewMany(cli: Cli, files: string[], flags: ReviewFlags): Pro
     ...(flags.debug ? { debug: true } : {}),
     noun: 'file',
   })
+  // Each file's end event has said how it ended, so only the code is left.
+  if (cli.events) return batchExitCode(ends)
   // Read at the end of the run, as for one file, so an edit made while it ran
   // is the one used.
   const replyOf = (unit: ReplyUnit) => {
@@ -1499,11 +1579,15 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
     .exitOverride()
     .configureOutput({
       writeOut: (chunk) => cli.streams.stdout.write(chunk),
-      writeErr: (chunk) => cli.streams.stderr.write(chunk),
+      writeErr: (chunk) => {
+        // Commander's own refusals: an unknown option, a missing argument.
+        if (cli.events) cli.fail(chunk.trim().replace(/^error: /, ''))
+        else cli.streams.stderr.write(chunk)
+      },
     })
     .addHelpText('after', '\nExit codes: 0 success, 1 error or aborted, 2 usage error, 3 run stopped early (API quota or rate limit).')
 
-  program
+  const translateCommand = program
     .command('translate <files...>')
     .description('Translate pending (empty or fuzzy) entries of one or more .po files')
     .option('--all', 'Re-translate every entry, including already-translated ones (asks for confirmation)')
@@ -1521,6 +1605,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
     .action(async (files: string[], flags: TranslateFlags) => {
       setExitCode(await runTranslate(cli, files, flags))
     })
+  withJsonEvents(cli, translateCommand)
 
   const rules = program.command('rules').description('Locale-specific rules: built-in switches, common mistakes, patterns, guidance')
   rules
@@ -1793,7 +1878,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
       )
     })
 
-  program
+  const reviewCommand = program
     .command('review <files...>')
     .description('Audit submitted .po files and write out only the entries that need work')
     .option('--locale <locale>', `Review locale (${localeDefaultHelp(shown, true)})`)
@@ -1876,20 +1961,23 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
         cli.err(hintLine(cli.ui.err, 'reviewProvider is none, so this review runs the rules only, with no AI.'))
       }
       const rulesOnly = flags.ai === false || noReviewer
-      for (const line of header(cli.ui.err, 'review', target!, [
+      sayHeader(cli, 'review', target!, [
         ['locale', locale],
         ['review', rulesOnly ? 'rules only' : reviewerLabel(config, undefined)],
-      ])) cli.err(line)
-      const report = createReviewProgressReporter(cli.streams.stderr, cli.ui.err)
+      ])
+      const report = cli.events ? eventReporter(cli.events) : createReviewProgressReporter(cli.streams.stderr, cli.ui.err)
       // Only binds on a terminal. A piped or scheduled run has nobody to press
       // anything, and raw mode on a pipe would break it.
       const control = createRunControl()
-      const unwatchKeys = watchKeys(cli.streams.stdin, control, {
-        onInterrupt: () => {
-          unwatchKeys()
-          process.kill(process.pid, 'SIGINT')
-        },
-      })
+      // Nor is there anybody to press one while a program reads the events.
+      const unwatchKeys = cli.events
+        ? () => {}
+        : watchKeys(cli.streams.stdin, control, {
+            onInterrupt: () => {
+              unwatchKeys()
+              process.kill(process.pid, 'SIGINT')
+            },
+          })
       const unsubscribe = control.subscribe((state: RunState) => {
         if (state === 'paused') report({ type: 'paused', at: Date.now() })
         if (state === 'running') report({ type: 'resumed', at: Date.now() })
@@ -1914,7 +2002,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
         debug: debugEnabled({ ...(flags.debug === undefined ? {} : { flag: flags.debug }), config, env: cli.env }),
         onWarn: (line) => cli.err(warnLine(cli.ui.err, line)),
         ...(preflight === undefined ? {} : { preflight }),
-        onRunStarted: cli.noteRun,
+        onRunStarted: noteRunOf(cli, target!),
         onProgress: report,
       }).finally(() => {
         unwatchSignals()
@@ -1922,6 +2010,10 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
         unwatchKeys()
         report.finish()
       })
+      // The done event has the summary. The reply is left out on purpose: it is
+      // built from the summary, and whoever reads the events chooses the
+      // template and the requester after the run.
+      if (cli.events) return
       // The requester message is the line to post back to whoever submitted
       // the translation. Printed rather than copied: a CLI run may be in a pipe
       // or a script, where reaching for the clipboard would be a side effect
@@ -1944,6 +2036,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
       }
       for (const line of reviewSummary(cli.ui.out, summary, requesterMessage, summaryOpts)) cli.out(line)
     })
+  withJsonEvents(cli, reviewCommand)
 
   program
     .command('setup')
@@ -2218,10 +2311,10 @@ function exitCodeFor(cli: Cli, error: unknown): number {
     return error.exitCode === 0 ? EXIT_OK : EXIT_USAGE
   }
   if (error instanceof UsageError) {
-    cli.err(errorLine(cli.ui.err, error.message))
+    cli.fail(error.message)
     return EXIT_USAGE
   }
-  cli.err(errorLine(cli.ui.err, errorMessage(error)))
+  cli.fail(errorMessage(error))
   return EXIT_ERROR
 }
 
@@ -2312,6 +2405,7 @@ interface GlossaryCheck {
 }
 
 function sayGlossary(cli: Cli, check: GlossaryCheck | undefined): void {
+  if (cli.events) return
   // Read again here: a sync during the command, glossary sync itself or the
   // app's menu, has made the check's answer out of date.
   for (const glossary of stillStale(check?.stale ?? [])) {
@@ -2320,7 +2414,8 @@ function sayGlossary(cli: Cli, check: GlossaryCheck | undefined): void {
 }
 
 function sayUpdate(cli: Cli, check: UpdateCheck | undefined): void {
-  if (check?.latest === undefined) return
+  // News for a person at a terminal, and no part of the run the events tell.
+  if (cli.events || check?.latest === undefined) return
   // Yellow throughout, not only the glyph as messages.ts does elsewhere: this
   // is the one line meant to be noticed after a run's own output.
   cli.err(cli.ui.err.paint('warn', `${cli.ui.err.glyphs.warn} ${updateNotice(check.latest)}`))
@@ -2347,7 +2442,9 @@ async function offerReport(cli: Cli): Promise<void> {
         err: cli.err,
       },
       runIds,
-      { ...context, interactive: cli.streams.stdin.isTTY === true && cli.streams.stderr.isTTY === true },
+      // Nobody is asked while events are written: the question is text, and
+      // --send-report has answered it already where someone wants it sent.
+      { ...context, interactive: cli.events === undefined && cli.streams.stdin.isTTY === true && cli.streams.stderr.isTTY === true },
     )
   } catch (error) {
     cli.err(warnLine(cli.ui.err, `No problem report was offered: ${errorMessage(error)}`))
@@ -2368,7 +2465,12 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<number> 
       // A usage send has no business failing a command.
     }
   }
-  await moveNamesOutOfConfig(cli)
+  // This runs before the command line is parsed, so whether its lines are
+  // events is not known yet. An argv that names the flag has them held until
+  // startEvents takes them; when it never comes (the flag on a command that
+  // has none), they are said once the command has ended.
+  const hold = argv.some((arg) => arg === '--json-events' || arg.startsWith('--json-events='))
+  await moveNamesOutOfConfig(cli, hold ? (line) => void cli.heldForEvents.push(line) : (line) => cli.err(line()))
   try {
     if (argv.length === 0) {
       await cli.runTui({
@@ -2392,6 +2494,8 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<number> 
     sayUpdate(cli, update)
     sayGlossary(cli, glossary)
     return code
+  } finally {
+    for (const line of cli.heldForEvents) cli.err(line())
   }
 }
 
@@ -2402,15 +2506,15 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<number> 
 // config.json, and the next command tries again. A config.json that cannot be
 // read at all is passed over in silence: the commands that need it report it,
 // and --help, which does not, must keep working without a word about it.
-async function moveNamesOutOfConfig(cli: Cli): Promise<void> {
+async function moveNamesOutOfConfig(cli: Cli, say: (line: () => string) => void): Promise<void> {
   let result: Awaited<ReturnType<typeof moveLegacyProperNouns>>
   try {
     result = await moveLegacyProperNouns()
   } catch {
     return
   }
-  for (const m of result.moved) cli.err(okLine(cli.ui.err, `Moved ${m.count} proper noun${m.count === 1 ? '' : 's'} for ${m.locale} from config.json to ${m.path}.`))
-  for (const k of result.kept) cli.err(warnLine(cli.ui.err, `Kept the ${k.locale} proper nouns in config.json: ${k.error}`))
+  for (const m of result.moved) say(() => okLine(cli.ui.err, `Moved ${m.count} proper noun${m.count === 1 ? '' : 's'} for ${m.locale} from config.json to ${m.path}.`))
+  for (const k of result.kept) say(() => warnLine(cli.ui.err, `Kept the ${k.locale} proper nouns in config.json: ${k.error}`))
 }
 
 function isEntryPoint(): boolean {
