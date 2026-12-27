@@ -26,6 +26,21 @@ export function jobOf(jobs: JobManager, id: string | undefined): JobInfo {
   return job
 }
 
+/** A job as the page is told of it: with the ids of the files that it was started with. */
+function told(job: JobInfo, { jobs, files }: Services): JobInfo {
+  const known = jobs.pathsOf(job.id).flatMap((path) => {
+    try {
+      const { id, name } = files.issue(path)
+      return [{ id, name }]
+    } catch {
+      // Whatever it is, the file cannot be used, and the rest of what is known
+      // of the runs must reach the page all the same.
+      return []
+    }
+  })
+  return { ...job, files: known }
+}
+
 /** The number of the last event a page has, or undefined when it has none. */
 export function afterOf(query: URLSearchParams): number | undefined {
   const after = query.get('after')
@@ -53,7 +68,7 @@ function start({ body, services }: RequestContext): JobInfo {
     if (services.jobs.holderOf(file)) throw new ApiError(409, `A run already works on ${basename(file)}. Wait for it to end, or stop it.`)
   }
   try {
-    return services.jobs.start(kind as keyof typeof runKinds, args, title, files)
+    return told(services.jobs.start(kind as keyof typeof runKinds, args, title, files), services)
   } catch (err) {
     if (err instanceof JobsClosedError) throw new ApiError(503, 'polyglots is stopping, so no run can start. Open it again first.')
     throw err
@@ -156,7 +171,7 @@ export const routes: Route[] = [
     path: '/api/runs',
     handler: ({ services }): RunInfo[] => {
       const jobs = services.jobs.list()
-      return [...jobs, ...elsewhere(jobs)].sort((a, b) => b.startedAt - a.startedAt)
+      return [...jobs.map((job) => told(job, services)), ...elsewhere(jobs)].sort((a, b) => b.startedAt - a.startedAt)
     },
   },
   {
@@ -166,7 +181,7 @@ export const routes: Route[] = [
       const { id } = jobOf(services.jobs, params.id)
       const events = services.jobs.events(id, afterOf(query), EVENTS_PAGE)
       // Asked for after the events, whose reading can bring a new state.
-      return { job: jobOf(services.jobs, id), events, more: events.length === EVENTS_PAGE }
+      return { job: told(jobOf(services.jobs, id), services), events, more: events.length === EVENTS_PAGE }
     },
   },
   { method: 'GET', path: '/api/runs/:id/files', handler: filesOf },
@@ -179,7 +194,7 @@ export const routes: Route[] = [
       const { word } = fieldsOf(body)
       if (!WORDS.includes(word)) throw new ApiError(400, 'The word must be pause, resume or stop.')
       services.jobs.control(id, word as ControlRequest['word'])
-      return jobOf(services.jobs, id)
+      return told(jobOf(services.jobs, id), services)
     },
   },
 ]

@@ -644,6 +644,9 @@ describe('the files a job has', () => {
     expect(second.holderOf('/x/a.po')).toMatchObject({ state: 'stopping' })
     await state(second, id, 'stopped')
     expect(second.holderOf('/x/a.po')).toBeUndefined()
+    // What it worked on stays known, to do it once more.
+    expect(second.pathsOf(id)).toEqual(['/x/a.po', '/x/b.po'])
+    expect(second.pathsOf('nope')).toEqual([])
   })
 })
 

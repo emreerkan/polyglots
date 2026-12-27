@@ -121,6 +121,11 @@ export interface JobInfo {
   endedAt?: number
   pid: number
   runIds: number[]
+  // What it was started with, to start it with once more: an id can go into a
+  // RunRequest. Not what it wrote, which GET /api/runs/:id/files answers. A
+  // file that is gone, or is not in the folder for the files any more, is left
+  // out, and so is one that an earlier version did not write down.
+  files?: Array<Pick<FileInfo, 'id' | 'name'>>
 }
 
 export interface JobEvent {

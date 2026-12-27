@@ -83,6 +83,42 @@ describe('POST /api/runs', () => {
   })
 })
 
+describe('the files of a run', () => {
+  it('have their ids in every answer about it, and are the ones that a run starts with', async () => {
+    const fileId = await idOf('a.po')
+    const started = (await api.post('/api/runs', { kind: 'review', fileId })).value
+    const files = [{ id: fileId, name: 'a.po' }]
+    expect(started.files).toEqual(files)
+    expect((await api.get('/api/runs')).value[0].files).toEqual(files)
+    expect((await api.get('/api/runs/job1')).value.job.files).toEqual(files)
+    expect((await api.post('/api/runs/job1/control', { word: 'stop' })).value.files).toEqual(files)
+    jobs.change('job1', { state: 'stopped', endedAt: 1 })
+    expect((await api.post('/api/runs', { kind: 'review', fileId: files[0]!.id })).status).toBe(200)
+  })
+
+  // With an id it could be opened, and without a word the page would take
+  // another file of the same name.
+  it('are left out when they are gone or no longer in the folder', async () => {
+    writeFileSync(join(folder, 'a.po'), 'x')
+    const elsewhere = realpathSync.native(mkdtempSync(join(tmpdir(), 'polyglots-other-')))
+    writeFileSync(join(elsewhere, 'b.po'), 'x')
+    jobs.put({ id: 'a' }, [], [join(folder, 'a.po'), join(folder, 'gone.po'), join(elsewhere, 'b.po')])
+    expect((await api.get('/api/runs/a')).value.job.files.map((f: FileInfo) => f.name)).toEqual(['a.po'])
+    saveConfig({ fetchDir: elsewhere })
+    writeFileSync(join(elsewhere, 'a.po'), 'x')
+    expect((await api.get('/api/runs/a')).value.job.files.map((f: FileInfo) => f.name)).toEqual(['b.po'])
+    rmSync(elsewhere, { recursive: true, force: true })
+  })
+
+  it('never keep the list of runs from the page', async () => {
+    jobs.put({ id: 'a' }, [], [join(folder, 'a.po')])
+    vi.spyOn(services.files, 'issue').mockImplementation(() => {
+      throw new Error('EACCES: permission denied')
+    })
+    expect(await api.get('/api/runs')).toMatchObject({ status: 200, value: [{ id: 'a', files: [] }] })
+  })
+})
+
 describe('POST /api/runs, when it cannot start', () => {
   it('answers 409 while a job that has not ended has the file, and starts another file', async () => {
     const [a, b] = [await idOf('a.po'), await idOf('b.po')]

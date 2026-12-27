@@ -31,6 +31,8 @@ export interface JobManager {
   start(kind: JobKind, args: string[], title: string, files?: string[]): JobInfo
   /** The job that works on this file and has not ended. */
   holderOf(file: string): JobInfo | undefined
+  /** The files that start was given, by their paths. Never for the page, which knows files by their ids: JobInfo.files is made of these in api/runs.ts. */
+  pathsOf(id: string): string[]
   /** Every job, the newest first. */
   list(): JobInfo[]
   /**
@@ -110,7 +112,7 @@ type EndState = 'done' | 'stopped' | 'failed' | 'lost'
 // the process are what tells. How a job ended is: it cannot change any more,
 // and reading two weeks of events files to work it out again would hold up
 // every start of the server.
-interface SavedJob extends Omit<JobInfo, 'state'> {
+interface SavedJob extends Omit<JobInfo, 'state' | 'files'> {
   ended?: EndState
   files?: string[]
   // Set before this manager ends the process itself. Without it the job would
@@ -475,6 +477,8 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
       const holder = going().find((job) => job.saved.files?.includes(file))
       return holder && infoOf(holder)
     },
+
+    pathsOf: (id) => [...(jobs.get(id)?.saved.files ?? [])],
 
     list: () => [...jobs.values()].map(infoOf).sort((a, b) => b.startedAt - a.startedAt),
 

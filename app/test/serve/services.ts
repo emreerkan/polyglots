@@ -13,7 +13,7 @@ export interface FakeJobs extends JobManager {
   started: Array<{ kind: string; args: string[]; title: string }>
   controlled: Array<[string, string]>
   /** Puts a job there with these events. */
-  put(info: Partial<JobInfo> & { id: string }, events?: Array<Record<string, unknown>>): void
+  put(info: Partial<JobInfo> & { id: string }, events?: Array<Record<string, unknown>>, paths?: string[]): void
   /** One more event, told as the real manager tells it. */
   emit(id: string, event: Record<string, unknown>): void
   change(id: string, patch: Partial<JobInfo>): void
@@ -39,7 +39,8 @@ export function fakeJobs(): FakeJobs {
     controlled: [],
     limits: [],
     listeners: () => onEvent.size + onChange.size,
-    put(info, events = []) {
+    put(info, events = [], paths = []) {
+      held.set(info.id, paths)
       jobs.set(info.id, {
         info: { kind: 'review', title: 'a.po', state: 'running', startedAt: 1000, pid: 4242, runIds: [], ...info },
         events: events.map((event, seq) => ({ seq, event: { t: seq, ...event } as JobEvent['event'] })),
@@ -60,12 +61,12 @@ export function fakeJobs(): FakeJobs {
       if (closed) throw new JobsClosedError()
       fake.started.push({ kind, args, title })
       const id = `job${fake.started.length}`
-      fake.put({ id, kind, title })
-      held.set(id, files)
+      fake.put({ id, kind, title }, [], files)
       fake.change(id, {})
       return { ...of(id).info }
     },
     holderOf: (file) => fake.list().find((job) => job.endedAt === undefined && held.get(job.id)?.includes(file)),
+    pathsOf: (id) => held.get(id) ?? [],
     list: () => [...jobs.values()].map(({ info }) => ({ ...info })).sort((a, b) => b.startedAt - a.startedAt),
     events(id, after = -1, limit) {
       fake.limits.push(limit)
