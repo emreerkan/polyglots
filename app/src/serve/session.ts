@@ -89,6 +89,12 @@ export function loadSecret(file: string = serveSecretFile()): Buffer {
   // started again; that is the price of not trusting it.
   if (openToOthers(file)) rmSync(file, { force: true })
   if (readSecret(file) === undefined) createSecret(file)
+  // A disk that keeps no modes shows the new one open too. Going on would
+  // replace it at every call, so that no command ever had the secret of the
+  // server, and would hand it to every user of the computer besides.
+  if (openToOthers(file)) {
+    throw new Error(`Other users can read ${file}, and its permissions cannot be changed. Keep the polyglots config on a disk that has file permissions.`)
+  }
   // Read back in every case, so what is used is what the next process reads.
   const secret = readSecret(file)
   if (secret === undefined) throw new Error(`Could not create ${file}.`)

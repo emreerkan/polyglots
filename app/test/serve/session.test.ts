@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import fs, { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createHmac, randomBytes } from 'node:crypto'
 import { execFile } from 'node:child_process'
-import { createRequire } from 'node:module'
+import { createRequire, syncBuiltinESMExports } from 'node:module'
 import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -57,6 +57,25 @@ describe('loadSecret', () => {
     expect(mode(serveSecretFile())).toBe(0o600)
     expect(loadSecret()).toEqual(secret)
     expect(readdirSync(configDir())).toEqual(['serve-secret'])
+  })
+})
+
+// Some disks, as Windows' own seen from WSL, call every file open to all and
+// do not change that.
+describe.skipIf(!posix)('loadSecret, on a disk that keeps no modes', () => {
+  const { statSync: realStat } = fs
+  afterEach(() => {
+    fs.statSync = realStat
+    syncBuiltinESMExports()
+  })
+
+  it('stops with the name of the file rather than using a secret others can read', () => {
+    fs.statSync = ((path: string, options?: object) => {
+      const found = realStat(path, options)
+      return found && Object.assign(found, { mode: 0o100777 })
+    }) as typeof realStat
+    syncBuiltinESMExports()
+    for (let i = 0; i < 2; i++) expect(() => loadSecret()).toThrow(serveSecretFile())
   })
 })
 
