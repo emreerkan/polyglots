@@ -110,7 +110,7 @@ export const STYLE =
   `.filter input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:.3rem .5rem;min-width:0;flex:1;max-width:18rem}` +
   `.note{color:var(--muted);font-size:.85rem;margin:1rem 0 0}` +
   `.prose p{max-width:44rem}` +
-  `.share button{border:1px solid var(--rule);background:var(--panel);border-radius:8px;padding:.45rem .9rem;cursor:pointer}` +
+  `.save-image button{border:1px solid var(--rule);background:var(--panel);border-radius:8px;padding:.45rem .9rem;cursor:pointer}` +
   `#tip{position:absolute;z-index:10;max-width:280px;background:var(--fg);color:var(--bg);border-radius:8px;padding:.55rem .7rem;font-size:.8rem;line-height:1.4;box-shadow:0 4px 16px rgb(0 0 0/.18);pointer-events:none}` +
   `#tip strong,#tip span{display:block}#tip span+span{opacity:.8;margin-top:.2rem}` +
   `footer{margin-top:2rem}` +

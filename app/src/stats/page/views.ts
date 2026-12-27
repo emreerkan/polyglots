@@ -177,7 +177,7 @@ function overview(p: StatsPayload, s: Say): string {
     `<div class="cards">${cards}</div>` +
     panel(s.t('activityHeading'), heatmap(p.activity, p.generatedAt, s)) +
     panel(s.t('weeklyHeading'), weeklyBars(r.byWeek, s)) +
-    `<p class="js-only share"><button type="button" data-share>${s.t('shareImage')}</button></p>`
+    `<p class="js-only save-image"><button type="button" data-save-image>${s.t('shareImage')}</button></p>`
   )
 }
 

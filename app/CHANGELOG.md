@@ -19,6 +19,10 @@ Entries say what changed. For why and how, read the commit.
 
 - Files polyglots writes have the comments for translators (`#.`) before the source references (`#:`), as GNU gettext's tools write them.
 
+### Fixed
+
+- The Share image button on the statistics page no longer has a name that ad blockers can hide.
+
 ## [1.14.0] - 2026-12-26
 
 ### Added

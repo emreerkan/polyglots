@@ -219,7 +219,7 @@ export function boot(doc: Document, win: Window, deps: Deps = {}): Client {
   // narrows it to one table or view, and inside that the position is stable,
   // because a table's columns do not change with its numbers.
   function focusKey(el: Element): { selector: string; place: string; index: number } | undefined {
-    for (const attr of ['data-filter', 'data-sort', 'data-range', 'data-lang', 'data-theme-set', 'data-view', 'data-share']) {
+    for (const attr of ['data-filter', 'data-sort', 'data-range', 'data-lang', 'data-theme-set', 'data-view', 'data-save-image']) {
       const v = el.getAttribute(attr)
       if (v === null) continue
       const selector = v === '' ? `[${attr}]` : `[${attr}="${v}"]`
@@ -389,7 +389,7 @@ export function boot(doc: Document, win: Window, deps: Deps = {}): Client {
       sortBy(sort)
       return
     }
-    if (target.closest('[data-share]')) void share()
+    if (target.closest('[data-save-image]')) void share()
   }
 
   const onInput = (e: Event): void => {

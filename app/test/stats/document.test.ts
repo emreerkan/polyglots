@@ -51,6 +51,14 @@ describe('renderDocument', () => {
     expect(html).not.toMatch(/@import|@font-face|https?:\/\/(?!www\.w3\.org|ada\.tools\/polyglots\/)/)
   })
 
+  // Ad blockers' social lists hide elements by such names on every site, this
+  // machine's own pages included: one hid the website's data-share-toggle.
+  it('names nothing in its markup for sharing, and still has the image button', () => {
+    const { html } = renderDocument({ mode: 'static', range: 'all', payloads: demo, lang: ENGLISH })
+    expect(html.match(/\b(?:class|id)="[^"]*\bshare[^"]*"|\bdata-[a-z-]*share[a-z-]*/g)).toBeNull()
+    expect(html).toContain('<button type="button" data-save-image>')
+  })
+
   it('embeds the data so no name can close the script element it sits in', () => {
     const p = structuredClone(demo.all)
     p.review.byProject = [{ project: '</script><script>alert(1)</script>', runs: 1, entries: 1, flagged: 0 }]
