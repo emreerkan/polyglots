@@ -1,0 +1,69 @@
+import CircleCheck from 'lucide-react/icons/circle-check'
+import { useMemo, useState } from 'react'
+import type { JobEvent, JobInfo } from '../../../src/serve/api-types.js'
+import type { ReviewEvent } from '../../../src/progress/events.js'
+import { reduceReviewProgress } from '../../../src/progress/review.js'
+import { useJob } from '../../lib/use-job.js'
+import { Button, Callout, EmptyState, Loaded, PageHeader } from '../../ui/index.js'
+import { LatestStrings } from './LatestStrings.js'
+import { Progress } from './Progress.js'
+import { Result } from './Result.js'
+import { strings } from './strings.js'
+
+/** One review by its id: how it goes, or what came of it. */
+export function Run({ id }: { id: string }) {
+  const run = useJob(id)
+  // One of another kind has events that say something else. No link leads
+  // here with one.
+  if (run.error?.status === 404 || (run.data !== undefined && run.data.job.kind !== 'review')) {
+    return (
+      <EmptyState icon={CircleCheck} title={strings.notFound} isPage action={<Button href="/review">{strings.reviewAFile}</Button>}>
+        {strings.notFoundWhy}
+      </EmptyState>
+    )
+  }
+  return (
+    <>
+      {run.data === undefined && <PageHeader title={strings.title} />}
+      <Loaded from={run} label={strings.loading}>
+        {({ job, events }) => <Review job={job} events={events} onControlled={run.reload} />}
+      </Loaded>
+    </>
+  )
+}
+
+const messagesOf = (events: ReadonlyArray<JobEvent>, type: string): string[] =>
+  events.flatMap(({ event }) => (event.type === type && typeof event.message === 'string' ? [event.message] : []))
+
+function Review({ job, events, onControlled }: { job: JobInfo; events: ReadonlyArray<JobEvent>; onControlled: () => void }) {
+  // Those the command line adds, `job` and `exit` among them, pass through the
+  // reducer without a trace.
+  const state = useMemo(() => reduceReviewProgress(events.map(({ event }) => event as unknown as ReviewEvent)), [events])
+  const isGoing = job.endedAt === undefined
+  // An end that is seen to come is news. One that was there when the page was
+  // opened is not.
+  const [wasGoing] = useState(isGoing)
+  const warnings = messagesOf(events, 'warning')
+
+  return (
+    <>
+      <PageHeader section={strings.title} title={job.title}>{state.started ? strings.size(state.total, state.reviewable) : undefined}</PageHeader>
+      {isGoing ? (
+        <Progress job={job} state={state} events={events} onControlled={onControlled} />
+      ) : (
+        <Result job={job} state={state} errors={messagesOf(events, 'error')} isNews={wasGoing} />
+      )}
+      {state.failures.length > 0 && (
+        <Callout tone="warn" title={strings.notReviewed}>{state.failures.map((failure, i) => <p key={i}>{failure}</p>)}</Callout>
+      )}
+      {(warnings.length > 0 || state.markerIgnored !== undefined) && (
+        <Callout tone="warn">
+          {state.markerIgnored !== undefined && <p>{strings.markerIgnored}</p>}
+          {warnings.map((warning, i) => <p key={i}>{warning}</p>)}
+        </Callout>
+      )}
+      {/* The result has the counts and the file with all of them. */}
+      {state.summary === undefined && (isGoing || state.batchesDone > 0) && <LatestStrings state={state} events={events} />}
+    </>
+  )
+}
