@@ -1,29 +1,26 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { reach, SRC } from '../import-walker.js'
 
-const PROGRESS = fileURLToPath(new URL('../../src/progress/', import.meta.url))
+const files = readdirSync(join(SRC, 'progress'), { recursive: true, encoding: 'utf8' })
+  .filter((f) => /\.tsx?$/.test(f))
+  .map((f) => `progress/${f.replaceAll('\\', '/')}`)
 
-// Static imports and re-exports, bare imports, and dynamic ones: type-only
-// imports are held to the rule too, since a type taken from a screen is still
-// the dependency pointing the wrong way.
-const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]+)['"]/g
-
-const files = readdirSync(PROGRESS, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f))
-
-// The web interface computes a run's progress with these same functions, and
-// neither its server nor its page can load the terminal's renderer. One import
-// of a screen from here would bring Ink with it, and nothing in the terminal
-// app would show it.
+// The web interface's page computes a run's progress with these same
+// functions, bundled for the browser. Neither the terminal's renderer nor
+// anything of Node's works there, however many modules away it is imported,
+// and nothing in the terminal app would show that one had crept in. No package
+// is allowed at all: this is arithmetic over events, and one that it comes to
+// need is a decision to make here.
 describe('src/progress', () => {
   it('has modules to check', () => {
     expect(files.length).toBeGreaterThan(0)
   })
 
-  it.each(files)('%s imports no Ink, no React and nothing from the terminal app', (file) => {
-    const specifiers = [...readFileSync(join(PROGRESS, file), 'utf8').matchAll(SPECIFIER)].map((m) => m[1]!)
-    const terminal = specifiers.filter((s) => /^(ink|react)(\/|-|$)/.test(s) || s.includes('/tui/'))
-    expect(terminal).toEqual([])
+  it.each(files)('%s reaches no package, nothing of Node and no terminal screen', (file) => {
+    const reached = reach(file)
+    expect(reached.foreign).toEqual([])
+    expect(reached.files.filter((f) => f.startsWith('tui/'))).toEqual([])
   })
 })

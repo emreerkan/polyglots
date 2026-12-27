@@ -1,7 +1,7 @@
 import type { TranslateEvent } from '../commands/translate.js'
 import type { ReviewEvent } from '../types.js'
-import { formatDuration, formatFinishTime } from '../cli/progress.js'
 import { reduceReviewProgress } from './review.js'
+import { formatDuration, formatFinishTime } from './time.js'
 import { reduceProgress } from './translate.js'
 
 /**

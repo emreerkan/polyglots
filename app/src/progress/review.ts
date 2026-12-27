@@ -1,5 +1,5 @@
-import { estimateRemainingMs } from '../cli/progress.js'
 import type { ReviewEvent, ReviewSummary } from '../types.js'
+import { estimateRemainingMs } from './time.js'
 
 export interface ReviewProgressState {
   started: boolean
