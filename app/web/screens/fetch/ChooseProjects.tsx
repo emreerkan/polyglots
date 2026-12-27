@@ -1,0 +1,196 @@
+import Trash2 from 'lucide-react/icons/trash-2'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { CheckRequest, DraftEngineId, FetchGet, FetchRequest, ProjectInfo, ProjectsAnswer, ProjectWork, SystemInfo } from '../../../src/serve/api-types.js'
+import { useRouter } from '../../app/router.js'
+import { api } from '../../lib/api.js'
+import { useAction } from '../../lib/use-action.js'
+import { useApi } from '../../lib/use-api.js'
+import { useSettled } from '../../lib/use-settled.js'
+import { RecentRuns, useStartRun } from '../../runs/index.js'
+import { Actions, Button, Callout, Checkbox, Dialog, Form, NumberField, PageHeader, Panel, RadioGroup, Table, TextField } from '../../ui/index.js'
+import { EngineChoice } from '../translate/EngineChoice.js'
+import { Found, isSearch, nameOf, ProjectName } from './ProjectSearch.js'
+import { strings } from './strings.js'
+
+// As long as the terminal app waits.
+const TYPING_PAUSE_MS = 300
+// MAX_PARALLEL in src/commands/batch.ts, which the server holds it to.
+const MOST_AT_A_TIME = 8
+
+/** What the lookup of a project gave, in a line. */
+function thereIs({ found }: ProjectWork): string {
+  const ready = found.filter(({ state }) => state === 'ready')
+  const [first, ...parts] = ready
+  if (first !== undefined) return strings.thereIs(first.count ?? 0) + strings.andIn(parts.map(({ path, count = 0 }) => [path.split('/').at(-1)!, count]))
+  const [one] = found
+  if (one?.state === 'unreachable') return strings.notLookedUp(one.reason ?? '')
+  return one?.state === 'not-found' ? strings.notThere : strings.nothingThere
+}
+
+export function ChooseProjects() {
+  const info = useApi<SystemInfo>('/api/system/info', { on: ['setup', 'settings'] }).data
+  const { query } = useRouter()
+  const { start, isStarting, problem } = useStartRun()
+
+  const [text, setText] = useState('')
+  const asked = useSettled(text, TYPING_PAUSE_MS)
+  const [chosen, setChosen] = useState<ReadonlyArray<ProjectInfo>>([])
+  const [unknown, setUnknown] = useState<string[]>([])
+  const [isMissing, setMissing] = useState(false)
+  // The text of the box in the dialog, while that is open.
+  const [pasted, setPasted] = useState<string>()
+
+  const [get, setGet] = useState<FetchGet>(query.get('get') === 'untranslated' ? 'untranslated' : 'waiting')
+  const [readme, setReadme] = useState(true)
+  const [rulesOnly, setRulesOnly] = useState(false)
+  const [fresh, setFresh] = useState(false)
+  const [engine, setEngine] = useState<DraftEngineId>()
+  const [parallel, setParallel] = useState(1)
+  // Beside what it was asked for: other strings are another number.
+  const [work, setWork] = useState<{ get: FetchGet; readme: boolean; of: ProjectWork[] }>()
+
+  const hasNoReviewer = info?.reviewer === 'none'
+  const workOf = (id: string): ProjectWork | undefined => (work?.get === get && work.readme === readme ? work.of.find((one) => one.id === id) : undefined)
+
+  function put(projects: ReadonlyArray<ProjectInfo>): void {
+    setChosen((had) => [...had, ...projects.filter((project, i) => ![...had, ...projects.slice(0, i)].some(({ id }) => id === project.id))])
+    setMissing(false)
+  }
+  /** Has the server read the lines, which gives each project its id. */
+  async function read(lines: string): Promise<string[]> {
+    const { projects, unknown } = await api.post<ProjectsAnswer>('/api/projects', { text: lines })
+    put(projects)
+    setUnknown(unknown)
+    return unknown
+  }
+
+  const addTyped = useAction(async () => {
+    // What is no project stays, to be put right.
+    if ((await read(text)).length === 0) setText('')
+  })
+  const addPasted = useAction(async () => {
+    await read(pasted ?? '')
+    setPasted(undefined)
+  })
+  const addLinked = useAction(read)
+  const linked = query.get('project')
+  // Once for each address: a link on this very screen can bring another.
+  const isRead = useRef<string>(undefined)
+  useEffect(() => {
+    if (linked === null || linked.trim() === '' || isRead.current === linked) return
+    isRead.current = linked
+    void addLinked.run(linked)
+  }, [linked, addLinked])
+
+  const check = useAction(async () => {
+    const request: CheckRequest = { projectIds: chosen.map(({ id }) => id), get, readme }
+    setWork({ get, readme, of: await api.post<ProjectWork[]>('/api/projects/check', request) })
+  })
+
+  async function begin(): Promise<void> {
+    if (chosen.length === 0) return setMissing(true)
+    const request: FetchRequest = {
+      kind: 'fetch', projectIds: chosen.map(({ id }) => id), get, readme, fresh, parallel,
+      ...(get === 'waiting' ? { noAi: hasNoReviewer || rulesOnly } : engine === undefined ? {} : { engine }),
+    }
+    await start(request)
+  }
+
+  const suggestions = (project: ProjectInfo): ReactNode =>
+    workOf(project.id)?.suggestions.map((one) => (
+      <Button key={one.id} onPress={() => setChosen((had) => had.flatMap((p) => (p.id === project.id ? (had.some(({ id }) => id === one.id) ? [] : [one]) : [p])))}>{strings.takeOne(nameOf(one))}</Button>
+    ))
+  const hasSuggestions = chosen.some(({ id }) => (workOf(id)?.suggestions.length ?? 0) > 0)
+
+  return (
+    <>
+      <PageHeader title={strings.title}>{strings.what}</PageHeader>
+      {info?.problem !== undefined && <Callout tone="danger" title={strings.problemTitle}>{info.problem}</Callout>}
+      {info !== undefined && info.locale === undefined && (
+        <Callout tone="warn" title={strings.noLocale} action={<Button href="/setup">{strings.setUp}</Button>}>{strings.noLocaleWhat}</Callout>
+      )}
+      <Panel title={strings.projects}>
+        <Form onSubmit={() => void addTyped.run()}>
+          <TextField label={strings.project} description={strings.projectWhat} value={text} onChange={setText} {...(isMissing ? { error: strings.addFirst } : {})} />
+          <Actions>
+            <Button isSubmit isPending={addTyped.isPending}>{strings.add}</Button>
+            <Button onPress={() => setPasted('')}>{strings.pasteList}</Button>
+          </Actions>
+        </Form>
+        {[addTyped.problem, addLinked.problem].map((one, i) => one !== undefined && <Callout key={i} tone="danger" isAnnounced>{one}</Callout>)}
+        {unknown.length > 0 && <Callout tone="warn" isAnnounced>{unknown.map((line) => <p key={line}>{strings.unknown(line)}</p>)}</Callout>}
+        {isSearch(text) && isSearch(asked) && (
+          <Found
+            text={asked.trim()}
+            chosen={chosen}
+            onAdd={(project) => {
+              put([project])
+              setUnknown([])
+            }}
+          />
+        )}
+        <Table
+          label={strings.chosen}
+          rows={chosen}
+          empty={strings.noneChosen}
+          columns={[
+            { id: 'name', label: strings.columns.name, render: (project) => <ProjectName project={project} /> },
+            { id: 'kind', label: strings.columns.kind, render: ({ kind }) => strings.kinds[kind] },
+            { id: 'there', label: strings.columns.there, render: ({ id }) => { const one = workOf(id); return one === undefined ? '' : thereIs(one) } },
+            { id: 'remove', label: strings.columns.remove, align: 'end', render: (project) => <Button variant="quiet" icon={Trash2} isIconOnly onPress={() => setChosen((had) => had.filter(({ id }) => id !== project.id))}>{strings.removeOne(nameOf(project))}</Button> },
+          ]}
+        />
+        {hasSuggestions && chosen.filter(({ id }) => (workOf(id)?.suggestions.length ?? 0) > 0).map((project) => (
+          <div key={project.id}>
+            <p>{strings.meant(nameOf(project))}</p>
+            <Actions>{suggestions(project)}</Actions>
+          </div>
+        ))}
+      </Panel>
+      <Panel>
+        <Form onSubmit={() => void begin()}>
+          <RadioGroup
+            label={strings.get}
+            options={[
+              { id: 'waiting', label: strings.waiting, description: strings.waitingWhat },
+              { id: 'untranslated', label: strings.untranslated, description: strings.untranslatedWhat },
+            ]}
+            value={get}
+            onChange={setGet}
+          />
+          {get === 'waiting' ? <p>{strings.replaces}</p> : <Callout tone="warn">{strings.keeps}</Callout>}
+          <Checkbox label={strings.readme} description={strings.readmeWhat} isSelected={readme} onChange={setReadme} />
+          {get === 'waiting' ? (
+            <Checkbox label={strings.rulesOnly} description={hasNoReviewer ? strings.rulesOnlyAlways : strings.rulesOnlyWhat} isSelected={hasNoReviewer || rulesOnly} onChange={setRulesOnly} isDisabled={hasNoReviewer} />
+          ) : (
+            <EngineChoice value={engine} onChange={setEngine} reviewer={info?.reviewer} />
+          )}
+          <Checkbox label={strings.fresh} description={get === 'waiting' ? strings.freshReview : strings.freshTranslate} isSelected={fresh} onChange={setFresh} />
+          <NumberField label={strings.parallel} description={strings.parallelWhat} min={1} max={MOST_AT_A_TIME} value={parallel} onChange={(value) => setParallel(value ?? 1)} />
+          {[problem, check.problem].map((one, i) => one !== undefined && <Callout key={i} tone="danger" isAnnounced>{one}</Callout>)}
+          <Actions>
+            <Button isSubmit variant="primary" isPending={isStarting}>{get === 'waiting' ? strings.startReview : strings.startTranslate}</Button>
+            <Button isPending={check.isPending} isDisabled={chosen.length === 0} onPress={() => void check.run()}>{strings.check}</Button>
+          </Actions>
+          <p>{strings.checkWhat}</p>
+        </Form>
+      </Panel>
+      <RecentRuns kind="fetch" title={strings.recent} empty={strings.noRecent} what={strings.columns.name} />
+      <Dialog
+        title={strings.pasteList}
+        isOpen={pasted !== undefined}
+        onClose={() => setPasted(undefined)}
+        onSubmit={() => void addPasted.run()}
+        actions={
+          <>
+            <Button onPress={() => setPasted(undefined)}>{strings.cancel}</Button>
+            <Button isSubmit variant="primary" isPending={addPasted.isPending}>{strings.addThem}</Button>
+          </>
+        }
+      >
+        <TextField label={strings.projects} description={strings.pasteListWhat} rows={8} isMono value={pasted ?? ''} onChange={setPasted} />
+        {addPasted.problem !== undefined && <Callout tone="danger" isAnnounced>{addPasted.problem}</Callout>}
+      </Dialog>
+    </>
+  )
+}
