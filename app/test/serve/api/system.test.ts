@@ -83,6 +83,15 @@ describe('GET /api/system/info', () => {
   })
 })
 
+it('says in fixed words that the keys cannot be read, with no path (N-35)', async () => {
+  const loadSecrets = () => {
+    throw new Error("EACCES: permission denied, open '/Users/me/.config/polyglots/.env'")
+  }
+  const value = await info(fakeServices({ loadSecrets }))
+  expect(value.problem).toBe('The file with your API keys cannot be read.')
+  expect(JSON.stringify(value)).not.toContain('/Users/me')
+})
+
 it('asks for the session on every route but the one for a command', async () => {
   api = await startApi(fakeServices())
   for (const route of routes.filter((r) => !r.local)) {

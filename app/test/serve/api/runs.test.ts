@@ -1,13 +1,15 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { saveConfig } from '../../../src/config.js'
 import { openJobsDb } from '../../../src/jobs/db.js'
 import { endRun, startRun } from '../../../src/jobs/runs.js'
 import { createTemplate, fillTemplate, loadTemplates, replyCaution, saveTemplate } from '../../../src/reply/templates.js'
 import { buildReport } from '../../../src/review/message.js'
 import type { FileInfo } from '../../../src/serve/api-types.js'
+import { ApiError } from '../../../src/serve/router.js'
+import type { Services } from '../../../src/serve/services.js'
 import type { ReviewSummary } from '../../../src/types.js'
 import { reviewSummaryOf, summaryOf } from '../../tui/helpers.js'
 import { send } from '../helpers.js'
@@ -16,12 +18,16 @@ import { fakeJobs, fakeServices, startApi, type Api, type FakeJobs } from '../se
 let folder: string
 let jobs: FakeJobs
 let api: Api
+let errors: Error[]
+let services: Services
 
 beforeEach(async () => {
   folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'polyglots-runs-')))
   saveConfig({ fetchDir: folder, wporgUsername: 'reviewer' })
   jobs = fakeJobs()
-  api = await startApi(fakeServices({ jobs }))
+  errors = []
+  services = fakeServices({ jobs })
+  api = await startApi(services, (err) => errors.push(err))
 })
 afterEach(async () => {
   await api.server.close()
@@ -39,7 +45,9 @@ describe('POST /api/runs', () => {
     const { status, value } = await api.post('/api/runs', { kind: 'review', fileId })
     expect(status).toBe(200)
     expect(value).toMatchObject({ id: 'job1', kind: 'review', title: 'a.po', state: 'running' })
+    jobs.change('job1', { state: 'done', endedAt: 1 })
     await api.post('/api/runs', { kind: 'review', fileId, noAi: true, fresh: true })
+    jobs.change('job2', { state: 'done', endedAt: 1 })
     await api.post('/api/runs', { kind: 'review', fileId, noAi: false, fresh: false })
     const file = join(folder, 'a.po')
     expect(jobs.started.map(({ args }) => args)).toEqual([[file], [file, '--no-ai', '--fresh'], [file]])
@@ -72,6 +80,47 @@ describe('POST /api/runs', () => {
       body: 'x',
     }).then((res) => ({ value: JSON.parse(res.body) as FileInfo }))
     expect((await api.post('/api/runs', { kind: 'review', fileId: value.id })).status).toBe(400)
+  })
+})
+
+describe('POST /api/runs, when it cannot start', () => {
+  it('answers 409 while a job that has not ended has the file, and starts another file', async () => {
+    const [a, b] = [await idOf('a.po'), await idOf('b.po')]
+    const start = (fileId: string) => api.post('/api/runs', { kind: 'review', fileId })
+    expect((await start(a)).status).toBe(200)
+    for (const state of ['running', 'paused', 'stopping'] as const) {
+      jobs.change('job1', { state })
+      const { status, value } = await start(a)
+      expect([state, status, value.message]).toEqual([state, 409, expect.stringContaining('a.po')])
+    }
+    expect((await start(b)).status).toBe(200)
+    jobs.change('job1', { state: 'done', endedAt: 1 })
+    expect((await start(a)).status).toBe(200)
+    expect(jobs.started).toHaveLength(3)
+  })
+
+  it.each(['a[1].po', 'a{b}.po', 'a*.po', 'a?.po'])('refuses the file %s, whose name is a pattern to the command line (N-33)', async (name) => {
+    const fileId = await idOf(name)
+    const { status, value } = await api.post('/api/runs', { kind: 'review', fileId })
+    expect([status, value.message]).toEqual([400, expect.stringContaining('Rename')])
+    expect(jobs.started).toEqual([])
+  })
+
+  it('answers 503 in fixed words once the server is stopping, and reports no error (N-34)', async () => {
+    const fileId = await idOf('a.po')
+    jobs.closing()
+    const { status, value } = await api.post('/api/runs', { kind: 'review', fileId })
+    expect([status, value]).toEqual([503, { message: 'polyglots is stopping, so no run can start. Open it again first.' }])
+    expect(errors).toEqual([])
+  })
+
+  it('reports any other failure to start', async () => {
+    const fileId = await idOf('a.po')
+    vi.spyOn(jobs, 'start').mockImplementation(() => {
+      throw new Error('disk full')
+    })
+    expect((await api.post('/api/runs', { kind: 'review', fileId })).status).toBe(500)
+    expect(errors.map((e) => e.message)).toEqual(['disk full'])
   })
 })
 
@@ -171,6 +220,22 @@ describe('GET /api/runs/:id/files', () => {
   })
 })
 
+// N-36: an empty list says that the run wrote nothing.
+it('has no files only for those that are missing or outside, and passes any other error on (N-36)', async () => {
+  jobs.put({ id: 'a' }, [{ type: 'done', summary: reviewSummaryOf('a.po', { problemsFile: join(folder, 'x.po') }) }])
+  const issue = vi.spyOn(services.files, 'issue')
+  const failing = (err: Error) => issue.mockImplementationOnce(() => {
+    throw err
+  })
+  failing(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))
+  expect((await api.get('/api/runs/a/files')).value).toEqual([])
+  failing(new ApiError(403, 'outside'))
+  expect((await api.get('/api/runs/a/files')).value).toEqual([])
+  failing(Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }))
+  expect((await api.get('/api/runs/a/files')).status).toBe(500)
+  expect(errors).toHaveLength(1)
+})
+
 describe('GET /api/runs/:id/reply', () => {
   const summary = (patch: Partial<ReviewSummary> = {}) =>
     reviewSummaryOf('wp-themes-astra-tr.po', { locale: 'tr', repaired: 12, needsReview: 1, unreviewed: 1, pending: 0, byGroup: { glossary: 7, other: 2 }, ...patch })
@@ -206,6 +271,15 @@ describe('GET /api/runs/:id/reply', () => {
     expect(asked.value).toMatchObject({ ...shown(summary(), 'declined', 'jane'), template: 'declined' })
     // Fields nobody filled in.
     expect((await api.get('/api/runs/a/reply?template=&requester=')).value).toEqual(value)
+  })
+
+  // N-31: the forum takes HTML, so this is its source, for the page to show as text.
+  it('gives the HTML of the reply as it is, not escaped (N-31)', async () => {
+    done('a')
+    const { value } = await api.get(`/api/runs/a/reply?requester=${encodeURIComponent('<b>&')}`)
+    expect(value.message).toContain('<a href="https://')
+    expect(value.reply).toContain(value.message)
+    expect(value.reply).toContain('@<b>&,')
   })
 
   it('leaves out the message and the caution of a clean review, and still has a reply', async () => {

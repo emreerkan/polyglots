@@ -10,7 +10,7 @@ export class UsageError extends Error {
   readonly exitCode = 2
 }
 
-const GLOB_MAGIC = /[*?[\]{}]/
+export const GLOB_MAGIC = /[*?[\]{}]/
 
 function isFile(path: string): boolean {
   try {

@@ -25,9 +25,12 @@ export interface JobManager {
   /**
    * Starts polyglots with these arguments. They are built from checked values
    * and never taken from the page: a flag among them would be obeyed. Throws
-   * when the program cannot be started, or the server is stopping.
+   * when the program cannot be started, and a JobsClosedError when the server
+   * is stopping. files are the real paths the job works on, for holderOf.
    */
-  start(kind: JobKind, args: string[], title: string): JobInfo
+  start(kind: JobKind, args: string[], title: string, files?: string[]): JobInfo
+  /** The job that works on this file and has not ended. */
+  holderOf(file: string): JobInfo | undefined
   /** Every job, the newest first. */
   list(): JobInfo[]
   /**
@@ -53,6 +56,13 @@ export interface JobManager {
   closing(): void
   /** Stops following the jobs, and starts none. Never stops a run. */
   close(): void
+}
+
+/** No job starts any more, because the server is stopping. */
+export class JobsClosedError extends Error {
+  constructor() {
+    super('The web interface is stopping, so it starts no job.')
+  }
 }
 
 export interface JobManagerOptions {
@@ -102,6 +112,7 @@ type EndState = 'done' | 'stopped' | 'failed' | 'lost'
 // every start of the server.
 interface SavedJob extends Omit<JobInfo, 'state'> {
   ended?: EndState
+  files?: string[]
   // Set before this manager ends the process itself. Without it the job would
   // look like one that crashed.
   forced?: true
@@ -424,13 +435,13 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
   follow()
 
   return {
-    start(kind, args, title) {
-      if (!startsJobs) throw new Error('The web interface is stopping, so it starts no job.')
+    start(kind, args, title, files = []) {
+      if (!startsJobs) throw new JobsClosedError()
       const id = randomBytes(8).toString('hex')
       const folder = folderOf(id)
       // The events hold the person's translations, so only they may read them.
       mkdirSync(folder, { recursive: true, mode: 0o700 })
-      const job = newJob({ id, kind, title, startedAt: Date.now(), pid: 0, runIds: [] })
+      const job = newJob({ id, kind, title, startedAt: Date.now(), pid: 0, runIds: [], files })
       try {
         // Before the process: a disk that is full is found out while nothing
         // is paid for, and a server that dies right after the start leaves a
@@ -458,6 +469,11 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
       follow()
       tellChange(job)
       return infoOf(job)
+    },
+
+    holderOf(file) {
+      const holder = going().find((job) => job.saved.files?.includes(file))
+      return holder && infoOf(holder)
     },
 
     list: () => [...jobs.values()].map(infoOf).sort((a, b) => b.startedAt - a.startedAt),

@@ -14,5 +14,5 @@ export const review: RunKind = (body, services) => {
   const fresh = choice(body, 'fresh')
   const file = services.files.pathOf(body.fileId)
   if (extname(file).toLowerCase() !== '.po') throw new ApiError(400, 'Only a .po file can be reviewed.')
-  return { args: [file, ...(noAi ? ['--no-ai'] : []), ...(fresh ? ['--fresh'] : [])], title: basename(file) }
+  return { args: [file, ...(noAi ? ['--no-ai'] : []), ...(fresh ? ['--fresh'] : [])], files: [file], title: basename(file) }
 }

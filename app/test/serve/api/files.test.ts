@@ -6,9 +6,10 @@ import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { saveConfig } from '../../../src/config.js'
 import { visibleDir } from '../../../src/paths.js'
+import { moveToFreeName } from '../../../src/serve/working-folder.js'
 import type { FileInfo } from '../../../src/serve/api-types.js'
 import { own, send, wait } from '../helpers.js'
-import { fakeServices, startApi, type Api } from '../services.js'
+import { fakeJobs, fakeServices, startApi, type Api } from '../services.js'
 
 const posix = process.platform !== 'win32'
 const MiB = 1024 * 1024
@@ -70,7 +71,12 @@ describe('an upload', () => {
   it.each([
     '', 'a', 'a.exe', 'a.po.exe', 'a.mo', '.po', '.a.po', '../a.po', 'x/a.po', 'x\\a.po', '..\\a.po', '/etc/a.po', 'C:\\a.po', 'a:b.po',
     'a\u0000.po', 'a\n.po', '\u001b[2J.po', 'a\u0085.po', 'CON.po', 'nul.po', 'Aux .po', 'COM1.po', 'lpt9.tr.po', 'com¹.po', 'conin$.csv',
-    'a*.po', 'a?.po', 'a|b.po', 'x'.repeat(198) + '.po', 'ç'.repeat(99) + '.po',
+    'a*.po', 'a?.po', 'a|b.po',
+    // N-33: a pattern to the command line.
+    'a[1].po', 'a{b,c}.po', 'a].po', 'a}.po',
+    // N-32: these turn the letters around, so gpj.po can read as op.jpg.
+    ...['\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2066', '\u2067', '\u2068', '\u2069', '\u200e', '\u200f', '\u061c'].map((c) => `a${c}b.po`),
+    'x'.repeat(198) + '.po', 'ç'.repeat(99) + '.po',
   ])('refuses the name %j and writes nothing', async (name) => {
     const { status, value } = await upload(name)
     expect([status, typeof value.message]).toEqual([400, 'string'])
@@ -81,6 +87,35 @@ describe('an upload', () => {
     expect((await send(api.port, '/api/files', { method: 'POST', headers: bytes(), body: 'x' })).status).toBe(400)
     expect((await upload('a.po', '')).status).toBe(400)
     expect((await api.post('/api/files?name=a.po', { some: 'json' })).status).toBe(415)
+    expect(inFolder()).toEqual([])
+  })
+
+  // Persian and many emoji are written with them.
+  it.each(['نامه\u200cها.po', '👩\u200d💻.po'])('takes a name with a joiner in it (N-32): %s', async (name) => {
+    expect((await upload(name)).value.name).toBe(name)
+  })
+
+  it('clears away what a server that was killed left of an upload, once it is an hour old (N-30)', async () => {
+    mkdirSync(folder)
+    const hourAgo = Date.now() / 1000 - 3700
+    const put = (name: string, at?: number): void => {
+      writeFileSync(join(folder, name), 'x')
+      if (at !== undefined) utimesSync(join(folder, name), at, at)
+    }
+    const old = `.upload-${'a'.repeat(16)}`
+    const fresh = `.upload-${'b'.repeat(16)}`
+    put(old, hourAgo)
+    put(fresh)
+    // The person's own, whatever they look like.
+    const own = ['.upload-notes', `.upload-${'a'.repeat(17)}`, `x.upload-${'a'.repeat(16)}`]
+    for (const name of own) put(name, hourAgo)
+    expect((await upload('a.po')).status).toBe(200)
+    expect(inFolder()).toEqual([...own, fresh, 'a.po'].sort())
+  })
+
+  it('leaves no empty file under its name when it cannot be moved there (N-37)', () => {
+    mkdirSync(folder)
+    expect(() => moveToFreeName(join(root, 'not-there'), folder, 'a.po')).toThrow('ENOENT')
     expect(inFolder()).toEqual([])
   })
 
@@ -224,6 +259,33 @@ describe('a download', () => {
     rmSync(join(folder, 'a.po'))
     expect((await api.get(`/api/files/${value.id}`)).status).toBe(404)
   })
+})
+
+// The settings can change while the page still shows the old list.
+it('refuses the ids of the old folder on every route once the settings name another', async () => {
+  const jobs = fakeJobs()
+  const its = await startApi(fakeServices({ jobs, openInBrowser }))
+  try {
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'a.po'), 'old')
+    const [file] = (await its.get('/api/files')).value as FileInfo[]
+    expect((await send(its.port, `/api/files/${file!.id}`, { headers: its.headers })).body).toBe('old')
+    saveConfig({ fetchDir: join(root, 'two') })
+    expect((await its.get('/api/files')).value).toEqual([])
+    const statuses = [
+      (await send(its.port, `/api/files/${file!.id}`, { headers: its.headers })).status,
+      (await its.post(`/api/files/${file!.id}/reveal`, {})).status,
+      (await its.post('/api/runs', { kind: 'review', fileId: file!.id })).status,
+    ]
+    expect(statuses).toEqual([403, 403, 403])
+    expect(jobs.started).toEqual([])
+    expect(openInBrowser).not.toHaveBeenCalled()
+    // It is the folder that counts, not that it once changed.
+    saveConfig({ fetchDir: folder })
+    expect((await send(its.port, `/api/files/${file!.id}`, { headers: its.headers })).body).toBe('old')
+  } finally {
+    await its.server.close()
+  }
 })
 
 it('opens the folder of a file, as an address a shell reads as one word', async () => {

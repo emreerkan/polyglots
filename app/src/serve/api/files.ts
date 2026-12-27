@@ -1,14 +1,13 @@
-import { randomBytes } from 'node:crypto'
 import { constants, realpathSync, rmSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { pathToFileURL } from 'node:url'
 import { MAX_UPLOAD_BYTES, type FileInfo, type RevealAnswer } from '../api-types.js'
 import { mediaType } from '../fences.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
-import { checkUploadName, moveToFreeName } from '../working-folder.js'
+import { checkUploadName, moveToFreeName, partialUpload, removeOldPartials } from '../working-folder.js'
 
 const tooLarge = () => new ApiError(413, `The file is larger than ${MAX_UPLOAD_BYTES / 1024 / 1024} MiB.`)
 
@@ -43,9 +42,10 @@ async function upload({ req, query, services }: RequestContext): Promise<FileInf
   checkUploadName(name)
   if (Number(req.headers['content-length'] ?? 0) > MAX_UPLOAD_BYTES) throw tooLarge()
   const dir = realpathSync.native(services.workingFolder())
+  removeOldPartials(dir)
   // Under another name until it is whole, so half a file is never listed and
   // never reviewed. In the same folder, so the move is only a rename.
-  const partial = join(dir, `.upload-${randomBytes(8).toString('hex')}`)
+  const partial = partialUpload(dir)
   try {
     await receive(req, partial)
     return services.files.issue(moveToFreeName(partial, dir, name))

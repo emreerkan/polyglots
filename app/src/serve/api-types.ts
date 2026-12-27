@@ -119,11 +119,18 @@ export interface ControlRequest {
   word: 'pause' | 'resume' | 'stop'
 }
 
-/** GET /api/runs/:id/reply?template=<name>&requester=<wp.org name> */
+/**
+ * GET /api/runs/:id/reply?template=<name>&requester=<wp.org name>
+ *
+ * message and reply are the source of a post in the WordPress.org forum: HTML
+ * that is not escaped, with text in it from file names, templates and whoever
+ * typed the requester. The page must show them as text, with textContent or in
+ * a textarea, and never as HTML.
+ */
 export interface ReplyAnswer {
-  // What the review did, in a line for the requester. Absent when it repaired nothing.
+  // HTML source, see above. What the review did, in a line for the requester. Absent when it repaired nothing.
   message?: string
-  // The message in the template. Absent for a review that stopped early,
+  // HTML source, see above. The message in the template. Absent for a review that stopped early,
   // which has no verdict to send, and without a template.
   reply?: string
   // The locale's templates, and the one that was used.

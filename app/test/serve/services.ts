@@ -1,5 +1,5 @@
 import { createChanges } from '../../src/serve/changes.js'
-import type { JobEvent, JobInfo, JobManager } from '../../src/serve/jobs.js'
+import { JobsClosedError, type JobEvent, type JobInfo, type JobManager } from '../../src/serve/jobs.js'
 import { startServe, type ServeHandle } from '../../src/serve/server.js'
 import { routes } from '../../src/serve/api/index.js'
 import type { Services } from '../../src/serve/services.js'
@@ -32,6 +32,7 @@ export function fakeJobs(): FakeJobs {
     if (!job) throw new Error(`No such job: ${id}`)
     return job
   }
+  const held = new Map<string, string[]>()
   let closed = false
   const fake: FakeJobs = {
     started: [],
@@ -55,14 +56,16 @@ export function fakeJobs(): FakeJobs {
       Object.assign(info, patch)
       for (const listener of onChange) listener({ ...info })
     },
-    start(kind, args, title) {
-      if (closed) throw new Error('stopping')
+    start(kind, args, title, files = []) {
+      if (closed) throw new JobsClosedError()
       fake.started.push({ kind, args, title })
       const id = `job${fake.started.length}`
       fake.put({ id, kind, title })
+      held.set(id, files)
       fake.change(id, {})
       return { ...of(id).info }
     },
+    holderOf: (file) => fake.list().find((job) => job.endedAt === undefined && held.get(job.id)?.includes(file)),
     list: () => [...jobs.values()].map(({ info }) => ({ ...info })).sort((a, b) => b.startedAt - a.startedAt),
     events(id, after = -1, limit) {
       fake.limits.push(limit)

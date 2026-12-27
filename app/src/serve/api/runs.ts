@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { setImmediate as nextTurn } from 'node:timers/promises'
+import { GLOB_MAGIC } from '../../cli/args.js'
 import { renderReply } from '../../cli/templates.js'
 import { liveRuns } from '../../jobs/runs.js'
 import { jobsDbFile } from '../../paths.js'
@@ -9,7 +10,7 @@ import { buildReport } from '../../review/message.js'
 import { readOnly } from '../../storage/read-only.js'
 import type { ReviewSummary } from '../../types.js'
 import type { ControlRequest, ElsewhereRun, FileInfo, JobInfo, ReplyAnswer, RunDetail, RunInfo } from '../api-types.js'
-import type { JobManager } from '../jobs.js'
+import { JobsClosedError, type JobManager } from '../jobs.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import type { Services } from '../services.js'
 import { runKinds } from './run-kinds/index.js'
@@ -40,8 +41,23 @@ function start({ body, services }: RequestContext): JobInfo {
   const kind = fields.kind
   // By the registry's own keys: `constructor` is a name every object has.
   if (typeof kind !== 'string' || !Object.hasOwn(runKinds, kind)) throw new ApiError(400, 'There is no such kind of run.')
-  const { args, title } = runKinds[kind as keyof typeof runKinds](fields, services)
-  return services.jobs.start(kind as keyof typeof runKinds, args, title)
+  const { args, files, title } = runKinds[kind as keyof typeof runKinds](fields, services)
+  for (const file of files) {
+    // An upload cannot have such a name, but a file somebody put in the folder
+    // can. The command line takes a file that is there by its name, and one
+    // that has just gone as a pattern for others.
+    if (GLOB_MAGIC.test(basename(file))) {
+      throw new ApiError(400, `The name of ${basename(file)} has one of * ? [ ] { } in it. Rename the file and choose it again.`)
+    }
+    // Both would write the same result file.
+    if (services.jobs.holderOf(file)) throw new ApiError(409, `A run already works on ${basename(file)}. Wait for it to end, or stop it.`)
+  }
+  try {
+    return services.jobs.start(kind as keyof typeof runKinds, args, title, files)
+  } catch (err) {
+    if (err instanceof JobsClosedError) throw new ApiError(503, 'polyglots is stopping, so no run can start. Open it again first.')
+    throw err
+  }
 }
 
 /** The runs that are in jobs.db and are not jobs of this server. */
@@ -85,8 +101,11 @@ async function filesOf({ params, services }: RequestContext): Promise<FileInfo[]
     if (typeof path !== 'string') continue
     try {
       files.push(services.files.issue(path))
-    } catch {
+    } catch (err) {
       // Deleted since, or left in a folder that is no longer the working one.
+      // Anything else is said, or the page would show a run with no result.
+      const isMissing = (err as NodeJS.ErrnoException).code === 'ENOENT'
+      if (!isMissing && !(err instanceof ApiError && err.status === 403)) throw err
     }
   }
   return files

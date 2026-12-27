@@ -37,11 +37,11 @@ async function info({ services }: RequestContext): Promise<SystemInfo> {
   // A broken config or folder must not take the page away, which is where the
   // person can read what is wrong.
   let problem: string | undefined
-  const orElse = <T, E>(ask: () => T, instead: E): T | E => {
+  const orElse = <T, E>(ask: () => T, instead: E, words?: string): T | E => {
     try {
       return ask()
     } catch (err) {
-      problem ??= err instanceof Error ? err.message : String(err)
+      problem ??= words ?? (err instanceof Error ? err.message : String(err))
       return instead
     }
   }
@@ -54,7 +54,7 @@ async function info({ services }: RequestContext): Promise<SystemInfo> {
   const glossary = locale === undefined ? undefined : services.glossaryCount(locale)
   const setup = setupStatus({
     config,
-    secrets: orElse(() => services.loadSecrets(), {}),
+    secrets: orElse(() => services.loadSecrets(), {}, 'The file with your API keys cannot be read.'),
     state: migrateTuiState(services.loadTuiState(), locale),
     ...(agents === undefined ? {} : { agents }),
     localeConfigured: services.localeConfigured(),

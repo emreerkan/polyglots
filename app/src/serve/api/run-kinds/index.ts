@@ -10,6 +10,9 @@ export interface RunPlan {
   // none of them reads as a flag, and there is no bare `--`, which would turn
   // the flags the job manager adds into file names.
   args: string[]
+  // The files the run works on, by the paths that are in args. No other run
+  // gets one of them until this one has ended.
+  files: string[]
   // What the page calls the run.
   title: string
 }

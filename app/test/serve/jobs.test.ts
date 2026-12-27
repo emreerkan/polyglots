@@ -630,6 +630,23 @@ describe('a server that starts again', () => {
   })
 })
 
+describe('the files a job has', () => {
+  it('are its own until it ends, also for the next server', async () => {
+    const first = manager()
+    const { id } = first.start('review', ['idle'], 'a.po', ['/x/a.po', '/x/b.po'])
+    expect(first.holderOf('/x/b.po')?.id).toBe(id)
+    expect(first.holderOf('/x/c.po')).toBeUndefined()
+    await seen(first, id, 'ready')
+    first.close()
+    const second = manager({ stopGraceMs: 50 })
+    expect(second.holderOf('/x/a.po')).toMatchObject({ id, state: 'running' })
+    second.control(id, 'stop')
+    expect(second.holderOf('/x/a.po')).toMatchObject({ state: 'stopping' })
+    await state(second, id, 'stopped')
+    expect(second.holderOf('/x/a.po')).toBeUndefined()
+  })
+})
+
 describe('old jobs', () => {
   it('are removed once ended, and never while they run', async () => {
     const first = manager()
