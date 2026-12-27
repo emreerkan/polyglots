@@ -1,15 +1,11 @@
-import Download from 'lucide-react/icons/download'
-import FolderOpen from 'lucide-react/icons/folder-open'
 import RotateCcw from 'lucide-react/icons/rotate-ccw'
-import { useState, type ReactNode } from 'react'
-import type { FileInfo, JobInfo, RevealAnswer, ReviewRequest } from '../../../src/serve/api-types.js'
+import type { ReactNode } from 'react'
+import type { JobInfo } from '../../../src/serve/api-types.js'
 import type { ReviewSummary } from '../../../src/progress/events.js'
 import type { ReviewProgressState } from '../../../src/progress/review.js'
-import { useRouter } from '../../app/router.js'
-import { api, withQuery, type ApiError } from '../../lib/api.js'
-import { saveFile } from '../../lib/save-file.js'
-import { useApi } from '../../lib/use-api.js'
-import { Actions, Button, Callout, Loaded, numberText, Panel, StatGrid, StatTile, useToast } from '../../ui/index.js'
+import { withQuery } from '../../lib/api.js'
+import { RunFiles, useStartRun } from '../../runs/index.js'
+import { Button, Callout, Panel, StatGrid, StatTile } from '../../ui/index.js'
 import { Counts } from './Counts.js'
 import { Reply } from './Reply.js'
 import { strings } from './strings.js'
@@ -26,17 +22,30 @@ interface ResultProps {
 /** A review that is over: how it ended, what came of it, and what to do next. */
 export function Result({ job, state, errors, isNews }: ResultProps) {
   const { summary } = state
-  const { again, isStarting, problem } = useReviewAgain(job.title)
+  const { start, isStarting, problem } = useStartRun()
+  const file = job.files?.[0]
   // A stop that came while the last batch ran left nothing undone.
   const isWhole = summary !== undefined && summary.pending === 0 && (job.state === 'done' || job.state === 'stopped')
-  const againButton = (
-    <Button variant={isWhole ? 'secondary' : 'primary'} icon={RotateCcw} isPending={isStarting} onPress={again}>{strings.again}</Button>
+  const againButton = file && (
+    <Button
+      variant={isWhole ? 'secondary' : 'primary'}
+      icon={RotateCcw}
+      isPending={isStarting}
+      // With the AI: a review by the rules alone has no batches, so it is never
+      // stopped between two, and leaves nothing that could not be reviewed.
+      onPress={() => void start({ kind: 'review', fileId: file.id, noAi: false, fresh: false })}
+    >
+      {strings.again}
+    </Button>
   )
   return (
     <>
       <Ending job={job} state={state} errors={errors} isNews={isNews} isWhole={isWhole} againButton={againButton} />
       {summary !== undefined && summary.unreviewed > 0 && (
-        <Callout tone="warn" {...(isWhole ? { action: againButton } : {})}>{strings.unreviewed(summary.unreviewed)}</Callout>
+        <Callout tone="warn" {...(isWhole ? { action: againButton } : {})}>
+          <p>{strings.unreviewed(summary.unreviewed)}</p>
+          {isWhole && file === undefined && <p>{strings.gone(job.title)}</p>}
+        </Callout>
       )}
       {problem !== undefined && <Callout tone="danger" isAnnounced>{problem}</Callout>}
       {summary === undefined ? (
@@ -58,18 +67,28 @@ interface EndingProps extends ResultProps {
 
 function Ending({ job, state, errors, isNews, isWhole, againButton }: EndingProps) {
   const { summary, intent } = state
+  const file = job.files?.[0]
   if (isWhole) {
     return <Callout tone="success" title={strings.finished} isAnnounced={isNews}>{summary?.problemsFile === undefined ? strings.nothingFlagged : strings.inFile}</Callout>
   }
   if (job.state === 'failed' || job.state === 'lost') {
     // To the choices and not to a start at once: something has to be another
     // way this time, and nothing says whether this one was by the rules only.
-    const tryAgain = <Button variant="primary" href={withQuery('/review', { file: job.title })}>{strings.tryAgain}</Button>
-    if (job.state === 'lost') return <Callout tone="warn" title={strings.lost} action={tryAgain} isAnnounced={isNews}>{strings.lostWhy}</Callout>
+    const tryAgain = file && <Button variant="primary" href={withQuery('/review', { file: file.id })}>{strings.tryAgain}</Button>
+    const gone = <p>{strings.gone(job.title)}</p>
+    if (job.state === 'lost') {
+      return (
+        <Callout tone="warn" title={strings.lost} action={tryAgain} isAnnounced={isNews}>
+          <p>{strings.lostWhy}</p>
+          {file ? <p>{strings.lostNext}</p> : gone}
+        </Callout>
+      )
+    }
     return (
       <Callout tone="danger" title={strings.failed} action={tryAgain} isAnnounced={isNews}>
         {errors.length === 0 ? <p>{strings.noReason}</p> : errors.map((error, i) => <p key={i}>{error}</p>)}
-        <p>{strings.afterFailure(state.started)}</p>
+        {state.started && <p>{strings.kept}</p>}
+        {file ? <p>{errors.length === 0 ? strings.tryOnceMore : strings.putRight}</p> : gone}
       </Callout>
     )
   }
@@ -80,46 +99,16 @@ function Ending({ job, state, errors, isNews, isWhole, againButton }: EndingProp
     <Callout tone="warn" title={gaveUp ? strings.gaveUp : strings.stopped} action={againButton} isAnnounced={isNews}>
       {gaveUp && <p>{strings.gaveUpWhy}</p>}
       {summary !== undefined && <p>{strings.pending(summary.pending)}</p>}
-      <p>{strings.goesOn}</p>
+      <p>{strings.kept}</p>
+      <p>{file ? strings.goesOn : strings.gone(job.title)}</p>
     </Callout>
   )
-}
-
-/** Starts another review of the file. What was judged before is kept, so it goes on from there. */
-function useReviewAgain(name: string) {
-  const { navigate } = useRouter()
-  const [isStarting, setStarting] = useState(false)
-  const [problem, setProblem] = useState<string>()
-
-  async function start(): Promise<void> {
-    setStarting(true)
-    setProblem(undefined)
-    try {
-      // A run does not say the id of its file, and an id is lost with the
-      // server that gave it. The name is the file's own in the folder.
-      const files = await api.get<FileInfo[]>('/api/files')
-      const file = files.find((one) => one.name === name)
-      if (file === undefined) {
-        setProblem(strings.gone(name))
-      } else {
-        // With the AI: a review by the rules alone has no batches, so it is
-        // never stopped between two.
-        const { id } = await api.post<JobInfo>('/api/runs', { kind: 'review', fileId: file.id, noAi: false, fresh: false } satisfies ReviewRequest)
-        navigate(`/review/${id}`)
-        return
-      }
-    } catch (err) {
-      setProblem((err as ApiError).message)
-    }
-    setStarting(false)
-  }
-  return { again: () => void start(), isStarting, problem }
 }
 
 /** The numbers, as the terminal app counts them, and the file. */
 function Summary({ job, summary, isWhole }: { job: JobInfo; summary: ReviewSummary; isWhole: boolean }) {
   const { approvable, repaired, written, skipped, needsReview, byRule, skippedRules = [], problemsFile } = summary
-  const found = Object.entries(byRule).sort(([, a], [, b]) => b - a).map(([rule, n]) => `${rule} ${numberText(n)}`)
+  const found = Object.entries(byRule).sort(([, a], [, b]) => b - a)
   return (
     <Panel title={strings.result}>
       <StatGrid>
@@ -128,55 +117,11 @@ function Summary({ job, summary, isWhole }: { job: JobInfo; summary: ReviewSumma
         <StatTile value={written - repaired} label={strings.needYou} />
         {skipped > 0 && <StatTile value={skipped} label={strings.notTranslated} />}
       </StatGrid>
-      {found.length > 0 && <p>{strings.found(found.join(' · '))}</p>}
+      {found.length > 0 && <p>{strings.found(found)}</p>}
       {needsReview > 0 && <p>{strings.guesses(needsReview)}</p>}
       {skippedRules.map((rule, i) => <p key={i}>{strings.skippedRule(rule)}</p>)}
-      {problemsFile !== undefined && <ResultFile id={job.id} isMain={isWhole} />}
+      {problemsFile !== undefined && <RunFiles job={job} isMain={isWhole} />}
       <p><a href="/review">{strings.another}</a></p>
     </Panel>
-  )
-}
-
-function ResultFile({ id, isMain }: { id: string; isMain: boolean }) {
-  const files = useApi<FileInfo[]>(`/api/runs/${encodeURIComponent(id)}/files`)
-  const toast = useToast()
-  const [isSaving, setSaving] = useState(false)
-  const say = (err: unknown): void => toast((err as ApiError).message, { tone: 'danger' })
-
-  async function download({ id: fileId, name }: FileInfo): Promise<void> {
-    setSaving(true)
-    try {
-      saveFile(name, await api.blob(`/api/files/${encodeURIComponent(fileId)}`))
-    } catch (err) {
-      say(err)
-    }
-    setSaving(false)
-  }
-
-  async function reveal({ id: fileId }: FileInfo): Promise<void> {
-    try {
-      const { opened } = await api.post<RevealAnswer>(`/api/files/${encodeURIComponent(fileId)}/reveal`)
-      if (!opened) toast(strings.notRevealed, { tone: 'warn' })
-    } catch (err) {
-      say(err)
-    }
-  }
-
-  return (
-    <Loaded from={files} label={strings.loadingResult}>
-      {([file]) =>
-        file === undefined ? (
-          <p>{strings.fileGone}</p>
-        ) : (
-          <>
-            <p><bdi dir="auto"><code>{file.name}</code></bdi></p>
-            <Actions>
-              <Button variant={isMain ? 'primary' : 'secondary'} icon={Download} isPending={isSaving} onPress={() => void download(file)}>{strings.download}</Button>
-              <Button icon={FolderOpen} onPress={() => void reveal(file)}>{strings.reveal}</Button>
-            </Actions>
-          </>
-        )
-      }
-    </Loaded>
   )
 }

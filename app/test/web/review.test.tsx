@@ -57,13 +57,19 @@ async function pick(name: string) {
 }
 
 const T = 1_798_000_000_000
+// What a review says of a string, by its outcome.
+const SAID: Record<string, Record<string, unknown>> = {
+  repaired: { was: 'Eski', rules: ['title-case'] },
+  flagged: { reason: 'the glossary says “sepet”', rules: ['glossary', 'title-case'] },
+  unreviewed: { reason: 'it could not be reviewed' },
+}
 const entries = (index: number, ...outcomes: string[]) => ({
-  type: 'entries', index, entries: outcomes.map((outcome, i) => ({ key: `ctx\u0004${index}-${i}`, msgid: `String ${index}-${i}`, outcome, ...(outcome === 'flagged' ? { rules: ['glossary', 'title-case'] } : {}) })),
+  type: 'entries', index, entries: outcomes.map((outcome, i) => ({ key: `ctx\u0004${index}-${i}`, msgid: `String ${index}-${i}`, outcome, text: `Metin ${index}-${i}`, ...SAID[outcome] })),
 })
 const START = [
   { type: 'job', pid: 42, command: 'review' },
   { type: 'run', id: 7, file: '/f/woo-tr.po' },
-  { type: 'start', file: '/f/woo-tr.po', total: 1359, reviewable: 1200 },
+  { type: 'start', file: '/f/woo-tr.po', total: 1359, reviewable: 1200, project: 'Plugins - WooCommerce', reviewer: 'claude:sonnet' },
   { type: 'rules-done', flagged: 3, suspects: 40, memoryApproved: 200, memoryRepaired: 44 },
 ]
 /** A run in its third batch of four, two minutes for each. */
@@ -123,9 +129,59 @@ describe('choosing a file', () => {
   })
 
   it('has the file chosen that the address names', async () => {
-    server.files = [fileInfo('a.po'), fileInfo('b c.po')]
-    await open('/review?file=b%20c.po')
+    server.files = [fileInfo('a.po'), fileInfo('b c.po', 'f2')]
+    await open('/review?file=f2')
     await waitFor(() => expect((screen.getByRole('combobox', { name: 'File' }) as HTMLInputElement).value).toBe('b c.po'))
+    expect(text()).not.toContain('not in your folder any more')
+  })
+
+  it('says that the file the address names is gone, until another is chosen', async () => {
+    server.files = [fileInfo('a.po')]
+    await open('/review?file=f2')
+    await says('The file of this link is not in your folder any more')
+    await pick('a.po')
+    await waitFor(() => expect(text()).not.toContain('not in your folder any more'))
+  })
+
+  it('does not offer a file it sent once the folder no longer has it', async () => {
+    await open()
+    choose(new File(['x'], 'mine.po'))
+    const field = () => screen.getByRole('combobox', { name: 'File' }) as HTMLInputElement
+    await waitFor(() => expect(field().value).toBe('mine.po'))
+    // The list that was asked for after the sending has been here.
+    await waitFor(() => expect(server.to('GET /api/files').length).toBeGreaterThan(1))
+    await act(async () => {})
+    server.files = []
+    server.put({ id: 'a', state: 'done', endedAt: 1 })
+    await act(async () => server.change('a', {}))
+    await waitFor(() => expect(field().value).toBe(''))
+  })
+
+  it('starts one review however fast the button is pressed', async () => {
+    server.files = [fileInfo('a.po', 'f1')]
+    server.answersAfterMs = 20
+    await open('/review?file=f1')
+    await waitFor(() => expect((screen.getByRole('combobox', { name: 'File' }) as HTMLInputElement).value).toBe('a.po'))
+    act(() => {
+      button('Start the review').click()
+      button('Start the review').click()
+    })
+    fireEvent.click(button('Start the review'))
+    await waitFor(() => expect(location.pathname).toBe('/review/started-1'))
+    expect(server.to('POST /api/runs')).toHaveLength(1)
+  })
+
+  it('leaves a person where they went while it started', async () => {
+    server.files = [fileInfo('a.po', 'f1')]
+    server.answersAfterMs = 30
+    await open('/review?file=f1')
+    await waitFor(() => expect((screen.getByRole('combobox', { name: 'File' }) as HTMLInputElement).value).toBe('a.po'))
+    fireEvent.click(button('Start the review'))
+    press('h')
+    expect(location.pathname).toBe('/')
+    await waitFor(() => expect(server.to('POST /api/runs')).toHaveLength(1))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    expect(location.pathname).toBe('/')
   })
 
   it('asks for a file when there is none yet', async () => {
@@ -250,11 +306,10 @@ describe('a review that goes on', () => {
     expect(text()).toContain('Batch 5 of 6')
     // Two batches of two minutes each are left.
     expect(text()).toContain('about 4 minutes left')
-    expect(text()).toContain('1,359 strings, 1,200 of them to review')
     expect(text()).toContain('50 strings were judged in an earlier review')
     // 6 from the batches, 244 from the memory, 50 from before.
     expect(text()).toContain('300 of 1,200')
-    expect(text()).toContain('Batch 2 failed (25 entries): Claude did not answer')
+    expect(text()).toContain('Batch 4 failed (25 strings): Claude did not answer')
   })
 
   it('shows the same after a reload in the middle, and when it was watched from the start', async () => {
@@ -277,8 +332,68 @@ describe('a review that goes on', () => {
     await open('/review/a')
     await says('Latest strings')
     const rows = [...document.querySelectorAll('.ui-entry')].map((li) => li.textContent)
-    expect(rows).toEqual(['String 2-1Not reviewed', 'String 2-0Approved', 'String 1-3glossary, title-caseNeeds you', 'String 1-2Repaired', 'String 1-1Approved', 'String 1-0Approved'])
-    expect(document.querySelector('.ui-entry [dir="auto"]')!.textContent).toBe('String 2-1')
+    expect(rows).toEqual([
+      'String 2-1Metin 2-1 · it could not be reviewedNot reviewed', 'String 2-0Metin 2-0Approved', 'String 1-3Metin 1-3 · the glossary says “sepet”Needs you',
+      'String 1-2Metin 1-2 · was “Eski”Repaired', 'String 1-1Metin 1-1Approved', 'String 1-0Metin 1-0Approved',
+    ])
+    for (const words of ['String 2-1', 'Metin 2-1', 'Eski']) expect(screen.getByText(words).getAttribute('dir')).toBe('auto')
+  })
+
+  it('names the rules of a string from an earlier version, which gave no reason', async () => {
+    server.put({ id: 'a' }, [...START, { type: 'entries', index: 1, entries: [{ key: 'k', msgid: 'Cart', outcome: 'flagged', rules: ['glossary', 'title-case'] }] }])
+    await open('/review/a')
+    await says('Cartglossary, title-caseNeeds you')
+  })
+
+  it('has the project as its title, and under it the file, its strings and the reviewer', async () => {
+    server.put({ id: 'a' }, START)
+    await open('/review/a')
+    await waitFor(() => expect(within(main()).getByRole('heading', { level: 1 }).textContent).toBe('Plugins - WooCommerce'))
+    expect(text()).toContain('woo-tr.po · 1,359 strings · claude:sonnet')
+  })
+
+  it('has the file as its title when that names no project', async () => {
+    server.put({ id: 'a' }, [{ type: 'start', file: '/f/woo-tr.po', total: 1, reviewable: 1 }])
+    await open('/review/a')
+    await says('1 string')
+    expect(within(main()).getByRole('heading', { level: 1 }).textContent).toBe('woo-tr.po')
+    expect(text().match(/woo-tr\.po/g)).toHaveLength(1)
+  })
+
+  // Its first batch is still to come: a full bar would say that all is done.
+  it('that goes on from an earlier one shows no full bar before its first batch', async () => {
+    server.put({ id: 'a' }, [...START, { type: 'cached', entries: 50, batches: 2 }])
+    await open('/review/a')
+    await says('Starting where the last review stopped')
+    expect(text()).not.toContain('2 of 2')
+    expect(within(main()).getByRole('progressbar').getAttribute('aria-valuenow')).toBeNull()
+  })
+
+  it('is not listened to any more once the page is left', async () => {
+    server.put({ id: 'a' }, GOING)
+    await open('/review/a')
+    await waitFor(() => expect(server.streams('a')).toBe(1))
+    press('h')
+    // It goes on until the general one is there, so that no notice is lost.
+    await waitFor(() => expect(server.streams('a')).toBe(0), { timeout: 4000 })
+  })
+
+  it('leaves nothing of itself to the next one', async () => {
+    server.put({ id: 'a' }, GOING)
+    server.put({ id: 'b', title: 'other.po' }, [{ type: 'start', file: '/f/other.po', total: 5, reviewable: 5 }])
+    server.answersAfterMs = 20
+    await open('/review/a')
+    await says('Batch 5 of 6')
+    press('x')
+    expect(screen.getByRole('alertdialog')).toBeDefined()
+    act(() => {
+      history.pushState(null, '', '/review/b')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(text()).not.toContain('Batch 5 of 6')
+    await says('other.po')
+    expect(tiles()).toMatchObject({ approved: '0', repaired: '0' })
   })
 
   it('says what the rules do before the first batch', async () => {
@@ -381,11 +496,14 @@ describe('a review that goes on', () => {
 })
 
 describe('a review that is over', () => {
-  const put = (state: 'done' | 'stopped' | 'failed' | 'lost', events: Array<Record<string, unknown>>) => server.put({ id: 'a', state, endedAt: T }, events)
+  const put = (state: 'done' | 'stopped' | 'failed' | 'lost', events: Array<Record<string, unknown>>, files = [{ id: 'f1', name: 'woo-tr.po' }]) =>
+    server.put({ id: 'a', state, endedAt: T, files }, events)
+  // The last thing a review does with its file is before its end.
+  const repaired = (modifiedAt = T - 5) => server.results.set('a', [{ ...fileInfo('woo-tr-repaired.po', 'r1'), modifiedAt }])
 
   it('has the counts, what was found, and the file', async () => {
     put('done', ended({ needsReview: 4, skippedRules: ['no "the"'] }))
-    server.results.set('a', [fileInfo('woo-tr-repaired.po', 'r1')])
+    repaired()
     await open('/review/a')
     await says('woo-tr-repaired.po')
     expect(tiles()).toEqual({ 'can be approved': '1,110', repaired: '60', 'need you': '35', 'not translated yet': '159' })
@@ -397,7 +515,7 @@ describe('a review that is over', () => {
 
   it('downloads the file with the token in the header, and never in an address', async () => {
     put('done', ended())
-    server.results.set('a', [fileInfo('woo-tr-repaired.po', 'r1')])
+    repaired()
     let blob: Blob | undefined
     const clicked: Array<[string, string]> = []
     vi.spyOn(URL, 'createObjectURL').mockImplementation((given) => ((blob = given as Blob), 'blob:x'))
@@ -415,7 +533,7 @@ describe('a review that is over', () => {
 
   it('says why a file does not download', async () => {
     put('done', ended())
-    server.results.set('a', [fileInfo('woo-tr-repaired.po', 'r1')])
+    repaired()
     server.refuse('GET /api/files/r1', 403, 'The file is not in the folder for your files.')
     await open('/review/a')
     await says('woo-tr-repaired.po')
@@ -425,13 +543,56 @@ describe('a review that is over', () => {
 
   it('shows the file in its folder, and says so when there is no desktop for it', async () => {
     put('done', ended())
-    server.results.set('a', [fileInfo('woo-tr-repaired.po', 'r1')])
+    repaired()
     server.opensFolder = false
     await open('/review/a')
     await says('woo-tr-repaired.po')
     fireEvent.click(button('Show in folder'))
     await waitFor(() => expect(document.body.textContent).toContain('could not be opened'))
     expect(server.to('POST /api/files/r1/reveal')).toHaveLength(1)
+  })
+
+  // Every review of a file writes to the same place, so the one after this one
+  // has put its own work there, half done perhaps.
+  it.each([
+    ['says that the file was changed since, and when', 60_000, true],
+    ['says nothing of the kind of its own file', -5, false],
+    // The disk keeps parts of a millisecond, and the events do not.
+    ['takes a file from the last moment for its own', 0.7, false],
+  ])('%s', async (_, after, isChanged) => {
+    put('done', ended())
+    repaired(T + after)
+    await open('/review/a')
+    await says('woo-tr-repaired.po')
+    const words = /changed after this run ended, on \w{3} \d+, 20\d\d/
+    if (isChanged) expect(text()).toMatch(words)
+    else expect(text()).not.toContain('changed after this run ended')
+  })
+
+  it('looks again at the file when it is taken, since a later review may have begun', async () => {
+    put('done', ended())
+    repaired()
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x')
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    await open('/review/a')
+    await says('woo-tr-repaired.po')
+    repaired(T + 60_000)
+    fireEvent.click(button('Download'))
+    await says('changed after this run ended')
+  })
+
+  it('opens the folder once for a double click', async () => {
+    put('done', ended())
+    repaired()
+    server.answersAfterMs = 20
+    await open('/review/a')
+    await says('woo-tr-repaired.po')
+    fireEvent.click(button('Show in folder'))
+    fireEvent.click(button('Show in folder'))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 80)))
+    expect(server.to('POST /api/files/r1/reveal')).toHaveLength(1)
+    fireEvent.click(button('Show in folder'))
+    await waitFor(() => expect(server.to('POST /api/files/r1/reveal')).toHaveLength(2))
   })
 
   it('says that all can be approved when nothing was found', async () => {
@@ -448,7 +609,8 @@ describe('a review that is over', () => {
   })
 
   it('that was stopped has what was done, and goes on where it stopped', async () => {
-    server.files = [fileInfo('other.po'), fileInfo('woo-tr.po')]
+    // Of the same name, and not the file that was reviewed.
+    server.files = [fileInfo('woo-tr.po', 'another')]
     put('stopped', [...ended({ pending: 700 }).slice(0, -2), { type: 'stopping', at: T }, ...ended({ pending: 700 }).slice(-2)])
     await open('/review/a')
     await says('700 strings are not reviewed')
@@ -456,7 +618,7 @@ describe('a review that is over', () => {
     expect(tiles()).toMatchObject({ repaired: '60' })
     fireEvent.click(button('Review it again'))
     await waitFor(() => expect(location.pathname).toBe('/review/started-2'))
-    expect(bodyOf('POST /api/runs')).toEqual({ kind: 'review', fileId: 'id-of-woo-tr.po', noAi: false, fresh: false })
+    expect(bodyOf('POST /api/runs')).toEqual({ kind: 'review', fileId: 'f1', noAi: false, fresh: false })
   })
 
   // The stop came while the last batch ran, so there is nothing to go on with.
@@ -489,19 +651,20 @@ describe('a review that is over', () => {
     expect(server.to('GET /api/runs/a/reply')).toEqual([])
   })
 
-  it.each([
-    ['is not in the folder any more', () => {}, 'woo-tr.po is not in your folder any more'],
-    ['cannot be started', () => {
-      server.files = [fileInfo('woo-tr.po')]
-      server.refuse('POST /api/runs', 409, 'A run already works on woo-tr.po.')
-    }, 'A run already works on woo-tr.po.'],
-  ])('says so when the file to review again %s', async (_, prepare, words) => {
+  it('says so when the file to review again is gone', async () => {
+    put('stopped', ended({ pending: 700 }), [])
+    await open('/review/a')
+    await says('woo-tr.po is not in your folder any more')
+    expect(within(main()).queryByRole('button', { name: 'Review it again' })).toBeNull()
+  })
+
+  it('says why the review does not start again', async () => {
     put('stopped', ended({ pending: 700 }))
-    prepare()
+    server.refuse('POST /api/runs', 409, 'A run already works on woo-tr.po.')
     await open('/review/a')
     await says('not reviewed')
     fireEvent.click(button('Review it again'))
-    await says(words)
+    await says('A run already works on woo-tr.po.')
     expect(location.pathname).toBe('/review/a')
   })
 
@@ -512,14 +675,23 @@ describe('a review that is over', () => {
     expect(text()).toContain('The review failed')
     expect(text()).toContain('What was done is kept')
     expect(text()).not.toContain('Latest strings')
-    expect(within(main()).getByRole('link', { name: 'Try it again' }).getAttribute('href')).toBe('/review?file=woo-tr.po')
+    expect(within(main()).getByRole('link', { name: 'Try it again' }).getAttribute('href')).toBe('/review?file=f1')
+    expect(text()).toContain('Put right what it says')
   })
 
   it('that failed without a word says that', async () => {
     put('failed', [])
     await open('/review/a')
     await says('It gave no reason')
+    expect(text()).not.toContain('Put right what it says')
     expect(text()).not.toContain('What was done is kept')
+  })
+
+  it('that failed, with its file gone, offers no other try of it', async () => {
+    put('failed', [{ type: 'error', message: 'Not found.' }], [])
+    await open('/review/a')
+    await says('woo-tr.po is not in your folder any more')
+    expect(within(main()).queryByRole('link', { name: 'Try it again' })).toBeNull()
   })
 
   it('that was lost says where its file may be', async () => {

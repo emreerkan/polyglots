@@ -17,9 +17,15 @@ function latest(events: ReadonlyArray<JobEvent>): Entry[] {
     if (event.type !== 'entries') continue
     const entries = event.entries as ReviewEntry[]
     for (let j = entries.length - 1; j >= 0 && found.length < SHOWN; j--) {
-      const { msgid, outcome, rules } = entries[j]!
+      const { msgid, outcome, rules, text, was, reason } = entries[j]!
+      // The names of the rules say little to a reader, so they stand in only
+      // where there is nothing better, as in a review of an earlier version.
+      const note = reason ?? (rules === undefined || was !== undefined ? undefined : strings.rulesOf(rules))
       // By its place and not by its key, which has a control character in it.
-      found.push({ id: `${seq}-${j}`, source: msgid, tone: TONES[outcome], status: strings.outcomes[outcome], ...(rules === undefined ? {} : { note: rules.join(', ') }) })
+      found.push({
+        id: `${seq}-${j}`, source: msgid, tone: TONES[outcome], status: strings.outcomes[outcome],
+        ...(text === undefined ? {} : { translation: text }), ...(was === undefined ? {} : { was }), ...(note === undefined ? {} : { note }),
+      })
     }
   }
   return found

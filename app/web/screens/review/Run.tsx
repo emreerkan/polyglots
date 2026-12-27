@@ -38,7 +38,11 @@ const messagesOf = (events: ReadonlyArray<JobEvent>, type: string): string[] =>
 function Review({ job, events, onControlled }: { job: JobInfo; events: ReadonlyArray<JobEvent>; onControlled: () => void }) {
   // Those the command line adds, `job` and `exit` among them, pass through the
   // reducer without a trace.
-  const state = useMemo(() => reduceReviewProgress(events.map(({ event }) => event as unknown as ReviewEvent)), [events])
+  const said = useMemo(() => events.map(({ event }) => event as unknown as ReviewEvent), [events])
+  const state = useMemo(() => reduceReviewProgress(said), [said])
+  const { project, reviewer } = said.find((e) => e.type === 'start') ?? {}
+  // Counted on from the batches of an earlier review, as the bar is.
+  const failures = said.flatMap((e) => (e.type === 'batch-failed' ? [strings.batchFailed(state.skippedBatches + e.index, e.size, e.reason)] : []))
   const isGoing = job.endedAt === undefined
   // An end that is seen to come is news. One that was there when the page was
   // opened is not.
@@ -47,14 +51,22 @@ function Review({ job, events, onControlled }: { job: JobInfo; events: ReadonlyA
 
   return (
     <>
-      <PageHeader section={strings.title} title={job.title}>{state.started ? strings.size(state.total, state.reviewable) : undefined}</PageHeader>
+      <PageHeader section={strings.title} title={project ?? job.title}>
+        {state.started ? (
+          <>
+            {project !== undefined && <><bdi dir="auto"><code>{job.title}</code></bdi> · </>}
+            {strings.size(state.total)}
+            {reviewer !== undefined && ` · ${reviewer}`}
+          </>
+        ) : undefined}
+      </PageHeader>
       {isGoing ? (
         <Progress job={job} state={state} events={events} onControlled={onControlled} />
       ) : (
         <Result job={job} state={state} errors={messagesOf(events, 'error')} isNews={wasGoing} />
       )}
-      {state.failures.length > 0 && (
-        <Callout tone="warn" title={strings.notReviewed}>{state.failures.map((failure, i) => <p key={i}>{failure}</p>)}</Callout>
+      {failures.length > 0 && (
+        <Callout tone="warn" title={strings.notReviewed}>{failures.map((failure, i) => <p key={i}>{failure}</p>)}</Callout>
       )}
       {(warnings.length > 0 || state.markerIgnored !== undefined) && (
         <Callout tone="warn">

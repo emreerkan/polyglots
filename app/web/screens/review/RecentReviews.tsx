@@ -1,27 +1,19 @@
-import type { JobState, RunInfo } from '../../../src/serve/api-types.js'
+import type { RunInfo } from '../../../src/serve/api-types.js'
 import { useApi } from '../../lib/use-api.js'
-import { Loaded, Panel, Table, Tag, timeText, type Tone } from '../../ui/index.js'
+import { Loaded, Panel, Table, timeText } from '../../ui/index.js'
+import { RunTag } from '../../runs/index.js'
 import { strings } from './strings.js'
 
 const SHOWN = 10
 
-// One that goes on is neither good nor bad yet, and one that was stopped is
-// as the person wanted it.
-const TONES: Record<JobState, Tone> = { running: 'neutral', paused: 'neutral', stopping: 'neutral', done: 'success', stopped: 'neutral', failed: 'danger', lost: 'warn' }
-
 interface Row {
   id: string
-  title: string
+  run: RunInfo
   /** Without it the run cannot be opened here. */
   href?: string
-  state?: JobState
-  startedAt: number
 }
 
-const rowOf = (run: RunInfo): Row =>
-  'elsewhere' in run
-    ? { id: `elsewhere-${run.runId}`, title: run.title, startedAt: run.startedAt }
-    : { id: run.id, title: run.title, href: `/review/${run.id}`, state: run.state, startedAt: run.startedAt }
+const rowOf = (run: RunInfo): Row => ('elsewhere' in run ? { id: `elsewhere-${run.runId}`, run } : { id: run.id, run, href: `/review/${run.id}` })
 
 /** Those that go on come first, or a long one would be pushed out by the short ones after it. */
 function shownOf(runs: RunInfo[]): Row[] {
@@ -45,13 +37,13 @@ export function RecentReviews() {
                 empty={strings.noRecent}
                 columns={[
                   {
-                    id: 'file', label: strings.columns.file, render: ({ title, href }) => {
-                      const name = <bdi dir="auto">{title}</bdi>
+                    id: 'file', label: strings.columns.file, render: ({ run, href }) => {
+                      const name = <bdi dir="auto">{run.title}</bdi>
                       return href === undefined ? name : <a href={href}>{name}</a>
                     },
                   },
-                  { id: 'state', label: strings.columns.state, render: ({ state }) => (state === undefined ? <Tag>{strings.elsewhere}</Tag> : <Tag tone={TONES[state]}>{strings.states[state]}</Tag>) },
-                  { id: 'started', label: strings.columns.started, render: ({ startedAt }) => timeText(startedAt) },
+                  { id: 'state', label: strings.columns.state, render: ({ run }) => <RunTag run={run} /> },
+                  { id: 'started', label: strings.columns.started, render: ({ run }) => timeText(run.startedAt) },
                 ]}
               />
               {rows.some((row) => row.href === undefined) && <p>{strings.elsewhereWhat}</p>}
