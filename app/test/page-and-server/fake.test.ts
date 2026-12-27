@@ -41,13 +41,27 @@ async function answersOf(ask: Ask, end: (id: string) => Promise<void>): Promise<
   await note('a file that is not there', 'GET', '/api/files/nope')
   await note('a path that is not there', 'GET', '/api/nope')
   await note('a kind that is not there', 'POST', '/api/runs', { kind: 'nope' })
-  await note('a translate, until it is filled', 'POST', '/api/runs', { kind: 'translate' })
-  await note('a fetch, until it is filled', 'POST', '/api/runs', { kind: 'fetch' })
+  await note('the draft engines', 'GET', '/api/draft-engines')
+  await note('a translate of nothing said', 'POST', '/api/runs', { kind: 'translate' })
+  await note('a translate with an engine that has no key', 'POST', '/api/runs', { kind: 'translate', fileId: file.id, mode: 'pending', engine: 'openai' })
+  await note('a translate of a file that is not there', 'POST', '/api/runs', { kind: 'translate', fileId: 'nope', mode: 'pending', engine: 'none' })
+  await note('a fetch of nothing said', 'POST', '/api/runs', { kind: 'fetch' })
+  await note('a fetch of no project', 'POST', '/api/runs', { kind: 'fetch', get: 'waiting', projectIds: [] })
+  await note('a fetch of a project that is not there', 'POST', '/api/runs', { kind: 'fetch', get: 'waiting', projectIds: ['nope'] })
+  // None of these asks WordPress.org: two letters are no search.
+  await note('a text that is no search', 'GET', '/api/projects/search?text=wo')
+  await note('no project', 'POST', '/api/projects', { text: ' ' })
+  const added = (await note('a project, and a line that is none', 'POST', '/api/projects', { text: 'wp-themes/koji\nyoast seo' })) as { projects: Array<{ id: string }> }
+  await note('a check of a project that is not there', 'POST', '/api/projects/check', { get: 'waiting', projectIds: ['nope'] })
+  await note('a fetch with an engine that has no key', 'POST', '/api/runs', { kind: 'fetch', get: 'untranslated', engine: 'openai', projectIds: [added.projects[0]!.id] })
   await note('a review of a file that is not there', 'POST', '/api/runs', { kind: 'review', fileId: 'nope' })
   const { id } = (await note('a review', 'POST', '/api/runs', { kind: 'review', fileId: file.id })) as { id: string }
   await note('a review of the same file', 'POST', '/api/runs', { kind: 'review', fileId: file.id })
   await note('the runs', 'GET', '/api/runs')
   await note('a reply before there is a result', 'GET', `/api/runs/${id}/reply`)
+  await note('the replies before there is a result', 'GET', `/api/runs/${id}/replies`)
+  await note('one of them before there is a result', 'GET', `/api/runs/${id}/reply?unit=x`)
+  await note('a translate of the file that is reviewed', 'POST', '/api/runs', { kind: 'translate', fileId: file.id, mode: 'pending', engine: 'none' })
   await note('a word that is not one', 'POST', `/api/runs/${id}/control`, { word: 'nope' })
   await note('a pause', 'POST', `/api/runs/${id}/control`, { word: 'pause' })
   await note('going on', 'POST', `/api/runs/${id}/control`, { word: 'resume' })
@@ -58,6 +72,8 @@ async function answersOf(ask: Ask, end: (id: string) => Promise<void>): Promise<
   answers.push(['the run that has ended', 200, [job.state, shapeOf(job), Object.keys(events[0]!).sort(), 't' in events[0]!.event]])
   await note('its files', 'GET', `/api/runs/${id}/files`)
   await note('its reply', 'GET', `/api/runs/${id}/reply`)
+  await note('the replies of a run over one file', 'GET', `/api/runs/${id}/replies`)
+  await note('the reply of a project that has none', 'GET', `/api/runs/${id}/reply?unit=nope`)
   await note('a word to a run that has ended', 'POST', `/api/runs/${id}/control`, { word: 'stop' })
   await note('a run that is not there', 'GET', '/api/runs/nope')
   await note('a part of a run that is not there', 'GET', `/api/runs/${id}/nope`)
@@ -65,6 +81,9 @@ async function answersOf(ask: Ask, end: (id: string) => Promise<void>): Promise<
 }
 
 async function fromServer(): Promise<Array<[string, number, unknown]>> {
+  // As the fake has them, whatever this computer has.
+  vi.stubEnv('DEEPL_API_KEY', 'k')
+  vi.stubEnv('OPENAI_API_KEY', '')
   const agent = heldAgent()
   const page = await openPage(await startServer())
   const headers = { ...own(page.port), 'x-polyglots-session': page.token }
