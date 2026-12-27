@@ -15,7 +15,7 @@ locale, and installs the AI you choose.
    powershell -ExecutionPolicy ByPass -c "irm https://ada.tools/polyglots/install.ps1 | iex"
    ```
 
-3. After about a minute, polyglots opens in the same window. Next time, open it
+3. After a few minutes, polyglots opens in the same window. Next time, open it
    from the Start menu.
 
 ## macOS

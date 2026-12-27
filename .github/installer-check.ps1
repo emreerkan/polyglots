@@ -91,3 +91,5 @@ if ($LASTEXITCODE -ne 1) { Fail "the one line exits $LASTEXITCODE when it fails:
 if ($said -notmatch 'npm could not install polyglots') { Fail "the one line said: $said" }
 Stop-Process $server -Force
 "ok: polyglots $version"
+# Or the failure asked for just above becomes this script's own.
+exit 0

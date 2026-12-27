@@ -148,7 +148,7 @@ function Install-Polyglots {
   }
 
   function Install-App([string]$node) {
-    Write-Host 'Installing polyglots...'
+    Write-Host 'Installing polyglots. This can take a few minutes...'
     $exe = Join-Path $node 'node.exe'
     $log = Join-Path $New 'npm.log'
     $package = if ($env:POLYGLOTS_PACKAGE) { $env:POLYGLOTS_PACKAGE } else { 'polyglots@latest' }
