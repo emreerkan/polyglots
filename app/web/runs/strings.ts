@@ -59,7 +59,7 @@ export const strings = {
 
   latest: 'Latest strings',
   noneYet: 'No string is decided yet.',
-  outcomes: { approved: 'Approved', repaired: 'Repaired', flagged: 'Needs you', unreviewed: 'Not reviewed' },
+  outcomes: { approved: 'Approved', repaired: 'Repaired', flagged: 'Needs you', unreviewed: 'Not reviewed', memory: 'From memory', drafted: 'Translated', fuzzy: 'Fuzzy', skipped: 'Not translated' },
   // The rules by their names, as the rules file of the locale has them.
   rulesOf: (rules: readonly string[]) => rules.join(', '),
 

@@ -1,5 +1,5 @@
 import type { JobEvent } from '../../src/serve/api-types.js'
-import type { ReviewEntry, ReviewEntryOutcome } from '../../src/progress/events.js'
+import type { ReviewEntry, ReviewEntryOutcome, TranslateEntry, TranslateEntryOutcome } from '../../src/progress/events.js'
 import { languageTagOf } from '../lib/locale.js'
 import { EntryList, Panel, type Entry, type Tone } from '../ui/index.js'
 import { strings } from './strings.js'
@@ -7,7 +7,10 @@ import { strings } from './strings.js'
 // As many as the terminal app shows at most.
 const SHOWN = 12
 
-const TONES: Record<ReviewEntryOutcome, Tone> = { approved: 'success', repaired: 'accent', flagged: 'warn', unreviewed: 'danger' }
+const TONES: Record<ReviewEntryOutcome | TranslateEntryOutcome, Tone> = {
+  approved: 'success', repaired: 'accent', flagged: 'warn', unreviewed: 'danger',
+  memory: 'success', drafted: 'accent', fuzzy: 'warn', skipped: 'danger',
+}
 
 /** The last strings that were decided, the newest first. */
 function latest(events: ReadonlyArray<JobEvent>): Entry[] {
@@ -15,7 +18,8 @@ function latest(events: ReadonlyArray<JobEvent>): Entry[] {
   for (let i = events.length - 1; i >= 0 && found.length < SHOWN; i--) {
     const { seq, event } = events[i]!
     if (event.type !== 'entries') continue
-    const entries = event.entries as ReviewEntry[]
+    // Of either kind: what one has and the other lacks is undefined.
+    const entries = event.entries as Array<Omit<ReviewEntry, 'outcome'> & { outcome: (ReviewEntry | TranslateEntry)['outcome'] }>
     for (let j = entries.length - 1; j >= 0 && found.length < SHOWN; j--) {
       const { msgid, outcome, rules, text, was, reason } = entries[j]!
       // The names of the rules say little to a reader, so they stand in only

@@ -1,9 +1,11 @@
-import Languages from 'lucide-react/icons/languages'
-import { EmptyState } from '../../ui/index.js'
-import { strings } from './strings.js'
+import { useRouter } from '../../app/router.js'
+import { ChooseFile } from './ChooseFile.js'
+import { Run } from './Run.js'
 
 // Owner: Fetch, and Translate.
 
+/** /translate chooses a file, and /translate/<id> is one translation, whatever has become of it. */
 export default function TranslateScreen() {
-  return <EmptyState icon={Languages} title={strings.title} isPage>{strings.soon}</EmptyState>
+  const [, id] = useRouter().segments
+  return id === undefined ? <ChooseFile /> : <Run key={id} id={id} />
 }

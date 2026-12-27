@@ -2,6 +2,7 @@
 // and the lists of runs. web/ui/README.md says what each is for.
 export { FileField, FileUpload, useFileChoice, type FileChoice } from './FileChoice.js'
 export { LatestStrings, type LatestStringsProps } from './LatestStrings.js'
+export { messagesOf } from './messages.js'
 export { RecentRuns, type RecentRunsProps } from './RecentRuns.js'
 export { Reply } from './Reply.js'
 export { intentOf, refusalOf, RunControls, type RunControlsProps } from './RunControls.js'

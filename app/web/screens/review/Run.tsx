@@ -4,7 +4,7 @@ import type { JobEvent, JobInfo } from '../../../src/serve/api-types.js'
 import type { ReviewEvent } from '../../../src/progress/events.js'
 import { reduceReviewProgress } from '../../../src/progress/review.js'
 import { useJob } from '../../lib/use-job.js'
-import { LatestStrings } from '../../runs/index.js'
+import { LatestStrings, messagesOf } from '../../runs/index.js'
 import { Button, Callout, EmptyState, Loaded, PageHeader } from '../../ui/index.js'
 import { Progress } from './Progress.js'
 import { Result } from './Result.js'
@@ -31,9 +31,6 @@ export function Run({ id }: { id: string }) {
     </>
   )
 }
-
-const messagesOf = (events: ReadonlyArray<JobEvent>, type: string): string[] =>
-  events.flatMap(({ event }) => (event.type === type && typeof event.message === 'string' ? [event.message] : []))
 
 function Review({ job, events, onControlled }: { job: JobInfo; events: ReadonlyArray<JobEvent>; onControlled: () => void }) {
   // Those the command line adds, `job` and `exit` among them, pass through the
