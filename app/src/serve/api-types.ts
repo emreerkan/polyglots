@@ -20,6 +20,10 @@ export interface SetupInfo {
   steps: Record<SetupStepName, 'done' | 'missing' | 'unknown'>
   done: number
   total: number
+  // The person has gone through the setup to its end once, here or in the
+  // terminal app. What is still missing they have seen, so it is no reason to
+  // lead them there again: many locales have no rules to fetch at all.
+  finished?: true
 }
 
 /** GET /api/system/info */

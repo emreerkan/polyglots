@@ -1,11 +1,12 @@
 import type { AgentStatus } from '../../agent/discover.js'
 import { configuredLocale, DEFAULT_CONFIG } from '../../config.js'
-import { memoryState, setupStatus } from '../../tui/setup.js'
+import { memoryState, setupStatus, tmListed } from '../../tui/setup.js'
 import { migrateTuiState } from '../../tui/state.js'
-import type { PolyglotsConfig } from '../../types.js'
-import type { SystemInfo } from '../api-types.js'
+import type { Locale, PolyglotsConfig, Secrets } from '../../types.js'
+import type { SetupInfo, SystemInfo } from '../api-types.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import type { Services } from '../services.js'
+import { knownManifest } from './setup-published.js'
 
 // How long an answer waits for the agents. Looking for them starts a program
 // for each, which can take seconds, and the page needs the rest to draw itself.
@@ -33,44 +34,91 @@ async function agentsSoon(services: Services): Promise<AgentStatus[] | undefined
   return Promise.race([found, waited]).finally(() => clearTimeout(timer))
 }
 
-async function info({ services }: RequestContext): Promise<SystemInfo> {
-  // A broken config or folder must not take the page away, which is where the
-  // person can read what is wrong.
+export interface SetupReading {
+  config: PolyglotsConfig
+  secrets: Secrets
+  locale?: Locale
+  // Undefined without a locale, and when polyglots.db cannot be read.
+  glossary?: number
+  memory?: number
+  hasRules: boolean
+  setup: SetupInfo
+  // What cannot be read, in words to show.
+  problem?: string
+}
+
+/** Runs what can throw, and keeps the first reason in words to show. */
+function reader() {
   let problem: string | undefined
-  const orElse = <T, E>(ask: () => T, instead: E, words?: string): T | E => {
-    try {
-      return ask()
-    } catch (err) {
-      problem ??= words ?? (err instanceof Error ? err.message : String(err))
-      return instead
-    }
+  return {
+    problem: () => problem,
+    orElse<T, E>(ask: () => T, instead: E, words?: string): T | E {
+      try {
+        return ask()
+      } catch (err) {
+        problem ??= words ?? (err instanceof Error ? err.message : String(err))
+        return instead
+      }
+    },
   }
+}
+
+/**
+ * What is set up. The one place that says so, for the sidebar, Home and the
+ * setup itself, so that they never disagree. It never throws.
+ */
+export async function readSetup(services: Services): Promise<SetupReading> {
+  // A broken config must not take the page away, which is where the person can
+  // read what is wrong.
+  const { orElse, problem } = reader()
   const config = orElse<PolyglotsConfig, PolyglotsConfig>(() => services.loadConfig(), DEFAULT_CONFIG)
-  const workingFolder = orElse(() => services.workingFolder(), undefined)
+  const secrets = orElse<Secrets, Secrets>(() => services.loadSecrets(), {}, 'The file with your API keys cannot be read.')
   const locale = configuredLocale(config)
   const reviewer = config.reviewProvider
   // Nothing will run an agent then, so none is started to ask about it.
   const agents = reviewer === 'none' || reviewer === 'local' ? undefined : await agentsSoon(services)
   const glossary = locale === undefined ? undefined : services.glossaryCount(locale)
-  const setup = setupStatus({
+  const memory = locale === undefined ? undefined : services.memoryCount(locale)
+  const hasRules = locale !== undefined && services.hasLocaleRules(locale)
+  const state = migrateTuiState(services.loadTuiState(), locale)
+  // Whether there is a memory to fetch is a question for the network, which
+  // the Setup screen asks. Until it has, it stays unknown.
+  const manifest = knownManifest(services)
+  const status = setupStatus({
     config,
-    secrets: orElse(() => services.loadSecrets(), {}, 'The file with your API keys cannot be read.'),
-    state: migrateTuiState(services.loadTuiState(), locale),
+    secrets,
+    state,
     ...(agents === undefined ? {} : { agents }),
     localeConfigured: services.localeConfigured(),
     ...(glossary === undefined ? {} : { glossaryCount: glossary }),
-    hasLocaleRules: locale !== undefined && services.hasLocaleRules(locale),
-    // Whether there is a memory to fetch is a question for the network, which
-    // the Setup screen asks. Here it stays unknown.
-    memory: locale === undefined ? 'missing' : memoryState(services.memoryCount(locale), undefined),
+    hasLocaleRules: hasRules,
+    memory: locale === undefined ? 'missing' : memoryState(memory, manifest === undefined ? undefined : tmListed(manifest, locale)),
   })
+  const why = problem()
+  return {
+    config,
+    secrets,
+    hasRules,
+    setup: { ...status, ...(state.wizard.dismissed ? { finished: true } : {}) },
+    ...(locale === undefined ? {} : { locale }),
+    ...(glossary === undefined ? {} : { glossary }),
+    ...(memory === undefined ? {} : { memory }),
+    ...(why === undefined ? {} : { problem: why }),
+  }
+}
+
+async function info({ services }: RequestContext): Promise<SystemInfo> {
+  const { config, locale, setup, problem } = await readSetup(services)
+  const folder = reader()
+  const workingFolder = folder.orElse(() => services.workingFolder(), undefined)
+  const why = problem ?? folder.problem()
   return {
     version: services.version,
-    reviewer,
+    reviewer: config.reviewProvider,
     setup,
     ...(workingFolder === undefined ? {} : { workingFolder }),
     ...(locale === undefined ? {} : { locale }),
-    ...(problem === undefined ? {} : { problem }),
+    ...(why === undefined ? {} : { problem: why }),
   }
 }
 
