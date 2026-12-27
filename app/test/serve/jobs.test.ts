@@ -1,0 +1,486 @@
+import { spawnSync } from 'node:child_process'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, closeSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { dbFile } from '../../src/paths.js'
+import { cliLaunch, createJobManager, type JobEvent, type JobInfo, type JobManager } from '../../src/serve/jobs.js'
+import { openDb, replaceGlossary } from '../../src/storage/index.js'
+import { wait } from './helpers.js'
+
+// The child runs through tsx's loader in one process. Only the last test
+// starts the real CLI, the way the server does from source.
+const launch = { command: process.execPath, args: ['--import', import.meta.resolve('tsx'), resolve('test/fixtures/serve/job-child.ts')] }
+
+let dir: string
+let managers: JobManager[]
+let errors: Error[]
+
+type Options = Partial<Parameters<typeof createJobManager>[0]>
+function manager(opts: Options = {}): JobManager {
+  const made = createJobManager({ dir, launch, onError: (err) => errors.push(err), ...opts })
+  managers.push(made)
+  return made
+}
+
+beforeEach(() => {
+  dir = join(mkdtempSync(join(tmpdir(), 'polyglots-jobs-')), 'jobs')
+  managers = []
+  errors = []
+})
+
+afterEach(() => {
+  // A job outlives its manager by design, so the test ends what is left. Every
+  // manager is asked, since a later one may have given a live job up as lost.
+  for (const made of managers) {
+    made.close()
+    for (const { pid, endedAt } of made.list()) {
+      if (endedAt !== undefined || pid === process.pid) continue
+      try {
+        process.kill(pid, 'SIGKILL')
+      } catch {}
+    }
+  }
+  rmSync(resolve(dir, '..'), { recursive: true, force: true, maxRetries: 5 })
+})
+
+const eventsFile = (id: string) => join(dir, id, 'events.ndjson')
+const controlFile = (id: string) => join(dir, id, 'control')
+const jobFile = (id: string) => join(dir, id, 'job.json')
+const savedJob = (id: string) => JSON.parse(readFileSync(jobFile(id), 'utf8')) as Record<string, unknown>
+
+const infoOf = (jobs: JobManager, id: string): JobInfo => jobs.list().find((job) => job.id === id)!
+const types = (jobs: JobManager, id: string): string[] => jobs.events(id).map((e) => e.event.type)
+const until = (check: () => void) => vi.waitFor(check, { timeout: 10_000, interval: 10 })
+const state = (jobs: JobManager, id: string, wanted: JobInfo['state']) => until(() => expect(infoOf(jobs, id).state).toBe(wanted))
+const seen = (jobs: JobManager, id: string, type: string) => until(() => expect(types(jobs, id)).toContain(type))
+
+const says = (jobs: JobManager, ...events: Array<Record<string, unknown>>) => jobs.start('review', ['says', JSON.stringify(events)], 'a.po')
+
+describe('a job', () => {
+  it('is started with its files and followed to its end', async () => {
+    const jobs = manager()
+    const before = Date.now()
+    const started = jobs.start('review', ['batches', '2', '10'], 'a.po')
+    expect(started).toMatchObject({ kind: 'review', title: 'a.po', state: 'running', runIds: [] })
+    expect(started.pid).toBeGreaterThan(1)
+    expect(started.startedAt).toBeGreaterThanOrEqual(before)
+    expect(jobs.running()).toBe(1)
+
+    await state(jobs, started.id, 'done')
+    expect(jobs.running()).toBe(0)
+    const events = jobs.events(started.id)
+    expect(events.map((e) => e.event.type)).toEqual(['job', 'run', 'batch-start', 'batch-done', 'batch-start', 'batch-done', 'done', 'exit'])
+    expect(events.map((e) => e.seq)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    expect(events[0]!.event.argv).toEqual([
+      'review',
+      'batches',
+      '2',
+      '10',
+      `--json-events=${eventsFile(started.id)}`,
+      `--control-file=${controlFile(started.id)}`,
+    ])
+    const ended = infoOf(jobs, started.id)
+    expect(ended).toMatchObject({ runIds: [7], endedAt: events.at(-1)!.event.t })
+    expect(savedJob(started.id)).toMatchObject({ id: started.id, kind: 'review', title: 'a.po', runIds: [7], endedAt: ended.endedAt })
+    expect(errors).toEqual([])
+  })
+
+  it('gives the events after a number, and all of them without one', async () => {
+    const jobs = manager()
+    const { id } = says(jobs, { type: 'a' }, { type: 'b' }, { type: 'exit', code: 0 })
+    await state(jobs, id, 'done')
+    expect(jobs.events(id, 1).map((e) => [e.seq, e.event.type])).toEqual([[2, 'b'], [3, 'exit']])
+    expect(jobs.events(id, 3)).toEqual([])
+    expect(jobs.events(id)).toHaveLength(4)
+  })
+
+  it('tells each subscriber every event once, after the state has taken it in', async () => {
+    const jobs = manager()
+    const got: Array<[string, number, string, JobInfo['state']]> = []
+    const left: JobEvent[] = []
+    const leave = jobs.subscribe((_id, e) => left.push(e))
+    jobs.subscribe(() => {
+      throw new Error('a listener of its own')
+    })
+    jobs.subscribe((id, e) => got.push([id, e.seq, e.event.type, infoOf(jobs, id).state]))
+    leave()
+    const { id } = says(jobs, { type: 'exit', code: 0 })
+    await state(jobs, id, 'done')
+    expect(got).toEqual([
+      [id, 0, 'job', 'running'],
+      [id, 1, 'exit', 'done'],
+    ])
+    expect(left).toEqual([])
+    expect(errors.map((e) => e.message)).toContain('a listener of its own')
+  })
+
+  it('refuses an id it does not know', () => {
+    const jobs = manager()
+    expect(() => jobs.events('../x')).toThrow('No such job')
+    expect(() => jobs.control('../x', 'stop')).toThrow('No such job')
+  })
+
+  it('lists the newest job first', async () => {
+    const jobs = manager()
+    const first = says(jobs, { type: 'exit', code: 0 })
+    await wait(2)
+    const second = says(jobs, { type: 'exit', code: 0 })
+    expect(jobs.list().map((job) => job.id)).toEqual([second.id, first.id])
+    expect(jobs.running()).toBe(2)
+    await state(jobs, first.id, 'done')
+    await state(jobs, second.id, 'done')
+  })
+})
+
+describe('how a job ended', () => {
+  const ends = async (events: Array<Record<string, unknown>>): Promise<JobInfo['state']> => {
+    const jobs = manager()
+    const { id } = says(jobs, ...events)
+    await until(() => expect(infoOf(jobs, id).endedAt).toBeDefined())
+    // The same again for a manager that only reads the folder.
+    jobs.close()
+    expect(infoOf(manager(), id)).toEqual(infoOf(jobs, id))
+    return infoOf(jobs, id).state
+  }
+
+  it('is failed after an error, or with a code that is not 0', async () => {
+    expect(await ends([{ type: 'error', message: 'no' }, { type: 'exit', code: 0 }])).toBe('failed')
+    expect(await ends([{ type: 'exit', code: 1 }])).toBe('failed')
+  })
+
+  it('is stopped when a stop was heard, whatever the code', async () => {
+    expect(await ends([{ type: 'stopping' }, { type: 'exit', code: 0 }])).toBe('stopped')
+    expect(await ends([{ type: 'stopping' }, { type: 'exit', code: 3 }])).toBe('stopped')
+  })
+
+  it('is stopped when the summary says that the run gave up', async () => {
+    expect(await ends([{ type: 'done', summary: { pending: 4 } }, { type: 'exit', code: 0 }])).toBe('stopped')
+    expect(await ends([{ type: 'done', summary: { stopped: 'three batches failed' } }, { type: 'exit', code: 3 }])).toBe('stopped')
+  })
+
+  it('is lost when its process is gone without an exit line, even after done', async () => {
+    expect(await ends([{ type: 'done', summary: { pending: 0 } }])).toBe('lost')
+  })
+
+  it('is failed when it never wrote anything', async () => {
+    const jobs = manager()
+    const { id } = jobs.start('fetch', ['refused'], 'koji')
+    await state(jobs, id, 'failed')
+    expect(jobs.events(id)).toEqual([])
+    expect(jobs.running()).toBe(0)
+  })
+
+  it('is not told by one file of several', async () => {
+    const jobs = manager()
+    const { id } = jobs.start('review', ['idle'], 'two files')
+    await seen(jobs, id, 'ready')
+    appendFileSync(eventsFile(id), `{"t":1,"type":"done","summary":{"pending":0}}\n{"t":2,"type":"end","item":{},"outcome":{}}\n`)
+    await seen(jobs, id, 'end')
+    expect(infoOf(jobs, id).state).toBe('running')
+  })
+
+  it('throws, and leaves nothing behind, when the program is not there', () => {
+    const jobs = manager({ launch: { command: join(dir, 'no-such-node'), args: [] } })
+    expect(() => jobs.start('review', [], 'a.po')).toThrow('Could not start')
+    expect(jobs.list()).toEqual([])
+    expect(readdirSync(dir)).toEqual([])
+  })
+})
+
+describe('control', () => {
+  const starts = (jobs: JobManager, id: string) => types(jobs, id).filter((type) => type === 'batch-start').length
+
+  it('parks the run at the next boundary, and lets it go on', async () => {
+    const jobs = manager()
+    const { id } = jobs.start('review', ['batches', '40', '30'], 'a.po')
+    await seen(jobs, id, 'batch-start')
+    jobs.control(id, 'pause')
+    await state(jobs, id, 'paused')
+    await until(() => expect(types(jobs, id).at(-1)).toBe('batch-done'))
+    const parked = starts(jobs, id)
+    // Several batches long, and longer than the manager takes to look.
+    await wait(500)
+    expect(starts(jobs, id)).toBe(parked)
+    expect(jobs.running()).toBe(1)
+
+    jobs.control(id, 'resume')
+    await state(jobs, id, 'running')
+    await until(() => expect(starts(jobs, id)).toBeGreaterThan(parked))
+  })
+
+  it('stops a paused run, which ends by itself', async () => {
+    const jobs = manager()
+    const { id } = jobs.start('review', ['batches', '40', '30'], 'a.po')
+    await seen(jobs, id, 'batch-start')
+    jobs.control(id, 'pause')
+    await state(jobs, id, 'paused')
+    jobs.control(id, 'stop')
+    expect(infoOf(jobs, id).state).toBe('stopping')
+    await state(jobs, id, 'stopped')
+    expect(types(jobs, id).slice(-3)).toEqual(['stopping', 'done', 'exit'])
+  })
+
+  // The run reads the file about once a second, so a word written over the
+  // stop would be the only one it ever saw.
+  it('does not write over a stop', async () => {
+    const jobs = manager()
+    const { id } = jobs.start('review', ['idle'], 'a.po')
+    jobs.control(id, 'stop')
+    jobs.control(id, 'pause')
+    expect(readFileSync(controlFile(id), 'utf8')).toBe('stop')
+    expect(infoOf(jobs, id).state).toBe('stopping')
+  })
+
+  it('says nothing to a job that has ended', async () => {
+    const jobs = manager()
+    const { id } = says(jobs, { type: 'exit', code: 0 })
+    await state(jobs, id, 'done')
+    jobs.control(id, 'stop')
+    expect(existsSync(controlFile(id))).toBe(false)
+    expect(infoOf(jobs, id).state).toBe('done')
+  })
+
+  it('ends a run that ignores the stop, once the grace time is over', async () => {
+    const jobs = manager({ stopGraceMs: 400 })
+    const { id } = jobs.start('review', ['idle'], 'a.po')
+    await seen(jobs, id, 'ready')
+    const { pid } = infoOf(jobs, id)
+    const asked = performance.now()
+    jobs.control(id, 'stop')
+    await state(jobs, id, 'stopped')
+    expect(performance.now() - asked).toBeGreaterThanOrEqual(400)
+    expect(() => process.kill(pid, 0)).toThrow()
+    jobs.close()
+    expect(infoOf(manager(), id).state).toBe('stopped')
+  })
+
+  it.skipIf(process.platform === 'win32')('kills a run that ignores SIGTERM too', async () => {
+    const jobs = manager({ stopGraceMs: 0, killAfterMs: 300 })
+    const { id } = jobs.start('review', ['stubborn'], 'a.po')
+    await seen(jobs, id, 'ready')
+    jobs.control(id, 'stop')
+    await seen(jobs, id, 'warning')
+    await state(jobs, id, 'stopped')
+    expect(() => process.kill(infoOf(jobs, id).pid, 0)).toThrow()
+  })
+})
+
+describe('the events file', () => {
+  async function idle(): Promise<{ jobs: JobManager; id: string; append: (text: string | Buffer) => void }> {
+    const jobs = manager()
+    const { id } = jobs.start('review', ['idle'], 'a.po')
+    await seen(jobs, id, 'ready')
+    return { jobs, id, append: (text) => appendFileSync(eventsFile(id), text) }
+  }
+
+  it('waits for the rest of a line that is not finished', async () => {
+    const { jobs, id, append } = await idle()
+    // Cut inside the two bytes of the ş.
+    const line = Buffer.from('{"t":1,"type":"half","word":"ş"}\n')
+    const cut = line.indexOf(0xc5) + 1
+    append(Buffer.concat([Buffer.from('{"t":1,"type":"whole"}\n'), line.subarray(0, cut)]))
+    await seen(jobs, id, 'whole')
+    expect(types(jobs, id)).toEqual(['job', 'ready', 'whole'])
+    append(line.subarray(cut))
+    await seen(jobs, id, 'half')
+    expect(jobs.events(id).at(-1)).toEqual({ seq: 3, event: { t: 1, type: 'half', word: 'ş' } })
+    expect(errors).toEqual([])
+  })
+
+  it('reports a line that is not an event, and keeps its number', async () => {
+    const { jobs, id, append } = await idle()
+    append('not json\n[1]\n{"t":1,"type":"after"}\n')
+    await seen(jobs, id, 'after')
+    expect(jobs.events(id).map((e) => e.seq)).toEqual([0, 1, 4])
+    expect(errors).toHaveLength(2)
+    expect(errors[0]!.message).toContain(eventsFile(id))
+  })
+
+  it('reads a long file in parts, and its end from memory', async () => {
+    const { jobs, id, append } = await idle()
+    const pad = 'x'.repeat(1000)
+    const count = 4000
+    append(Array.from({ length: count }, (_, n) => `{"t":1,"type":"filler","n":${n},"pad":"${pad}"}\n`).join(''))
+    append('{"t":1,"type":"last"}\n')
+    await until(() => expect(jobs.events(id, count).at(-1)?.event.type).toBe('last'))
+    const all = jobs.events(id)
+    expect(all.map((e) => e.seq)).toEqual(Array.from({ length: count + 3 }, (_, n) => n))
+
+    // A start that cannot be parsed any more: only who reads it notices.
+    const fd = openSync(eventsFile(id), 'r+')
+    writeSync(fd, '#'.repeat(20), 0)
+    closeSync(fd)
+    const middle = jobs.events(id, 2000)
+    expect(middle[0]!.seq).toBe(2001)
+    expect(middle).toEqual(all.slice(2001))
+
+    renameSync(eventsFile(id), `${eventsFile(id)}.away`)
+    expect(jobs.events(id, count).map((e) => e.event.type)).toEqual(['filler', 'last'])
+  })
+})
+
+describe('a server that starts again', () => {
+  it('follows a job that still runs, with the same numbers and each event once', async () => {
+    const first = manager()
+    const { id } = first.start('review', ['batches', '12', '100'], 'a.po')
+    await seen(first, id, 'batch-done')
+    first.close()
+    const before = first.events(id)
+
+    const second = manager()
+    expect(infoOf(second, id)).toMatchObject({ state: 'running', kind: 'review', title: 'a.po', runIds: [7] })
+    expect(second.running()).toBe(1)
+    const got = second.events(id)
+    expect(got.slice(0, before.length)).toEqual(before)
+    second.subscribe((_id, e) => got.push(e))
+    await state(second, id, 'done')
+    expect(got.map((e) => e.seq)).toEqual(got.map((_, i) => i))
+    expect(got).toEqual(second.events(id))
+    expect(got.filter((e) => e.event.type === 'batch-done')).toHaveLength(12)
+  })
+
+  it('finds the run going on after the process that started it is gone', async () => {
+    const script = join(dir, '..', 'server.ts')
+    writeFileSync(
+      script,
+      `import { createJobManager } from ${JSON.stringify(resolve('src/serve/jobs.ts'))}
+       const jobs = createJobManager(${JSON.stringify({ dir, launch })})
+       console.log(jobs.start('review', ['batches', '10', '100'], 'a.po').id)
+       process.exit()`,
+    )
+    const server = spawnSync(process.execPath, ['--import', import.meta.resolve('tsx'), script], { encoding: 'utf8' })
+    const id = server.stdout.trim()
+    const jobs = manager()
+    expect(infoOf(jobs, id).state).toBe('running')
+    await state(jobs, id, 'done')
+    expect(types(jobs, id).filter((type) => type === 'batch-done')).toHaveLength(10)
+  })
+
+  it('shows what ended while no server was there', async () => {
+    const first = manager()
+    const done = first.start('review', ['batches', '1', '50'], 'a.po')
+    const lost = first.start('review', ['idle'], 'b.po')
+    await seen(first, lost.id, 'ready')
+    const { pid } = infoOf(first, lost.id)
+    first.close()
+    process.kill(pid, 'SIGKILL')
+    await until(() => expect(() => process.kill(pid, 0)).toThrow())
+    await until(() => expect(readFileSync(eventsFile(done.id), 'utf8')).toContain('"exit"'))
+
+    const second = manager()
+    expect(infoOf(second, done.id)).toMatchObject({ state: 'done', runIds: [7] })
+    expect(infoOf(second, lost.id).state).toBe('lost')
+    expect(infoOf(second, lost.id).endedAt).toBeDefined()
+    expect(second.running()).toBe(0)
+  })
+
+  it('does not take another process with the same number for the job', async () => {
+    const first = manager()
+    const { id } = first.start('review', ['idle'], 'a.po')
+    await seen(first, id, 'ready')
+    const { pid } = infoOf(first, id)
+    first.close()
+    process.kill(pid, 'SIGKILL')
+    // This process is alive, and is no job.
+    const events = readFileSync(eventsFile(id), 'utf8').replace(`"pid":${pid}`, `"pid":${process.pid}`)
+    writeFileSync(eventsFile(id), events)
+    expect(infoOf(manager({ stopGraceMs: 0 }), id).state).toBe('lost')
+  })
+
+  it('does not look for a job from before the computer started', async () => {
+    const first = manager()
+    const { id } = first.start('review', ['idle'], 'a.po')
+    await seen(first, id, 'ready')
+    first.close()
+    writeFileSync(jobFile(id), JSON.stringify({ ...savedJob(id), startedAt: 1 }))
+    expect(infoOf(manager(), id).state).toBe('lost')
+  })
+
+  it('still ends a run that ignores a stop from before', async () => {
+    const first = manager()
+    const { id } = first.start('review', ['idle'], 'a.po')
+    await seen(first, id, 'ready')
+    first.control(id, 'stop')
+    first.close()
+    const second = manager({ stopGraceMs: 300 })
+    await state(second, id, 'stopped')
+  })
+
+  it('passes over a folder it cannot read, and says so', () => {
+    const broken = 'a'.repeat(16)
+    mkdirSync(join(dir, broken), { recursive: true })
+    writeFileSync(jobFile(broken), '{')
+    mkdirSync(join(dir, 'notes'))
+    expect(manager().list()).toEqual([])
+    expect(errors).toHaveLength(1)
+    expect(errors[0]!.message).toContain(broken)
+  })
+})
+
+describe('old jobs', () => {
+  it('are removed once ended, and never while they run', async () => {
+    const first = manager()
+    const ended = says(first, { type: 'exit', code: 0 })
+    const going = first.start('review', ['idle'], 'b.po')
+    await state(first, ended.id, 'done')
+    await seen(first, going.id, 'ready')
+    first.close()
+    mkdirSync(join(dir, 'notes'))
+
+    expect(manager().list()).toHaveLength(2)
+    await wait(5)
+    const second = manager({ pruneAfterMs: 1 })
+    expect(second.list().map((job) => job.id)).toEqual([going.id])
+    expect(readdirSync(dir).sort()).toEqual([going.id, 'notes'].sort())
+  })
+})
+
+describe('a server that stops', () => {
+  it('starts no job while it closes, and still follows the others', async () => {
+    const jobs = manager()
+    const { id } = jobs.start('review', ['batches', '3', '50'], 'a.po')
+    jobs.closing()
+    expect(() => jobs.start('review', ['batches', '1', '1'], 'b.po')).toThrow('stopping')
+    expect(jobs.list()).toHaveLength(1)
+    await state(jobs, id, 'done')
+  })
+
+  it('leaves the run going, and tells nobody any more', async () => {
+    const jobs = manager()
+    const got: JobEvent[] = []
+    const { id } = jobs.start('review', ['batches', '3', '50'], 'a.po')
+    await seen(jobs, id, 'batch-start')
+    jobs.subscribe((_id, e) => got.push(e))
+    jobs.close()
+    expect(() => jobs.start('review', ['batches', '1', '1'], 'b.po')).toThrow('stopping')
+    await until(() => expect(readFileSync(eventsFile(id), 'utf8')).toContain('"exit"'))
+    expect(got).toEqual([])
+  })
+})
+
+describe('the real command', () => {
+  it('finds its own entry, from source and built', () => {
+    expect(cliLaunch('/app/dist/serve/jobs.js')).toEqual({ command: process.execPath, args: [resolve('/app/dist/bin.js')] })
+    const source = cliLaunch()
+    expect(source.args.at(-1)).toBe(resolve('src/bin.ts'))
+    expect(source.args).toHaveLength(2)
+  })
+
+  it('reviews a file as a job', async () => {
+    const db = openDb(dbFile())
+    replaceGlossary(db, 'tr', [{ locale: 'tr', sourceTerm: 'form', translation: 'form', partOfSpeech: 'noun' }])
+    db.close()
+    const file = join(dir, '..', 'sample.po')
+    mkdirSync(dir, { recursive: true })
+    copyFileSync(resolve('test/fixtures/po/sample.po'), file)
+    const jobs = createJobManager({ dir, onError: (err) => errors.push(err) })
+    managers.push(jobs)
+    const { id } = jobs.start('review', [file, '--no-ai', '--locale', 'tr'], 'sample.po')
+    await until(() => expect(infoOf(jobs, id).endedAt).toBeDefined())
+    expect(jobs.events(id).filter((e) => e.event.type === 'error')).toEqual([])
+    expect(infoOf(jobs, id)).toMatchObject({ state: 'done', runIds: [expect.any(Number)] })
+    expect(types(jobs, id).at(-1)).toBe('exit')
+    expect(errors).toEqual([])
+  })
+})

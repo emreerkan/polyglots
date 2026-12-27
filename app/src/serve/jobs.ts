@@ -1,0 +1,652 @@
+import { spawn, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { uptime } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { killTree } from '../spawn-plan.js'
+
+// The runs started from the page.
+//
+// A run is hours of paid work, and must not end because a window closed or
+// the server stopped. So the server never runs one itself. It starts the
+// command line as a process of its own, with no pipe between them, and the
+// two talk through a folder: the run writes its events to one file
+// (--json-events), the server writes one word to another (--control-file).
+//
+// All that is known of a job is therefore on disk, and a server that starts
+// reads it back. Nothing here may be the only copy of a fact about a job.
+
+export type JobKind = 'review' | 'translate' | 'fetch'
+export type JobState = 'running' | 'paused' | 'stopping' | 'done' | 'stopped' | 'failed' | 'lost'
+
+export interface JobInfo {
+  id: string
+  kind: JobKind
+  title: string
+  state: JobState
+  startedAt: number
+  endedAt?: number
+  pid: number
+  runIds: number[]
+}
+
+export interface JobEvent {
+  // The index of the event's line in its file, from 0. So it is the same for
+  // every server that reads the file, and a page can ask for what follows.
+  seq: number
+  event: { type: string; t: number } & Record<string, unknown>
+}
+
+export interface JobManager {
+  /**
+   * Starts polyglots with these arguments. They are built from checked values
+   * and never taken from the page: a flag among them would be obeyed. Throws
+   * when the program cannot be started, or the server is stopping.
+   */
+  start(kind: JobKind, args: string[], title: string): JobInfo
+  /** Every job, the newest first. */
+  list(): JobInfo[]
+  /**
+   * The events after the one with this number, or all of them. Never one that
+   * the subscribers have not been told yet, so whoever subscribes and asks in
+   * the same turn gets each event once.
+   */
+  events(id: string, after?: number): JobEvent[]
+  subscribe(listener: (id: string, e: JobEvent) => void): () => void
+  /** Does nothing for a job that has ended or was told to stop. */
+  control(id: string, word: 'pause' | 'resume' | 'stop'): void
+  /** How many jobs have not ended; a paused one has not. */
+  running(): number
+  /** From here on no job starts. The others are still followed. */
+  closing(): void
+  /** Stops following the jobs, and starts none. Never stops a run. */
+  close(): void
+}
+
+export interface JobManagerOptions {
+  dir: string
+  // Default: this polyglots, by cliLaunch.
+  launch?: { command: string; args: string[] }
+  // How long a run has to obey a stop. It does so between two batches, and a
+  // batch can take minutes. Default 10 minutes.
+  stopGraceMs?: number
+  // How long it then has to end after SIGTERM. Default 5 seconds.
+  killAfterMs?: number
+  // How long an ended job is kept. Default 14 days, as the run logs are.
+  pruneAfterMs?: number
+  // What went wrong with one job's files. The jobs go on.
+  onError?: (err: Error) => void
+}
+
+const LOOK_EVERY_MS = 250
+const STOP_GRACE_MS = 10 * 60_000
+const KILL_AFTER_MS = 5000
+const PRUNE_AFTER_MS = 14 * 24 * 60 * 60_000
+const BOOT_SLACK_MS = 60_000
+
+const EVENTS_FILE = 'events.ndjson'
+const CONTROL_FILE = 'control'
+const JOB_FILE = 'job.json'
+// The whole name, so nothing else that is in the folder is ever removed.
+const JOB_ID = /^[0-9a-f]{16}$/
+
+/** How to run this polyglots again: bin.js when built, bin.ts through tsx from source. */
+export function cliLaunch(here = fileURLToPath(import.meta.url)): { command: string; args: string[] } {
+  const isTs = here.endsWith('.ts')
+  const entry = resolve(dirname(here), '..', isTs ? 'bin.ts' : 'bin.js')
+  if (!isTs) return { command: process.execPath, args: [entry] }
+  return { command: process.execPath, args: [createRequire(import.meta.url).resolve('tsx/cli'), entry] }
+}
+
+type EndState = 'done' | 'stopped' | 'failed' | 'lost'
+
+// job.json. The state of a job that goes on is not in it, since the events and
+// the process are what tells. How a job ended is: it cannot change any more,
+// and reading two weeks of events files to work it out again would hold up
+// every start of the server.
+interface SavedJob extends Omit<JobInfo, 'state'> {
+  ended?: EndState
+  // Set before this manager ends the process itself. Without it the job would
+  // look like one that crashed.
+  forced?: true
+}
+
+interface Job {
+  saved: SavedJob
+  // The process that was started. The one that writes the events can be a child
+  // of it, as with tsx, and saved.pid is that one once it has said so.
+  launchedPid: number
+  log: EventLog
+  hasBegun: boolean
+  paused: boolean
+  stopping: boolean
+  // The run gave up by itself, which only its summary says.
+  gaveUp: boolean
+  errored: boolean
+  // When to end the process of a job that was told to stop, on the monotonic
+  // clock: the time a computer sleeps is no time the run had.
+  forceAt?: number
+  signalled: boolean
+  lastError?: string
+}
+
+export function createJobManager(opts: JobManagerOptions): JobManager {
+  const dir = resolve(opts.dir)
+  const launch = opts.launch ?? cliLaunch()
+  const stopGraceMs = opts.stopGraceMs ?? STOP_GRACE_MS
+  const killAfterMs = opts.killAfterMs ?? KILL_AFTER_MS
+  const pruneAfterMs = opts.pruneAfterMs ?? PRUNE_AFTER_MS
+  const onError = opts.onError ?? (() => {})
+
+  const jobs = new Map<string, Job>()
+  const listeners = new Set<(id: string, e: JobEvent) => void>()
+  let startsJobs = true
+  let closed = false
+  let timer: NodeJS.Timeout | undefined
+
+  const folderOf = (id: string): string => join(dir, id)
+
+  function newJob(saved: SavedJob): Job {
+    return {
+      saved,
+      launchedPid: saved.pid,
+      log: createEventLog(join(folderOf(saved.id), EVENTS_FILE), onError),
+      hasBegun: false,
+      paused: false,
+      stopping: false,
+      gaveUp: false,
+      errored: false,
+      signalled: false,
+    }
+  }
+
+  function save(saved: SavedJob): void {
+    const file = join(folderOf(saved.id), JOB_FILE)
+    // By a rename, so a server that starts just now never reads half of it.
+    const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`
+    writeFileSync(tmp, JSON.stringify(saved), { mode: 0o600 })
+    renameSync(tmp, file)
+  }
+
+  // For a job that goes on, where a full disk must not end the following.
+  function trySave(job: Job): void {
+    try {
+      save(job.saved)
+    } catch (err) {
+      report(job, err)
+    }
+  }
+
+  // Once for each new trouble: a file that cannot be read would otherwise say
+  // so four times a second.
+  function report(job: Job, err: unknown): void {
+    const error = asError(err)
+    if (job.lastError === error.message) return
+    job.lastError = error.message
+    onError(error)
+  }
+
+  function stateOf(job: Job): JobState {
+    if (job.saved.ended !== undefined) return job.saved.ended
+    // From the moment it was asked: a stop is not taken back, and the run may
+    // be minutes from reading the word.
+    if (job.stopping || job.forceAt !== undefined) return 'stopping'
+    return job.paused ? 'paused' : 'running'
+  }
+
+  function infoOf(job: Job): JobInfo {
+    const { id, kind, title, startedAt, endedAt, pid, runIds } = job.saved
+    return { id, kind, title, state: stateOf(job), startedAt, ...(endedAt === undefined ? {} : { endedAt }), pid, runIds: [...runIds] }
+  }
+
+  function finish(job: Job, ended: EndState, at: number): void {
+    job.saved.ended = ended
+    job.saved.endedAt = at
+    trySave(job)
+    job.log.release()
+  }
+
+  /** What an event says about the job. Everything else in it is for the page. */
+  function apply(job: Job, event: JobEvent['event']): void {
+    switch (event.type) {
+      case 'job':
+        job.hasBegun = true
+        if (isPid(event.pid)) job.saved.pid = event.pid
+        return
+      case 'run':
+        if (typeof event.id === 'number' && !job.saved.runIds.includes(event.id)) job.saved.runIds.push(event.id)
+        return
+      case 'paused':
+        job.paused = true
+        return
+      case 'resumed':
+        job.paused = false
+        return
+      case 'stopping':
+        job.stopping = true
+        return
+      case 'error':
+        job.errored = true
+        return
+      case 'done': {
+        // Not the end: a run over several files has one for each.
+        const summary = event.summary as { stopped?: unknown; pending?: unknown } | null | undefined
+        if (summary?.stopped || (typeof summary?.pending === 'number' && summary.pending > 0)) job.gaveUp = true
+        return
+      }
+      case 'exit':
+        // The stop goes first because the code does not tell: a stopped review
+        // ends with 0, a stopped translate with 3.
+        finish(job, job.stopping || job.gaveUp ? 'stopped' : job.errored || event.code !== 0 ? 'failed' : 'done', event.t)
+    }
+  }
+
+  function read(job: Job): void {
+    job.log.scan((e) => {
+      if (job.saved.ended === undefined) apply(job, e.event)
+      for (const listener of listeners) {
+        try {
+          listener(job.saved.id, e)
+        } catch (err) {
+          onError(asError(err))
+        }
+      }
+    })
+  }
+
+  // goneAt: when the process ended, for one that nobody saw end.
+  function look(job: Job, isThere: (job: Job) => boolean, goneAt: () => number): void {
+    try {
+      read(job)
+      if (job.saved.ended !== undefined) return
+      const { pid } = job.saved
+      if (isThere(job)) {
+        if (job.forceAt !== undefined && performance.now() >= job.forceAt) force(job)
+        return
+      }
+      // Once more: it can have written its last lines after the first look.
+      read(job)
+      // Or its first, which name another process. That one is asked next time.
+      if (job.saved.ended !== undefined || job.saved.pid !== pid) return
+      finish(job, job.saved.forced ? 'stopped' : job.hasBegun ? 'lost' : 'failed', goneAt())
+    } catch (err) {
+      report(job, err)
+    }
+  }
+
+  /** Ends the process of a run that did not obey a stop. */
+  function force(job: Job): void {
+    // The number is about to get a signal, so who has it is asked once more.
+    if (!isOurs(job)) return finish(job, job.saved.forced ? 'stopped' : 'lost', Date.now())
+    if (!job.saved.forced) {
+      job.saved.forced = true
+      trySave(job)
+    }
+    job.forceAt = performance.now() + killAfterMs
+    const { pid } = job.saved
+    if (process.platform === 'win32') return killTree(pid)
+    if (!job.signalled) {
+      // The command line answers this one by recording the stop and ending
+      // the agents it started (src/jobs/stop-on-signal.ts).
+      job.signalled = true
+      return kill(pid, 'SIGTERM')
+    }
+    // Nothing answers SIGKILL, so the agents go with it. A detached process
+    // leads a group, which is there as long as this one of its members is.
+    if (isPid(job.launchedPid)) kill(-job.launchedPid, 'SIGKILL')
+    kill(pid, 'SIGKILL')
+  }
+
+  const going = (): Job[] => [...jobs.values()].filter((job) => job.saved.ended === undefined)
+
+  // By asking and not by fs.watch, which says nothing on some folders and
+  // nothing anywhere about a process that is gone. Asking is one stat and one
+  // kill(0) for each job that goes on.
+  function follow(): void {
+    if (closed || timer !== undefined || going().length === 0) return
+    timer = setInterval(() => {
+      for (const job of going()) {
+        look(job, (j) => isAlive(j.saved.pid), Date.now)
+        // A listener can have closed the manager.
+        if (closed) return
+      }
+      if (going().length === 0) {
+        clearInterval(timer)
+        timer = undefined
+      }
+    }, LOOK_EVERY_MS)
+    // The server's port keeps the process, not the jobs, which need nobody.
+    timer.unref()
+  }
+
+  /** Takes up a job that an earlier server started. */
+  function takeUp(id: string): void {
+    const saved = parseSaved(readFileSync(join(folderOf(id), JOB_FILE), 'utf8'), id)
+    const job = newJob(saved)
+    jobs.set(id, job)
+    if (saved.ended !== undefined) return
+    try {
+      const file = join(folderOf(id), CONTROL_FILE)
+      if (readFileSync(file, 'utf8').trim() === 'stop') {
+        const waited = Math.max(0, Date.now() - statSync(file).mtimeMs)
+        job.forceAt = performance.now() + Math.max(0, stopGraceMs - waited)
+      }
+    } catch {
+      // Nobody has told it anything yet.
+    }
+    // Only here is there a doubt about whose number it is. Afterwards the
+    // process is seen four times a second, and a number is not given again
+    // in that time.
+    look(job, isOurs, () => job.log.modifiedAt() ?? saved.startedAt)
+  }
+
+  /** Takes up what is in the folder, and removes what ended long ago. */
+  function readFolder(): void {
+    let ids: string[]
+    try {
+      ids = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && JOB_ID.test(entry.name)).map((entry) => entry.name)
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') onError(asError(err))
+      return
+    }
+    const oldest = Date.now() - pruneAfterMs
+    for (const id of ids) {
+      let endedAt: number | undefined
+      try {
+        takeUp(id)
+        endedAt = jobs.get(id)!.saved.endedAt
+      } catch (err) {
+        onError(new Error(`Could not read the job in ${folderOf(id)}: ${asError(err).message}`))
+        // No server can follow it, so it only has to be old.
+        endedAt = statSync(folderOf(id), { throwIfNoEntry: false })?.mtimeMs
+      }
+      if (endedAt === undefined || endedAt >= oldest) continue
+      jobs.delete(id)
+      try {
+        rmSync(folderOf(id), { recursive: true, force: true })
+      } catch (err) {
+        onError(asError(err))
+      }
+    }
+  }
+
+  function jobOf(id: string): Job {
+    const job = jobs.get(id)
+    if (job === undefined) throw new Error(`No such job: ${id}`)
+    return job
+  }
+
+  readFolder()
+  follow()
+
+  return {
+    start(kind, args, title) {
+      if (!startsJobs) throw new Error('The web interface is stopping, so it starts no job.')
+      const id = randomBytes(8).toString('hex')
+      const folder = folderOf(id)
+      // The events hold the person's translations, so only they may read them.
+      mkdirSync(folder, { recursive: true, mode: 0o700 })
+      const job = newJob({ id, kind, title, startedAt: Date.now(), pid: 0, runIds: [] })
+      try {
+        // Before the process: a disk that is full is found out while nothing
+        // is paid for, and a server that dies right after the start leaves a
+        // job the next one can follow, by the pid in its events.
+        save(job.saved)
+        const child = spawn(
+          launch.command,
+          // The `=file` form only. The value of --json-events is optional, so
+          // a bare one could take an argument for its file or be taken for one.
+          [...launch.args, kind, ...args, `--json-events=${join(folder, EVENTS_FILE)}`, `--control-file=${join(folder, CONTROL_FILE)}`],
+          { detached: true, stdio: 'ignore', windowsHide: true },
+        )
+        // It is told a moment later why there is no pid, and unheard it would
+        // end the server.
+        child.on('error', () => {})
+        if (child.pid === undefined) throw new Error(`Could not start ${launch.command}.`)
+        child.unref()
+        job.saved.pid = job.launchedPid = child.pid
+      } catch (err) {
+        rmSync(folder, { recursive: true, force: true })
+        throw err
+      }
+      trySave(job)
+      jobs.set(id, job)
+      follow()
+      return infoOf(job)
+    },
+
+    list: () => [...jobs.values()].map(infoOf).sort((a, b) => b.startedAt - a.startedAt),
+
+    events(id, after = -1) {
+      const job = jobOf(id)
+      // Of a job that had ended before this server, nothing is read until
+      // somebody opens it.
+      if (job.saved.ended !== undefined && !job.log.wasRead()) {
+        job.log.scan(() => {})
+        job.log.release()
+      }
+      return job.log.after(after)
+    },
+
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+
+    control(id, word) {
+      const job = jobOf(id)
+      // The run looks at the file once a second and sees only the last word,
+      // so a pause written after a stop would undo it.
+      if (job.saved.ended !== undefined || job.forceAt !== undefined) return
+      writeFileSync(join(folderOf(id), CONTROL_FILE), word, { mode: 0o600 })
+      if (word === 'stop') job.forceAt = performance.now() + stopGraceMs
+    },
+
+    running: () => going().length,
+
+    closing() {
+      startsJobs = false
+    },
+
+    close() {
+      startsJobs = false
+      closed = true
+      clearInterval(timer)
+      timer = undefined
+      listeners.clear()
+    },
+  }
+}
+
+const asError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)))
+
+// 0 and 1 would be no job, and to kill() they are not one process: 0 is our
+// own group, and -1 everything this person runs.
+const isPid = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 1
+
+function parseSaved(text: string, id: string): SavedJob {
+  const saved = JSON.parse(text) as Partial<SavedJob> | null
+  const whole =
+    saved?.id === id &&
+    typeof saved.kind === 'string' &&
+    typeof saved.title === 'string' &&
+    typeof saved.startedAt === 'number' &&
+    typeof saved.pid === 'number' &&
+    Array.isArray(saved.runIds)
+  if (!whole) throw new Error(`${JOB_FILE} is not a job`)
+  return saved as SavedJob
+}
+
+function kill(pid: number, signal: NodeJS.Signals): void {
+  try {
+    process.kill(pid, signal)
+  } catch {
+    // Gone between the look and the signal; the next look says so.
+  }
+}
+
+// EPERM is a process of another user, so not a job: those are all ours.
+function isAlive(pid: number): boolean {
+  if (!isPid(pid)) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Whether the process with the job's number is the job, and not a later one
+ * that was given the same number. Nothing from before the computer started
+ * is. Otherwise its command line tells, which names the job's own folder;
+ * that is surer than a start time, which is a clock's and can be corrected.
+ * Where the command line cannot be read, a live process is taken for the job.
+ */
+function isOurs(job: Job): boolean {
+  if (!isAlive(job.saved.pid)) return false
+  if (job.saved.startedAt < Date.now() - uptime() * 1000 - BOOT_SLACK_MS) return false
+  return commandLineOf(job.saved.pid)?.includes(job.saved.id) ?? true
+}
+
+function commandLineOf(pid: number): string | undefined {
+  const [command, args] =
+    process.platform === 'win32'
+      ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`]]
+      : ['ps', ['-ww', '-o', 'args=', '-p', String(pid)]]
+  const { status, stdout } = spawnSync(command as string, args as string[], { encoding: 'utf8', timeout: 10_000, windowsHide: true })
+  return status === 0 && stdout.trim() !== '' ? stdout : undefined
+}
+
+// --- The events file ---------------------------------------------------
+
+// A long run writes tens of megabytes, and a page asks for what it missed
+// after each lost connection. So the events are not kept: in memory are the
+// last ones of a job that goes on, up to KEEP_BYTES of their lines, which is
+// what nearly every call wants. For older ones there is a mark at every
+// MARK_EVERY bytes of the file, a number and an offset, and a call reads the
+// file from the mark before the event it asks for. Only a call for all of
+// them reads all of it. An ended job keeps its marks alone.
+const KEEP_BYTES = 1024 * 1024
+const MARK_EVERY = 64 * 1024
+const CHUNK = 256 * 1024
+
+interface EventLog {
+  /** Reads the lines that are new and whole, and gives the events in them. */
+  scan(deliver: (e: JobEvent) => void): void
+  /** The events after this number, of those that scan has given. */
+  after(seq: number): JobEvent[]
+  /** Lets the events in memory go. They are still in the file. */
+  release(): void
+  wasRead(): boolean
+  modifiedAt(): number | undefined
+}
+
+function createEventLog(path: string, onError: (err: Error) => void): EventLog {
+  // Where the next line begins, and its number.
+  let end = 0
+  let lines = 0
+  let read = false
+  const marks = [{ seq: 0, at: 0 }]
+  let recent: Array<{ e: JobEvent; bytes: number }> = []
+  let recentBytes = 0
+  // The last event that is no longer in memory.
+  let dropped = -1
+
+  return {
+    scan(deliver) {
+      read = true
+      const size = statSync(path, { throwIfNoEntry: false })?.size ?? 0
+      if (size <= end) return
+      // What follows the last line end stays unread: the run is in the middle
+      // of writing it, and it is read again from its start the next time.
+      eachLine(path, end, size, (text, at, next) => {
+        const seq = lines
+        if (at - marks.at(-1)!.at >= MARK_EVERY) marks.push({ seq, at })
+        lines += 1
+        end = next
+        const event = parseEvent(text)
+        if (event === undefined) {
+          onError(new Error(`Line ${seq + 1} of ${path} is not an event.`))
+          return
+        }
+        const e = { seq, event }
+        const bytes = next - at
+        recent.push({ e, bytes })
+        recentBytes += bytes
+        // The last one stays however long it is.
+        while (recentBytes > KEEP_BYTES && recent.length > 1) {
+          const old = recent.shift()!
+          recentBytes -= old.bytes
+          dropped = old.e.seq
+        }
+        deliver(e)
+      })
+    },
+
+    after(seq) {
+      if (seq >= dropped) return recent.filter(({ e }) => e.seq > seq).map(({ e }) => e)
+      let from = marks[0]!
+      for (const mark of marks) if (mark.seq <= seq + 1) from = mark
+      const found: JobEvent[] = []
+      let at = from.seq
+      // Up to `end` and not to the end of the file, where there can be events
+      // that nobody has been told yet.
+      eachLine(path, from.at, end, (text) => {
+        const number = at++
+        if (number <= seq) return
+        const event = parseEvent(text)
+        if (event !== undefined) found.push({ seq: number, event })
+      })
+      return found
+    },
+
+    release() {
+      recent = []
+      recentBytes = 0
+      dropped = lines - 1
+    },
+
+    wasRead: () => read,
+    modifiedAt: () => statSync(path, { throwIfNoEntry: false })?.mtimeMs,
+  }
+}
+
+function parseEvent(text: string): JobEvent['event'] | undefined {
+  try {
+    const event = JSON.parse(text) as JobEvent['event'] | null
+    return typeof event?.type === 'string' && typeof event.t === 'number' ? event : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Every whole line between the two offsets, with where it and the next one begin. */
+function eachLine(path: string, from: number, to: number, take: (text: string, at: number, next: number) => void): void {
+  const fd = openSync(path, 'r')
+  try {
+    let lineAt = from
+    // Bytes and not text, because a chunk can end inside a letter.
+    let rest: Buffer = Buffer.alloc(0)
+    let at = from
+    while (at < to) {
+      const chunk = Buffer.allocUnsafe(Math.min(CHUNK, to - at))
+      const got = readSync(fd, chunk, 0, chunk.length, at)
+      if (got === 0) break
+      at += got
+      rest = Buffer.concat([rest, chunk.subarray(0, got)])
+      let begin = 0
+      for (let stop = rest.indexOf(10); stop !== -1; stop = rest.indexOf(10, begin)) {
+        const next = lineAt + (stop + 1 - begin)
+        take(rest.toString('utf8', begin, stop), lineAt, next)
+        lineAt = next
+        begin = stop + 1
+      }
+      rest = rest.subarray(begin)
+    }
+  } finally {
+    closeSync(fd)
+  }
+}
