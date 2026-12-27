@@ -42,6 +42,7 @@ export function translateSummary(p: Painter, s: TranslateSummary, dryRun: boolea
     [
       ['translated', String(s.translated)],
       ['from TM', String(s.fromTm)],
+      ...(s.draftsFromTm === undefined ? [] : [['drafts from TM', String(s.draftsFromTm), p.paint('muted', 'reviewed: your locale rules do not trust the memory')]]),
       fuzzyRow(p, s),
       ['skipped', String(s.skipped)],
       // Only on a memory-only run, which is the one run that leaves entries

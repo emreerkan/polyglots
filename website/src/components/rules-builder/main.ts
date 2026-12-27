@@ -762,7 +762,7 @@ export function start(): void {
     drawLists();
     // Open the advanced section when what was loaded uses it, so nothing in
     // the file is hidden from the person who is about to edit it.
-    if (state.glossaryForms.length > 0 || state.patterns.length > 0 || state.sentenceEnd.answers.length > 0 || state.sentenceEnd.unmarked || state.sentenceEnd.notEnding !== '') {
+    if (state.existingTranslations !== '' || state.glossaryForms.length > 0 || state.patterns.length > 0 || state.sentenceEnd.answers.length > 0 || state.sentenceEnd.unmarked || state.sentenceEnd.notEnding !== '') {
       $<HTMLDetailsElement>(form, '[data-advanced]').open = true;
     }
     changed();

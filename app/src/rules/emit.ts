@@ -54,6 +54,7 @@ export interface BuilderState {
   // Rows rather than the file's object: two rows can hold the same wording,
   // or none, while someone types.
   glossaryForms: BuilderGlossaryForms[]
+  existingTranslations: '' | 'review'
 }
 
 export function emptyBuilderState(locale: string): BuilderState {
@@ -73,6 +74,7 @@ export function emptyBuilderState(locale: string): BuilderState {
     dateTime: { clock: '', order: '', formats: [] },
     names: { order: '' },
     glossaryForms: [],
+    existingTranslations: '',
   }
 }
 
@@ -117,6 +119,7 @@ export function stateFromRules(rules: LocaleRules, locale: string): BuilderState
     },
     names: { order: rules.names?.order ?? '' },
     glossaryForms: Object.entries(rules.glossaryForms ?? {}).map(([wording, forms]) => ({ wording, forms: [...forms] })),
+    existingTranslations: rules.existingTranslations ?? '',
   }
 }
 
@@ -137,6 +140,7 @@ const SECTION_COMMENTS: Record<string, string> = {
   dateTime: ' The clock, the date order and the usual date formats, for the date-format check.',
   names: ' Whether a person\'s given name or family name comes first, for the name-order check.',
   glossaryForms: ' Other forms of a glossary translation that count as using it, found at the start of a word.',
+  existingTranslations: ' The approved translations are not reliable: they are reviewed, not trusted.',
 }
 
 const filled = (s: string) => s.trim() !== ''
@@ -166,7 +170,7 @@ function contents(state: BuilderState): Record<string, unknown> {
   // once did, would have made polyglots 1.1 refuse every file the builder
   // wrote from the day schema 3 existed, whatever was in it.
   const needs3 = Object.keys(dateTime).length > 0 || state.names.order !== '' || [...enable, ...disable].some((name) => SCHEMA_3_RULES.includes(name))
-  const out: Record<string, unknown> = { schema: glossaryForms.size > 0 ? 4 : needs3 ? 3 : 2 }
+  const out: Record<string, unknown> = { schema: state.existingTranslations !== '' ? 5 : glossaryForms.size > 0 ? 4 : needs3 ? 3 : 2 }
   if (enable.length > 0 || disable.length > 0) out.rules = { enable, disable }
   if (state.glossaryStemRatio !== null) out.glossaryStemRatio = state.glossaryStemRatio
   if (state.formality !== '') out.formality = state.formality
@@ -229,6 +233,7 @@ function contents(state: BuilderState): Record<string, unknown> {
   if (Object.keys(dateTime).length > 0) out.dateTime = dateTime
   if (state.names.order !== '') out.names = { order: state.names.order }
   if (glossaryForms.size > 0) out.glossaryForms = Object.fromEntries(glossaryForms)
+  if (state.existingTranslations !== '') out.existingTranslations = state.existingTranslations
   return out
 }
 

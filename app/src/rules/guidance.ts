@@ -17,6 +17,21 @@ export function guidanceSection(locale: Locale): string {
   return guidance ? `\nThe locale team's own guidance:\n${guidance}\n` : ''
 }
 
+/**
+ * Whether the locale's approved translations settle anything on their own.
+ *
+ * True unless the rules file says existingTranslations: review, which a team
+ * writes when bad strings were approved in the past. The memory and WordPress
+ * core then hold evidence rather than answers: translate gives a match to the
+ * reviewer as a draft, review neither approves nor repairs from one, and both
+ * prompts stop calling them approved. Asked here rather than by dropping the
+ * memory altogether, because most of its rows are still right, and a model
+ * that sees them drafts closer to what the locale writes.
+ */
+export function trustsExisting(locale: Locale): boolean {
+  return loadLocaleRules(locale)?.existingTranslations !== 'review'
+}
+
 /** The locale file's dateTime as a prompt line; see dateTimeInstruction. */
 export function dateTimeLine(locale: Locale, language: string): string {
   return dateTimeInstruction(loadLocaleRules(locale)?.dateTime, language)

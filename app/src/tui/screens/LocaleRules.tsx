@@ -59,6 +59,7 @@ type Stage =
   | 'dateTime'
   | 'formats'
   | 'names'
+  | 'existing'
   | 'try'
   | 'copy'
   | 'fetch'
@@ -82,6 +83,7 @@ const SECTION_STAGE: Stage[] = [
   'dateTime',
   'names',
   'ratio',
+  'existing',
 ]
 
 interface RowGroup {
@@ -182,6 +184,11 @@ const describeDateTime = (d: DateTime | undefined) => {
 const step = <T,>(list: readonly T[], current: T, by: number): T => list[(list.indexOf(current) + by + list.length) % list.length]!
 
 type NameOrder = NonNullable<RulesValue['names']>['order'] | undefined
+const EXISTING: { value: RulesValue['existingTranslations']; label: string }[] = [
+  { value: undefined, label: 'Trust them' },
+  { value: 'review', label: 'Review them' },
+]
+
 const NAME_ORDERS: { value: NameOrder; label: string }[] = [
   { value: undefined, label: 'Not set' },
   { value: 'given-first', label: 'Given name first' },
@@ -548,6 +555,12 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
     },
   ]
   const nameOrderIndex = Math.max(0, NAME_ORDERS.findIndex((n) => n.value === value.names?.order))
+  const existingIndex = Math.max(0, EXISTING.findIndex((e) => e.value === value.existingTranslations))
+  const setExisting = (next: RulesValue['existingTranslations']) => {
+    const { existingTranslations: _, ...rest } = value
+    setValue(next === undefined ? rest : { ...value, existingTranslations: next })
+    setNotice(undefined)
+  }
   const setNameOrder = (order: NameOrder) => {
     const { names: _, ...rest } = value
     setValue(order === undefined ? rest : { ...value, names: { order } })
@@ -637,7 +650,7 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
     back: {
       esc:
         copyNotice ||
-        on('nouns', 'rules', 'ratio', 'leave', 'builder', 'formality', 'register', 'sentenceEnd', 'dateTime', 'names') ||
+        on('nouns', 'rules', 'ratio', 'leave', 'builder', 'formality', 'register', 'sentenceEnd', 'dateTime', 'names', 'existing') ||
         (on('fetch') && !writing)
           ? toOverview
           : on('pick')
@@ -716,6 +729,9 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
       change: on('dateTime') && dateCursor < 2 ? (_ch, key) => changeDateRow(key.leftArrow ? -1 : 1) : undefined,
       open: on('dateTime') && dateCursor === 2 ? () => setStage('formats') : undefined,
     },
+    existing: {
+      choose: on('existing') ? (_ch, key) => setExisting(EXISTING[key.upArrow ? 0 : 1]!.value) : undefined,
+    },
     names: {
       choose: on('names')
         ? (_ch, key) =>
@@ -749,6 +765,8 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
         return `Dates and times    ${describeDateTime(value.dateTime)}`
       case 'names':
         return `Name order         ${value.names?.order ?? 'not set'}`
+      case 'existing':
+        return `Approved strings   ${value.existingTranslations === 'review' ? 'reviewed' : 'trusted'}`
       case 'ratio':
         return `Glossary match     ${ratio.toFixed(2)}`
       case 'try':
@@ -1080,6 +1098,17 @@ export function LocaleRules({ onBack, onWritten }: LocaleRulesProps) {
             <Text key={n.label}>{`${marker(i === nameOrderIndex)}${n.label}`}</Text>
           ))}
           <Text dimColor>Family name first adds a line to the prompts and checks full names such as "%1$s %2$s".</Text>
+          <Hint>↑↓ choose · esc back to the overview</Hint>
+        </>
+      )}
+
+      {draft && stage === 'existing' && (
+        <>
+          <Text>Translations your locale approved before, in the memory and in WordPress core</Text>
+          {EXISTING.map((e, i) => (
+            <Text key={e.label}>{`${marker(i === existingIndex)}${e.label}`}</Text>
+          ))}
+          <Text dimColor>Choose "Review them" only if wrong strings were approved. The AI then checks every match, which costs more.</Text>
           <Hint>↑↓ choose · esc back to the overview</Hint>
         </>
       )}

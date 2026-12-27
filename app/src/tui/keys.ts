@@ -341,6 +341,9 @@ export const KEYS = {
     change: { keys: '←→  space', does: 'change the clock or the date order', match: any(horizontal, space) },
     open: { keys: 'enter', does: 'open the usual formats', match: enter },
   },
+  existing: {
+    choose: { keys: '↑↓', does: 'choose to trust or review existing translations', match: vertical },
+  },
   names: {
     choose: { keys: '↑↓', does: 'choose not set, given name first or family name first', match: vertical },
   },
@@ -604,6 +607,7 @@ export const SCREENS: Record<ScreenId, ScreenKeys> = {
       KEYS.dateTime.change,
       KEYS.dateTime.open,
       KEYS.names.choose,
+      KEYS.existing.choose,
       KEYS.listEditor.move,
       KEYS.listEditor.add,
       KEYS.listEditor.edit,

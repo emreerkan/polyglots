@@ -1,7 +1,7 @@
 import { DEFAULT_REGISTER, GLOSSARY_ROWS, pluralFormsLine, universalOnlyNote, type PromptOptions } from '../audit/prompt.js'
 import { glossaryPayload } from '../audit/rules/index.js'
 import { isUniversalOnly, profileFor } from '../audit/rules/profiles.js'
-import { dateTimeLine, guidanceSection, nameOrderLine } from '../rules/guidance.js'
+import { dateTimeLine, guidanceSection, nameOrderLine, trustsExisting } from '../rules/guidance.js'
 import { loadLocaleRules } from '../rules/load.js'
 import { localeDisplayName, splitLocale } from '../wporg/locales.js'
 import type { Locale, ReviewInput } from '../types.js'
@@ -18,6 +18,16 @@ import type { Locale, ReviewInput } from '../types.js'
 const TOOL_RULES = (language: string) => `- The official WordPress ${language} glossary is binding. Every glossary term an entry's source contains is listed on that entry under "glossary", with its approved translation, so do not look those up. ${GLOSSARY_ROWS} Call glossary_lookup only for a term you need that is not listed there.
 - Call tm_lookup only when you are unsure of a wording and want to see how the locale worded similar strings; not for every entry.
 - Call consistency_lookup only when neither the entry's glossary nor the translation memory settles the wording of a UI string WordPress core is likely to have. It reports how WordPress core already translates that exact string, which is authoritative; never call it to confirm a term the glossary already settled.
+- This prompt and the three lookup tools are everything you have. There is no shell and no filesystem: never write a file or run a command.
+`
+
+// For a locale whose rules file says existingTranslations: review. A memory
+// match arrives as a draft there, so the prompt has to say that some drafts
+// are old translations and that being one is no recommendation.
+const UNRELIABLE = `- This locale's existing translations are not reliable: wrong ones were approved in the past, in WordPress core too. Some of the drafts below are such earlier translations. Judge them as strictly as any other draft.
+`
+const UNRELIABLE_TOOL_RULES = (language: string) => `- The official WordPress ${language} glossary is binding. Every glossary term an entry's source contains is listed on that entry under "glossary", with its approved translation, so do not look those up. ${GLOSSARY_ROWS} Call glossary_lookup only for a term you need that is not listed there.
+${UNRELIABLE}- tm_lookup and consistency_lookup show how strings were translated before, in the memory and in WordPress core. Both are evidence, not answers. Call them only when you cannot decide a wording without it; not for every entry.
 - This prompt and the three lookup tools are everything you have. There is no shell and no filesystem: never write a file or run a command.
 `
 
@@ -44,6 +54,7 @@ export function buildReviewPrompt(
   // under the old instructions.
   const tools = options.tools !== false
   const language = localeLabel(locale)
+  const trusted = trustsExisting(locale)
   // The file's line replaces the default rather than adding to it: WordPress
   // in Swedish says "du", and a neutral line left beside it would only blur
   // the instruction the team wrote.
@@ -75,7 +86,7 @@ Target locale: ${locale}
 nplurals: ${nplurals}
 ${pluralFormsLine(nplurals, pluralForms)}
 Rules:
-${tools ? TOOL_RULES(language) : NO_TOOL_RULES(language)}- Preserve the source's placeholders: %s, %d, %1$s, %2$d, {x}, {{x}}, and similar. Do not add, drop or reformat them. A numbered placeholder such as %1$s may move where the language needs it, since the code fills it by its number: a locale that puts the family name first writes "%2$s %1$s" for "%1$s %2$s". Unnumbered ones such as %s and %d are filled in turn: keep them in the source's order, or number them all (%1$s, %2$d) to move them.
+${tools ? (trusted ? TOOL_RULES(language) : UNRELIABLE_TOOL_RULES(language)) : `${NO_TOOL_RULES(language)}${trusted ? '' : UNRELIABLE}`}- Preserve the source's placeholders: %s, %d, %1$s, %2$d, {x}, {{x}}, and similar. Do not add, drop or reformat them. A numbered placeholder such as %1$s may move where the language needs it, since the code fills it by its number: a locale that puts the family name first writes "%2$s %1$s" for "%1$s %2$s". Unnumbered ones such as %s and %d are filled in turn: keep them in the source's order, or number them all (%1$s, %2$d) to move them.
 - Preserve HTML tags and their attributes exactly.
 - Preserve leading/trailing whitespace and newlines exactly as in the source.
 - The "text" array must have exactly ${nplurals} strings for entries with msgidPlural (one per plural form, in the locale's plural order), and exactly 1 string otherwise. Never return an empty string.

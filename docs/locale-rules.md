@@ -156,7 +156,8 @@ Every section is optional.
   four after it need `schema: 2` at the top of the file. `dateTime` and
   `names`, and naming `date-format` or `name-order` in `rules`, need
   `schema: 3`, which polyglots 1.2 and later
-  read. `glossaryForms` needs `schema: 4`. A file with a schema newer than
+  read. `glossaryForms` needs `schema: 4`, and `existingTranslations` needs
+  `schema: 5`, which polyglots 1.15 and later read. A file with a schema newer than
   your polyglots reads is refused with
   a request to update polyglots, rather than reviewed on half-understood
   rules. Declare the lowest schema the file needs, so older versions of
@@ -278,6 +279,30 @@ Every section is optional.
   row, separated by a comma or a slash, use the one the form belongs to. The
   AI prompts do not change. The rules builder has fields for this section. The
   app's Locale rules screen has none, and keeps it when it saves the file.
+
+- **`existingTranslations`** is for a locale where wrong strings were approved
+  in the past. Its one value is `review`. Leave it out to trust what your
+  locale approved, which is right for most locales. Needs `schema: 5`.
+
+  ```yaml
+  schema: 5
+  existingTranslations: review
+  ```
+
+  With it, your translation memory and WordPress core are evidence and not
+  answers:
+
+  - [Translate](translate.md) gives a memory match to the reviewer as a draft,
+    and the reviewer corrects it or marks it fuzzy. With no reviewer, or with no
+    draft engine, a match goes in fuzzy, with a comment that says so.
+  - [Review](review.md) approves nothing and repairs nothing from the memory,
+    and does not report `tm-conflict`.
+  - Both AI prompts say that earlier translations can be wrong.
+
+  Every match then costs a request to the model, and the change re-reviews
+  files you already reviewed. If your own memory is mostly wrong, deleting it
+  is cheaper, but a memory fetched from polyglots-data comes back with the next
+  fetch. For that one, use this setting.
 
 Check a file after editing it:
 

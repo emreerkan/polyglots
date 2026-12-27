@@ -195,7 +195,9 @@ export type ReviewEvent =
   // model: approved word for word, or left in English where it held the
   // approved text. Optional so an event recorded before there was a count
   // still reads.
-  | { type: 'rules-done'; flagged: number; suspects: number; memoryApproved?: number; memoryRepaired?: number }
+  // memoryNotTrusted says the locale's rules file has the memory settle nothing,
+  // so two zeros are the setting at work and not an empty memory.
+  | { type: 'rules-done'; flagged: number; suspects: number; memoryApproved?: number; memoryRepaired?: number; memoryNotTrusted?: true }
   // `at` lets a pure reducer measure how long each batch took, which is what the
   // remaining-time estimate is built from.
   | { type: 'batch-start'; index: number; of: number; size: number; at: number }

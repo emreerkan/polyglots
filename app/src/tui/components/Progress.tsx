@@ -175,7 +175,9 @@ export function formatSummary(summary: TranslateSummary): string {
   if (summary.untranslated !== undefined) {
     return `Done. ${summary.fromTm} from TM, ${summary.untranslated} left untranslated (no memory match).`
   }
-  return `Done. ${summary.translated} translated, ${fuzzyTotal(summary)} fuzzy, ${summary.fromTm} from TM, ${summary.skipped} skipped.`
+  return `Done. ${summary.translated} translated, ${fuzzyTotal(summary)} fuzzy, ${summary.fromTm} from TM, ${summary.skipped} skipped.${
+    summary.draftsFromTm === undefined ? '' : ` ${summary.draftsFromTm} drafts came from the memory and were reviewed.`
+  }`
 }
 
 const TRANSLATE_TONE: Record<TranslateEntryOutcome, Token> = {

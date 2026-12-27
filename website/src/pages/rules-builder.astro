@@ -260,6 +260,14 @@ const initialPrompt = agentPrompt({ wp: '', language: '', ...agentUrls });
           <p class="help"><span>Forms that count as using the glossary, such as a verb’s imperative: <code>onaylamak</code> → <code>onayla</code>. Each is found at the start of a word, whatever follows it, and has at least 3 letters. The file then needs polyglots 1.13 or later.</span></p>
           <ol class="rows" data-list="glossaryForms"></ol>
           <button type="button" class="btn" data-add="glossaryForms">Add a glossary translation</button>
+
+          <h3>Approved translations</h3>
+          <fieldset class="choice">
+            <legend>What polyglots does with strings your locale approved before</legend>
+            <label><input type="radio" name="existing" value="" data-bind="existingTranslations" checked /> Trust them</label>
+            <label><input type="radio" name="existing" value="review" data-bind="existingTranslations" /> Review them</label>
+          </fieldset>
+          <p class="help"><span>Choose “Review them” only if wrong strings were approved in your locale. The AI then checks every match from the translation memory, which costs more. The file then needs polyglots 1.15 or later.</span></p>
         </details>
       </section>
 

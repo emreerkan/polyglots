@@ -21,6 +21,7 @@ import {
   type RuleContext,
 } from './rules/index.js'
 import { decideFromMemory } from './memory.js'
+import { trustsExisting } from '../rules/guidance.js'
 
 export interface Verdict {
   key: string
@@ -182,13 +183,18 @@ function ruleReason(findings: Finding[]): string {
 }
 
 export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
+  // A locale whose approved strings are not reliable: nothing is settled from
+  // the memory, and a submission that differs from it is not a finding, even
+  // where rules.enable names tm-conflict. The rows still reach the prompt,
+  // which says what they are worth.
+  const trusted = trustsExisting(opts.locale)
   const ctx = buildRuleContext({
     locale: opts.locale,
     glossary: opts.glossary,
     nplurals: opts.nplurals,
     entries: opts.entries,
     ...(opts.properNouns ? { properNouns: opts.properNouns } : {}),
-    ...(opts.tm ? { tm: opts.tm } : {}),
+    ...(opts.tm && trusted ? { tm: opts.tm } : {}),
     ...(opts.tmWeak ? { tmWeak: opts.tmWeak } : {}),
     ...(opts.pluralDistribution ? { pluralDistribution: opts.pluralDistribution } : {}),
   })
@@ -228,7 +234,7 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
     // TMX import that changes an answer is seen at once, and nothing about it
     // can go stale in the verdict cache or needs the configuration hash to move.
     const key = tmKey(entry.msgid, entry.msgctxt)
-    const decision = decideFromMemory(entry, opts.tm?.get(key) ?? [], opts.memoryExact?.has(key) ?? false, opts.locale)
+    const decision = trusted ? decideFromMemory(entry, opts.tm?.get(key) ?? [], opts.memoryExact?.has(key) ?? false, opts.locale) : undefined
     // An approved translation outranks a suspect rule. On the file this was
     // measured on, every title-case and untranslated hit on an identical match
     // was a label or a brand the locale had approved exactly as written. It

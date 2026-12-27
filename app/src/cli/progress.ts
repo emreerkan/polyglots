@@ -384,6 +384,8 @@ export function createReviewProgressReporter(stream: ProgressStream, p: Painter 
         const repaired = event.memoryRepaired ?? 0
         if (approved + repaired > 0) {
           notice = `Settled from memory, not sent to the model: ${approved} approved, ${repaired} repaired.`
+        } else if (event.memoryNotTrusted) {
+          notice = 'Nothing was settled from memory: your locale rules say its translations are to be reviewed.'
         }
         break
       }

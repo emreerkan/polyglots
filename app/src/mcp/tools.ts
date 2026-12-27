@@ -150,11 +150,16 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
     ),
   )
 
+  // "Unless your instructions say otherwise": a locale can say its existing
+  // translations are not reliable (existingTranslations in its rules file),
+  // and the prompt says so then. The text here cannot follow that. It is fixed
+  // when the server starts, antigravity keeps one server for every run, and
+  // the locale arrives with each call.
   server.registerTool(
     'consistency_lookup',
     {
       description:
-        'Check how an exact source string is already translated on translate.wordpress.org, as {translation, count} pairs. Defaults to WordPress core, whose translations are reviewed by the locale team and are authoritative. Call it only when the glossary has no answer for the wording, and widen to scope "all" only if core returns nothing.',
+        'Check how an exact source string is already translated on translate.wordpress.org, as {translation, count} pairs. Defaults to WordPress core, whose translations are reviewed by the locale team and are authoritative unless your instructions say otherwise. Call it only when the glossary has no answer for the wording, and widen to scope "all" only if core returns nothing.',
       inputSchema: {
         text: z.string().min(1).describe('Exact English source string to check.'),
         locale: localeArg,
@@ -162,7 +167,7 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
           .enum(['core', 'all'])
           .optional()
           .describe(
-            'core (default) = WordPress core only, reviewed and authoritative. all = every plugin and theme, translated by their authors without review, so treat it as weak evidence and expect conflicting variants.',
+            'core (default) = WordPress core only, reviewed, and authoritative unless your instructions say otherwise. all = every plugin and theme, translated by their authors without review, so treat it as weak evidence and expect conflicting variants.',
           ),
       },
     },
@@ -177,7 +182,7 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
     'tm_lookup',
     {
       description:
-        'Search the local translation memory for near-matching source strings; call it to reuse wording from previously approved translations of similar strings.',
+        'Search the local translation memory for near-matching source strings; call it to see how similar strings were translated before.',
       inputSchema: {
         text: z.string().min(1).describe('Source string to find similar translation-memory entries for.'),
         locale: localeArg,

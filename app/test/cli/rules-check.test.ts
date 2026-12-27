@@ -123,13 +123,13 @@ describe('rules check --file', () => {
   })
 
   it('exits 1 with the error and line for a bad file', async () => {
-    const file = await writeFileIn('new.yaml', 'schema: 5\n')
+    const file = await writeFileIn('new.yaml', 'schema: 6\n')
     const { out, code } = await run(['rules', 'check', '--file', file, '--json'])
     expect(code).toBe(1)
     expect(JSON.parse(out)).toEqual({
       valid: false,
       path: file,
-      error: 'needs rules schema 5; this polyglots reads up to 4. Update polyglots.',
+      error: 'needs rules schema 6; this polyglots reads up to 5. Update polyglots.',
       line: 1,
     })
   })

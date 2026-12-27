@@ -48,6 +48,7 @@ import { languageOf } from '../wporg/locales.js'
 import { tmKey } from '../audit/rules/index.js'
 import { FIX_SUSPECT_RULE } from '../audit/repair.js'
 import { effectiveEntries, findMemory, openDb } from '../storage/index.js'
+import { trustsExisting } from '../rules/guidance.js'
 import { isSkipFinding } from '../rules/custom.js'
 import { takeSkipped } from '../rules/sandbox.js'
 import type {
@@ -612,6 +613,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
             suspects: r.suspects,
             memoryApproved: r.memoryApproved,
             memoryRepaired: r.memoryRepaired,
+            ...(trustsExisting(opts.locale) ? {} : { memoryNotTrusted: true as const }),
           }),
         ...(beforeBatches ? { beforeBatches } : {}),
         onBatchStart: (b) => emit({ type: 'batch-start', index: b.index, of: b.of, size: b.size, at: Date.now() }),

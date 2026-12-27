@@ -49,6 +49,7 @@ export type RulesReport =
       names?: 'given-first' | 'family-first'
       // How many glossary translations have other forms listed.
       glossaryForms?: number
+      existingTranslations?: 'review'
     }
   // column only for a YAML syntax error, the one place the parser knows it.
   | { valid: false; path: string; error: string; line?: number; column?: number }
@@ -89,6 +90,7 @@ export function summariseRules(rules: LocaleRules, path: string): RulesReport & 
         }),
     ...(rules.names === undefined ? {} : { names: rules.names.order }),
     ...(rules.glossaryForms === undefined ? {} : { glossaryForms: Object.keys(rules.glossaryForms).length }),
+    ...(rules.existingTranslations === undefined ? {} : { existingTranslations: rules.existingTranslations }),
   }
 }
 
@@ -168,6 +170,7 @@ export function renderRulesReport(report: RulesReport, p: Painter = plainPainter
         ]),
     ...(report.names === undefined ? [] : [`  names: ${report.names}`]),
     ...(report.glossaryForms === undefined ? [] : [`  glossaryForms: ${plural(report.glossaryForms, 'term')}`]),
+    ...(report.existingTranslations === undefined ? [] : [`  existingTranslations: ${report.existingTranslations}`]),
   ]
 }
 

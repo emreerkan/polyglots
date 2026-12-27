@@ -90,7 +90,7 @@ describe('planRulesFetch', () => {
   })
 
   it.each([
-    ['file schema', { schema: 5 }, 'needs rules schema 5; this polyglots reads up to 4. Update polyglots.'],
+    ['file schema', { schema: 6 }, 'needs rules schema 6; this polyglots reads up to 5. Update polyglots.'],
     ['minPolyglots', { minPolyglots: '99.0.0' }, 'tr_TR rules need polyglots 99.0.0 or later; this is'],
     ['sha512', { sha512: '0'.repeat(128) }, 'does not match the sha512'],
   ])('refuses on %s and writes nothing', async (_name, patch, message) => {

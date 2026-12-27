@@ -17,6 +17,12 @@ describe('translateSummary', () => {
     expect(lines.at(-1)).toBe('› Open a.po in your .po editor to review.')
   })
 
+  it('counts the memory matches that were reviewed, only when there were any', () => {
+    const lines = translateSummary(plainPainter, { ...base, fromTm: 0, draftsFromTm: 24 }, false)
+    expect(lines.join('\n')).toMatch(/drafts from TM\s+24\s+reviewed: your locale rules do not trust the memory/)
+    expect(translateSummary(plainPainter, base, false).join('\n')).not.toContain('drafts from TM')
+  })
+
   it('titles a stopped run as stopped and says how to resume', () => {
     const lines = translateSummary(plainPainter, { ...base, stopped: 'stopped before batch 3' }, false)
     expect(lines[0]).toContain('! Stopped')

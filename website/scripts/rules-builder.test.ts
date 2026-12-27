@@ -314,6 +314,7 @@ test('agent prompt: names the locale, the file, the template and every key the s
   // told only "schema: 2" would write a file the builder then rejects.
   assert.match(prompt, /`schema: 3` when the file uses `dateTime` or `names`/)
   assert.match(prompt, /`schema: 4` when it uses `glossaryForms`/)
+  assert.match(prompt, /`schema: 5` when it uses `existingTranslations`/)
   assert.match(prompt, /`given-first` or `family-first`/)
   assert.match(prompt, /`24h` or `12h`/)
 })
@@ -328,7 +329,7 @@ test('agent prompt: without a locale it asks the agent to find out which one', a
 test('template: every section of the rules file, for no locale in particular', async () => {
   const { rulesTemplate } = await import('../src/lib/rules-template.js')
   const text = rulesTemplate()
-  for (const key of ['schema: 2', 'rules:', 'glossaryStemRatio', 'properNouns', 'mistakes', 'patterns', 'guidance', 'capitalization', 'register', 'formality', 'sentenceEnd', 'notSource', 'dateTime:', 'names:', 'glossaryForms:']) {
+  for (const key of ['schema: 2', 'rules:', 'glossaryStemRatio', 'properNouns', 'mistakes', 'patterns', 'guidance', 'capitalization', 'register', 'formality', 'sentenceEnd', 'notSource', 'dateTime:', 'names:', 'glossaryForms:', 'existingTranslations:']) {
     assert.ok(text.includes(key), `template lacks ${key}`)
   }
   assert.match(text, /^# polyglots rules for <wp_code>$/m)
@@ -490,4 +491,13 @@ test('placeholders: a language the browser cannot write falls back to English, n
 
 test('placeholders: a region that is not a country is not used', () => {
   assert.equal(nounPlaceholders('eo', 'eo').always, new Intl.DisplayNames(['eo'], { type: 'region' }).of('CA'))
+})
+
+test('existingTranslations: kept from saved work and from a pasted file', async () => {
+  assert.equal(restoreSaved({ step: 4, state: { locale: 'ru_RU', existingTranslations: 'review' } }).state.existingTranslations, 'review')
+  assert.equal(restoreSaved({ step: 0, state: { locale: 'ru_RU', existingTranslations: 'trust' } }).state.existingTranslations, '')
+  const { stateFromPasted } = await import('../src/components/rules-builder/paste.js')
+  const result = stateFromPasted('schema: 5\nexistingTranslations: review\n', 'ru_RU')
+  assert.ok('state' in result)
+  assert.match(emitRulesYaml(result.state), /^schema: 5$[\s\S]*^existingTranslations: review$/m)
 })

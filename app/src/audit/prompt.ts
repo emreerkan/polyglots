@@ -3,7 +3,7 @@ import { localeDisplayName } from '../wporg/locales.js'
 import { glossaryPayload, type GlossaryMatch } from './rules/index.js'
 import { AUDIT_CATEGORIES } from './schema.js'
 import { isUniversalOnly, profileFor } from './rules/profiles.js'
-import { dateTimeLine, guidanceSection, nameOrderLine } from '../rules/guidance.js'
+import { dateTimeLine, guidanceSection, nameOrderLine, trustsExisting } from '../rules/guidance.js'
 import { loadLocaleRules } from '../rules/load.js'
 import { isSkipFinding } from '../rules/custom.js'
 
@@ -143,6 +143,14 @@ export interface PromptOptions {
 // handed two translations and no way to tell which the source wanted.
 export const GLOSSARY_ROWS = 'Each glossary translation may carry its part of speech and a note; use the one whose part of speech fits the source.'
 
+// What an entry's memory is worth. The first is what every locale is told; the
+// second is for one whose rules file says existingTranslations: review, where
+// calling the same rows approved would have the model pass the very strings the
+// team wants looked at. Core is named in it, because the tool that reads core
+// calls it authoritative for everyone else.
+const MEMORY_APPROVED = (tools: boolean) => `- An entry's "memory" lists how this exact source has been translated and approved before, and every wording in it is already approved. Prefer one of them unless the source means something different here, or it breaks one of the standards above; where there are several, they are alternatives the locale accepts and any of them is a correct answer. ${tools ? 'You do not need tm_lookup for an entry that has one; call it only for near matches to an entry that has none. Call consistency_lookup to see how WordPress core already translates a string. ' : ''}Prefer established usage over a fresh invention.`
+const MEMORY_UNRELIABLE = (tools: boolean) => `- This locale's existing translations are not reliable: wrong ones were approved in the past, in WordPress core too. An entry's "memory" lists how this exact source was translated before. Those are earlier translations, some of them wrong, so matching one does not make a submission right and differing from one does not make it wrong. Use one in a fix only if it meets every standard above. ${tools ? 'What tm_lookup and consistency_lookup return is the same kind of evidence and settles nothing; call them only when you cannot decide a wording without seeing what was used before. ' : ''}Judge each submission on its own.`
+
 export function buildAuditPrompt(
   candidates: AuditCandidate[],
   locale: Locale,
@@ -200,7 +208,7 @@ The locale team's standards:
 - The official WordPress ${language} glossary is binding. Every glossary term an entry's source contains is listed on that entry under "glossary", with its approved translation, so you do not need to look those up. ${GLOSSARY_ROWS} ${tools ? 'Call glossary_lookup only for a term you need that is not listed there.' : 'A term that is not listed there is not in the glossary.'}
 ${capitalization}${dateTimeLine(locale, language)}${nameOrderLine(locale, language)}${isUniversalOnly(profile) ? universalOnlyNote(language) : ''}- Each entry's "references" are the source file and line the string comes from, and they are the best clue to its role: a path like admin-menu.php or help.php points at a label or a heading, while one like actions.php, or a translation in the imperative, points at a command.
 - Placeholders (%s, %1$s, %d, {x}) must be the ones the source has, none added and none dropped. A numbered placeholder such as %1$s may move where the language needs it, since the code fills it by its number: a locale that puts the family name first writes "%2$s %1$s" for "%1$s %2$s". Unnumbered ones such as %s and %d are filled in turn: keep them in the source's order, or number them all (%1$s, %2$d) to move them. HTML tags and leading/trailing whitespace must match the source exactly.
-${register}- An entry's "memory" lists how this exact source has been translated and approved before, and every wording in it is already approved. Prefer one of them unless the source means something different here, or it breaks one of the standards above; where there are several, they are alternatives the locale accepts and any of them is a correct answer. ${tools ? 'You do not need tm_lookup for an entry that has one; call it only for near matches to an entry that has none. Call consistency_lookup to see how WordPress core already translates a string. ' : ''}Prefer established usage over a fresh invention.
+${register}${trustsExisting(locale) ? MEMORY_APPROVED(tools) : MEMORY_UNRELIABLE(tools)}
 ${guidanceSection(locale)}
 Some entries carry an "automatedChecks" list: findings from deterministic checks that could not be decided mechanically. ${language} may inflect a glossary term so it no longer matches the dictionary form exactly, and a check may be wrong on that basis. Adjudicate each one: confirm it only if it is a real problem, and clear it otherwise. Entries with no automatedChecks still need your own judgment on meaning, register and fluency.
 

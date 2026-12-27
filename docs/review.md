@@ -65,7 +65,9 @@ Entries with no translation are skipped and counted as "not submitted".
    settled there and never sent to the model, and its softer findings are not
    shown. An error still counts, and so do a missed glossary term and a match
    from your locale's rules file: the memory is what was approved, those two are
-   what the team writes now.
+   what the team writes now. If your [locale rules](locale-rules.md) set
+   `existingTranslations: review`, the memory settles nothing, and these entries
+   go to the model too.
 3. **The model.** Everything else goes to the reviewer in batches, with the
    rule findings as hints and the glossary, your memory and
    translate.wordpress.org's consistency data available as lookups. It decides

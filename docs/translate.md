@@ -30,6 +30,9 @@ again.
    that does, marked fuzzy with a comment that names that source. If nothing
    uses the term, the first wording in that order goes in, marked fuzzy with a comment that
    names the term.
+   If your locale rules say that
+   [existing translations need a review](locale-rules.md), the wording is only a
+   draft, and step 3 reviews it. The summary counts these as "drafts from TM".
 2. **A draft.** The rest are drafted in batches by DeepL, OpenAI or a local
    model.
 3. **A review of the draft.** The agent reviews each batch of drafts against

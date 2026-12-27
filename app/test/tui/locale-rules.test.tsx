@@ -940,6 +940,26 @@ describe('LocaleRules: dates and times, and name order', () => {
     expect(rules.schema).toBe(3)
   })
 
+  it('has approved strings reviewed, saves it under schema 5, and takes it out again', async () => {
+    const view = mount()
+    await openLocale(view)
+    expect(flat(view.lastFrame())).toMatch(/Approved strings +trusted/)
+    await select(view, /Approved strings/)
+    await waitForText(view.lastFrame, /❯ Trust them/)
+    view.stdin.write(keys.down)
+    await waitForText(view.lastFrame, /❯ Review them/)
+    await back(view)
+    expect(flat(view.lastFrame())).toMatch(/Approved strings +reviewed/)
+    const rules = await saveAndLoad(view)
+    expect(rules).toMatchObject({ existingTranslations: 'review', schema: 5 })
+    view.stdin.write(keys.enter)
+    await waitForText(view.lastFrame, /❯ Review them/)
+    view.stdin.write(keys.up)
+    await waitForText(view.lastFrame, /❯ Trust them/)
+    await back(view)
+    expect((await saveAndLoad(view)).existingTranslations).toBeUndefined()
+  })
+
   it('sets the clock, the date order and a format, and saves them under schema 3', async () => {
     const view = mount()
     await openLocale(view)
@@ -1030,8 +1050,8 @@ describe('LocaleRules: the overview in groups', () => {
     const fetch = at('❯ Fetch from polyglots-data')
     expect(rows.slice(fetch + 1, fetch + 3)).toEqual(['', 'Or build your own rules:'])
     expect(rows[fetch + 3]).toMatch(/^Built-in rules/)
-    expect(rows[at('Glossary match') + 1]).toBe('')
-    expect(rows[at('Glossary match') + 2]).toMatch(/^Try the rules/)
+    expect(rows[at('Approved strings') + 1]).toBe('')
+    expect(rows[at('Approved strings') + 2]).toMatch(/^Try the rules/)
     expect(rows.slice(at('Try the rules') + 1, at('Try the rules') + 5)).toEqual([
       '',
       'When finished:',

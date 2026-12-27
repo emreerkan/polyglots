@@ -76,6 +76,7 @@ function state(raw: unknown): BuilderState {
     },
     names: { order: names.order === 'given-first' || names.order === 'family-first' ? names.order : '' },
     glossaryForms: rows(raw.glossaryForms, glossaryRow),
+    existingTranslations: raw.existingTranslations === 'review' ? 'review' : '',
   };
 }
 

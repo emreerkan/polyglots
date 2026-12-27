@@ -117,5 +117,9 @@ export function renderDefaultRules(locale: Locale, opts: { commented?: boolean }
     '# glossaryForms:',
     '#   the glossary translation: [another form of it]',
     '',
+    "# Only when the locale's approved translations are not reliable. The memory and WordPress core",
+    '# are then evidence, not answers, and every match is reviewed. Needs schema: 5 at the top.',
+    '# existingTranslations: review',
+    '',
   ].join('\n')
 }

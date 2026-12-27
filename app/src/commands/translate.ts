@@ -10,6 +10,7 @@ import { chunk } from '../batch.js'
 import type { RunControl } from '../run-control.js'
 import { loadConfig, loadSecrets } from '../config.js'
 import { agentEngineLabel, agentModel, agentSpawnModel, type AgentModel, type AgentRunOptions, type ProbeExec } from '../agent/providers.js'
+import { trustsExisting } from '../rules/guidance.js'
 import { pinnedLocaleWarning } from '../agent/antigravity-setup.js'
 import { gateRun, hasProviderCheck, ProviderRefusal, quotaRecheck, type ProviderCheck } from '../agent/agy-check.js'
 import { defaultExec } from '../agent/discover.js'
@@ -118,6 +119,11 @@ export interface TranslateSummary {
   // none was, so a run without them reads as it always has.
   fromTmFuzzy?: number
   skipped: number
+  // Entries whose draft was a memory match the reviewer then judged, a part of
+  // `translated`. Only for a locale whose rules file says its existing
+  // translations are to be reviewed, and absent when there was none: it says
+  // why such a run asks the model about strings the memory holds.
+  draftsFromTm?: number
   // Entries left as they were because nothing was asked to draft them: set
   // only by --draft-engine none, which fills from the memory alone. Absent on
   // every other run, so their summaries read exactly as before.
@@ -306,12 +312,19 @@ async function persist(po: PoFile, results: ApplyResult[], dryRun: boolean | und
 
 type Drafts = Map<string, string[]>
 
+// The comment on a memory match that nobody could be asked about, in a locale
+// that says its memory is not to be trusted.
+const UNREVIEWED_MATCH = 'from the translation memory, not reviewed'
+
 async function draft(
   units: TranslationUnit[],
   engine: DraftEngine,
   locale: Locale,
   nplurals: number,
   cache?: DraftCache,
+  // Matches from a memory the locale does not trust: a draft like any other,
+  // except that no engine is asked for it.
+  fromMemory?: ReadonlyMap<string, string[]>,
 ): Promise<Drafts> {
   const drafts: Drafts = new Map()
   const missing: TranslationUnit[] = []
@@ -323,7 +336,7 @@ async function draft(
       drafts.set(unit.key, unit.msgidPlural === undefined ? [unit.msgid] : Array.from({ length: nplurals }, () => unit.msgid))
       continue
     }
-    const hit = cache?.get(unit)
+    const hit = fromMemory?.get(unit.key) ?? cache?.get(unit)
     if (hit) drafts.set(unit.key, hit)
     else missing.push(unit)
   }
@@ -740,6 +753,8 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
     await withRunLog(runLog, async () => {
       const hits: ApplyResult[] = []
       const rest: TranslationUnit[] = []
+      const trusted = trustsExisting(locale)
+      const memoryDrafts = new Map<string, string[]>()
       const glossaryRows = effectiveEntries(db, locale)
       // Its own checker, built over every unit, rather than the drafting one
       // below, which is built over what the memory leaves: that one's context
@@ -756,8 +771,15 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
       })
       for (const unit of units) {
         const hit = tmLookup(db, unit, locale, po.nplurals, memoryCheck)
-        if (hit) hits.push(hit)
-        else rest.push(unit)
+        if (!hit) rest.push(unit)
+        else if (trusted) hits.push(hit)
+        // Kept in the file's order among the drafts, so a batch reads as the
+        // file does. A setting the code reads is drafted as its source value
+        // whatever the memory holds, so it is not one of these.
+        else if (!memoryOnly && !unreviewed) {
+          if (!controlSpec(unit)) memoryDrafts.set(unit.key, hit.text)
+          rest.push(unit)
+        } else hits.push({ ...hit, fuzzy: true, reason: hit.reason ? `${UNREVIEWED_MATCH}; ${hit.reason}` : UNREVIEWED_MATCH })
       }
       const savedHits = hits.length > 0 && (await persist(po, hits, opts.dryRun))
       summary.fromTm = hits.length
@@ -876,7 +898,7 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
           // draft and shows no batch that started and never ended. A batch
           // whose drafts are all cached waits at its review instead, which
           // keeps a resume the review cache answers in full from being refused.
-          if (beforeAsk && batch.some((u) => !controlSpec(u) && !draftCache.get(u))) await beforeAsk()
+          if (beforeAsk && batch.some((u) => !controlSpec(u) && !memoryDrafts.has(u.key) && !draftCache.get(u))) await beforeAsk()
           emit({ type: 'batch-start', index, of: batches.length, size: batch.length, at: Date.now() })
           emit({ type: 'batch-phase', index, phase: 'drafting', at: Date.now() })
 
@@ -891,7 +913,7 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
             const started = Date.now()
             phase = 'drafting'
             try {
-              drafts ??= await draft(batch, engine, locale, po.nplurals, draftCache)
+              drafts ??= await draft(batch, engine, locale, po.nplurals, draftCache, memoryDrafts)
               // Fixed after the draft cache, never before it: editing a fix
               // pattern must not throw away what the engine was paid to write.
               const prepared = new Map(batch.map((u) => [u.key, checker.prepare(u, drafts!.get(u.key) ?? [])]))
@@ -970,6 +992,8 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
           const fuzzy = results.filter((r) => r.fuzzy).length
           summary.translated += results.length
           summary.fuzzy += fuzzy
+          const old = results.filter((r) => memoryDrafts.has(r.key)).length
+          if (old > 0) summary.draftsFromTm = (summary.draftsFromTm ?? 0) + old
           const fixed = results.filter((r) => r.notes?.length).length
           if (fixed > 0) summary.fixedByRules = (summary.fixedByRules ?? 0) + fixed
           emit({

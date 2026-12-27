@@ -531,6 +531,13 @@ describe('ReviewProgress and what the memory settled', () => {
     expect(flat(lastFrame())).toContain('memory: 71 approved, 173 repaired')
   })
 
+  it('says when the locale rules do not trust the memory', async () => {
+    const [start, rules] = events(0, 0)
+    const { lastFrame } = render(<ReviewProgress events={[start!, { ...rules!, memoryNotTrusted: true } as ReviewEvent]} />)
+    await tick()
+    expect(flat(lastFrame())).toContain('memory: not trusted, by your locale rules')
+  })
+
   it('keeps quiet when the memory settled nothing', async () => {
     const { lastFrame } = render(<ReviewProgress events={events(0, 0)} />)
     await tick()

@@ -104,7 +104,7 @@ describe('emitRulesYaml', () => {
   // until this file has it and the builder carries it.
   it('keeps every section the schema has', () => {
     const every = [
-      'schema: 4',
+      'schema: 5',
       'rules: { enable: [title-case], disable: [untranslated] }',
       'glossaryStemRatio: 0.6',
       'properNouns: { always: [Ankara], dateOnly: [Pazartesi] }',
@@ -118,6 +118,7 @@ describe('emitRulesYaml', () => {
       'dateTime: { clock: 24h }',
       'names: { order: family-first }',
       'glossaryForms: { onaylamak: [onayla] }',
+      'existingTranslations: review',
     ].join('\n')
     expect(Object.keys(parseYaml(every)).sort()).toEqual(Object.keys(localeRulesSchema.shape).sort())
     const before = parse(every)

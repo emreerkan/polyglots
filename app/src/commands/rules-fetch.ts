@@ -215,6 +215,10 @@ export function diffRules(before: LocaleRules | undefined, after: LocaleRules): 
     lines.push(...(forms.length === 0 ? ['glossaryForms removed'] : ['glossaryForms changed:', ...forms.map((line) => `  ${line}`)]))
   }
 
+  if (before?.existingTranslations !== after.existingTranslations) {
+    lines.push(after.existingTranslations === undefined ? 'existingTranslations removed' : `existingTranslations changed: ${after.existingTranslations}`)
+  }
+
   // A note or a suggested wording is shown when the other file had no such
   // text anywhere, so moving a pattern does not repeat its note. Both ways:
   // a note the new file drops is a check the team stopped making, which the

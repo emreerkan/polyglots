@@ -14,6 +14,7 @@ Entries say what changed. For why and how, read the commit.
 
 - Fetch in the app finds plugins, themes, and core, meta and app projects by name.
 - `polyglots fetch` suggests projects with the same words for one it does not find.
+- Rules files can say `existingTranslations: review` (schema 5) for a locale whose approved translations are not reliable: memory matches are reviewed instead of trusted, in translate and review.
 
 ### Changed
 

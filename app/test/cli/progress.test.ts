@@ -361,6 +361,16 @@ describe('createReviewProgressReporter', () => {
     expect(out.text).toMatch(/memory.*71 approved.*173 repaired/i)
   })
 
+  it('says that the locale rules keep the memory from settling anything', () => {
+    const out = sink()
+    const report = createReviewProgressReporter(out)
+    report({ type: 'start', file: 'a.po', total: 10, reviewable: 10 })
+    report({ type: 'rules-done', flagged: 1, suspects: 2, memoryApproved: 0, memoryRepaired: 0, memoryNotTrusted: true })
+    report.finish()
+
+    expect(out.text).toContain('Nothing was settled from memory')
+  })
+
   it('says nothing about the memory when it settled nothing', () => {
     const out = sink()
     const report = createReviewProgressReporter(out)

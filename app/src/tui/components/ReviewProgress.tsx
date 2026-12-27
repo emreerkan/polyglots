@@ -24,6 +24,7 @@ export interface ReviewProgressState {
   // Settled from the memory without a model. Shown beside the rule counts so a
   // run that sends fewer batches than its size suggests says why.
   memoryApproved: number
+  memoryNotTrusted: boolean
   memoryRepaired: number
   problems: number
   unreviewed: number
@@ -72,6 +73,7 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
     ruleFlagged: 0,
     suspects: 0,
     memoryApproved: 0,
+    memoryNotTrusted: false,
     memoryRepaired: 0,
     problems: 0,
     unreviewed: 0,
@@ -114,6 +116,7 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
         state.ruleFlagged = e.flagged
         state.suspects = e.suspects
         state.memoryApproved = e.memoryApproved ?? 0
+        state.memoryNotTrusted = e.memoryNotTrusted === true
         state.memoryRepaired = e.memoryRepaired ?? 0
         state.problems += e.flagged
         break
@@ -346,7 +349,9 @@ export function ReviewProgress({ events, wporgUsername = '', templates = [], req
             does not carry a line of zeros. */}
         {state.memoryApproved + state.memoryRepaired > 0
           ? ` · memory: ${state.memoryApproved} approved, ${state.memoryRepaired} repaired`
-          : ''}
+          : state.memoryNotTrusted
+            ? ' · memory: not trusted, by your locale rules'
+            : ''}
       </Text>
       {/* Only when something was inherited. A cold run saying "0 already
           judged" would be noise on every first review. */}

@@ -15,7 +15,7 @@ export const GUIDANCE_LIMIT = 1500
 // easy to miss: an older polyglots rejects an unknown rule name without any key
 // changing, so a new rule name is a schema change too, and the number is what
 // lets the older app say why instead of naming the rule as a typo.
-export const MAX_SCHEMA = 4
+export const MAX_SCHEMA = 5
 export const CAPITALIZATION_LIMIT = 2500
 export const REGISTER_LIMIT = 500
 export const SENTENCE_REGEX_LIMIT = 1000
@@ -34,6 +34,8 @@ export const SCHEMA_3_KEYS = ['dateTime', 'names'] as const
 export const SCHEMA_3_RULES: readonly string[] = ['date-format', 'name-order']
 // And for schema 4.
 export const SCHEMA_4_KEYS = ['glossaryForms'] as const
+// And for schema 5.
+export const SCHEMA_5_KEYS = ['existingTranslations'] as const
 
 export type { DateTimeRules, NameRules }
 
@@ -94,6 +96,9 @@ export interface LocaleRules {
   names?: NameRules
   // Other forms of a glossary translation that count as using it.
   glossaryForms?: Record<string, string[]>
+  // Set when the locale's approved strings are not reliable. See
+  // trustsExisting in rules/guidance.ts for what it changes.
+  existingTranslations?: 'review'
 }
 
 const ruleName = z.string().superRefine((name, ctx) => {
@@ -247,10 +252,18 @@ export const localeRulesSchema = z
     // without a new schema. More can be added beside order later.
     names: z.object({ order: z.enum(['given-first', 'family-first']) }).strict().optional(),
     glossaryForms: z.record(z.string().refine(notBlank, { message: 'is empty' }), z.array(glossaryForm)).optional(),
+    // One value, on purpose: trusting them is the key left out. A word for the
+    // default would make a file need schema 5 to say what every older
+    // polyglots does without being told.
+    existingTranslations: z.literal('review').optional(),
   })
   .strict()
   .superRefine((raw, ctx) => {
     const declared = raw.schema ?? 1
+    if (declared >= 5) return
+    for (const key of SCHEMA_5_KEYS) {
+      if (raw[key] !== undefined) ctx.addIssue({ code: 'custom', path: [key], message: 'needs schema: 5 at the top of the file' })
+    }
     if (declared >= 4) return
     for (const key of SCHEMA_4_KEYS) {
       if (raw[key] !== undefined) ctx.addIssue({ code: 'custom', path: [key], message: 'needs schema: 4 at the top of the file' })
@@ -379,5 +392,6 @@ export function normalise(raw: RawLocaleRules): LocaleRules {
     ...(dateTimeRules === undefined ? {} : { dateTime: dateTimeRules }),
     ...(raw.names === undefined ? {} : { names: { order: raw.names.order } }),
     ...(glossaryForms === undefined ? {} : { glossaryForms }),
+    ...(raw.existingTranslations === undefined ? {} : { existingTranslations: raw.existingTranslations }),
   }
 }

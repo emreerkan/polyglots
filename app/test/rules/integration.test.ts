@@ -176,6 +176,7 @@ describe('with a rules file', () => {
     ['only a note', 'mistakes:\n  - wrong: önizleme\n    note: two words\n'],
     ['the guidance', 'guidance: Be brief.\n'],
     ['a glossary form', 'schema: 4\nglossaryForms:\n  onaylamak: [onayla]\n'],
+    ['the trust in earlier translations', 'schema: 5\nexistingTranslations: review\n'],
   ])('changes configHash when the file changes %s', async (_, text) => {
     await writeRules('tr', text)
     expect(hashTr()).not.toBe(BEFORE.trEmpty)
