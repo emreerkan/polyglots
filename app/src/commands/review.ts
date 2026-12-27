@@ -312,7 +312,7 @@ function landed(verdict: Verdict, entry: AuditEntry | undefined): ReviewEntry {
  */
 function logged(event: ReviewEvent): ReviewEvent {
   if (event.type !== 'start') return event
-  const { project: _project, reviewer: _reviewer, ...rest } = event
+  const { project: _project, reviewer: _reviewer, locale: _locale, ...rest } = event
   return rest
 }
 
@@ -517,6 +517,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
         // The same words as reviewerLabel in src/cli.ts, which has the config
         // and not what this run resolved from it.
         reviewer: noAi ? 'rules only' : local ? localModelId(local) : engine,
+        locale: opts.locale,
       })
 
       if (agent === 'antigravity' && !noAi) {

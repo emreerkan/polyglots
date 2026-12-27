@@ -52,6 +52,7 @@ describe.skipIf(!posix)('a review, from the upload to the reply', () => {
       reviewable: 6,
       project: 'Plugins - Sample Forms - Stable (latest release)',
       reviewer: 'claude',
+      locale: 'tr',
     })
     const { entries } = eventOf<{ entries: unknown[] }>(events, 'entries')!
     expect(entries).toHaveLength(6)

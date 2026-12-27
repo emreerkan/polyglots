@@ -83,9 +83,12 @@ export interface ReviewEntry {
 
 export type ReviewEvent =
   // `project` is the name in the file's header, and `reviewer` the words of the
-  // command's own header: "rules only", or the provider with its model. Both
-  // are for the web interface, and optional like the texts of a ReviewEntry.
-  | { type: 'start'; file: string; total: number; reviewable: number; project?: string; reviewer?: string }
+  // command's own header: "rules only", or the provider with its model.
+  // `locale` is what the run judges against, which the summary has too but only
+  // at the end: the page gives the strings their language while they come. All
+  // three are for the web interface, and optional like the texts of a
+  // ReviewEntry.
+  | { type: 'start'; file: string; total: number; reviewable: number; project?: string; reviewer?: string; locale?: string }
   // Every entry a batch decided, emitted once per batch just before its
   // batch-done or batch-failed. Per batch rather than per entry, so a
   // seven-thousand-entry run is a few hundred events, not seven thousand. The
