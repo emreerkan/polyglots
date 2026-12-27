@@ -87,6 +87,80 @@ plain `npm test` does not run the installers: `.github/installer-check.sh
 half on every push. Both scripts are live as soon as the website is deployed,
 and they install whatever version npm has.
 
+## The web interface
+
+`polyglots serve` and its page, being built in parts for #110. The branch `web`
+is where the parts meet: branch from it, merge into it, and merge nothing of it
+into `main` until the interface is complete. Half of a page would ship with the
+next release.
+
+**The page.** `web/` is built by esbuild into `dist/web/` during `npm run build`
+and never committed, unlike the two bundles above: seven branches would conflict
+in one minified line. `npm run web` watches, but a server keeps the files it
+started with, so start it again to see a change. Page tests live in `test/web/`
+and begin with `// @vitest-environment happy-dom`. The page has a TypeScript
+program of its own that must stay free of Node's types, or `process` typechecks
+in a screen and is undefined in the browser. One `import type` from the wrong
+module brings them all in; `test/scripts/web-typecheck.test.ts` holds the list
+of what the page may import.
+
+**A screen** follows `web/ui/README.md`; read it before the first line. In
+short: components from `web/ui/` only, never styled from outside, words in the
+screen's own `strings.ts`, and what every run needs from `web/runs/`. The Review
+screen is the example to copy.
+
+**What a workstream owns**: its `web/screens/<area>/`, its
+`src/serve/api/<area>.ts` (for Translate and Fetch
+`src/serve/api/run-kinds/<kind>.ts`), and their tests. The source files exist
+and are registered already, so filling them needs no other file but
+`api-types.ts`. `web/ui/`, `web/lib/`, `web/runs/`, and in `src/serve/`
+`server.ts`, `session.ts`, `jobs.ts` and `api-types.ts` are under every other
+branch as well: change one only with the reason in the commit. `api-types.ts` is
+the one that everybody adds to. Append in a section of your own, so the merges
+stay clean.
+
+**Rules that each cost a review round.**
+
+- Nothing from the page reaches a command line or a path as free text. The page
+  sends an id that the server gave out, or a value checked against a closed set.
+  A file name is free text too: it can read as a flag or as a glob.
+- Every route needs the session unless it is marked `open`. A `local` route
+  wants the proof of a second polyglots process instead, and the page's token
+  does not open it.
+- Text from a `.po` file, a template or a reply is shown as text, never as HTML.
+  The reply is HTML source on purpose, for pasting into a forum, which makes it
+  the easiest one to get wrong.
+- A one-time code or a token never goes into a log, a process argument or a
+  terminal, nor into an address. The one exception is `/auth?code=`, and that is
+  why `--open` hands the browser a file and prints the file's path.
+
+**One person's computer.** The port is fixed, because the browser keeps an
+installed app by its origin. On a computer that several people use, another user
+who holds the port while no server runs can stay between a window and the next
+server. Decided on 2026-12-27: this is accepted for 1.16.0, the documents must
+say that the web interface is for a computer that one person uses, and the step
+after 1.16.0 removes the fixed port. Do not try to close it in the pairing: that
+was tried, and the header of `src/serve/session.ts` says what is left and why.
+
+**To look at the page without touching real data**, in `app/`, in a shell of its
+own, since the exports stay:
+
+```
+export T=$(mktemp -d)
+export HOME=$T POLYGLOTS_HOME=$T POLYGLOTS_CLAUDE_BIN=$PWD/test/fixtures/fake-claude/claude
+printf 'en,tr,pos,description\nsettings,ayarlar,noun,\n' > $T/g.csv
+npx tsx src/bin.ts config set defaultLocale tr
+npx tsx src/bin.ts glossary import $T/g.csv
+npx tsx src/bin.ts serve --open --port 29200
+```
+
+`HOME` as well, because the agents' own settings are read from there. The agent
+is the tests' stand-in, so a review costs nothing, and a review with no glossary
+fails at once. The sign-in tab opens in the default browser, which may not be
+the one you are testing: open the file whose path is printed in that one
+instead, within a minute, or press Allow in the tab for the number that your
+window shows.
+
 ## Language and style
 
 TypeScript ESM with `module: NodeNext`, so relative imports carry a `.js`
