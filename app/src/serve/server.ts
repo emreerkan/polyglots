@@ -6,12 +6,14 @@ import { VERSION } from '../version.js'
 import { checkRequest, mediaType } from './fences.js'
 import { ApiError, createRouter, isApiPath, type Route } from './router.js'
 import type { Services } from './services.js'
+import { SESSION_HEADER, sessionRoutes, type Sessions } from './session.js'
 
 // The web interface's HTTP server, on 127.0.0.1 only. It serves the page and
 // a JSON API that can start agents and write files, so every request passes
 // the same checks in the same order, whatever route it is for: the fences
-// (src/serve/fences.ts), then the body, then the handler. A request refused
-// on the way is refused with its body unread.
+// (src/serve/fences.ts), then the session (src/serve/session.ts), then the
+// body, then the handler. A request refused on the way is refused with its
+// body unread.
 //
 // No CORS header is ever sent, so a preflight always fails.
 
@@ -55,6 +57,7 @@ export interface ServeOptions {
   routes: Route[]
   services: Services
   assets: WebAssets
+  sessions: Sessions
   // false: never stop for being idle.
   idleMs?: number | false
   version?: string
@@ -162,7 +165,7 @@ function readJson(req: IncomingMessage): Promise<unknown> {
 
 /** Starts the server. Rejects with EADDRINUSE when the port is taken: what to do then is the command's to decide. */
 export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
-  const { services, assets } = opts
+  const { services, assets, sessions } = opts
   const version = opts.version ?? VERSION
   const idleMs = opts.idleMs ?? SERVE_IDLE_MS
   const runningJobs = opts.runningJobs ?? (() => 0)
@@ -176,6 +179,7 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
       open: true,
       handler: () => ({ polyglots: true, version, pid: process.pid, runs: runningJobs() }),
     },
+    ...sessionRoutes(sessions),
     ...opts.routes,
   ])
 
@@ -224,6 +228,19 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
 
   async function serveApi(req: IncomingMessage, res: ServerResponse, path: string, query: string): Promise<void> {
     const match = findRoute(req.method ?? '', path)
+    // Everything needs the session but a route that says otherwise, a path
+    // that does not exist included: what there is here is not for a stranger.
+    const open = match !== undefined && 'route' in match && match.route.open === true
+    if (!open) {
+      const token = req.headers[SESSION_HEADER]
+      if (!sessions.valid(typeof token === 'string' ? token : undefined)) {
+        throw new ApiError(401, 'Open polyglots from its shortcut, or run `polyglots serve --open`.')
+      }
+      // The person is here, though no event stream may be open yet. Without a
+      // session it does not count, or any program that asks the port would
+      // keep the server going.
+      touch()
+    }
     if (match === undefined) throw new ApiError(404, 'Not found.')
     if ('allow' in match) {
       sendJson(req, res, 405, { message: 'Method not allowed.' }, { allow: match.allow.join(', ') })

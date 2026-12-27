@@ -5,7 +5,9 @@ import { createConnection } from 'node:net'
 import { serveFile } from '../../src/paths.js'
 import { ApiError, type Route } from '../../src/serve/router.js'
 import { SERVE_PORT, startServe, type ServeHandle, type ServeOptions, type WebAssets } from '../../src/serve/server.js'
-import { headOnly, own, post, send, wait } from './helpers.js'
+import { createSessions, tokenFor } from '../../src/serve/session.js'
+import * as wire from './helpers.js'
+import { own, wait } from './helpers.js'
 
 const INDEX = '<!doctype html><title>polyglots</title>'
 const assets: WebAssets = {
@@ -14,10 +16,20 @@ const assets: WebAssets = {
     path === '/app.js' ? { body: Buffer.from('let a'), type: 'text/javascript; charset=utf-8' } : undefined,
 }
 
+const secret = Buffer.alloc(32, 1)
+const sessions = createSessions(secret)
+const session = { 'x-polyglots-session': tokenFor(secret) }
+
+// Every request here has the session; session.test.ts is about the ones
+// that do not.
+const send: typeof wire.send = (port, path, opts = {}) => wire.send(port, path, { ...opts, headers: { ...session, ...opts.headers } })
+const post: typeof wire.post = (port, path, body, headers) => wire.post(port, path, body, { ...session, ...headers })
+const headOnly: typeof wire.headOnly = (port, path, headers, method) => wire.headOnly(port, path, { ...session, ...headers }, method)
+
 let server: ServeHandle | undefined
 
 async function start(routes: Route[] = [], opts: Partial<ServeOptions> = {}): Promise<number> {
-  server = await startServe({ port: 0, routes, services: {}, assets, ...opts })
+  server = await startServe({ port: 0, routes, services: {}, assets, sessions, ...opts })
   return server.port
 }
 
@@ -154,7 +166,7 @@ describe('the API', () => {
   })
 
   it('refuses to start with a route outside /api/, which no fence of the API would cover', async () => {
-    await expect(startServe({ port: 0, routes: [{ method: 'GET', path: '/stats', handler: () => 1 }], services: {}, assets })).rejects.toThrow('/stats')
+    await expect(startServe({ port: 0, routes: [{ method: 'GET', path: '/stats', handler: () => 1 }], services: {}, assets, sessions })).rejects.toThrow('/stats')
   })
 
   it('answers an ApiError with its status and words', async () => {
@@ -192,7 +204,7 @@ describe('bodies', () => {
     expect((await headOnly(port, '/api/echo', { ...headers, 'content-length': String(MiB + 1) }))).toBe('HTTP/1.1 413 Payload Too Large')
 
     const status = await new Promise<number>((resolve, reject) => {
-      const req = request({ host: '127.0.0.1', port, path: '/api/echo', method: 'POST', headers: { ...headers, 'transfer-encoding': 'chunked' }, agent: false }, (res) => {
+      const req = request({ host: '127.0.0.1', port, path: '/api/echo', method: 'POST', headers: { ...session, ...headers, 'transfer-encoding': 'chunked' }, agent: false }, (res) => {
         resolve(res.statusCode ?? 0)
         req.destroy()
       })
@@ -260,7 +272,7 @@ describe('the idle stop', () => {
 
   it('waits while a stream is open, and only for the streams that say so', async () => {
     const port = await start([stream], { idleMs: 150 })
-    const req = request({ host: '127.0.0.1', port, path: '/api/stream', agent: false })
+    const req = request({ host: '127.0.0.1', port, path: '/api/stream', headers: session, agent: false })
     req.on('error', () => {})
     await new Promise<void>((resolve) => {
       req.on('response', (res) => res.once('data', () => resolve()))
@@ -290,7 +302,7 @@ describe('the idle stop', () => {
       ],
       { idleMs: 150 },
     )
-    const req = request({ host: '127.0.0.1', port, path: '/api/stream', agent: false })
+    const req = request({ host: '127.0.0.1', port, path: '/api/stream', headers: session, agent: false })
     req.on('error', () => {})
     req.end()
     await wait(50)
@@ -334,7 +346,7 @@ describe('starting and closing', () => {
 
   it('fails with EADDRINUSE when the port is taken, and leaves the record of the server there', async () => {
     const port = await start()
-    await expect(startServe({ port, routes: [], services: {}, assets })).rejects.toMatchObject({ code: 'EADDRINUSE' })
+    await expect(startServe({ port, routes: [], services: {}, assets, sessions })).rejects.toMatchObject({ code: 'EADDRINUSE' })
     expect(JSON.parse(readFileSync(serveFile(), 'utf8'))).toMatchObject({ port })
   })
 
