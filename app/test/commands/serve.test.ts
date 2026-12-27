@@ -301,7 +301,7 @@ describe('serve, for real', () => {
     expect(await second.run({ port, open: true })).toBe(0)
     expect(await signIn(second.opened[0]!)).toBe(token)
     // A page left without a token asks the server itself.
-    expect((await post(port, '/api/session/request', {})).body).toBe('{"opened":true}')
+    expect((await post(port, '/api/session/request', { request: 'A'.repeat(43) })).body).toContain('"opened":true')
     expect(await signIn(first.opened[1]!)).toBe(token)
 
     expect((await send(port, '/')).body).toContain('<div id="root">')
@@ -655,7 +655,7 @@ describe('the sign-in page', () => {
     })
     void h.keep({ port })
     await listening(port)
-    expect((await post(port, '/api/session/request', {})).body).toBe('{"opened":false}')
+    expect((await post(port, '/api/session/request', { request: 'A'.repeat(43) })).body).toContain('"opened":false')
     expect(h.said.err).toHaveLength(1)
     expect(h.said.out.join('\n')).toContain('If no page opens, open ')
     expect(seen).toHaveLength(1)

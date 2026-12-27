@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { serveSecretFile } from '../paths.js'
+import type { ClaimAnswer, SignInAnswer, SignInRequest, SignInRequests } from './api-types.js'
 import { AnswerTooLargeError, localRequest } from './local-request.js'
 import { ApiError, type Route } from './router.js'
 
@@ -16,6 +17,14 @@ import { ApiError, type Route } from './router.js'
 // origin to the browser and reads whatever ours has stored. It finds a token
 // that no server takes any more. The page gets its token for a code in the
 // address that opens it, which works once and for a minute.
+//
+// That address opens in the person's usual browser, and what is stored there
+// reaches no window in another one. Such a window shows a number, a page that
+// is signed in asks the person about that number, and the window is given the
+// token if they allow it. It claims the token with an id that it made itself
+// and that nobody else has seen, so the answer cannot go to anybody else.
+// Anybody can ask, though, so all that the person is shown of a request was
+// made here: the number, and a name out of a fixed few for the browser.
 //
 // A command has the secret, which it reads from a file in the config folder
 // that only this person can read. It never sends it, nor the page's token,
@@ -42,6 +51,18 @@ const SIGN_IN_EVERY_MS = 10_000
 // A challenge's answer is two short texts. Whoever sends more is somebody else.
 const CHALLENGE_LIMIT = 4 * 1024
 const ANSWER_LIMIT = 1024 * 1024
+
+// How long a window's request to be signed in is good, allowed or not.
+const REQUEST_MS = 120_000
+const MAX_REQUESTS = 5
+// A window asks each second whether it was allowed. One that has not for this
+// long is closed: a browser slows the clock of a window that is not seen, but
+// to half a minute at the most.
+const SILENT_MS = 45_000
+// Notices of the requests are at least this far apart. Each makes every open
+// page ask for the list anew, and somebody who asks and takes it back without
+// end would otherwise keep the pages from ever having an answer.
+const NOTICE_EVERY_MS = 100
 
 // The secret in the file, or undefined when there is none to use. A file of
 // any other length is one a full disk or an editor damaged, and must not be a
@@ -118,6 +139,130 @@ export interface Challenge {
   proof: string
 }
 
+// Never the header itself, which can say anything, to the person who is about
+// to decide.
+function browserName(agent: string): string {
+  const has = (word: string): boolean => agent.includes(word)
+  const isMac = has('Macintosh')
+  // In this order, because most of them name the others too. An installed web
+  // app of Safari can leave its own name out.
+  const browser = has('OPR/')
+    ? 'Another browser'
+    : has('Edg/')
+      ? 'Edge'
+      : has('Firefox/')
+        ? 'Firefox'
+        : has('Chrome/')
+          ? 'Chrome'
+          : has('Safari/') || (isMac && has('AppleWebKit/'))
+            ? 'Safari'
+            : 'Another browser'
+  const system = isMac ? ' on macOS' : has('Windows NT') ? ' on Windows' : has('Linux') ? ' on Linux' : ''
+  return browser + system
+}
+
+interface PendingSignIn extends SignInRequest {
+  state: 'pending' | 'allowed' | 'denied'
+  until: number
+  /** When its window was last heard of. */
+  heardAt: number
+}
+
+/** The windows that ask to be signed in from another browser, known by the hash of the id each has made. */
+function createRequests(now: () => number) {
+  const kept = new Map<string, PendingSignIn>()
+  const listeners = new Set<() => void>()
+  let notice: ReturnType<typeof setTimeout> | undefined
+  let ending: ReturnType<typeof setTimeout> | undefined
+  const hashOf = (id: string): string => createHash('sha256').update(id).digest('hex')
+  const pending = (): Array<[string, PendingSignIn]> => [...kept].filter(([, request]) => request.state === 'pending')
+
+  function changed(): void {
+    notice ??= setTimeout(() => {
+      notice = undefined
+      listeners.forEach((listener) => listener())
+    }, NOTICE_EVERY_MS)
+    notice.unref()
+    waitForEnd()
+  }
+  // One timer, for the first that ends, and not one for each request, of
+  // which there can be any number that were taken back.
+  function waitForEnd(): void {
+    clearTimeout(ending)
+    if (kept.size === 0) return
+    const first = Math.min(...[...kept.values()].map((request) => request.until))
+    // A timer can be a little early, and would then find nothing to remove.
+    ending = setTimeout(() => {
+      removeOld()
+      waitForEnd()
+    }, Math.max(0, first - now()) + 5)
+    ending.unref()
+  }
+  function removeOld(): void {
+    const old = [...kept].filter(([, request]) => now() >= request.until)
+    for (const [hash] of old) kept.delete(hash)
+    // One that was answered was in no list any more.
+    if (old.some(([, request]) => request.state === 'pending')) changed()
+  }
+  function find(id: string): [string, PendingSignIn] | undefined {
+    removeOld()
+    const hash = hashOf(id)
+    const request = kept.get(hash)
+    return request && [hash, request]
+  }
+
+  return {
+    add(id: string, agent: string): string | undefined {
+      const had = find(id)
+      if (had) return had[1].number
+      const waiting = pending()
+      if (waiting.length >= MAX_REQUESTS) {
+        // Never one whose window still waits. Whoever asks without end would
+        // push the person's own out while they look for its number, and could
+        // put another question under the pointer in its place.
+        const silent = waiting.find(([, request]) => now() - request.heardAt >= SILENT_MS)
+        if (!silent) return undefined
+        kept.delete(silent[0])
+      }
+      const hash = hashOf(id)
+      const number = String(parseInt(hash.slice(16, 28), 16) % 1_000_000).padStart(6, '0')
+      kept.set(hash, { key: hash.slice(0, 16), number, agent, at: Date.now(), state: 'pending', until: now() + REQUEST_MS, heardAt: now() })
+      changed()
+      return number
+    },
+    list(): SignInRequest[] {
+      removeOld()
+      return pending().map(([, { key, number, agent, at }]) => ({ key, number, agent, at }))
+    },
+    answer(key: string, isAllowed: boolean): boolean {
+      removeOld()
+      const found = pending().find(([, request]) => request.key === key)
+      if (!found) return false
+      found[1].state = isAllowed ? 'allowed' : 'denied'
+      changed()
+      return true
+    },
+    claim(id: string): PendingSignIn['state'] | undefined {
+      const [hash, request] = find(id) ?? []
+      if (hash === undefined || request === undefined) return undefined
+      request.heardAt = now()
+      if (request.state !== 'pending') kept.delete(hash)
+      return request.state
+    },
+    remove(id: string): boolean {
+      const found = find(id)
+      if (!found) return false
+      kept.delete(found[0])
+      changed()
+      return true
+    },
+    onChange(listener: () => void): () => void {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+  }
+}
+
 export interface Sessions {
   /** A code to open the page with: good once, for 60 seconds. */
   issueCode(): string
@@ -130,6 +275,22 @@ export interface Sessions {
   validProof(header: string | undefined): boolean
   /** Whether the page may be opened for a sign-in now: once in 10 seconds. True counts as the one. */
   maySignIn(): boolean
+  /**
+   * A window asks for the token with an id of its own making, which only its
+   * hash is kept of. Gives the number to show there, the same for the same
+   * id, or undefined when five others wait already.
+   */
+  requestSignIn(id: string, agent: string): string | undefined
+  /** Those that nobody has answered, the oldest first. */
+  signInRequests(): SignInRequest[]
+  /** The person's answer. False when there is no such request to answer. */
+  answerSignIn(key: string, isAllowed: boolean): boolean
+  /** What became of the request with this id. An answer is given once, and the request is gone then. */
+  claim(id: string): { token: string } | 'pending' | 'denied' | undefined
+  /** The window has its token from elsewhere. False when there was no such request. */
+  cancelSignIn(id: string): boolean
+  /** Says, a moment later, that signInRequests has changed. Returns the way to stop. */
+  onRequestsChange(listener: () => void): () => void
 }
 
 // The monotonic clock, so a corrected wall clock neither revives a code nor
@@ -142,6 +303,7 @@ export function createSessions(secret: Buffer, now: () => number = () => perform
   const digest = (code: string): string => createHash('sha256').update(code).digest('base64url')
   const nonces = new Map<string, number>()
   let lastSignIn = -Infinity
+  const requests = createRequests(now)
 
   const issue = (kept: Map<string, number>, keyOf = (value: string) => value): string => {
     // Those nobody came back for, so they do not pile up.
@@ -175,6 +337,15 @@ export function createSessions(secret: Buffer, now: () => number = () => perform
       lastSignIn = now()
       return true
     },
+    requestSignIn: requests.add,
+    signInRequests: requests.list,
+    answerSignIn: requests.answer,
+    claim(id) {
+      const state = requests.claim(id)
+      return state === 'allowed' ? { token } : state
+    },
+    cancelSignIn: requests.remove,
+    onRequestsChange: requests.onChange,
   }
 }
 
@@ -193,8 +364,45 @@ export interface SessionRouteOptions {
 /** The address that signs a page in. Not for a process argument or a terminal: whoever reads it can use the code first. */
 export const signInUrl = (port: number, code: string): string => `http://127.0.0.1:${port}/auth?code=${code}`
 
+/** The id in a window's request: 32 bytes, written in the one way there is. It is repeated in no error. */
+function requestIdOf(body: unknown): string {
+  const id = (body as { request?: unknown } | null | undefined)?.request
+  if (typeof id !== 'string' || id.length !== 43 || Buffer.from(id, 'base64url').toString('base64url') !== id) {
+    throw new ApiError(400, 'The request to sign in needs an id of 32 bytes.')
+  }
+  return id
+}
+
+const NO_REQUEST = 'This request to sign in was answered already, or is too old.'
+
 /** The routes by which a page gets its token and a command is let in. */
 export function sessionRoutes(sessions: Sessions, opts: SessionRouteOptions): Route[] {
+  async function openTab(openSignIn: (url: string) => void | Promise<void>): Promise<boolean> {
+    const code = sessions.issueCode()
+    try {
+      await openSignIn(signInUrl(opts.port(), code))
+      return true
+    } catch (err) {
+      // The words can hold the address, and the code with it. A new error
+      // and not the old one changed, whose stack and cause repeat them.
+      const message = err instanceof Error ? err.message : String(err)
+      opts.onError(new Error(message.replaceAll(code, '[code]')))
+      return false
+    }
+  }
+  // What became of the last tab, for a window that asks in the 10 seconds
+  // after it: that tab is for all of them.
+  let lastTab = Promise.resolve(false)
+
+  const answerRoute = (word: 'allow' | 'deny'): Route => ({
+    method: 'POST',
+    path: `/api/session/requests/:key/${word}`,
+    handler: ({ params, res }) => {
+      if (!sessions.answerSignIn(params.key!, word === 'allow')) throw new ApiError(404, NO_REQUEST)
+      res.writeHead(204).end()
+    },
+  })
+
   return [
     {
       method: 'POST',
@@ -237,20 +445,45 @@ export function sessionRoutes(sessions: Sessions, opts: SessionRouteOptions): Ro
       method: 'POST',
       path: '/api/session/request',
       open: true,
-      handler: async () => {
-        if (opts.openSignIn === undefined) return { opened: false }
-        if (!sessions.maySignIn()) throw new ApiError(429, 'A sign-in was opened a moment ago. Try again in 10 seconds.')
-        const code = sessions.issueCode()
-        try {
-          await opts.openSignIn(signInUrl(opts.port(), code))
-          return { opened: true }
-        } catch (err) {
-          // The words can hold the address, and the code with it. A new error
-          // and not the old one changed, whose stack and cause repeat them.
-          const message = err instanceof Error ? err.message : String(err)
-          opts.onError(new Error(message.replaceAll(code, '[code]')))
-          return { opened: false }
+      handler: async ({ body, req }): Promise<SignInAnswer> => {
+        const number = sessions.requestSignIn(requestIdOf(body), browserName(req.headers['user-agent'] ?? ''))
+        if (opts.openSignIn !== undefined && sessions.maySignIn()) lastTab = openTab(opts.openSignIn)
+        const opened = await lastTab
+        // Only now: a window in the browser of the tab needs no request, so
+        // it must not lose its tab to those who took all the places.
+        if (number === undefined) throw new ApiError(429, 'Too many windows ask to sign in. Try again in a minute.')
+        return { opened, number }
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/session/requests',
+      handler: (): SignInRequests => ({ requests: sessions.signInRequests() }),
+    },
+    answerRoute('allow'),
+    answerRoute('deny'),
+    {
+      // Open, because the window has no token yet: its id is what lets it in.
+      method: 'POST',
+      path: '/api/session/claim',
+      open: true,
+      handler: ({ body, res }): ClaimAnswer | undefined => {
+        const id = requestIdOf(body)
+        if ((body as { cancel?: unknown }).cancel === true) {
+          if (!sessions.cancelSignIn(id)) throw new ApiError(404, NO_REQUEST)
+          res.writeHead(204).end()
+          return undefined
         }
+        const claimed = sessions.claim(id)
+        if (claimed === undefined) throw new ApiError(404, NO_REQUEST)
+        if (claimed === 'denied') throw new ApiError(403, 'The sign-in was not allowed.')
+        if (claimed === 'pending') {
+          const waiting: ClaimAnswer = { pending: true }
+          res.writeHead(202, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify(waiting))
+          return undefined
+        }
+        opts.onSignIn()
+        return claimed
       },
     },
   ]

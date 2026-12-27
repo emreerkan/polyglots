@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import fs, { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { createHmac, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { createRequire, syncBuiltinESMExports } from 'node:module'
 import { Socket } from 'node:net'
@@ -83,6 +83,8 @@ const secret = Buffer.alloc(32, 7)
 const otherSecret = Buffer.alloc(32, 8)
 const hmac = (key: Buffer, text: string) => createHmac('sha256', key).update(text).digest('base64url')
 const clientProof = (key: Buffer, nonce: string) => `${nonce}.${hmac(key, `polyglots-serve-client-v1:${nonce}`)}`
+// What a window makes for itself: 32 random bytes, and nobody else has them.
+const newId = () => randomBytes(32).toString('base64url')
 const tokenOf = (sessions: Sessions) => sessions.redeem(sessions.issueCode())!
 
 describe('createSessions', () => {
@@ -151,6 +153,62 @@ describe('createSessions', () => {
     for (let i = 0; i < 1000; i++) sessions.challenge('x')
     expect(sessions.validProof(clientProof(secret, first))).toBe(false)
     expect(sessions.validProof(clientProof(secret, sessions.challenge('x').nonce))).toBe(true)
+  })
+})
+
+describe('the notices of the sign-in requests', () => {
+  afterEach(() => void vi.useRealTimers())
+
+  it('follow every change of what is pending, the end of its time included', async () => {
+    vi.useFakeTimers()
+    const sessions = createSessions(secret)
+    const heard = vi.fn()
+    const stop = sessions.onRequestsChange(heard)
+    const changed = async (ms = 200) => {
+      await vi.advanceTimersByTimeAsync(ms)
+      const count = heard.mock.calls.length
+      heard.mockClear()
+      return count
+    }
+    const [a, b, c] = [newId(), newId(), newId()]
+    sessions.requestSignIn(a, 'Chrome')
+    expect(await changed()).toBe(1)
+    // Asked again with the same id, and claimed too early: nothing is new.
+    sessions.requestSignIn(a, 'Chrome')
+    sessions.claim(a)
+    expect(await changed()).toBe(0)
+    sessions.answerSignIn(sessions.signInRequests()[0]!.key, true)
+    expect(await changed()).toBe(1)
+    sessions.requestSignIn(b, 'Chrome')
+    expect(await changed()).toBe(1)
+    sessions.cancelSignIn(b)
+    expect(await changed()).toBe(1)
+    await vi.advanceTimersByTimeAsync(60_000)
+    sessions.requestSignIn(c, 'Chrome')
+    expect(await changed()).toBe(1)
+    // Nobody asks anything, and a page must still hear that it is over.
+    expect(await changed(119_000)).toBe(0)
+    expect(await changed(1500)).toBe(1)
+    expect(sessions.signInRequests()).toEqual([])
+    stop()
+    sessions.requestSignIn(newId(), 'Chrome')
+    expect(await changed()).toBe(0)
+  })
+
+  // Each one makes every open page ask again, and drop the question before.
+  it('are few, however fast somebody asks and takes it back', async () => {
+    vi.useFakeTimers()
+    const sessions = createSessions(secret)
+    const heard = vi.fn()
+    sessions.onRequestsChange(heard)
+    for (let i = 0; i < 1000; i++) {
+      const id = newId()
+      sessions.requestSignIn(id, 'Chrome')
+      sessions.cancelSignIn(id)
+      await vi.advanceTimersByTimeAsync(1)
+    }
+    expect(heard.mock.calls.length).toBeGreaterThan(5)
+    expect(heard.mock.calls.length).toBeLessThanOrEqual(10)
   })
 })
 
@@ -408,8 +466,8 @@ describe('the session, on the wire', () => {
     it('opens an address with a code, and keeps the code out of the answer', async () => {
       const urls: string[] = []
       const port = await start([], { openSignIn: async (url) => void urls.push(url) })
-      const res = await post(port, '/api/session/request', {})
-      expect([res.status, res.body]).toEqual([200, '{"opened":true}'])
+      const res = await post(port, '/api/session/request', { request: newId() })
+      expect([res.status, JSON.parse(res.body)]).toEqual([200, { opened: true, number: expect.stringMatching(/^\d{6}$/) as string }])
       expect(urls).toHaveLength(1)
       const url = new URL(urls[0]!)
       expect(url.origin + url.pathname).toBe(`http://127.0.0.1:${port}/auth`)
@@ -420,10 +478,12 @@ describe('the session, on the wire', () => {
       let now = 0
       const openSignIn = vi.fn()
       const port = await start([], { openSignIn, sessions: createSessions(secret, () => now) })
-      const ask = async (headers = {}) => (await post(port, '/api/session/request', {}, headers)).status
-      expect(await Promise.all([ask(), ask(), ask(session)]).then((all) => all.sort())).toEqual([200, 429, 429])
+      const ask = async (headers = {}) => (await post(port, '/api/session/request', { request: newId() }, headers)).status
+      // Each is registered all the same: it can pair through the tab there is.
+      expect(await Promise.all([ask(), ask(), ask(session)])).toEqual([200, 200, 200])
       now = 9_999
-      expect(await ask()).toBe(429)
+      expect(await ask()).toBe(200)
+      expect(openSignIn).toHaveBeenCalledTimes(1)
       now = 10_000
       expect(await ask()).toBe(200)
       expect(openSignIn).toHaveBeenCalledTimes(2)
@@ -431,11 +491,11 @@ describe('the session, on the wire', () => {
 
     it('says so when nothing was opened, and does not repeat the error, which can hold the address', async () => {
       let port = await start([])
-      expect((await post(port, '/api/session/request', {})).body).toBe('{"opened":false}')
+      expect((await post(port, '/api/session/request', { request: newId() })).body).toContain('"opened":false')
       await server!.close()
       const onError = vi.fn()
       port = await start([], { onError, openSignIn: (url) => Promise.reject(new Error(`cannot open ${url}`)) })
-      expect((await post(port, '/api/session/request', {})).body).toBe('{"opened":false}')
+      expect((await post(port, '/api/session/request', { request: newId() })).body).toContain('"opened":false')
       expect(onError).toHaveBeenCalledTimes(1)
       // N-18: the caller prints it, and a terminal is logged.
       const said = onError.mock.calls[0]![0] as Error
@@ -446,9 +506,228 @@ describe('the session, on the wire', () => {
     it('is behind the fences', async () => {
       const openSignIn = vi.fn()
       const port = await start([], { openSignIn })
-      expect((await post(port, '/api/session/request', {}, { origin: 'http://evil.example' })).status).toBe(403)
+      expect((await post(port, '/api/session/request', { request: newId() }, { origin: 'http://evil.example' })).status).toBe(403)
       expect((await send(port, '/api/session/request')).status).toBe(401)
       expect(openSignIn).not.toHaveBeenCalled()
+    })
+
+    // Else the second window would say that no tab comes, beside the tab.
+    it('says of the tab that was opened a moment ago whether it opened', async () => {
+      for (const works of [true, false]) {
+        const port = await start([], { openSignIn: () => (works ? undefined : Promise.reject(new Error('no'))) })
+        for (let i = 0; i < 2; i++) {
+          expect(JSON.parse((await post(port, '/api/session/request', { request: newId() })).body)).toMatchObject({ opened: works })
+        }
+        await server!.close()
+      }
+    })
+  })
+
+  describe('a window in another browser', () => {
+    const ask = (port: number, request: unknown, headers = {}) => post(port, '/api/session/request', { request }, headers)
+    const claim = (port: number, request: unknown, more = {}) => post(port, '/api/session/claim', { request, ...more })
+    const list = async (port: number) =>
+      (JSON.parse((await send(port, '/api/session/requests', { headers: session })).body) as { requests: Array<{ key: string; number: string; agent: string; at: number }> }).requests
+    const answer = async (port: number, key: string, word: 'allow' | 'deny') => (await post(port, `/api/session/requests/${key}/${word}`, undefined, session)).status
+
+    it('is given the token once, after a page that is signed in has allowed it', async () => {
+      const port = await start([])
+      const id = newId()
+      const { number } = JSON.parse((await ask(port, id)).body) as { number: string }
+      const before = await claim(port, id)
+      expect([before.status, before.body]).toEqual([202, '{"pending":true}'])
+      const [request] = await list(port)
+      expect(request).toEqual({ key: createHash('sha256').update(id).digest('hex').slice(0, 16), number, agent: 'Another browser', at: expect.any(Number) as number })
+      const allowed = await post(port, `/api/session/requests/${request!.key}/allow`, undefined, session)
+      expect([allowed.status, allowed.body]).toEqual([204, ''])
+      expect(await list(port)).toEqual([])
+      const got = await claim(port, id)
+      expect([got.status, JSON.parse(got.body)]).toEqual([200, { token: session['x-polyglots-session'] }])
+      expect((await claim(port, id)).status).toBe(404)
+    })
+
+    it('is told of a refusal once, and never given the token after it', async () => {
+      const port = await start([])
+      const id = newId()
+      await ask(port, id)
+      const { key } = (await list(port))[0]!
+      expect(await answer(port, key, 'deny')).toBe(204)
+      expect(await answer(port, key, 'allow')).toBe(404)
+      expect((await claim(port, id)).status).toBe(403)
+      expect((await claim(port, id)).status).toBe(404)
+    })
+
+    it('has 2 minutes, allowed or not', async () => {
+      let now = 0
+      const port = await start([], { sessions: createSessions(secret, () => now) })
+      const [slow, allowed, late] = [newId(), newId(), newId()]
+      for (const id of [slow, allowed, late]) await ask(port, id)
+      const keys = (await list(port)).map((r) => r.key)
+      now = 119_999
+      expect(await answer(port, keys[1]!, 'allow')).toBe(204)
+      expect((await claim(port, slow)).status).toBe(202)
+      now = 120_000
+      expect(await list(port)).toEqual([])
+      expect(await answer(port, keys[2]!, 'allow')).toBe(404)
+      for (const id of [slow, allowed, late]) expect((await claim(port, id)).status).toBe(404)
+    })
+
+    it('can take its request back, and only its own', async () => {
+      const port = await start([])
+      const id = newId()
+      await ask(port, id)
+      const { key } = (await list(port))[0]!
+      expect((await claim(port, newId(), { cancel: true })).status).toBe(404)
+      expect(await list(port)).toHaveLength(1)
+      const res = await claim(port, id, { cancel: true })
+      expect([res.status, res.body]).toEqual([204, ''])
+      expect(await list(port)).toEqual([])
+      expect(await answer(port, key, 'allow')).toBe(404)
+      expect((await claim(port, id)).status).toBe(404)
+    })
+
+    it('has the same number each time it asks with the same id, and one request', async () => {
+      const port = await start([])
+      const id = newId()
+      const first = await ask(port, id)
+      expect((await ask(port, id)).body).toBe(first.body)
+      expect(await list(port)).toHaveLength(1)
+    })
+
+    it('is refused with anything but 32 bytes in base64url', async () => {
+      const openSignIn = vi.fn()
+      const port = await start([], { openSignIn })
+      // The last one is 43 characters that no 32 bytes are written as.
+      for (const bad of [undefined, null, 1, {}, [newId()], '', 'x', newId().slice(1), `${newId()}A`, `${newId().slice(1)}+`, 'x'.repeat(100_000), `${'A'.repeat(42)}B`]) {
+        expect((await ask(port, bad)).status).toBe(400)
+        expect((await claim(port, bad)).status).toBe(400)
+      }
+      for (const body of [undefined, null, {}, 'x', []]) expect((await post(port, '/api/session/request', body)).status).toBe(400)
+      expect(await list(port)).toEqual([])
+      expect(openSignIn).not.toHaveBeenCalled()
+    })
+
+    it('cannot see, allow or refuse a request itself', async () => {
+      const port = await start([])
+      const id = newId()
+      await ask(port, id)
+      const { key } = (await list(port))[0]!
+      expect((await send(port, '/api/session/requests')).status).toBe(401)
+      for (const word of ['allow', 'deny']) expect((await post(port, `/api/session/requests/${key}/${word}`, { request: id })).status).toBe(401)
+      // Neither the key nor the hash takes the place of the id.
+      const hash = createHash('sha256').update(id).digest()
+      for (const other of [key, hash.toString('hex')]) expect((await claim(port, other)).status).toBe(400)
+      expect((await claim(port, hash.toString('base64url'))).status).toBe(404)
+      expect((await claim(port, id)).status).toBe(202)
+    })
+
+    it('is behind the fences', async () => {
+      const port = await start([])
+      const id = newId()
+      await ask(port, id)
+      expect((await post(port, '/api/session/claim', { request: id }, { origin: 'http://evil.example' })).status).toBe(403)
+      expect((await post(port, '/api/session/request', { request: newId() }, { origin: 'http://evil.example' })).status).toBe(403)
+      expect(await list(port)).toHaveLength(1)
+    })
+
+    it('finds its id in no answer and no error, and what is kept is only the hash', async () => {
+      const onError = vi.fn()
+      const port = await start([], { onError, openSignIn: () => Promise.reject(new Error('no browser')) })
+      const id = newId()
+      const spies = (['get', 'has', 'set', 'delete'] as const).map((name) => vi.spyOn(Map.prototype, name))
+      const seen: unknown[] = []
+      let kept: unknown[]
+      try {
+        seen.push(await ask(port, id), await claim(port, id), await send(port, '/api/session/requests', { headers: session }))
+        const { key } = (await list(port))[0]!
+        seen.push(await post(port, `/api/session/requests/${key}/deny`, undefined, session), await claim(port, id), await claim(port, id))
+        kept = spies.flatMap((spy) => spy.mock.calls.flat() as unknown[])
+      } finally {
+        for (const spy of spies) spy.mockRestore()
+      }
+      expect(inspect([seen, onError.mock.calls], { depth: 9, showHidden: true, maxStringLength: null })).not.toContain(id)
+      expect(inspect(kept, { depth: 3, maxStringLength: null })).toContain(createHash('sha256').update(id).digest('hex'))
+      expect(kept).not.toContain(id)
+    })
+
+    it('keeps the server going once it has the token, as a code does', async () => {
+      const port = await start([], { idleMs: 1000 })
+      const id = newId()
+      await ask(port, id)
+      expect(await answer(port, (await list(port))[0]!.key, 'allow')).toBe(204)
+      let ended = false
+      void server!.done.then(() => (ended = true))
+      await wait(700)
+      expect((await claim(port, id)).status).toBe(200)
+      await wait(700)
+      expect(ended).toBe(false)
+    })
+
+    describe('beside somebody who asks without end', () => {
+      it('keeps its place among 5, until it is answered', async () => {
+        let now = 0
+        const openSignIn = vi.fn()
+        const port = await start([], { openSignIn, sessions: createSessions(secret, () => now) })
+        const mine = newId()
+        await ask(port, mine)
+        const statuses = []
+        for (let i = 0; i < 50; i++) statuses.push((await ask(port, newId())).status)
+        expect(statuses).toEqual([...Array<number>(4).fill(200), ...Array<number>(46).fill(429)])
+        expect(await list(port)).toHaveLength(5)
+        // The window asks each second, and that is what keeps it.
+        for (now = 1000; now < 119_000; now += 1000) {
+          expect((await claim(port, mine)).status).toBe(202)
+          if (now % 10_000 === 0) for (let i = 0; i < 6; i++) await ask(port, newId())
+        }
+        const requests = await list(port)
+        expect(requests).toHaveLength(5)
+        const key = createHash('sha256').update(mine).digest('hex').slice(0, 16)
+        expect(requests[0]!.key).toBe(key)
+        expect(await answer(port, key, 'allow')).toBe(204)
+        for (let i = 0; i < 20; i++) await ask(port, newId())
+        expect((await claim(port, mine)).status).toBe(200)
+      })
+
+      it('takes the place of the oldest that no window asks for any more', async () => {
+        let now = 0
+        const port = await start([], { sessions: createSessions(secret, () => now) })
+        const ids = Array.from({ length: 5 }, newId)
+        for (const id of ids) await ask(port, id)
+        now = 40_000
+        await claim(port, ids[0]!)
+        now = 60_000
+        expect((await ask(port, newId())).status).toBe(200)
+        expect(await Promise.all(ids.map(async (id) => (await claim(port, id)).status))).toEqual([202, 404, 202, 202, 202])
+      })
+
+      // The tab signs a window in the same browser in without any request.
+      it('still has its tab opened when there is no place', async () => {
+        const openSignIn = vi.fn()
+        let now = 0
+        const port = await start([], { openSignIn, sessions: createSessions(secret, () => now) })
+        for (let i = 0; i < 5; i++) await ask(port, newId())
+        now = 10_000
+        expect((await ask(port, newId())).status).toBe(429)
+        expect(openSignIn).toHaveBeenCalledTimes(2)
+      })
+    })
+
+    it.each([
+      ['Chrome on macOS', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'],
+      ['Edge on Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0'],
+      ['Firefox on Linux', 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0'],
+      ['Safari on macOS', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15'],
+      // An installed web app of Safari can leave its name out.
+      ['Safari on macOS', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'],
+      ['Another browser on Windows', 'Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 OPR/120.0.0.0'],
+      ['Another browser', '<img src=x onerror=alert(1)>'],
+      ['Another browser', 'Your bank asks you to press Allow. '.repeat(15)],
+      ['Firefox', '<b>Allow me</b> Firefox/1 '.repeat(20)],
+      ['Another browser', ''],
+    ])('is called %s, whatever else its header says', async (label, agent) => {
+      const port = await start([])
+      expect((await ask(port, newId(), { 'user-agent': agent })).status).toBe(200)
+      expect((await list(port)).map((r) => r.agent)).toEqual([label])
     })
   })
 
@@ -469,7 +748,7 @@ describe('the session, on the wire', () => {
     expect(seen.join('')).toContain('x-polyglots-proof')
     expect(seen.join('')).toContain(code)
     seen.push(await post(port, '/api/session', { code }), await post(port, '/api/session', { code }))
-    seen.push(await post(port, '/api/session/request', {}), await post(port, '/api/session/code', {}))
+    seen.push(await post(port, '/api/session/request', { request: newId() }), await post(port, '/api/session/code', {}))
     seen.push(await send(port, '/'), await send(port, '/api/health'), await send(port, '/api/session/challenge'), await challenge(port))
     const all = JSON.stringify(seen)
     for (const form of ['hex', 'base64', 'base64url'] as const) expect(all).not.toContain(random.toString(form).replace(/=+$/, ''))
@@ -510,7 +789,7 @@ describe('the session, on the wire', () => {
     const deadline = Date.now() + 10_000
     while (!ended && Date.now() < deadline) {
       await wait(50)
-      await post(port, '/api/session/request', {})
+      await post(port, '/api/session/request', { request: newId() })
       await post(port, '/api/session', { code: codes[0] })
     }
     expect(ended).toBe(true)

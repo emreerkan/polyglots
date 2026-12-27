@@ -187,7 +187,7 @@ export function createEvents(session: Session): Events {
     return () => stopping.abort()
   }
 
-  const listeners: Record<Changed, Set<() => void>> = { setup: new Set(), settings: new Set(), jobs: new Set() }
+  const listeners: Record<Changed, Set<() => void>> = { setup: new Set(), settings: new Set(), jobs: new Set(), session: new Set() }
   const tell = (kind: Changed): void => [...(listeners[kind] ?? [])].forEach(call)
   const tellAll = (): void => (Object.keys(listeners) as Changed[]).forEach(tell)
   const hasListeners = (): boolean => Object.values(listeners).some((set) => set.size > 0)

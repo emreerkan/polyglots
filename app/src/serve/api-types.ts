@@ -35,6 +35,45 @@ export interface SystemInfo {
   problem?: string
 }
 
+// --- Signing in ---
+
+/**
+ * POST /api/session/request, with { request }: 32 random bytes that the window
+ * made, in base64url. A 429 says that too many windows wait already; a tab was
+ * opened all the same.
+ */
+export interface SignInAnswer {
+  // Whether a tab that signs in was opened, now or for another window a moment
+  // ago: there is one in ten seconds.
+  opened: boolean
+  // Six digits, which the signed-in page shows too.
+  number: string
+}
+
+/**
+ * POST /api/session/claim, with the same { request }. The token once, after
+ * the request was allowed, and pending (a 202) until then. 403: it was not
+ * allowed. 404: there is no such request, or no more. With { cancel: true }
+ * beside it the request is taken back.
+ */
+export type ClaimAnswer = { token: string } | { pending: true }
+
+/** A window that waits to be signed in. */
+export interface SignInRequest {
+  // Its name in POST /api/session/requests/:key/allow and /deny. Nothing can
+  // be claimed with it.
+  key: string
+  number: string
+  // Which browser it is: words of the server's own, never of the request.
+  agent: string
+  at: number
+}
+
+/** GET /api/session/requests: those nobody has answered, the oldest first. */
+export interface SignInRequests {
+  requests: SignInRequest[]
+}
+
 // --- Files ---
 
 // The largest file that can be sent.
@@ -153,4 +192,4 @@ export interface ReplyAnswer {
  */
 export type StreamMessage = { job: string; seq: number; event: JobEvent['event'] } | { changed: Changed }
 
-export type Changed = 'setup' | 'settings' | 'jobs'
+export type Changed = 'setup' | 'settings' | 'jobs' | 'session'

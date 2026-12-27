@@ -88,6 +88,13 @@ describe('GET /api/events', () => {
     for (const { got } of [all, one]) await vi.waitFor(() => expect(got).toEqual([{ changed: 'jobs' }, { changed: 'setup' }, { changed: 'settings' }]))
   })
 
+  it('says that a window asks to be signed in, and nothing of it', async () => {
+    const stream = await open()
+    services.sessions.requestSignIn('A'.repeat(43), 'Chrome')
+    await vi.waitFor(() => expect(stream.got).toEqual([{ changed: 'session' }]))
+    stream.close()
+  })
+
   it('sends one job from the start, or from a number on, and then only that one', async () => {
     jobs.put({ id: 'a' }, many(4))
     jobs.put({ id: 'b' }, many(4))

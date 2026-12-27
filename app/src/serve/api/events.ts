@@ -27,7 +27,7 @@ function taken(res: ServerResponse): Promise<void> {
 }
 
 async function stream({ query, res, services, countAsOpenPage }: RequestContext): Promise<void> {
-  const { jobs, changes } = services
+  const { jobs, changes, sessions } = services
   const job = query.get('job') ?? undefined
   if (job !== undefined) jobOf(jobs, job)
   // A number belongs to one job, so alone it says nothing.
@@ -59,6 +59,7 @@ async function stream({ query, res, services, countAsOpenPage }: RequestContext)
     }),
     jobs.onChange(() => send({ changed: 'jobs' })),
     changes.subscribe((what) => send({ changed: what })),
+    sessions.onRequestsChange(() => send({ changed: 'session' })),
   ]
   res.once('close', () => ends.forEach((end) => end()))
 
