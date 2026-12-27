@@ -1,0 +1,188 @@
+import { estimateRemainingMs } from '../cli/progress.js'
+import type { ReviewEvent, ReviewSummary } from '../types.js'
+
+export interface ReviewProgressState {
+  started: boolean
+  file?: string
+  total: number
+  reviewable: number
+  ruleFlagged: number
+  suspects: number
+  // Settled from the memory without a model. Shown beside the rule counts so a
+  // run that sends fewer batches than its size suggests says why.
+  memoryApproved: number
+  memoryNotTrusted: boolean
+  memoryRepaired: number
+  problems: number
+  unreviewed: number
+  batchesDone: number
+  batchesTotal: number
+  // Work a previous run did, inherited from the job store before this one
+  // started. Counted apart from `batchesDone` so the reducer never has to
+  // pretend a batch ran that did not.
+  skippedBatches: number
+  cachedEntries: number
+  // A batch has started and not yet finished. The bar cannot move while that is
+  // true, so it is what the elapsed clock hangs off.
+  inFlight: boolean
+  // When the batch in flight opened, from its event's own stamp, so the clock
+  // reads the same however late the screen showing it was opened.
+  openedAt?: number
+  batchIndex: number
+  batchDurations: number[]
+  remainingMs?: number
+  /**
+   * What the operator has asked for and the run has not reached yet.
+   *
+   * Separate from `paused` because the two answer different questions. This is
+   * the keypress, acknowledged the instant it lands; `paused` is the run
+   * actually parked, which cannot be true until the batch in flight has
+   * finished and saved. Collapsing them told somebody who pressed p that the
+   * run was parked while it was still spending metered calls, and pressing q
+   * said nothing whatsoever for minutes.
+   */
+  intent?: 'pause' | 'stop'
+  paused: boolean
+  failures: string[]
+  written: string[]
+  // Set when the output file from a previous run still carried a marker from
+  // before resume moved to the job store. Reviewing from the top either way,
+  // but the person waiting on this deserves to know that's what's happening.
+  markerIgnored?: string
+  summary?: ReviewSummary
+}
+
+export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState {
+  const state: ReviewProgressState = {
+    started: false,
+    total: 0,
+    reviewable: 0,
+    ruleFlagged: 0,
+    suspects: 0,
+    memoryApproved: 0,
+    memoryNotTrusted: false,
+    memoryRepaired: 0,
+    problems: 0,
+    unreviewed: 0,
+    batchesDone: 0,
+    batchesTotal: 0,
+    skippedBatches: 0,
+    cachedEntries: 0,
+    inFlight: false,
+    batchIndex: 0,
+    batchDurations: [],
+    paused: false,
+    failures: [],
+    written: [],
+  }
+
+  // Only set while a batch is open, so a duration is recorded exactly once and a
+  // fixture without timestamps records none rather than NaN.
+  let openedAt: number | undefined
+  // Feeds the default-pace guess that stands in until a batch has been timed.
+  let batchSize = 0
+
+  const close = (at: unknown) => {
+    if (typeof openedAt === 'number' && typeof at === 'number') state.batchDurations.push(at - openedAt)
+    openedAt = undefined
+  }
+
+  for (const e of events) {
+    switch (e.type) {
+      case 'start':
+        state.started = true
+        state.file = e.file
+        state.total = e.total
+        state.reviewable = e.reviewable
+        break
+      case 'cached':
+        state.skippedBatches = e.batches
+        state.cachedEntries = e.entries
+        break
+      case 'rules-done':
+        state.ruleFlagged = e.flagged
+        state.suspects = e.suspects
+        state.memoryApproved = e.memoryApproved ?? 0
+        state.memoryNotTrusted = e.memoryNotTrusted === true
+        state.memoryRepaired = e.memoryRepaired ?? 0
+        state.problems += e.flagged
+        break
+      case 'batch-start':
+        state.batchesTotal = e.of
+        state.batchIndex = e.index
+        batchSize = e.size
+        state.inFlight = true
+        openedAt = typeof e.at === 'number' ? e.at : undefined
+        break
+      case 'batch-done':
+        state.batchesDone += 1
+        state.problems += e.problems
+        state.inFlight = false
+        close(e.at)
+        break
+      case 'batch-failed':
+        state.batchesDone += 1
+        state.inFlight = false
+        close(e.at)
+        state.unreviewed += e.size
+        state.failures.push(`Batch ${e.index} failed (${e.size} entries): ${e.reason}`)
+        break
+      case 'written':
+        state.written.push(e.file)
+        break
+      case 'marker-ignored':
+        state.markerIgnored = e.file
+        break
+      // Only the intent is recorded here. The clock stops when the batch it is
+      // waiting for closes, because until then the batch really is running and
+      // a stopped clock would understate what it cost.
+      case 'paused':
+        state.intent = 'pause'
+        break
+      case 'stopping':
+        state.intent = 'stop'
+        break
+      case 'resumed':
+        state.intent = undefined
+        break
+      case 'done':
+        state.summary = e.summary
+        break
+    }
+  }
+
+  state.remainingMs = estimateRemainingMs(state.batchDurations, state.batchesTotal - state.batchesDone, batchSize)
+
+  // Parked is the intent having arrived, which it has not while the batch it
+  // waits for is still open. A stop never reads as parked: that run is leaving.
+  state.paused = state.intent === 'pause' && !state.inFlight
+
+  // An estimate of the hour still to run is noise once the answer is that it
+  // is not going to run it.
+  if (state.intent) state.remainingMs = undefined
+
+  if (state.summary) {
+    state.inFlight = false
+    state.remainingMs = undefined
+    state.problems = state.summary.problems
+    state.unreviewed = state.summary.unreviewed
+  }
+  if (state.inFlight && openedAt !== undefined) state.openedAt = openedAt
+  return state
+}
+
+/**
+ * Where the bar sits, counting the work a previous run already did.
+ *
+ * Inherited batches are added to both ends rather than left out, so a resumed
+ * run opens part way along a bar the same length a first run would have had.
+ * Counting from zero out of what is left is accurate and reads as a restart,
+ * which is the whole complaint this answers.
+ */
+export function barDone(state: ReviewProgressState): number {
+  return state.skippedBatches + state.batchesDone
+}
+
+export function barTotal(state: ReviewProgressState): number {
+  return state.skippedBatches + state.batchesTotal
+}
