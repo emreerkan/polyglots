@@ -1,5 +1,6 @@
 import type { Refusal } from '../../src/serve/api-types.js'
 import { session as pageSession, type Session } from './session.js'
+import { strings } from './strings.js'
 
 // The one way the page asks the server for anything but the event stream.
 // The type of an answer is the caller's to name, from src/serve/api-types.ts,
@@ -44,13 +45,15 @@ export const SESSION_HEADER = 'x-polyglots-session'
 export function withQuery(path: string, query: AskOptions['query'] = {}): string {
   const given = new URLSearchParams()
   for (const [name, value] of Object.entries(query)) if (value !== undefined) given.set(name, String(value))
-  return given.size === 0 ? path : `${path}?${given}`
+  // Not by its size, which the Safari of macOS 13 does not know.
+  const text = given.toString()
+  return text === '' ? path : `${path}?${text}`
 }
 
 /** What a refusal says, in the server's words when it has any. */
 export async function refusalOf(answer: Response): Promise<ApiError> {
   const body = (await answer.json().catch(() => undefined)) as Partial<Refusal> | null | undefined
-  return new ApiError(answer.status, typeof body?.message === 'string' ? body.message : `polyglots answered with an error (${answer.status}).`)
+  return new ApiError(answer.status, typeof body?.message === 'string' ? body.message : strings.failed(answer.status))
 }
 
 /** Sends a request with the session's token. A 401 ends the session; any refusal is thrown. */
@@ -65,7 +68,7 @@ export async function send(session: Session, path: string, init: RequestInit): P
   } catch (err) {
     if (init.signal?.aborted) throw err
     // The browser's own words are "Failed to fetch".
-    throw new ApiError(0, 'polyglots does not answer. Open it again from its shortcut.')
+    throw new ApiError(0, strings.noAnswer)
   }
   if (answer.ok) return answer
   const refusal = await refusalOf(answer)
@@ -86,7 +89,7 @@ export function createApi(session: Session): Api {
     return (await answer.json().catch((err: unknown) => {
       if (err instanceof DOMException && err.name === 'AbortError') throw err
       // A path the server does not know as part of the API answers the page.
-      throw new ApiError(answer.status, 'polyglots gave an answer that this page cannot read. Reload the page.')
+      throw new ApiError(answer.status, strings.unreadable)
     })) as T
   }
   // The type is there with an empty body too: the server refuses a write

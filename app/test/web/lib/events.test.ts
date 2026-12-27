@@ -174,6 +174,22 @@ describe('watchJob', () => {
   })
 })
 
+describe('a message that cannot be read', () => {
+  it('is passed over and told of once, without what is in it', async () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const seen: number[] = []
+    const stop = events.watchJob('a', ({ seq }) => seen.push(seq))
+    await settle()
+    for (const text of ['{"job":"a","seq":0,"text":"Sepete ekle', 'null', '7']) streams[0]!.raw(`data: ${text}\n\n`)
+    streams[0]!.send(of(1))
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect([seen, asked.length, report.mock.calls.length]).toEqual([[1], 1, 1])
+    expect(String(report.mock.calls[0])).not.toContain('Sepete')
+    report.mockRestore()
+    stop()
+  })
+})
+
 describe('onChanged', () => {
   it('tells each listener of its own kind, over one stream', async () => {
     const [setup, jobs, more] = [vi.fn(), vi.fn(), vi.fn()]
@@ -210,24 +226,66 @@ describe('onChanged', () => {
     stop()
   })
 
+  it('goes on after a refusal of its stream, with the same waits', async () => {
+    asked = serve(() => json({ message: 'no' }, 403))
+    const jobs = vi.fn()
+    const stop = events.onChanged('jobs', jobs)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(asked).toHaveLength(3)
+    asked = serve(stream)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(jobs).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
   // A browser keeps six connections to a server for all its tabs together, and
   // a stream holds one for as long as it is open.
   it('uses the stream of a watched job, and none of its own beside it', async () => {
     const jobs = vi.fn()
     const stopNotices = events.onChanged('jobs', jobs)
     await settle()
-    const stopJob = events.watchJob('a', () => {})
-    await settle()
-    expect(streams.map((s) => s.closed())).toEqual([true, false])
+    expect(events.isListening()).toBe(true)
     jobs.mockClear()
+    const stopJob = events.watchJob('a', () => {})
+    // The old one goes on until the new one is there and a moment longer, for
+    // what is still on its way in it.
+    expect(streams.map((s) => s.closed())).toEqual([false])
+    await settle()
+    expect(events.isListening()).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(streams.map((s) => s.closed())).toEqual([true, false])
+    // Nothing was missed, so nobody has to ask again.
+    expect(jobs).not.toHaveBeenCalled()
     streams[1]!.send({ changed: 'jobs' })
     await settle()
     expect(jobs).toHaveBeenCalledTimes(1)
     stopJob()
     await settle()
+    streams[1]!.send({ changed: 'jobs' })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(jobs).toHaveBeenCalledTimes(2)
     expect(paths()).toEqual(['/api/events', '/api/events?job=a', '/api/events'])
     expect(streams.map((s) => s.closed())).toEqual([true, true, false])
     stopNotices()
+  })
+
+  it('goes back to the general stream when a run is left at once', async () => {
+    const jobs = vi.fn()
+    const stops = [events.onChanged('jobs', jobs)]
+    await settle()
+    const leave = events.watchJob('a', () => {})
+    await settle()
+    leave()
+    await vi.advanceTimersByTimeAsync(5000)
+    jobs.mockClear()
+    const open = streams.filter((s) => !s.closed())
+    expect(open).toHaveLength(1)
+    open[0]!.send({ changed: 'jobs' })
+    await settle()
+    expect(jobs).toHaveBeenCalledTimes(1)
+    stops.forEach((stop) => stop())
+    await settle()
+    expect(streams.filter((s) => !s.closed())).toHaveLength(0)
   })
 
   it('says a notice once while two jobs are watched', async () => {

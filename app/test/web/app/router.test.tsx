@@ -16,10 +16,12 @@ const LINKS: Array<[string, React.AnchorHTMLAttributes<HTMLAnchorElement>]> = [
 ]
 
 function Page() {
-  const { path, segments, navigate } = useRouter()
+  const { path, segments, query, navigate } = useRouter()
   return (
     <>
       <output>{JSON.stringify([path, segments])}</output>
+      <i data-testid="query">{query.get('q')}</i>
+      <button onClick={() => navigate('/?q=a%20b')}>ask</button>
       <button onClick={() => navigate('/settings')}>go</button>
       <button onClick={() => navigate('/settings', { replace: true })}>replace</button>
       {LINKS.map(([name, props]) => <a key={name} {...props}>{name}</a>)}
@@ -82,6 +84,14 @@ describe('the router', () => {
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
     expect(at()[0]).toBe('/stats')
+  })
+
+  it('has the query, and shows a change of it', () => {
+    history.replaceState(null, '', '/?q=x')
+    render(<Router><Page /></Router>)
+    expect(screen.getByTestId('query').textContent).toBe('x')
+    fireEvent.click(screen.getByText('ask'))
+    expect([screen.getByTestId('query').textContent, at()[0]]).toEqual(['a b', '/'])
   })
 
   it('makes no new entry for the place it is at, or when it replaces', () => {

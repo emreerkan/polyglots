@@ -3,6 +3,12 @@ import type { Changed } from '../../src/serve/api-types.js'
 import { api, type ApiError } from './api.js'
 import { events } from './events.js'
 
+// The first question waits for the event stream, or a change that came between
+// the answer and the stream would be told to nobody, and asking twice at every
+// start would be the other way out. When no stream comes, the question goes
+// out all the same, and its failure is what the screen shows.
+const STREAM_PATIENCE_MS = 1000
+
 export interface UseApiOptions {
   /** Asks again when the server says that one of these has changed. */
   on?: ReadonlyArray<Changed>
@@ -31,7 +37,9 @@ export function useApi<T>(path: string, { on = [] }: UseApiOptions = {}): Loaded
 
   useEffect(() => {
     let asking: AbortController | undefined
+    let waiting: ReturnType<typeof setTimeout> | undefined
     ask.current = () => {
+      clearTimeout(waiting)
       // The one before is of no use any more, and must not answer last.
       asking?.abort()
       const { signal } = (asking = new AbortController())
@@ -44,11 +52,22 @@ export function useApi<T>(path: string, { on = [] }: UseApiOptions = {}): Loaded
         },
       )
     }
-    const again = (): void => ask.current()
+    // One question for several notices at once: a new stream tells of every kind.
+    let isQueued = false
+    const again = (): void => {
+      if (isQueued) return
+      isQueued = true
+      queueMicrotask(() => {
+        isQueued = false
+        ask.current()
+      })
+    }
     // Before the first question, so that no change falls between the two.
     const stops = kinds === '' ? [] : kinds.split(' ').map((kind) => events.onChanged(kind as Changed, again))
-    again()
+    if (stops.length === 0 || events.isListening()) again()
+    else waiting = setTimeout(again, STREAM_PATIENCE_MS)
     return () => {
+      clearTimeout(waiting)
       stops.forEach((stop) => stop())
       asking?.abort()
       ask.current = () => {}

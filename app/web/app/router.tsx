@@ -18,12 +18,15 @@ export interface Place {
   path: string
   /** The parts of the path, decoded: ['review', 'a b']. Empty for the home page. */
   segments: string[]
+  /** What follows the question mark. */
+  query: URLSearchParams
   navigate: (to: string, options?: NavigateOptions) => void
 }
 
 const PlaceContext = createContext<Place | undefined>(undefined)
 
-const currentPath = (): string => location.pathname.replace(/\/+$/, '') || '/'
+// As one text, so that React sees a change of either.
+const currentPlace = (): string => (location.pathname.replace(/\/+$/, '') || '/') + location.search
 
 function decoded(segment: string): string {
   try {
@@ -47,19 +50,19 @@ function placeOf(event: MouseEvent): string | undefined {
 }
 
 export function Router({ children }: { children: ReactNode }) {
-  const [path, setPath] = useState(currentPath)
+  const [at, setAt] = useState(currentPlace)
 
   const navigate = useMemo(() => {
     return (to: string, { replace = false }: NavigateOptions = {}): void => {
       const same = to === location.pathname + location.search + location.hash
       history[replace || same ? 'replaceState' : 'pushState'](null, '', to)
-      setPath(currentPath())
+      setAt(currentPlace())
       window.scrollTo(0, 0)
     }
   }, [])
 
   useEffect(() => {
-    const onBack = (): void => setPath(currentPath())
+    const onBack = (): void => setAt(currentPlace())
     const onClick = (event: MouseEvent): void => {
       const to = placeOf(event)
       if (to === undefined) return
@@ -74,7 +77,10 @@ export function Router({ children }: { children: ReactNode }) {
     }
   }, [navigate])
 
-  const place = useMemo(() => ({ path, segments: path.split('/').filter((s) => s !== '').map(decoded), navigate }), [path, navigate])
+  const place = useMemo(() => {
+    const [path = '/', search = ''] = at.split(/\?(.*)/s)
+    return { path, segments: path.split('/').filter((s) => s !== '').map(decoded), query: new URLSearchParams(search), navigate }
+  }, [at, navigate])
   return <PlaceContext value={place}>{children}</PlaceContext>
 }
 

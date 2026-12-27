@@ -47,6 +47,27 @@ it('asks again when the server says that it changed, and keeps the old answer un
   await waitFor(() => expect(result.current.data!.n).toBeGreaterThan(had))
 })
 
+// The question waits for the stream, since a change between the two would be
+// told to nobody.
+it('asks once at the start, and once more for another screen on the same stream', async () => {
+  const asked = serveWith(() => json(1))
+  const first = renderHook(() => useApi('/api/a', { on: ['jobs', 'setup'] }))
+  await waitFor(() => expect(first.result.current.data).toBe(1))
+  const second = renderHook(() => useApi('/api/b', { on: ['jobs'] }))
+  await waitFor(() => expect(second.result.current.data).toBe(1))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(questions(asked)).toEqual(['/api/a', '/api/b'])
+})
+
+it('asks without the stream when that does not come', async () => {
+  vi.useFakeTimers()
+  const asked = serve(({ path }) => (path.startsWith('/api/events') ? new Promise<Response>(() => {}) : json(1)))
+  const { result } = renderHook(() => useApi('/api/a', { on: ['jobs'] }))
+  await act(() => vi.advanceTimersByTimeAsync(1500))
+  expect([result.current.data, questions(asked)]).toEqual([1, ['/api/a']])
+  vi.useRealTimers()
+})
+
 it('takes the newest answer, whichever comes last', async () => {
   const waiting: Array<(answer: Response) => void> = []
   serveWith(() => new Promise((resolve) => waiting.push(resolve)))
