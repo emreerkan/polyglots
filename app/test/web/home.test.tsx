@@ -15,6 +15,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   session.end()
+  vi.useRealTimers()
   localStorage.clear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -72,26 +73,32 @@ describe('the runs that go on', () => {
     expect(links(await panel('Recent runs')).map(([, href]) => href)).toEqual(['/review/a%20b', '/review/old'])
   })
 
-  it('say how far a translate and a run over several files are', async () => {
-    const item = (file: string) => ({ item: { input: file, file } })
-    server.put({ id: 't', kind: 'translate', title: 't.po', startedAt: T + 1 }, [{ type: 'start', file: 't.po', total: 9, pending: 9 }, batch('batch-start', 1, T), batch('batch-done', 1, T), batch('batch-start', 2, T)])
-    server.put({ id: 'f', kind: 'fetch', title: 'Akismet and Jetpack' }, [{ type: 'item-start', ...item('a') }, { type: 'item-start', ...item('b') }, { ...START[0], ...item('a') }, { type: 'item-end', ...item('a') }])
+  it('say how far a translate is', async () => {
+    server.put({ id: 't', kind: 'translate', title: 't.po' }, [{ type: 'start', file: 't.po', total: 9, pending: 9 }, batch('batch-start', 1, T), batch('batch-done', 1, T), batch('batch-start', 2, T)])
     await open()
     const now = await panel('Running now')
     await waitFor(() => expect(now.textContent).toContain('Batch 2 of 4'))
+    expect(links(now)).toEqual([['t.po', '/translate/t']])
+  })
+
+  it('say how many files of a run over several are finished', async () => {
+    const item = (file: string) => ({ item: { input: file, file } })
+    server.put({ id: 'f', kind: 'fetch', title: 'Akismet and Jetpack' }, [{ type: 'item-start', ...item('a') }, { type: 'item-start', ...item('b') }, { ...START[0], ...item('a') }, { type: 'item-end', ...item('a') }])
+    await open()
+    const now = await panel('Running now')
     await waitFor(() => expect(now.textContent).toContain('1 file finished'))
     // The name of one file is not that of the whole run.
-    expect(links(now)).toEqual([['t.po', '/translate/t'], ['Akismet and Jetpack', '/fetch/f']])
+    expect(links(now)).toEqual([['Akismet and Jetpack', '/fetch/f']])
   })
 
   // Each stream is one of the six connections that a browser has for all the
   // windows together.
-  it('are followed two at a time, and all listed', async () => {
+  it('are all listed, and one of them is followed', async () => {
     for (const id of ['a', 'b', 'c', 'd']) server.put({ id, title: `${id}.po` }, START.map((e) => ({ ...e, project: undefined })))
     await open()
     expect(links(await panel('Running now'))).toHaveLength(4)
-    await waitFor(() => expect(['a', 'b', 'c', 'd'].filter((id) => server.streams(id) > 0)).toHaveLength(2))
-    expect(server.asked.filter(({ path }) => /^\/api\/runs\/\w/.test(path)).map(({ path }) => path.split('?')[0]).filter((path, i, all) => all.indexOf(path) === i)).toHaveLength(2)
+    await waitFor(() => expect(['a', 'b', 'c', 'd'].filter((id) => server.streams(id) > 0)).toHaveLength(1))
+    expect(server.asked.filter(({ path }) => /^\/api\/runs\/\w/.test(path)).map(({ path }) => path.split('?')[0]).filter((path, i, all) => all.indexOf(path) === i)).toHaveLength(1)
   })
 
   it('have those of a terminal among them, with no way in, and say why', async () => {
@@ -103,6 +110,31 @@ describe('the runs that go on', () => {
     expect(now.textContent).toContain('In a terminal')
     expect(now.textContent).toContain('outside this window')
     expect(text()).not.toContain('No run yet')
+  })
+
+  // The server has no word of these: it tells of its own jobs only.
+  it('are asked for again while one of a terminal is among them, and when the person comes back', async () => {
+    vi.useFakeTimers()
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+    const lists = () => server.to('GET /api/runs').length
+    server.elsewhere = [{ elsewhere: true, runId: 4, kind: 'review', title: 'far.po', startedAt: T }]
+    await open()
+    await pass(1500)
+    expect(text()).toContain('far.po')
+    const before = lists()
+    await pass(15_000)
+    expect(lists()).toBe(before + 1)
+    act(() => void window.dispatchEvent(new Event('focus')))
+    await pass(0)
+    expect(lists()).toBe(before + 2)
+    server.elsewhere = []
+    await pass(15_000)
+    expect(text()).not.toContain('far.po')
+    // Nothing is left that the server would not tell of.
+    await pass(60_000)
+    act(() => void window.dispatchEvent(new Event('focus')))
+    await pass(0)
+    expect(lists()).toBe(before + 3)
   })
 
   it('say it when a run stops by itself', async () => {

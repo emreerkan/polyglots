@@ -1,5 +1,6 @@
 import History from 'lucide-react/icons/history'
 import SlidersHorizontal from 'lucide-react/icons/sliders-horizontal'
+import { useEffect } from 'react'
 import type { JobInfo, RunInfo, SetupInfo, SetupStepName, SystemInfo } from '../../../src/serve/api-types.js'
 import { useApi } from '../../lib/use-api.js'
 import { Actions, Button, Callout, EmptyState, Loaded, PageHeader } from '../../ui/index.js'
@@ -17,9 +18,30 @@ const missingOf = ({ steps }: SetupInfo): SetupStepName[] => (Object.keys(string
 
 const isOver = (run: RunInfo): run is JobInfo => !('elsewhere' in run) && run.endedAt !== undefined
 
+const ASK_AGAIN_MS = 15_000
+
+/**
+ * Asks again now and then while a run of a terminal is in the list, and when
+ * the person comes back to the window. The server tells of its own jobs only,
+ * so without this such a run would go on here for ever.
+ */
+function useElsewhere(runs: RunInfo[] | undefined, reload: () => void): void {
+  const hasElsewhere = runs?.some((run) => 'elsewhere' in run) === true
+  useEffect(() => {
+    if (!hasElsewhere) return
+    const timer = setInterval(reload, ASK_AGAIN_MS)
+    window.addEventListener('focus', reload)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', reload)
+    }
+  }, [hasElsewhere, reload])
+}
+
 /** What runs, what has ended and how, and what to do next. */
 export default function HomeScreen() {
   const runs = useApi<RunInfo[]>('/api/runs', { on: ['jobs'] })
+  useElsewhere(runs.data, runs.reload)
   const system = useApi<SystemInfo>('/api/system/info', { on: ['setup', 'settings'] })
   const missing = system.data === undefined ? [] : missingOf(system.data.setup)
   const isNotReady = missing.some((step) => NEEDED.includes(step))
