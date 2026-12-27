@@ -1,4 +1,4 @@
-import type { ReviewEvent, ReviewSummary } from './events.js'
+import type { ReviewEntryOutcome, ReviewEvent, ReviewSummary } from './events.js'
 import { estimateRemainingMs } from './time.js'
 
 export interface ReviewProgressState {
@@ -15,6 +15,18 @@ export interface ReviewProgressState {
   memoryRepaired: number
   problems: number
   unreviewed: number
+  /**
+   * What became of the entries in the batches so far, from the `entries`
+   * events. Each entry is counted once, which `problems` does not do while the
+   * run goes on: what the rules condemned is in it from the start, and again
+   * when its batch is done.
+   *
+   * It is whole only for whoever keeps every event, as the web interface does.
+   * The terminal screens let old `entries` events go, and do not show it.
+   * Entries settled without a batch, by the memory, an earlier run or
+   * --no-ai, are not in it.
+   */
+  outcomes: Record<ReviewEntryOutcome, number>
   batchesDone: number
   batchesTotal: number
   // Work a previous run did, inherited from the job store before this one
@@ -64,6 +76,7 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
     memoryRepaired: 0,
     problems: 0,
     unreviewed: 0,
+    outcomes: { approved: 0, flagged: 0, repaired: 0, unreviewed: 0 },
     batchesDone: 0,
     batchesTotal: 0,
     skippedBatches: 0,
@@ -106,6 +119,9 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
         state.memoryNotTrusted = e.memoryNotTrusted === true
         state.memoryRepaired = e.memoryRepaired ?? 0
         state.problems += e.flagged
+        break
+      case 'entries':
+        for (const { outcome } of e.entries) state.outcomes[outcome] += 1
         break
       case 'batch-start':
         state.batchesTotal = e.of

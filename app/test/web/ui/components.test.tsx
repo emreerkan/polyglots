@@ -554,6 +554,14 @@ describe('CopyButton', () => {
     expect(screen.getByRole('status').textContent).toBe('')
   })
 
+  it('copies nothing while it is disabled', () => {
+    const writeText = vi.fn(() => Promise.resolve())
+    copyWith(writeText)
+    render(<CopyButton text="old" isDisabled>Copy</CopyButton>)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+    expect(writeText).not.toHaveBeenCalled()
+  })
+
   it('says so when the browser does not let it', async () => {
     copyWith(() => Promise.reject(new DOMException('denied', 'NotAllowedError')))
     render(<CopyButton text="x">Copy</CopyButton>)

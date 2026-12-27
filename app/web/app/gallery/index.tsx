@@ -8,7 +8,7 @@ import Sun from 'lucide-react/icons/sun'
 import { useState } from 'react'
 import {
   Actions, Button, Callout, Checkbox, ComboBox, CopyButton, Dialog, Digits, EmptyState, EntryList, FileDrop, Form, KeyHint, Loaded, numberText, PageHeader,
-  Panel, ProgressBar, RadioGroup, Segments, Select, StatGrid, StatTile, Steps, Switch, Table, Tag, TextField, useToast, type Entry,
+  Panel, ProgressBar, RadioGroup, Segments, Select, StatGrid, StatTile, Steps, Switch, Table, Tag, TextField, timeText, useToast, type Entry,
 } from '../../ui/index.js'
 
 // Every component in its states, at /_ui, for whoever changes one or wants to
@@ -25,8 +25,8 @@ const ENTRIES: Entry[] = [
 ]
 
 const RUNS = [
-  { id: 'a', file: 'wp-plugins-woocommerce-dev-tr.po', state: 'Finished', strings: 1359 },
-  { id: 'b', file: 'wp-themes-twentytwentysix-tr.po', state: 'Stopped', strings: 84 },
+  { id: 'a', file: 'wp-plugins-woocommerce-dev-tr.po', state: 'Finished', strings: 1359, startedAt: 1_798_000_000_000 },
+  { id: 'b', file: 'wp-themes-twentytwentysix-tr.po', state: 'Stopped', strings: 84, startedAt: 1_797_900_000_000 },
 ]
 
 const REVIEWERS = [
@@ -165,6 +165,7 @@ function StatePart() {
           <Button isPending onPress={() => {}}>Starting</Button>
           <Button href="/review">A link</Button>
           <CopyButton text="Hello">Copy the reply</CopyButton>
+          <CopyButton text="" isDisabled>Not yet to copy</CopyButton>
         </Actions>
       </Panel>
       <Panel title="Notices">
@@ -218,6 +219,7 @@ export default function Gallery() {
           columns={[
             { id: 'file', label: 'File', render: (run) => run.file },
             { id: 'state', label: 'State', render: (run) => <Tag tone={run.state === 'Finished' ? 'success' : 'neutral'}>{run.state}</Tag> },
+            { id: 'started', label: 'Started', render: (run) => timeText(run.startedAt) },
             { id: 'strings', label: 'Strings', align: 'end', render: (run) => numberText(run.strings) },
           ]}
           rows={RUNS}

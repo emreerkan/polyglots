@@ -16,3 +16,6 @@ export function PageLanguage({ children }: { children: ReactNode }) {
 
 /** 1359 as "1,359": as the sentences around it are written, whatever the browser speaks. */
 export const numberText = (value: number): string => value.toLocaleString(LANGUAGE)
+
+/** A time in milliseconds as "Dec 27, 2026, 2:05 PM", in the computer's own time zone. */
+export const timeText = (at: number): string => new Date(at).toLocaleString(LANGUAGE, { dateStyle: 'medium', timeStyle: 'short' })

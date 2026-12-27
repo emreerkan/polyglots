@@ -53,8 +53,15 @@ letter that is taken twice throws.
   in `src/serve/api-types.ts`.
 - `api.post<T>(path, body)` from `web/lib/api.ts`: what a button does. It
   throws an `ApiError` whose `message` can be shown.
-- `events.watchJob(id, onEvent)` from `web/lib/events.ts`: a run as it goes.
-  It returns the way to stop, which a `useEffect` gives back.
+- `useJob(id)` from `web/lib/use-job.ts`: a run and all its events, kept up to
+  date while it goes. It goes through `Loaded` too. What the events come to is
+  the reducers' to say, in `src/progress/`: the terminal app has the same ones.
+- `events.watchJob(id, onEvent)` from `web/lib/events.ts`: what `useJob` is
+  made of, for what is no list of events.
+- `saveFile(name, blob)` from `web/lib/save-file.ts`: saves what `api.blob`
+  gave. A link to a file of the server cannot work, as it has no token.
+- `useSettled(value, ms)` from `web/lib/use-settled.ts`: what was typed, once
+  the typing has paused, for a question to the server.
 - `useRouter()` from `web/app/router.tsx`: `segments` for what follows the
   section in the address, `query` for what follows the question mark,
   `navigate` after something was done. A link is a
@@ -64,6 +71,9 @@ letter that is taken twice throws.
   anew: `<Run key={id} id={id} />` for `/review/12` and `/review/13`.
 - A screen is the default export of `web/screens/<area>/index.tsx`, takes no
   props, and begins with one `PageHeader` or an `EmptyState isPage`.
+- `web/screens/review/` is a whole screen to read as an example, and
+  `test/web/review.test.tsx` its tests, with the server of
+  `test/web/fake-runs.ts`.
 
 ## The components
 
@@ -105,7 +115,7 @@ const runs = useApi<RunInfo[]>('/api/runs', { on: ['jobs'] })
 
 ```tsx
 <TextField label="Reply" rows={8} isMono isReadOnly value={reply} />
-<CopyButton text={reply}>Copy the reply</CopyButton>
+<CopyButton text={reply} isDisabled={isStale}>Copy the reply</CopyButton>
 ```
 
 **TextField**: text a person types, or reads and copies.
@@ -189,7 +199,7 @@ const toast = useToast(); toast('Saved.', { tone: 'success' })
 ```
 
 **StatGrid**, **StatTile**: numbers at a glance. In a sentence or a cell, write a
-number with `numberText(1359)`.
+number with `numberText(1359)` and a time with `timeText(run.startedAt)`.
 
 ```tsx
 <StatGrid><StatTile value={312} label="approved" />
