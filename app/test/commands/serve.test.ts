@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { main, type CliDeps } from '../../src/cli.js'
 import { probeServer, serve, type Probed, type RunningServer, type ServeDeps, type ServeFlags } from '../../src/commands/serve.js'
@@ -502,24 +501,50 @@ describe('the sign-in page', () => {
   })
 
   // Snap and Flatpak browsers cannot read a hidden folder of the home folder.
-  it('is in a folder that is not hidden on Linux, and with the data elsewhere', async () => {
+  describe('its folder', () => {
     const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
-    const on = async (name: NodeJS.Platform): Promise<string> => {
-      Object.defineProperty(process, 'platform', { ...platform, value: name })
-      try {
-        const h = harness({ probe: async () => ours() })
-        await h.run({ open: true })
-        const stop = sweepSignInPages(29118)
-        // The sweep looks where the page was written.
-        expect(existsSync(h.opened[0]!)).toBe(false)
-        stop()
-        return dirname(h.opened[0]!)
-      } finally {
-        Object.defineProperty(process, 'platform', platform)
+    const env: Record<string, string | undefined> = {}
+    // The suite's setup makes the two homes one folder. Here they are two, so
+    // that a page in the wrong one shows.
+    let home: string
+    let override: string
+    beforeEach(() => {
+      Object.assign(env, { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, POLYGLOTS_HOME: process.env.POLYGLOTS_HOME })
+      home = join(process.env.POLYGLOTS_HOME!, 'person')
+      override = join(process.env.POLYGLOTS_HOME!, 'override')
+      mkdirSync(home)
+      process.env.HOME = process.env.USERPROFILE = home
+    })
+    afterEach(() => {
+      Object.defineProperty(process, 'platform', platform)
+      for (const name of ['HOME', 'USERPROFILE', 'POLYGLOTS_HOME']) {
+        if (env[name] === undefined) delete process.env[name]
+        else process.env[name] = env[name]
       }
+    })
+
+    async function folderOn(name: NodeJS.Platform): Promise<string> {
+      Object.defineProperty(process, 'platform', { ...platform, value: name })
+      const h = harness({ probe: async () => ours() })
+      await h.run({ open: true })
+      // The sweep looks where the page was written.
+      sweepSignInPages(29118)()
+      expect(existsSync(h.opened[0]!)).toBe(false)
+      return dirname(h.opened[0]!)
     }
-    expect(await on('linux')).toBe(join(homedir(), 'polyglots'))
-    for (const name of ['darwin', 'win32'] as const) expect(await on(name)).toBe(serveDir())
+
+    it('is one that is not hidden on Linux, and the data folder elsewhere', async () => {
+      delete process.env.POLYGLOTS_HOME
+      expect(await folderOn('linux')).toBe(join(home, 'polyglots'))
+      for (const name of ['darwin', 'win32'] as const) expect(await folderOn(name)).toBe(serveDir())
+    })
+
+    it('is inside POLYGLOTS_HOME when that is set, and nothing goes to the home folder', async () => {
+      process.env.POLYGLOTS_HOME = override
+      expect(await folderOn('linux')).toBe(join(override, 'polyglots'))
+      for (const name of ['darwin', 'win32'] as const) expect(await folderOn(name)).toBe(join(override, 'data', 'serve'))
+      expect(readdirSync(home)).toEqual([])
+    })
   })
 
   it('prints no code when the server cannot open a page that asked for a sign-in', async () => {

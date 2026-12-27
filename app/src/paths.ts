@@ -58,12 +58,18 @@ export function serveDir(): string {
   return join(dataDir(), 'serve')
 }
 
+// The folder the person sees, for files that are theirs and not polyglots' own.
+// Under POLYGLOTS_HOME when that is set, like everything else: a test or a
+// trial run that sets it must not write into the real home folder.
+export function visibleDir(): string {
+  return join(overrideRoot() ?? homedir(), 'polyglots')
+}
+
 // The short-lived pages that sign a browser in (src/serve/sign-in.ts). On
 // Linux not beside the other data: a browser from Snap or Flatpak, as Ubuntu's
-// own Firefox is, cannot read the hidden folders of the home folder. The
-// folder is the one that holds the person's catalogues.
+// own Firefox is, cannot read the hidden folders of the home folder.
 export function signInDir(): string {
-  return process.platform === 'linux' ? join(homedir(), 'polyglots') : serveDir()
+  return process.platform === 'linux' ? visibleDir() : serveDir()
 }
 
 export function jobsDbFile(): string {
