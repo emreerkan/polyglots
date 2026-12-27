@@ -21,3 +21,25 @@ export function KeyHint({ k, children }: KeyHintProps) {
     </span>
   )
 }
+
+export interface KeyListProps {
+  groups: ReadonlyArray<{ title: string; keys: ReadonlyArray<{ key: string; label: string }> }>
+}
+
+/** Keys with what each does, under headings. The app shows the ones that work now behind `?`; a screen does not list its own. */
+export function KeyList({ groups }: KeyListProps) {
+  return (
+    <div className="ui-key-list">
+      {groups.map(({ title, keys }) => (
+        <section key={title}>
+          <h3>{title}</h3>
+          <ul>
+            {keys.map(({ key, label }) => (
+              <li key={key}><KeyHint k={key}>{label}</KeyHint></li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}

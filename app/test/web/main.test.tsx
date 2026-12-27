@@ -1,9 +1,19 @@
 // @vitest-environment happy-dom
-import { waitFor } from '@testing-library/react'
-import { expect, it } from 'vitest'
+// The address the server has. At localhost the page only goes there.
+// @vitest-environment-options { "url": "http://127.0.0.1:29118/" }
+import { act, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { TOKEN_KEY } from '../../web/lib/session.js'
+import { json, openStream, serve } from './helpers.js'
 
-it('mounts the page into the root of the document', async () => {
+afterEach(() => vi.unstubAllGlobals())
+
+it('opens with a code: the theme, the session and the first screen, and no code left in the address', async () => {
+  localStorage.setItem('polyglots-theme', 'dark')
+  history.replaceState(null, '', '/auth?code=once')
   document.body.innerHTML = '<div id="root"></div>'
-  await import('../../web/main.js')
-  await waitFor(() => expect(document.getElementById('root')!.textContent).toBe('polyglots'))
+  serve(({ path, signal }) => (path === '/api/session' ? json({ token: 'T1' }) : path.startsWith('/api/events') ? openStream(signal).response : json({})))
+  await act(() => import('../../web/main.js'))
+  expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Home')
+  expect([location.pathname + location.search, localStorage.getItem(TOKEN_KEY), document.documentElement.dataset.theme]).toEqual(['/', 'T1', 'dark'])
 })

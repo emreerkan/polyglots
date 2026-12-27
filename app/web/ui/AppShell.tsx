@@ -81,3 +81,24 @@ export function NavItem({ href, icon, children, shortcut, isCurrent = false }: N
     </a>
   )
 }
+
+export interface SideLinkProps {
+  href: string
+  title: string
+  detail?: string | undefined
+}
+
+/** A fact at the end of the sidebar that leads to where it is changed: the locale. */
+export function SideLink({ href, title, detail }: SideLinkProps) {
+  return (
+    <a className="ui-side-link" href={href}>
+      <b>{title}</b>
+      {detail !== undefined && <span>{detail}</span>}
+    </a>
+  )
+}
+
+/** The window without the frame, for the time before there is an application to show. */
+export function BarePage({ children }: { children: ReactNode }) {
+  return <main className="ui-bare">{children}</main>
+}

@@ -1,0 +1,5 @@
+.ui-segments { display: flex; inline-size: 100%; max-inline-size: 14rem; gap: 2px; padding: 3px; border-radius: var(--radius); background: var(--track); }
+.ui-segment { flex: 1; display: grid; place-items: center; min-block-size: 1.8rem; padding: 0; border: 0; border-radius: calc(var(--radius) - 3px); background: none; color: var(--muted); cursor: pointer; }
+.ui-segment[data-hovered] { color: var(--fg); }
+.ui-segment[data-selected] { background: var(--panel); color: var(--fg); }
+.ui-segment:focus-visible { border-radius: calc(var(--radius) - 3px); }

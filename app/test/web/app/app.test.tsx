@@ -1,0 +1,202 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { App } from '../../../web/app/App.js'
+import { SECTIONS } from '../../../web/app/nav.js'
+import { session, TOKEN_KEY } from '../../../web/lib/session.js'
+import { applyStoredTheme, THEME_KEY } from '../../../web/lib/theme.js'
+import { json, openStream, otherTabStores, serve, type Asked } from '../helpers.js'
+
+let asked: Asked[]
+let info: () => Response | Promise<Response>
+
+const INFO = {
+  version: '1.16.0', locale: 'tr_TR', reviewer: 'claude',
+  setup: { steps: { locale: 'done', provider: 'done', keys: 'done', glossary: 'done', memory: 'done', rules: 'done' }, done: 6, total: 6 },
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  localStorage.setItem(TOKEN_KEY, 'T1')
+  history.replaceState(null, '', '/')
+  info = () => json(INFO)
+  asked = serve(({ path, signal }) => {
+    if (path.startsWith('/api/events')) return openStream(signal).response
+    if (path === '/api/session/request') return json({ opened: true })
+    return info()
+  })
+  applyStoredTheme()
+})
+afterEach(() => {
+  cleanup()
+  session.end()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+async function open(path = '/') {
+  history.replaceState(null, '', path)
+  await session.start()
+  const page = render(<App />)
+  // What the shell asks for at the start.
+  await act(async () => {})
+  return page
+}
+const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key, code: `Key${key.toUpperCase()}` })
+const main = () => screen.getByRole('main')
+const current = () => within(screen.getByRole('navigation')).queryAllByRole('link').filter((a) => a.hasAttribute('aria-current')).map((a) => a.textContent)
+
+describe('the sections', () => {
+  it('are these, in this order, each with its letter', async () => {
+    await open()
+    const links = within(screen.getByRole('navigation', { name: 'Sections' })).getAllByRole('link')
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Homeh', '/'], ['Reviewr', '/review'], ['Translatet', '/translate'], ['Fetchf', '/fetch'],
+      ['Statisticss', '/stats'], ['Glossaryg', '/glossary'], ['Settingsc', '/settings'],
+    ])
+  })
+
+  it.each(SECTIONS.map((s) => [s.key, s.path, s.label] as const))('open with the letter %s: %s', async (key, path, label) => {
+    await open(path === '/' ? '/review' : '/')
+    press(key)
+    expect(location.pathname).toBe(path)
+    expect(within(main()).getByRole('heading', { level: 1 }).textContent).toBe(label)
+    expect(current()).toEqual([`${label}${key}`])
+    expect(document.title).toBe(`${label} · polyglots`)
+  })
+
+  it('open with a click, and the page has the focus then, so reading and Tab go on from there', async () => {
+    await open()
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Fetch' }))
+    expect(location.pathname).toBe('/fetch')
+    expect(document.activeElement).toBe(main())
+    // And the letters go on working.
+    press('g')
+    expect(location.pathname).toBe('/glossary')
+  })
+
+  it('stay marked on a page inside them', async () => {
+    await open('/review/12')
+    expect(current()).toEqual(['Reviewr'])
+  })
+
+  it('do not have the setup, which opens at its own address', async () => {
+    await open('/setup')
+    expect(within(main()).getByRole('heading', { level: 1 }).textContent).toBe('Set up polyglots')
+    expect(current()).toEqual([])
+  })
+
+  it('say so of an address that is nothing, and lead home', async () => {
+    await open('/nothing')
+    expect(within(main()).getByRole('heading', { level: 1 }).textContent).toBe('There is nothing here')
+    fireEvent.click(within(main()).getByRole('link', { name: 'Go home' }))
+    expect(location.pathname).toBe('/')
+  })
+
+  it('have the gallery of components at its address, without an entry for it', async () => {
+    await open('/_ui')
+    expect(document.title).toBe('Components · polyglots')
+    expect(within(main()).getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(current()).toEqual([])
+    expect(within(main()).getAllByRole('button').length).toBeGreaterThan(10)
+  })
+})
+
+describe('the list of keys', () => {
+  it('opens with ?, has what works now, and lets no letter through', async () => {
+    await open('/_ui')
+    fireEvent.keyDown(document.body, { key: '?', code: 'Minus', shiftKey: true })
+    const dialog = screen.getByRole('dialog', { name: 'Keys' })
+    const text = dialog.textContent!
+    for (const { label } of SECTIONS) expect(text).toContain(label)
+    // A key of the screen, which the shell knows nothing of.
+    expect(text).toContain('Pause')
+    press('r')
+    expect(location.pathname).toBe('/_ui')
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    press('r')
+    expect(location.pathname).toBe('/review')
+  })
+
+  it('opens with the button under the page', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'All keys' }))
+    expect(screen.getByRole('dialog', { name: 'Keys' })).toBeDefined()
+  })
+})
+
+describe('the end of the sidebar', () => {
+  it('has the locale, and leads to where it is changed', async () => {
+    await open()
+    const locale = await screen.findByRole('link', { name: /tr_TR/ })
+    expect(locale.textContent).toBe('Türkçetr_TR')
+    expect(locale.getAttribute('href')).toBe('/settings')
+  })
+
+  it('says so when there is no locale yet', async () => {
+    const { locale: _, ...without } = INFO
+    info = () => json(without)
+    await open()
+    expect((await screen.findByRole('link', { name: 'No locale yet' })).getAttribute('href')).toBe('/setup')
+  })
+
+  it('switches the theme', async () => {
+    await open()
+    const themes = within(screen.getByRole('radiogroup', { name: 'Theme' })).getAllByRole('radio')
+    expect(themes.map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-checked')])).toEqual([['Light', 'false'], ['Dark', 'false'], ['Automatic', 'true']])
+    fireEvent.click(themes[1]!)
+    expect([document.documentElement.dataset.theme, localStorage.getItem(THEME_KEY)]).toEqual(['dark', 'dark'])
+    // Pressed again it stays: there is always one.
+    fireEvent.click(themes[1]!)
+    expect(document.documentElement.dataset.theme).toBe('dark')
+  })
+})
+
+describe('a page that is not signed in', () => {
+  it('waits calmly, says after a moment what to do, and goes on where it was', async () => {
+    vi.useFakeTimers()
+    localStorage.removeItem(TOKEN_KEY)
+    await open('/glossary')
+    expect(screen.getByRole('main').textContent).toBe('Signing in…A tab opens to sign this window in.')
+    expect(screen.queryByRole('navigation')).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' })
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+    expect(screen.getByRole('main').textContent).toContain('If nothing opens, open polyglots from its shortcut, or run polyglots serve --open.')
+    await act(() => vi.advanceTimersByTimeAsync(120_000))
+    expect(asked.map((a) => a.path)).toEqual(['/api/session/request'])
+    await act(async () => otherTabStores(TOKEN_KEY, 'T2'))
+    expect(location.pathname).toBe('/glossary')
+    expect(within(main()).getByRole('heading', { level: 1 }).textContent).toBe('Glossary')
+  })
+
+  it('says at once what to do when no tab comes', async () => {
+    localStorage.removeItem(TOKEN_KEY)
+    serve(() => json({ opened: false }))
+    await open()
+    expect(screen.getByRole('main').textContent).toContain('open polyglots from its shortcut')
+  })
+
+  it('is what an open page becomes when the server was started again', async () => {
+    info = () => json({ message: 'Open polyglots from its shortcut.' }, 401)
+    await open('/stats')
+    await waitFor(() => expect(screen.getByRole('main').textContent).toContain('Signing in…'))
+    expect(asked.filter((a) => a.path === '/api/session/request')).toHaveLength(1)
+    expect(location.pathname).toBe('/stats')
+  })
+})
+
+// A file that misses its target would replace the application with itself.
+it('does not let the browser open a file that is dropped beside the target', async () => {
+  await open()
+  const over = Object.assign(new Event('dragover', { bubbles: true, cancelable: true }), { dataTransfer: { types: ['Files'], dropEffect: 'copy' } })
+  document.body.dispatchEvent(over)
+  expect([over.defaultPrevented, over.dataTransfer.dropEffect]).toEqual([true, 'none'])
+  const dropped = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { types: ['Files'] } })
+  document.body.dispatchEvent(dropped)
+  expect(dropped.defaultPrevented).toBe(true)
+  // Words dragged into a field go on as ever.
+  const words = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { types: ['text/plain'] } })
+  document.body.dispatchEvent(words)
+  expect(words.defaultPrevented).toBe(false)
+})

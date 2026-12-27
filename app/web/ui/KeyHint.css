@@ -8,3 +8,9 @@
   font: 500 0.72rem/1 var(--font-mono);
 }
 .ui-key-with-text { display: inline-flex; align-items: center; gap: var(--gap-sm); color: var(--muted); font-size: var(--text-sm); }
+
+.ui-key-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--gap-lg); }
+.ui-key-list h3 { margin-block-end: var(--gap-sm); color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
+.ui-key-list ul { display: grid; gap: var(--gap-sm); padding: 0; list-style: none; }
+.ui-key-list .ui-key-with-text { color: var(--fg); font-size: var(--text-md); }
+.ui-key-list .ui-key { min-inline-size: 1.6rem; text-align: center; }

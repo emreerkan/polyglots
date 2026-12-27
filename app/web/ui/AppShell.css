@@ -34,6 +34,19 @@
 .ui-skip { position: absolute; z-index: 10; inset-inline-start: 1rem; inset-block-start: -4rem; padding: 0.5rem 0.9rem; border-radius: var(--radius); background: var(--fg); color: var(--bg); }
 .ui-skip:focus { inset-block-start: 1rem; }
 
+.ui-side-link { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-sm); padding: 0.5rem 0.6rem; border: 1px solid var(--side-rule); border-radius: var(--radius); color: inherit; font-size: var(--text-sm); text-decoration: none; }
+.ui-side-link:hover { border-color: var(--field-rule); }
+.ui-side-link:focus-visible { border-radius: var(--radius); }
+.ui-side-link b { font-weight: 600; }
+.ui-side-link span { color: var(--muted); }
+
+/* Smaller than a button in the page, with the key before the words. */
+.ui-main-foot .ui-button { flex-direction: row-reverse; min-block-size: 0; padding: 0.25rem 0.4rem; margin-inline-start: -0.4rem; color: var(--muted); font-size: 0.8rem; font-weight: 400; }
+
+.ui-bare { display: grid; align-content: center; justify-items: center; gap: var(--gap-lg); min-block-size: 100dvh; padding: 1rem; }
+.ui-bare .ui-empty { padding-block: 0; }
+.ui-bare .ui-callout { max-inline-size: 32rem; }
+
 @media (width < 48rem) {
   .ui-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .ui-side { z-index: 5; block-size: auto; max-block-size: 100dvh; padding: 0.6rem 1rem; border-inline-end: 0; border-block-end: 1px solid var(--rule); }

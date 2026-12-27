@@ -2,7 +2,8 @@
 .ui-entries-head h2 { font: inherit; letter-spacing: inherit; }
 .ui-entries { padding: 0; list-style: none; }
 .ui-entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.7rem; padding-block: 0.55rem; border-block-start: 1px solid var(--rule); }
-.ui-entry:first-child { border-block-start: 0; }
+/* Under a title the first line has its rule too. */
+.ui-entries:first-child > .ui-entry:first-child { border-block-start: 0; }
 .ui-entry-dot { inline-size: 0.6rem; block-size: 0.6rem; border-radius: 50%; background: var(--tone); }
 .ui-entry-source, .ui-entry-translation { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-entry-translation { color: var(--muted); font-size: 0.82rem; }
