@@ -25,7 +25,7 @@ export const strings = {
   steps: { locale: 'Locale', ai: 'AI', drafts: 'Drafts', glossary: 'Glossary', memory: 'Memory', rules: 'Rules', done: 'Ready' },
   titles: {
     locale: 'Your locale',
-    ai: 'The AI that checks',
+    ai: 'Your AI reviewer',
     drafts: 'Machine drafts',
     glossary: 'Your glossary',
     memory: 'Translation memory',
@@ -136,8 +136,8 @@ export const strings = {
   save: 'Save',
 
   // --- Glossary ---
-  hasGlossary: (locale: string) => `The glossary of ${locale} is here.`,
-  noGlossary: (locale: string) => `The glossary of ${locale} is not here yet.`,
+  hasGlossary: (locale: string) => `The ${locale} glossary is here.`,
+  noGlossary: (locale: string) => `The ${locale} glossary is not here yet.`,
   glossaryFrom: 'From translate.wordpress.org',
   getGlossary: 'Get the glossary',
   getAgain: 'Get it again',
@@ -163,11 +163,11 @@ export const strings = {
   loadingPublished: 'Asking what there is for your locale',
   notAnswered: 'Nobody answered',
   notAnsweredWhat: 'The site with the memories and the rules could not be reached. Check your internet connection, or go on and come back later.',
-  published: 'Ready to download',
+  published: 'From translate.wordpress.org',
   publishedMemory: (n: number, projects: number, locale: string) =>
     n === 0 ? `There is a memory for ${locale}.` : `${strings_(n)} of ${numberText(projects)} ${projects === 1 ? 'project' : 'projects'}, translated into ${locale} on translate.wordpress.org.`,
   memoryAdds: 'It adds what you do not have, and changes nothing of yours.',
-  getMemory: (bytes: number) => (bytes === 0 ? 'Get the memory' : `Get the memory (${megabytes(bytes)})`),
+  getMemory: (bytes: number, isHere: boolean) => `${isHere ? 'Get what is new' : 'Get the memory'}${bytes === 0 ? '' : ` (${megabytes(bytes)})`}`,
   noMemory: (locale: string) => `There is no memory for ${locale} to download. It fills with what you add yourself.`,
   gettingMemory: 'Downloading and reading the memory',
   readingMemory: 'Reading your file',
@@ -179,9 +179,9 @@ export const strings = {
   dropMemory: 'Drop a .tmx or .po file here',
 
   // --- Rules ---
-  hasRules: (locale: string) => `The rules of ${locale} are here.`,
+  hasRules: (locale: string) => `The rules for ${locale} are here.`,
   rules: {
-    maintained: (locale: string) => `The team of ${locale} has written rules and looks after them.`,
+    maintained: (locale: string) => `The ${locale} team has written rules and looks after them.`,
     draft: (locale: string) => `There are rules for ${locale}, but only as a draft: nobody of the team has checked them yet.`,
     none: (locale: string) => `There are no rules for ${locale} yet. The checks that polyglots has for every language work all the same.`,
   },

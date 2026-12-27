@@ -199,6 +199,16 @@ describe('the AI', () => {
     expect(server.to('PUT /api/setup/reviewer')).toEqual([])
   })
 
+  it('shows those that can be set up first, while there is no other choice than none', async () => {
+    const titles = () => within(main()).getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    await open('/setup/ai')
+    await says(strings.others)
+    expect(titles()).toEqual([strings.ready, strings.others])
+    reviewers = { chosen: 'claude', choices: [{ id: 'codex', state: 'not-installed' }, { id: 'none', state: 'ready' }] }
+    await act(async () => server.tell('setup'))
+    await waitFor(() => expect(titles()).toEqual([strings.others, strings.ready]))
+  })
+
   it('installs one after a yes, shows how far it is, and says when it is ready', async () => {
     startsWork('POST /api/setup/reviewers/connect', 'reviewer', ({ reviewer, install }) => ({ reviewer, installs: install, stage: 'install' }))
     await open('/setup/ai')
@@ -279,6 +289,13 @@ describe('the drafts', () => {
     await at('/setup/glossary')
     expect(said('PUT /api/setup/drafts')).toEqual({ engine: 'none' })
     expect(server.to('PUT /api/setup/key')).toEqual([])
+  })
+
+  it.each([[false, false], [true, true]])('have DeepL chosen only with a key for it: %s', async (deepl, isChosen) => {
+    // Passed, which counts as done, or done.
+    setup = { ...setup, setup: steps({ keys: 'done' }), keys: { deepl, openai: false } }
+    await open('/setup/drafts')
+    expect(((await screen.findByRole('radio', { name: strings.engines.deepl })) as HTMLInputElement).checked).toBe(isChosen)
   })
 
   it('offer a model of this computer only where there is one', async () => {

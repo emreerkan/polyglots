@@ -84,7 +84,7 @@ function Published({ locale, isHere, onStarted }: { locale: LocaleInfo; isHere: 
           <>
             <p>{strings.publishedMemory(memory.strings, memory.projects, nameOf(locale))} {strings.memoryAdds}</p>
             <Actions>
-              <Button variant={isHere ? 'secondary' : 'primary'} isPending={get.isPending} onPress={() => void get.run()}>{strings.getMemory(memory.bytes)}</Button>
+              <Button variant={isHere ? 'secondary' : 'primary'} isPending={get.isPending} onPress={() => void get.run()}>{strings.getMemory(memory.bytes, isHere)}</Button>
             </Actions>
             <Refused why={get.problem} />
           </>

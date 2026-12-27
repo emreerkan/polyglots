@@ -16,8 +16,10 @@ export function DraftsStep({ setup }: StepProps) {
   const reviewers = useApi<ReviewersAnswer>('/api/setup/reviewers', { on: ['setup'] })
   const { navigate } = useRouter()
   const isDone = setup.setup.steps.keys === 'done'
-  // The settings always name one, also when nobody has chosen it.
-  const [picked, setPicked] = useState<DraftEngine | null>(isDone ? setup.draftEngine : null)
+  // The settings always name one, also when nobody has chosen it, and a step
+  // that was passed counts as done. One that could work was chosen.
+  const isChosen = isDone && (!needsKey(setup.draftEngine) || setup.keys[setup.draftEngine])
+  const [picked, setPicked] = useState<DraftEngine | null>(isChosen ? setup.draftEngine : null)
   const [key, setKey] = useState('')
   const [isMissing, setMissing] = useState(false)
   const hasLocal = setup.draftEngine === 'local' || reviewers.data?.choices.some(({ id }) => id === 'local') === true

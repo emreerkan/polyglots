@@ -16,6 +16,8 @@ type Row = { id: Agent; state: ReviewerState }
 
 const isAgent = (id: Id): id is Agent => id === 'claude' || id === 'antigravity' || id === 'codex'
 
+const isAnAi = (id: Id): boolean => id !== 'none'
+
 export function ReviewerStep({ setup }: StepProps) {
   const reviewers = useApi<ReviewersAnswer>('/api/setup/reviewers', { on: ['setup'] })
   const works = useWorks()
@@ -49,29 +51,32 @@ export function ReviewerStep({ setup }: StepProps) {
           const ready = choices.filter(({ state }) => state === 'ready').map(({ id }) => id)
           const others = choices.filter((one): one is Row => one.state !== 'ready' && isAgent(one.id))
           const failed = work?.state === 'failed' ? others.find(({ id }) => id === work.reviewer) : undefined
+          const othersPanel = others.length > 0 && (
+            <Panel title={strings.others}>
+              <p>{strings.othersWhat}</p>
+              <Table
+                label={strings.others}
+                rows={others}
+                columns={[
+                  { id: 'reviewer', label: strings.columns.reviewer, render: ({ id }) => strings.reviewers[id] },
+                  { id: 'state', label: strings.columns.state, render: ({ state }) => strings.states[state] },
+                  { id: 'action', label: strings.columns.action, render: (row) => <SetUp row={row} isPending={connect.isPending} onPress={() => begin(row)} /> },
+                ]}
+              />
+              <Refused why={check.problem} />
+              <Actions><Button isPending={check.isPending} onPress={() => void check.run()}>{strings.checkAgain}</Button></Actions>
+            </Panel>
+          )
           return (
             <>
               {work?.state === 'done' && chosen === work.reviewer && ready.includes(chosen) && <Callout tone="success" isAnnounced={isNews}>{strings.isReady(work.reviewer)}</Callout>}
               {work?.state === 'failed' && failed !== undefined && <Failed title={strings.notReady(work.reviewer)} problem={work.problem} isNews={isNews} />}
               <Refused why={connect.problem} />
+              {/* The others come first while there is no AI to choose: the only button would be the one for none. */}
+              {!ready.some(isAnAi) && othersPanel}
               {/* Anew when the choice was made elsewhere, as by an AI that has just been set up. */}
               <Ready key={chosen} chosen={ready.includes(chosen) ? chosen : null} ready={ready} />
-              {others.length > 0 && (
-                <Panel title={strings.others}>
-                  <p>{strings.othersWhat}</p>
-                  <Table
-                    label={strings.others}
-                    rows={others}
-                    columns={[
-                      { id: 'reviewer', label: strings.columns.reviewer, render: ({ id }) => strings.reviewers[id] },
-                      { id: 'state', label: strings.columns.state, render: ({ state }) => strings.states[state] },
-                      { id: 'action', label: strings.columns.action, render: (row) => <SetUp row={row} isPending={connect.isPending} onPress={() => begin(row)} /> },
-                    ]}
-                  />
-                  <Refused why={check.problem} />
-                  <Actions><Button isPending={check.isPending} onPress={() => void check.run()}>{strings.checkAgain}</Button></Actions>
-                </Panel>
-              )}
+              {ready.some(isAnAi) && othersPanel}
             </>
           )
         }}
