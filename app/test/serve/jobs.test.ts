@@ -125,6 +125,22 @@ describe('a job', () => {
     expect(jobs.events(id)).toHaveLength(4)
   })
 
+  it('gives no more events than the limit, from the file and from memory', async () => {
+    const jobs = manager()
+    const { id } = says(jobs, ...Array.from({ length: 10 }, (_, n) => ({ type: 'e', n })), { type: 'big', text: 'x'.repeat(100) }, { type: 'exit', code: 0 })
+    await seen(jobs, id, 'big')
+    await state(jobs, id, 'done')
+    // Ended, so read from the file; and a server that starts later does the same.
+    for (const one of [jobs, manager()]) {
+      expect(one.events(id, -1, 3).map((e) => e.seq)).toEqual([0, 1, 2])
+      expect(one.events(id, 2, 3).map((e) => e.seq)).toEqual([3, 4, 5])
+      expect(one.events(id, 9, 30).map((e) => e.seq)).toEqual([10, 11, 12])
+    }
+    const live = jobs.start('review', ['idle'], 'b.po')
+    await seen(jobs, live.id, 'ready')
+    expect(jobs.events(live.id, -1, 1).map((e) => e.event.type)).toEqual(['job'])
+  })
+
   it('tells each subscriber every event once, after the state has taken it in', async () => {
     const jobs = manager()
     const got: Array<[string, number, string, JobInfo['state']]> = []

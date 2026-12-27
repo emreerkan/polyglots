@@ -10,7 +10,8 @@ import { SERVE_PORT, startServe, type ServeHandle, type ServeOptions } from '../
 import { createSessions, loadSecret, WrongServerError, type Sessions } from '../../src/serve/session.js'
 import { openSignInPage, sweepSignInPages } from '../../src/serve/sign-in.js'
 import { VERSION } from '../../src/version.js'
-import { otherProgram, post, send, wait } from '../serve/helpers.js'
+import { noServices, otherProgram, post, send, wait } from '../serve/helpers.js'
+import { fakeServices } from '../serve/services.js'
 
 const posix = process.platform !== 'win32'
 
@@ -338,7 +339,7 @@ describe('serve, for real', () => {
     const old = await startServe({
       port,
       routes,
-      services: {},
+      services: fakeServices(),
       assets: { index: Buffer.from('old'), get: () => undefined },
       sessions: createSessions(loadSecret()),
       version: '0.9.0',
@@ -364,7 +365,7 @@ describe('serve, for real', () => {
     const other = await startServe({
       port: 0,
       routes: [],
-      services: {},
+      services: noServices,
       assets: { index: Buffer.from(''), get: () => undefined },
       sessions: createSessions(Buffer.alloc(32, 9)),
     })
@@ -384,7 +385,7 @@ describe('serve, while a server on the port closes', () => {
       const old = await startServe({
         port,
         routes,
-        services: {},
+        services: fakeServices(),
         assets: { index: Buffer.from('old'), get: () => undefined },
         sessions: createSessions(loadSecret()),
         version: '0.9.0',

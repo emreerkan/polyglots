@@ -1,0 +1,252 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { saveConfig } from '../../../src/config.js'
+import { openJobsDb } from '../../../src/jobs/db.js'
+import { endRun, startRun } from '../../../src/jobs/runs.js'
+import { createTemplate, fillTemplate, loadTemplates, replyCaution, saveTemplate } from '../../../src/reply/templates.js'
+import { buildReport } from '../../../src/review/message.js'
+import type { FileInfo } from '../../../src/serve/api-types.js'
+import type { ReviewSummary } from '../../../src/types.js'
+import { reviewSummaryOf, summaryOf } from '../../tui/helpers.js'
+import { send } from '../helpers.js'
+import { fakeJobs, fakeServices, startApi, type Api, type FakeJobs } from '../services.js'
+
+let folder: string
+let jobs: FakeJobs
+let api: Api
+
+beforeEach(async () => {
+  folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'polyglots-runs-')))
+  saveConfig({ fetchDir: folder, wporgUsername: 'reviewer' })
+  jobs = fakeJobs()
+  api = await startApi(fakeServices({ jobs }))
+})
+afterEach(async () => {
+  await api.server.close()
+  rmSync(folder, { recursive: true, force: true })
+})
+
+async function idOf(name: string): Promise<string> {
+  writeFileSync(join(folder, name), 'x')
+  return ((await api.get('/api/files')).value as FileInfo[]).find((file) => file.name === name)!.id
+}
+
+describe('POST /api/runs', () => {
+  it('reviews a file by its id, with the flags that were chosen', async () => {
+    const fileId = await idOf('a.po')
+    const { status, value } = await api.post('/api/runs', { kind: 'review', fileId })
+    expect(status).toBe(200)
+    expect(value).toMatchObject({ id: 'job1', kind: 'review', title: 'a.po', state: 'running' })
+    await api.post('/api/runs', { kind: 'review', fileId, noAi: true, fresh: true })
+    await api.post('/api/runs', { kind: 'review', fileId, noAi: false, fresh: false })
+    const file = join(folder, 'a.po')
+    expect(jobs.started.map(({ args }) => args)).toEqual([[file], [file, '--no-ai', '--fresh'], [file]])
+  })
+
+  // A flag among the arguments would be obeyed.
+  it('gives the command line nothing that the page wrote', async () => {
+    const fileId = await idOf('--debug.po')
+    await api.post('/api/runs', { kind: 'review', fileId, args: ['--debug'], title: 'x', outDir: '/tmp', '--': 1 })
+    expect(jobs.started).toEqual([{ kind: 'review', args: [join(folder, '--debug.po')], title: '--debug.po' }])
+    for (const body of [{ noAi: '--debug' }, { fresh: 1 }, { noAi: ['--debug'] }]) {
+      expect((await api.post('/api/runs', { kind: 'review', fileId, ...body })).status).toBe(400)
+    }
+    expect(jobs.started).toHaveLength(1)
+  })
+
+  it.each([undefined, null, 'x', {}, [], { kind: 'constructor' }, { kind: '__proto__' }, { kind: ['review'] }, { kind: 'serve' }])('answers 400 to %j', async (body) => {
+    expect((await api.post('/api/runs', body)).status).toBe(400)
+    expect(jobs.started).toEqual([])
+  })
+
+  it.each(['translate', 'fetch'])('answers 501 to a %s, which is not there yet', async (kind) => {
+    expect((await api.post('/api/runs', { kind })).status).toBe(501)
+  })
+
+  it('reviews only a .po file', async () => {
+    const { value } = await send(api.port, '/api/files?name=a.csv', {
+      method: 'POST',
+      headers: { ...api.headers, origin: `http://127.0.0.1:${api.port}`, 'content-type': 'application/octet-stream' },
+      body: 'x',
+    }).then((res) => ({ value: JSON.parse(res.body) as FileInfo }))
+    expect((await api.post('/api/runs', { kind: 'review', fileId: value.id })).status).toBe(400)
+  })
+})
+
+describe('GET /api/runs', () => {
+  it('has the jobs and the runs of other processes, the newest first, and no run twice', async () => {
+    const db = openJobsDb()
+    const run = (file: string, startedAt: number) =>
+      startRun(db, { file, command: 'review', locale: 'tr', nplurals: 2, batchSize: 25, engine: 'claude' }, () => startedAt)
+    const other = run('/somewhere/other.po', 3000)
+    const own = run('/somewhere/own.po', 2000)
+    endRun(db, run('/somewhere/ended.po', 5000), 'stopped')
+    db.close()
+    jobs.put({ id: 'new', startedAt: 4000, runIds: [own], title: 'own.po' })
+    // jobs.db can be deleted and count from 1 again.
+    jobs.put({ id: 'old', startedAt: 1000, endedAt: 1500, state: 'done', runIds: [other], pid: process.pid })
+    const { value } = await api.get('/api/runs')
+    expect(value).toEqual([
+      expect.objectContaining({ id: 'new' }),
+      { elsewhere: true, runId: other, kind: 'review', title: 'other.po', startedAt: 3000 },
+      expect.objectContaining({ id: 'old' }),
+    ])
+  })
+
+  // The number of its row is known only after the events were read.
+  it('knows a run of its own by the process too', async () => {
+    const db = openJobsDb()
+    startRun(db, { file: '/a.po', command: 'review', locale: 'tr', nplurals: 2, batchSize: 25, engine: 'claude' })
+    db.close()
+    jobs.put({ id: 'a', pid: process.pid })
+    expect((await api.get('/api/runs')).value).toHaveLength(1)
+  })
+
+  it('has the jobs when there is no jobs.db', async () => {
+    jobs.put({ id: 'a' })
+    expect((await api.get('/api/runs')).value).toEqual([expect.objectContaining({ id: 'a' })])
+  })
+})
+
+describe('GET /api/runs/:id', () => {
+  it('has the job and its events, a page at a time', async () => {
+    jobs.put({ id: 'a' }, Array.from({ length: 1001 }, (_, i) => ({ type: 'e', i })))
+    const got: number[] = []
+    let after = ''
+    for (let more = true; more; ) {
+      const { value } = await api.get(`/api/runs/a${after}`)
+      expect(value.job).toMatchObject({ id: 'a', state: 'running' })
+      got.push(...value.events.map((e: { seq: number }) => e.seq))
+      after = `?after=${got.at(-1)}`
+      more = value.more
+    }
+    expect(got).toEqual(Array.from({ length: 1001 }, (_, i) => i))
+    expect(jobs.limits).toEqual([500, 500, 500])
+  })
+
+  it('answers 404 for a job there is none of, on every route, and 400 for a number that is none', async () => {
+    for (const path of ['', '/files', '/reply']) expect((await api.get(`/api/runs/nope${path}`)).status).toBe(404)
+    expect((await api.post('/api/runs/nope/control', { word: 'stop' })).status).toBe(404)
+    jobs.put({ id: 'a' })
+    for (const after of ['x', '-1', '1.5', '']) expect((await api.get(`/api/runs/a?after=${after}`)).status).toBe(400)
+  })
+})
+
+describe('POST /api/runs/:id/control', () => {
+  it('passes on the three words and no other', async () => {
+    jobs.put({ id: 'a' })
+    for (const word of ['pause', 'resume']) expect((await api.post('/api/runs/a/control', { word })).status).toBe(200)
+    expect((await api.post('/api/runs/a/control', { word: 'stop' })).value).toMatchObject({ id: 'a', state: 'stopping' })
+    for (const body of [undefined, {}, { word: 'kill' }, { word: ['stop'] }, 'stop']) expect((await api.post('/api/runs/a/control', body)).status).toBe(400)
+    expect(jobs.controlled).toEqual([['a', 'pause'], ['a', 'resume'], ['a', 'stop']])
+  })
+})
+
+describe('GET /api/runs/:id/files', () => {
+  it('has the file with the results of a review, which then downloads', async () => {
+    const problemsFile = join(folder, 'a-repaired.po')
+    writeFileSync(problemsFile, 'result')
+    jobs.put({ id: 'a' }, [{ type: 'done', summary: reviewSummaryOf(join(folder, 'a.po'), { problemsFile }) }])
+    const { value } = await api.get('/api/runs/a/files')
+    expect(value).toEqual([expect.objectContaining({ name: 'a-repaired.po', size: 6 })])
+    expect((await send(api.port, `/api/files/${value[0].id}`, { headers: api.headers })).body).toBe('result')
+  })
+
+  it('has the catalogue a translate filled, and each one of several', async () => {
+    const files = ['a.po', 'b.po'].map((name) => join(folder, name))
+    for (const file of files) writeFileSync(file, 'x')
+    jobs.put({ id: 't', kind: 'translate' }, files.map((file) => ({ type: 'done', summary: summaryOf(file) })))
+    expect((await api.get('/api/runs/t/files')).value.map((f: FileInfo) => f.name)).toEqual(['a.po', 'b.po'])
+  })
+
+  it('has none for a run that wrote none, one that was deleted, and one outside the folder', async () => {
+    const outside = join(process.env.POLYGLOTS_HOME!, 'x.po')
+    writeFileSync(outside, 'x')
+    const done = (patch: Partial<ReviewSummary>) => ({ type: 'done', summary: reviewSummaryOf('a.po', patch) })
+    const { problemsFile: _, ...clean } = reviewSummaryOf('a.po')
+    jobs.put({ id: 'a' }, [{ type: 'done', summary: clean }, done({ problemsFile: join(folder, 'gone.po') }), done({ problemsFile: outside })])
+    expect((await api.get('/api/runs/a/files')).value).toEqual([])
+  })
+})
+
+describe('GET /api/runs/:id/reply', () => {
+  const summary = (patch: Partial<ReviewSummary> = {}) =>
+    reviewSummaryOf('wp-themes-astra-tr.po', { locale: 'tr', repaired: 12, needsReview: 1, unreviewed: 1, pending: 0, byGroup: { glossary: 7, other: 2 }, ...patch })
+  const done = (id: string, patch: Partial<ReviewSummary> = {}) => jobs.put({ id, state: 'done', endedAt: 2 }, [{ type: 'job' }, { type: 'done', summary: summary(patch) }, { type: 'exit', code: 0 }])
+
+  /** What ReviewProgress.tsx shows for the same summary. */
+  const shown = (s: ReviewSummary, name: string, username?: string) => {
+    const message = buildReport(s, 'reviewer')
+    return {
+      message,
+      reply: fillTemplate(loadTemplates('tr').find((t) => t.name === name)!.text, {
+        ...(username === undefined ? {} : { username }),
+        repaired: s.repaired,
+        flagged: s.needsReview + s.unreviewed,
+        results: message ?? '',
+      }),
+    }
+  }
+
+  beforeEach(() => {
+    createTemplate('tr', 'approved')
+    createTemplate('tr', 'declined')
+    saveTemplate('tr', 'aaa', 'First by name. {results}')
+  })
+
+  it('is what the terminal app shows, in approved unless another is asked for', async () => {
+    done('a')
+    const { value } = await api.get('/api/runs/a/reply')
+    expect(value).toEqual({ ...shown(summary(), 'approved'), template: 'approved', templates: ['approved', 'aaa', 'declined'], caution: replyCaution(summary()) })
+    expect(value.message).toContain('https://translate.wordpress.org/projects/wp-themes/astra/tr/default/')
+    expect(value.message).toContain('reviewer')
+    const asked = await api.get('/api/runs/a/reply?template=declined&requester=%20%40jane')
+    expect(asked.value).toMatchObject({ ...shown(summary(), 'declined', 'jane'), template: 'declined' })
+    // Fields nobody filled in.
+    expect((await api.get('/api/runs/a/reply?template=&requester=')).value).toEqual(value)
+  })
+
+  it('leaves out the message and the caution of a clean review, and still has a reply', async () => {
+    const clean = { repaired: 0, needsReview: 0, unreviewed: 0, byGroup: {} }
+    done('a', clean)
+    const { reply } = shown(summary(clean), 'approved')
+    expect((await api.get('/api/runs/a/reply')).value).toEqual({ reply, template: 'approved', templates: ['approved', 'aaa', 'declined'] })
+  })
+
+  it('has the message alone for a review that stopped early, or a locale with no templates', async () => {
+    done('a', { pending: 3 })
+    const { message } = shown(summary(), 'approved')
+    expect((await api.get('/api/runs/a/reply')).value).toEqual({ message, templates: ['approved', 'aaa', 'declined'] })
+    done('b', { locale: 'nl' })
+    expect((await api.get('/api/runs/b/reply')).value).toEqual({ message: buildReport(summary({ locale: 'nl' }), 'reviewer'), templates: [] })
+  })
+
+  it.each(['nope', '../secret', '/etc/passwd', 'approved.txt'])('answers 404 to the template %s, and reads no file for it', async (name) => {
+    mkdirSync(join(process.env.POLYGLOTS_HOME!, 'config', 'templates'), { recursive: true })
+    writeFileSync(join(process.env.POLYGLOTS_HOME!, 'config', 'templates', 'secret.txt'), 'secret')
+    done('a')
+    expect((await api.get(`/api/runs/a/reply?template=${encodeURIComponent(name)}`)).status).toBe(404)
+  })
+
+  it('answers 409 while there is no result, for a run with none, for no review, and for several files', async () => {
+    const message = async (id: string) => {
+      const { status, value } = await api.get(`/api/runs/${id}/reply`)
+      expect(status).toBe(409)
+      return value.message as string
+    }
+    jobs.put({ id: 'going' }, [{ type: 'job' }])
+    expect(await message('going')).toContain('no result yet')
+    jobs.put({ id: 'lost', state: 'lost', endedAt: 2 }, [{ type: 'job' }])
+    expect(await message('lost')).toContain('without a result')
+    jobs.put({ id: 't', kind: 'translate' }, [{ type: 'done', summary: summaryOf('a.po') }])
+    expect(await message('t')).toContain('Only a review')
+    const item = { index: 0, input: 'a.po' }
+    jobs.put({ id: 'two' }, [{ type: 'done', summary: summary(), item }, { type: 'done', summary: summary(), item }])
+    expect(await message('two')).toContain('several files')
+    // Stopped before the second had a result.
+    jobs.put({ id: 'half' }, [{ type: 'done', summary: summary(), item }])
+    expect(await message('half')).toContain('several files')
+  })
+})

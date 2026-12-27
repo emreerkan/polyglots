@@ -36,16 +36,16 @@ describe('checkRequest', () => {
     for (const method of ['POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'HEAD']) expect(check(method, { ...page, origin })).toBe(403)
   })
 
-  it.each([undefined, '', 'text/plain', 'application/x-www-form-urlencoded', 'text/plain; x=application/json', 'application/jsonp'])(
+  it.each([undefined, '', 'text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', 'application/octet-streams', 'text/plain; x=application/json', 'application/jsonp'])(
     'answers 415 to a write whose content type is %s',
     (type) => {
       expect(check('POST', { ...page, 'content-type': type })).toBe(415)
     },
   )
 
-  it('takes JSON and multipart, with parameters and in any case', () => {
+  it('takes JSON and the bytes of a file, with parameters and in any case', () => {
     expect(check('POST', { ...page, 'content-type': 'Application/JSON; charset=utf-8' })).toBeUndefined()
-    expect(check('POST', { ...page, 'content-type': 'multipart/form-data; boundary=x' })).toBeUndefined()
+    expect(check('POST', { ...page, 'content-type': 'Application/Octet-Stream' })).toBeUndefined()
   })
 
   it.each(['cross-site', 'same-site', 'none'])('answers 403 to a write with Sec-Fetch-Site: %s, a navigation included', (site) => {

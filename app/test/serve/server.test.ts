@@ -5,9 +5,10 @@ import { createConnection } from 'node:net'
 import { serveFile } from '../../src/paths.js'
 import { ApiError, type Route } from '../../src/serve/router.js'
 import { SERVE_PORT, startServe, type ServeHandle, type ServeOptions, type WebAssets } from '../../src/serve/server.js'
+import type { Services } from '../../src/serve/services.js'
 import { createSessions } from '../../src/serve/session.js'
 import * as wire from './helpers.js'
-import { own, wait } from './helpers.js'
+import { noServices, own, wait } from './helpers.js'
 
 const INDEX = '<!doctype html><title>polyglots</title>'
 const assets: WebAssets = {
@@ -28,7 +29,7 @@ const headOnly: typeof wire.headOnly = (port, path, headers, method) => wire.hea
 let server: ServeHandle | undefined
 
 async function start(routes: Route[] = [], opts: Partial<ServeOptions> = {}): Promise<number> {
-  server = await startServe({ port: 0, routes, services: {}, assets, sessions, ...opts })
+  server = await startServe({ port: 0, routes, services: noServices, assets, sessions, ...opts })
   return server.port
 }
 
@@ -127,7 +128,7 @@ describe('the API', () => {
   })
 
   it('hands a handler its params, query, body and services, and sends its value as JSON', async () => {
-    const services = {}
+    const services = { version: 'x' } as Services
     const seen = vi.fn()
     const port = await start(
       [
@@ -165,7 +166,7 @@ describe('the API', () => {
   })
 
   it('refuses to start with a route outside /api/, which no fence of the API would cover', async () => {
-    await expect(startServe({ port: 0, routes: [{ method: 'GET', path: '/stats', handler: () => 1 }], services: {}, assets, sessions })).rejects.toThrow('/stats')
+    await expect(startServe({ port: 0, routes: [{ method: 'GET', path: '/stats', handler: () => 1 }], services: noServices, assets, sessions })).rejects.toThrow('/stats')
   })
 
   it('answers an ApiError with its status and words', async () => {
@@ -243,7 +244,7 @@ describe('a request that waits to be told to send its body', () => {
     expect(handler).not.toHaveBeenCalled()
   })
 
-  it.each(['application/json', 'multipart/form-data; boundary=x'])('is told to go on once it is let in (%s)', async (type) => {
+  it.each(['application/json', 'application/octet-stream'])('is told to go on once it is let in (%s)', async (type) => {
     const port = await start([
       {
         method: 'POST',
@@ -301,7 +302,7 @@ describe('bodies', () => {
     expect(JSON.parse((await send(port, '/api/echo', { method: 'POST', headers: own(port) })).body)).toEqual({})
   })
 
-  it('leaves a multipart body to the handler, unread', async () => {
+  it('leaves the bytes of an upload to the handler, unread', async () => {
     const port = await start([
       {
         method: 'POST',
@@ -313,9 +314,9 @@ describe('bodies', () => {
         },
       },
     ])
-    const headers = { ...own(port), 'content-type': 'multipart/form-data; boundary=x' }
-    const res = await send(port, '/api/files', { method: 'POST', headers, body: '--x--' })
-    expect(JSON.parse(res.body)).toEqual({ body: 'none', text: '--x--' })
+    const headers = { ...own(port), 'content-type': 'application/octet-stream' }
+    const res = await send(port, '/api/files', { method: 'POST', headers, body: '\u0000bytes' })
+    expect(JSON.parse(res.body)).toEqual({ body: 'none', text: '\u0000bytes' })
   })
 })
 
@@ -458,7 +459,7 @@ describe('starting and closing', () => {
 
   it('fails with EADDRINUSE when the port is taken, and leaves the record of the server there', async () => {
     const port = await start()
-    await expect(startServe({ port, routes: [], services: {}, assets, sessions })).rejects.toMatchObject({ code: 'EADDRINUSE' })
+    await expect(startServe({ port, routes: [], services: noServices, assets, sessions })).rejects.toMatchObject({ code: 'EADDRINUSE' })
     expect(JSON.parse(readFileSync(serveFile(), 'utf8'))).toMatchObject({ port })
   })
 

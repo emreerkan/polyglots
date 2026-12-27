@@ -1,0 +1,124 @@
+import { createChanges } from '../../src/serve/changes.js'
+import type { JobEvent, JobInfo, JobManager } from '../../src/serve/jobs.js'
+import { startServe, type ServeHandle } from '../../src/serve/server.js'
+import { routes } from '../../src/serve/api/index.js'
+import type { Services } from '../../src/serve/services.js'
+import { createSessions } from '../../src/serve/session.js'
+import { createServedFiles, workingFolder } from '../../src/serve/working-folder.js'
+import { fakeCommands } from '../tui/helpers.js'
+import { post, send, type Reply } from './helpers.js'
+
+export interface FakeJobs extends JobManager {
+  // What start was given, in order.
+  started: Array<{ kind: string; args: string[]; title: string }>
+  controlled: Array<[string, string]>
+  /** Puts a job there with these events. */
+  put(info: Partial<JobInfo> & { id: string }, events?: Array<Record<string, unknown>>): void
+  /** One more event, told as the real manager tells it. */
+  emit(id: string, event: Record<string, unknown>): void
+  change(id: string, patch: Partial<JobInfo>): void
+  // The limit of every call of events.
+  limits: Array<number | undefined>
+  listeners(): number
+}
+
+/** A job manager with no process and no file behind it, under the contract of the real one. */
+export function fakeJobs(): FakeJobs {
+  const jobs = new Map<string, { info: JobInfo; events: JobEvent[] }>()
+  const onEvent = new Set<(id: string, e: JobEvent) => void>()
+  const onChange = new Set<(info: JobInfo) => void>()
+  const of = (id: string) => {
+    const job = jobs.get(id)
+    if (!job) throw new Error(`No such job: ${id}`)
+    return job
+  }
+  let closed = false
+  const fake: FakeJobs = {
+    started: [],
+    controlled: [],
+    limits: [],
+    listeners: () => onEvent.size + onChange.size,
+    put(info, events = []) {
+      jobs.set(info.id, {
+        info: { kind: 'review', title: 'a.po', state: 'running', startedAt: 1000, pid: 4242, runIds: [], ...info },
+        events: events.map((event, seq) => ({ seq, event: { t: seq, ...event } as JobEvent['event'] })),
+      })
+    },
+    emit(id, event) {
+      const { events } = of(id)
+      const e = { seq: events.length, event: { t: 0, ...event } as JobEvent['event'] }
+      events.push(e)
+      for (const listener of onEvent) listener(id, e)
+    },
+    change(id, patch) {
+      const { info } = of(id)
+      Object.assign(info, patch)
+      for (const listener of onChange) listener({ ...info })
+    },
+    start(kind, args, title) {
+      if (closed) throw new Error('stopping')
+      fake.started.push({ kind, args, title })
+      const id = `job${fake.started.length}`
+      fake.put({ id, kind, title })
+      fake.change(id, {})
+      return { ...of(id).info }
+    },
+    list: () => [...jobs.values()].map(({ info }) => ({ ...info })).sort((a, b) => b.startedAt - a.startedAt),
+    events(id, after = -1, limit) {
+      fake.limits.push(limit)
+      return of(id).events.filter((e) => e.seq > after).slice(0, limit)
+    },
+    subscribe: (listener) => (onEvent.add(listener), () => void onEvent.delete(listener)),
+    onChange: (listener) => (onChange.add(listener), () => void onChange.delete(listener)),
+    control(id, word) {
+      fake.controlled.push([id, word])
+      if (word === 'stop') fake.change(id, { state: 'stopping' })
+    },
+    running: () => fake.list().filter((job) => job.endedAt === undefined).length,
+    closing: () => void (closed = true),
+    close: () => void (closed = true),
+  }
+  return fake
+}
+
+/** Services over the commands of the terminal app's tests, with the real files and folder. */
+export function fakeServices(patch: Partial<Services> = {}): Services {
+  const commands = { ...fakeCommands(), ...patch }
+  const folder = (): string => workingFolder(commands.loadConfig())
+  return {
+    ...commands,
+    jobs: fakeJobs(),
+    sessions: createSessions(Buffer.alloc(32, 3)),
+    files: createServedFiles(folder),
+    changes: createChanges(),
+    workingFolder: folder,
+    version: '9.9.9',
+    ...patch,
+  }
+}
+
+export interface Api {
+  port: number
+  token: string
+  headers: Record<string, string>
+  get(path: string): Promise<{ status: number; value: any; res: Reply }>
+  post(path: string, body: unknown): Promise<{ status: number; value: any; res: Reply }>
+  server: ServeHandle
+}
+
+/** The real server with every route of the API, and a page that is signed in. */
+export async function startApi(services: Services, onError: (err: Error) => void = () => {}): Promise<Api> {
+  const { sessions } = services
+  const server = await startServe({ port: 0, routes, services, sessions, assets: { index: Buffer.from(''), get: () => undefined }, onError })
+  const token = sessions.redeem(sessions.issueCode())!
+  const headers = { 'x-polyglots-session': token }
+  const read = (res: Reply) => ({ status: res.status, value: JSON.parse(res.body), res })
+  return {
+    port: server.port,
+    token,
+    headers,
+    server,
+    get: async (path) => read(await send(server.port, path, { headers })),
+    post: async (path, body) => read(await post(server.port, path, body, headers)),
+  }
+}

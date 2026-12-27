@@ -11,7 +11,7 @@ import { configDir, serveSecretFile } from '../../src/paths.js'
 import { ApiError, type Route } from '../../src/serve/router.js'
 import { startServe, type ServeHandle, type ServeOptions } from '../../src/serve/server.js'
 import { createSessions, loadSecret, localCall, WrongServerError, type Sessions } from '../../src/serve/session.js'
-import { headOnly, otherProgram, own, post, send, wait } from './helpers.js'
+import { headOnly, noServices, otherProgram, own, post, send, wait } from './helpers.js'
 
 const posix = process.platform !== 'win32'
 const mode = (file: string) => statSync(file).mode & 0o777
@@ -164,7 +164,7 @@ describe('the session, on the wire', () => {
     server = await startServe({
       port: 0,
       routes,
-      services: {},
+      services: noServices,
       sessions,
       assets: { index: Buffer.from('page'), get: () => undefined },
       ...opts,
@@ -219,7 +219,7 @@ describe('the session, on the wire', () => {
     // Its own page with no session, a body too large or never sent, JSON or an upload.
     expect(await headOnly(port, '/api/x', { ...own(port), ...huge })).toContain(' 401 ')
     expect(await headOnly(port, '/api/x', own(port))).toContain(' 401 ')
-    expect(await headOnly(port, '/api/x', { ...own(port), 'content-type': 'multipart/form-data; boundary=x' })).toContain(' 401 ')
+    expect(await headOnly(port, '/api/x', { ...own(port), 'content-type': 'application/octet-stream' })).toContain(' 401 ')
     // Only with both is the body looked at.
     expect(await headOnly(port, '/api/x', { ...own(port), ...session, ...huge })).toContain(' 413 ')
     expect(handler).not.toHaveBeenCalled()

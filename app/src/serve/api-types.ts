@@ -1,0 +1,149 @@
+// What the page and the server say to each other: every request and answer of
+// the API, so a mismatch fails the typecheck of one of them.
+//
+// The page imports nothing else from src/serve, and this file imports nothing
+// at all. The page is checked with the browser's types, and an import of a
+// server module, though erased from the bundle, would bring all of Node's in.
+
+/** The body of every answer that is not a 200. */
+export interface Refusal {
+  message: string
+}
+
+// --- System ---
+
+export type SetupStepName = 'locale' | 'provider' | 'keys' | 'glossary' | 'memory' | 'rules'
+
+export interface SetupInfo {
+  // unknown: not found out yet, as while the agents are looked for. A
+  // `changed: 'setup'` notice follows when the answer is there.
+  steps: Record<SetupStepName, 'done' | 'missing' | 'unknown'>
+  done: number
+  total: number
+}
+
+/** GET /api/system/info */
+export interface SystemInfo {
+  version: string
+  // Absent when there is none to use; problem says why.
+  workingFolder?: string
+  // Absent until the person has chosen one.
+  locale?: string
+  reviewer: 'claude' | 'antigravity' | 'codex' | 'local' | 'none'
+  setup: SetupInfo
+  // What is wrong with the config or the working folder, in words to show.
+  problem?: string
+}
+
+// --- Files ---
+
+// The largest file that can be sent.
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+
+/**
+ * A file the server lets the page name. The id is good until the server stops.
+ *
+ * GET /api/files answers a list of them. POST /api/files?name=<name> takes the
+ * bytes as application/octet-stream and answers the one it saved, whose name
+ * can differ from the one that was sent. GET /api/files/:id gives the bytes.
+ */
+export interface FileInfo {
+  id: string
+  name: string
+  size: number
+  modifiedAt: number
+}
+
+/** POST /api/files/:id/reveal. Not opened: no desktop to open the folder on. */
+export interface RevealAnswer {
+  opened: boolean
+}
+
+// --- Runs ---
+
+export type JobKind = 'review' | 'translate' | 'fetch'
+export type JobState = 'running' | 'paused' | 'stopping' | 'done' | 'stopped' | 'failed' | 'lost'
+
+export interface JobInfo {
+  id: string
+  kind: JobKind
+  title: string
+  state: JobState
+  startedAt: number
+  endedAt?: number
+  pid: number
+  runIds: number[]
+}
+
+export interface JobEvent {
+  // The index of the event's line in its file, from 0. So it is the same for
+  // every server that reads the file, and a page can ask for what follows.
+  seq: number
+  event: { type: string; t: number } & Record<string, unknown>
+}
+
+/** A run that the terminal app or a command started. It can be seen but not followed or steered. */
+export interface ElsewhereRun {
+  elsewhere: true
+  runId: number
+  kind: string
+  title: string
+  startedAt: number
+}
+
+/** GET /api/runs answers a list of these, the newest first. */
+export type RunInfo = JobInfo | ElsewhereRun
+
+export interface ReviewRequest {
+  kind: 'review'
+  fileId: string
+  // The rules only.
+  noAi?: boolean
+  // Ignore the verdicts kept from an earlier review of the file.
+  fresh?: boolean
+}
+
+/** POST /api/runs, which answers the JobInfo. Each kind adds its own here. */
+export type RunRequest = ReviewRequest
+
+/** GET /api/runs/:id?after=<seq> */
+export interface RunDetail {
+  job: JobInfo
+  events: JobEvent[]
+  // There are more: ask again after the last of these.
+  more: boolean
+}
+
+/** POST /api/runs/:id/control, which answers the JobInfo. */
+export interface ControlRequest {
+  word: 'pause' | 'resume' | 'stop'
+}
+
+/** GET /api/runs/:id/reply?template=<name>&requester=<wp.org name> */
+export interface ReplyAnswer {
+  // What the review did, in a line for the requester. Absent when it repaired nothing.
+  message?: string
+  // The message in the template. Absent for a review that stopped early,
+  // which has no verdict to send, and without a template.
+  reply?: string
+  // The locale's templates, and the one that was used.
+  templates: string[]
+  template?: string
+  // What to check before the reply is posted.
+  caution?: string
+}
+
+// --- The event stream ---
+
+/**
+ * One message of GET /api/events, as the data of a server-sent event.
+ *
+ * Without parameters the stream has the new events of every job. With
+ * ?job=<id>&after=<seq> it has the events of that one job, those after the
+ * number first; a page that lost its connection asks with the last number it
+ * has seen. The notices come in either case, and say only what to ask for
+ * again.
+ */
+export type StreamMessage = { job: string; seq: number; event: JobEvent['event'] } | { changed: Changed }
+
+export type Changed = 'setup' | 'settings' | 'jobs'

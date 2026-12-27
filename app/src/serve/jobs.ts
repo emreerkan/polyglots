@@ -6,6 +6,7 @@ import { uptime } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { killTree } from '../spawn-plan.js'
+import type { JobEvent, JobInfo, JobKind, JobState } from './api-types.js'
 
 // The runs started from the page.
 //
@@ -18,26 +19,7 @@ import { killTree } from '../spawn-plan.js'
 // All that is known of a job is therefore on disk, and a server that starts
 // reads it back. Nothing here may be the only copy of a fact about a job.
 
-export type JobKind = 'review' | 'translate' | 'fetch'
-export type JobState = 'running' | 'paused' | 'stopping' | 'done' | 'stopped' | 'failed' | 'lost'
-
-export interface JobInfo {
-  id: string
-  kind: JobKind
-  title: string
-  state: JobState
-  startedAt: number
-  endedAt?: number
-  pid: number
-  runIds: number[]
-}
-
-export interface JobEvent {
-  // The index of the event's line in its file, from 0. So it is the same for
-  // every server that reads the file, and a page can ask for what follows.
-  seq: number
-  event: { type: string; t: number } & Record<string, unknown>
-}
+export type { JobEvent, JobInfo, JobKind, JobState }
 
 export interface JobManager {
   /**
@@ -49,11 +31,12 @@ export interface JobManager {
   /** Every job, the newest first. */
   list(): JobInfo[]
   /**
-   * The events after the one with this number, or all of them. Never one that
-   * the subscribers have not been told yet, so whoever subscribes and asks in
-   * the same turn gets each event once.
+   * The events after the one with this number, or all of them, and no more
+   * than the limit: the file of a long run is large, and is read in one go.
+   * Never one that the subscribers have not been told yet, so whoever
+   * subscribes and asks in the same turn gets each event once.
    */
-  events(id: string, after?: number): JobEvent[]
+  events(id: string, after?: number, limit?: number): JobEvent[]
   subscribe(listener: (id: string, e: JobEvent) => void): () => void
   /**
    * Told of every new state of a job, the end of one that wrote no event
@@ -479,7 +462,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
 
     list: () => [...jobs.values()].map(infoOf).sort((a, b) => b.startedAt - a.startedAt),
 
-    events(id, after = -1) {
+    events(id, after = -1, limit = Infinity) {
       const job = jobOf(id)
       // Of a job that had ended before this server, nothing is read until
       // somebody opens it.
@@ -487,7 +470,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
         job.log.scan(() => {})
         job.log.release()
       }
-      return job.log.after(after)
+      return job.log.after(after, limit)
     },
 
     subscribe(listener) {
@@ -609,8 +592,8 @@ const CHUNK = 256 * 1024
 interface EventLog {
   /** Reads the lines that are new and whole, and gives the events in them. */
   scan(deliver: (e: JobEvent) => void): void
-  /** The events after this number, of those that scan has given. */
-  after(seq: number): JobEvent[]
+  /** The events after this number, of those that scan has given, up to the limit. */
+  after(seq: number, limit: number): JobEvent[]
   /** Lets the events in memory go. They are still in the file. */
   release(): void
   wasRead(): boolean
@@ -643,7 +626,7 @@ function createEventLog(path: string, onError: (err: Error) => void): EventLog {
         const event = parseEvent(text)
         if (event === undefined) {
           onError(new Error(`Line ${seq + 1} of ${path} is not an event.`))
-          return
+          return true
         }
         const e = { seq, event }
         const bytes = next - at
@@ -656,11 +639,12 @@ function createEventLog(path: string, onError: (err: Error) => void): EventLog {
           dropped = old.e.seq
         }
         deliver(e)
+        return true
       })
     },
 
-    after(seq) {
-      if (seq >= dropped) return recent.filter(({ e }) => e.seq > seq).map(({ e }) => e)
+    after(seq, limit) {
+      if (seq >= dropped) return recent.filter(({ e }) => e.seq > seq).slice(0, limit).map(({ e }) => e)
       let from = marks[0]!
       for (const mark of marks) if (mark.seq <= seq + 1) from = mark
       const found: JobEvent[] = []
@@ -669,9 +653,10 @@ function createEventLog(path: string, onError: (err: Error) => void): EventLog {
       // that nobody has been told yet.
       eachLine(path, from.at, end, (text) => {
         const number = at++
-        if (number <= seq) return
+        if (number <= seq) return true
         const event = parseEvent(text)
         if (event !== undefined) found.push({ seq: number, event })
+        return found.length < limit
       })
       return found
     },
@@ -696,8 +681,8 @@ function parseEvent(text: string): JobEvent['event'] | undefined {
   }
 }
 
-/** Every whole line between the two offsets, with where it and the next one begin. */
-function eachLine(path: string, from: number, to: number, take: (text: string, at: number, next: number) => void): void {
+/** Every whole line between the two offsets, with where it and the next one begin, for as long as take says to go on. */
+function eachLine(path: string, from: number, to: number, take: (text: string, at: number, next: number) => boolean): void {
   const fd = openSync(path, 'r')
   try {
     let lineAt = from
@@ -713,7 +698,7 @@ function eachLine(path: string, from: number, to: number, take: (text: string, a
       let begin = 0
       for (let stop = rest.indexOf(10); stop !== -1; stop = rest.indexOf(10, begin)) {
         const next = lineAt + (stop + 1 - begin)
-        take(rest.toString('utf8', begin, stop), lineAt, next)
+        if (!take(rest.toString('utf8', begin, stop), lineAt, next)) return
         lineAt = next
         begin = stop + 1
       }

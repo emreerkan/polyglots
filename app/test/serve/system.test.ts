@@ -3,6 +3,7 @@ import { routes } from '../../src/serve/api/index.js'
 import { startServe, type ServeHandle } from '../../src/serve/server.js'
 import { createSessions, localCall } from '../../src/serve/session.js'
 import { post, wait } from './helpers.js'
+import { fakeJobs, fakeServices } from './services.js'
 
 const secret = Buffer.alloc(32, 7)
 let server: ServeHandle | undefined
@@ -13,11 +14,12 @@ afterEach(async () => {
 
 describe('POST /api/system/stop', () => {
   async function start(runs = 0) {
+    const jobs = fakeJobs()
     const sessions = createSessions(secret)
     server = await startServe({
       port: 0,
       routes,
-      services: {},
+      services: fakeServices({ jobs }),
       sessions,
       assets: { index: Buffer.from(''), get: () => undefined },
       runningJobs: () => runs,

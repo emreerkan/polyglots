@@ -1,0 +1,257 @@
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { saveConfig } from '../../../src/config.js'
+import { visibleDir } from '../../../src/paths.js'
+import type { FileInfo } from '../../../src/serve/api-types.js'
+import { own, send, wait } from '../helpers.js'
+import { fakeServices, startApi, type Api } from '../services.js'
+
+const posix = process.platform !== 'win32'
+const MiB = 1024 * 1024
+
+let root: string
+let folder: string
+let api: Api
+let errors: Error[]
+const openInBrowser = vi.fn(async () => true)
+
+beforeEach(async () => {
+  root = realpathSync.native(mkdtempSync(join(tmpdir(), 'polyglots-files-')))
+  folder = join(root, 'R&D files')
+  saveConfig({ fetchDir: folder })
+  errors = []
+  openInBrowser.mockClear()
+  api = await startApi(fakeServices({ openInBrowser }), (err) => errors.push(err))
+})
+afterEach(async () => {
+  await api.server.close()
+  rmSync(root, { recursive: true, force: true })
+})
+
+const bytes = () => ({ ...api.headers, ...own(api.port), 'content-type': 'application/octet-stream' })
+async function upload(name: string, body: string | Buffer = 'msgid ""\n') {
+  const res = await send(api.port, `/api/files?name=${encodeURIComponent(name)}`, { method: 'POST', headers: bytes(), body })
+  return { status: res.status, value: JSON.parse(res.body) as FileInfo & { message: string } }
+}
+const list = async (): Promise<FileInfo[]> => (await api.get('/api/files')).value as FileInfo[]
+const inFolder = (): string[] => (existsSync(folder) ? readdirSync(folder).sort() : [])
+
+describe('an upload', () => {
+  it('is saved as it came, under its own name, and answered with an id that opens it', async () => {
+    const body = Buffer.from([0, 1, 2, 0xff, 0x0d, 0x0a])
+    const { status, value } = await upload('çeviri tr.po', body)
+    expect(status).toBe(200)
+    expect(value).toEqual({ id: expect.stringMatching(/^[\w-]{22}$/) as string, name: 'çeviri tr.po', size: 6, modifiedAt: expect.any(Number) as number })
+    expect(readFileSync(join(folder, 'çeviri tr.po'))).toEqual(body)
+    expect(inFolder()).toEqual(['çeviri tr.po'])
+  })
+
+  it('does not replace a file, and says the name it took', async () => {
+    await upload('a.po', 'one')
+    expect((await upload('a.po', 'two')).value.name).toBe('a (2).po')
+    expect((await upload('a.po', 'three')).value.name).toBe('a (3).po')
+    expect(['a.po', 'a (2).po', 'a (3).po'].map((name) => readFileSync(join(folder, name), 'utf8'))).toEqual(['one', 'two', 'three'])
+  })
+
+  it('gives each of several at once a name of its own', async () => {
+    const all = await Promise.all(['1', '2', '3', '4', '5'].map((body) => upload('a.po', body)))
+    expect(new Set(all.map(({ value }) => value.name)).size).toBe(5)
+    expect(inFolder()).toHaveLength(5)
+  })
+
+  it.each(['a.po', 'A.PO', 'a.pot', 'a.tmx', 'a.csv', 'com.po', 'console.po', 'a (2).po', '-rf.po', 'x'.repeat(197) + '.po'])('takes the name %s', async (name) => {
+    expect((await upload(name)).status).toBe(200)
+  })
+
+  it.each([
+    '', 'a', 'a.exe', 'a.po.exe', 'a.mo', '.po', '.a.po', '../a.po', 'x/a.po', 'x\\a.po', '..\\a.po', '/etc/a.po', 'C:\\a.po', 'a:b.po',
+    'a\u0000.po', 'a\n.po', '\u001b[2J.po', 'a\u0085.po', 'CON.po', 'nul.po', 'Aux .po', 'COM1.po', 'lpt9.tr.po', 'com¹.po', 'conin$.csv',
+    'a*.po', 'a?.po', 'a|b.po', 'x'.repeat(198) + '.po', 'ç'.repeat(99) + '.po',
+  ])('refuses the name %j and writes nothing', async (name) => {
+    const { status, value } = await upload(name)
+    expect([status, typeof value.message]).toEqual([400, 'string'])
+    expect(inFolder()).toEqual([])
+  })
+
+  it('refuses one with no name, no bytes, or that is not sent as bytes', async () => {
+    expect((await send(api.port, '/api/files', { method: 'POST', headers: bytes(), body: 'x' })).status).toBe(400)
+    expect((await upload('a.po', '')).status).toBe(400)
+    expect((await api.post('/api/files?name=a.po', { some: 'json' })).status).toBe(415)
+    expect(inFolder()).toEqual([])
+  })
+
+  it('takes exactly 50 MiB', async () => {
+    const { status, value } = await upload('big.po', Buffer.alloc(50 * MiB, 10))
+    expect([status, value.size]).toEqual([200, 50 * MiB])
+  })
+
+  /**
+   * With no length, sends one byte more than fits and never ends, so an answer
+   * shows that the server did not wait for the rest. With one, sends nothing.
+   */
+  const tooMuch = (length?: number) =>
+    new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const headers = { ...bytes(), ...(length === undefined ? { 'transfer-encoding': 'chunked' } : { 'content-length': String(length) }) }
+      const req = request({ host: '127.0.0.1', port: api.port, path: '/api/files?name=big.po', method: 'POST', headers, agent: false }, (res) => {
+        let body = ''
+        res.setEncoding('utf8').on('data', (c: string) => (body += c)).on('end', () => {
+          resolve({ status: res.statusCode ?? 0, body })
+          req.destroy()
+        })
+      })
+      req.on('error', reject)
+      if (length === undefined) req.write(Buffer.alloc(50 * MiB + 1, 10))
+      else req.flushHeaders()
+    })
+
+  it('is refused with 413 once it is larger, and leaves no part of it', async () => {
+    const { status, body } = await tooMuch()
+    expect([status, body]).toEqual([413, expect.stringContaining('50 MiB')])
+    expect(inFolder()).toEqual([])
+    expect(errors).toEqual([])
+  })
+
+  it('is refused before any of it is read when it says that it is larger', async () => {
+    expect((await tooMuch(50 * MiB + 1)).status).toBe(413)
+    expect(inFolder()).toEqual([])
+  })
+
+  it('leaves nothing when the page goes away in the middle, and that is no error', async () => {
+    const req = request({ host: '127.0.0.1', port: api.port, path: '/api/files?name=a.po', method: 'POST', headers: { ...bytes(), 'content-length': '1000' }, agent: false })
+    req.on('error', () => {})
+    req.write('part')
+    await vi.waitFor(() => expect(inFolder()).toHaveLength(1))
+    // Not under its name while it is not whole, and not shown.
+    expect(inFolder()[0]).toMatch(/^\.upload-/)
+    expect(await list()).toEqual([])
+    req.destroy()
+    await vi.waitFor(() => expect(inFolder()).toEqual([]))
+    await wait(50)
+    expect(errors).toEqual([])
+  })
+})
+
+describe('the list', () => {
+  it('has the .po files of the folder, the newest first, with ids that stay', async () => {
+    mkdirSync(join(folder, 'folder.po'), { recursive: true })
+    for (const [name, at] of [['old.po', 100], ['new.po', 300], ['mid.PO', 200], ['a.pot', 400], ['notes.txt', 400], ['.hidden.po', 400]] as const) {
+      writeFileSync(join(folder, name), name)
+      utimesSync(join(folder, name), at, at)
+    }
+    const files = await list()
+    expect(files.map(({ name, size, modifiedAt }) => [name, size, modifiedAt])).toEqual([['new.po', 6, 300_000], ['mid.PO', 6, 200_000], ['old.po', 6, 100_000]])
+    expect((await list()).map(({ id }) => id)).toEqual(files.map(({ id }) => id))
+  })
+
+  it.skipIf(!posix)('leaves out a link that leads out of the folder, and has one that stays inside', async () => {
+    mkdirSync(folder)
+    writeFileSync(join(root, 'secret.po'), 'secret')
+    writeFileSync(join(folder, 'a.po'), 'a')
+    symlinkSync(join(root, 'secret.po'), join(folder, 'out.po'))
+    symlinkSync(join(folder, 'a.po'), join(folder, 'in.po'))
+    symlinkSync(join(folder, 'gone'), join(folder, 'dangling.po'))
+    expect((await list()).map(({ name }) => name).sort()).toEqual(['a.po', 'in.po'])
+  })
+
+  // The start of the name is the same, and the folder is not.
+  it.skipIf(!posix)('does not take a folder beside it for the folder', async () => {
+    mkdirSync(folder)
+    mkdirSync(`${folder}-2`)
+    writeFileSync(join(`${folder}-2`, 'x.po'), 'x')
+    symlinkSync(join(`${folder}-2`, 'x.po'), join(folder, 'x.po'))
+    expect(await list()).toEqual([])
+  })
+})
+
+describe('a download', () => {
+  it('gives the bytes under the file name, in a form every browser reads', async () => {
+    const { value } = await upload(`l'été (1).po`, 'içerik')
+    const res = await send(api.port, `/api/files/${value.id}`, { headers: api.headers })
+    expect([res.status, res.body]).toEqual([200, 'içerik'])
+    expect(res.headers).toMatchObject({
+      'content-type': 'application/octet-stream',
+      'content-length': '7',
+      'content-disposition': `attachment; filename="l'_t_ (1).po"; filename*=UTF-8''l%27%C3%A9t%C3%A9%20%281%29.po`,
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+    })
+  })
+
+  it('gives an empty file', async () => {
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'empty.po'), '')
+    const [file] = await list()
+    expect(await send(api.port, `/api/files/${file!.id}`, { headers: api.headers })).toMatchObject({ status: 200, body: '' })
+  })
+
+  it('needs an id this server gave out: a path or a name is none', async () => {
+    await upload('a.po')
+    for (const id of ['a.po', join(folder, 'a.po'), '../a.po', '/etc/passwd', 'constructor', '__proto__']) {
+      expect((await api.get(`/api/files/${encodeURIComponent(id)}`)).status).toBe(404)
+      expect((await api.post(`/api/files/${encodeURIComponent(id)}/reveal`, {})).status).toBe(404)
+      expect((await api.post('/api/runs', { kind: 'review', fileId: id })).status).toBe(404)
+    }
+    for (const fileId of [undefined, null, 1, ['a'], {}]) expect((await api.post('/api/runs', { kind: 'review', fileId })).status).toBe(404)
+    expect(openInBrowser).not.toHaveBeenCalled()
+  })
+
+  it.skipIf(!posix)('is refused when a link has taken the place of the file, or of a folder on the way', async () => {
+    const { value } = await upload('a.po')
+    writeFileSync(join(root, 'secret.po'), 'secret')
+    rmSync(join(folder, 'a.po'))
+    symlinkSync(join(root, 'secret.po'), join(folder, 'a.po'))
+    const refused = await api.get(`/api/files/${value.id}`)
+    expect([refused.status, refused.res.body]).toEqual([403, expect.not.stringContaining('secret')])
+
+    rmSync(join(folder, 'a.po'))
+    writeFileSync(join(folder, 'a.po'), 'back')
+    renameSync(folder, `${folder}-moved`)
+    symlinkSync(`${folder}-moved`, folder)
+    expect((await api.get(`/api/files/${value.id}`)).status).toBe(403)
+  })
+
+  it('answers 404 for one that was deleted, and reports one that cannot be read', async () => {
+    const { value } = await upload('a.po')
+    if (posix && process.getuid!() !== 0) {
+      chmodSync(join(folder, 'a.po'), 0)
+      expect((await api.get(`/api/files/${value.id}`)).status).toBe(500)
+      expect(errors).toHaveLength(1)
+    }
+    rmSync(join(folder, 'a.po'))
+    expect((await api.get(`/api/files/${value.id}`)).status).toBe(404)
+  })
+})
+
+it('opens the folder of a file, as an address a shell reads as one word', async () => {
+  const { value } = await upload('a.po')
+  expect((await api.post(`/api/files/${value.id}/reveal`, {})).value).toEqual({ opened: true })
+  expect(openInBrowser).toHaveBeenCalledWith(pathToFileURL(folder).href.replace('&', '%26'))
+  openInBrowser.mockResolvedValueOnce(false)
+  expect((await api.post(`/api/files/${value.id}/reveal`, {})).value).toEqual({ opened: false })
+})
+
+describe('the working folder', () => {
+  it.skipIf(!posix)('is polyglots in the home folder when the settings name none, made for its owner alone (N-21)', async () => {
+    saveConfig({ fetchDir: ' ' })
+    expect((await upload('a.po')).status).toBe(200)
+    expect(readdirSync(visibleDir())).toEqual(['a.po'])
+    expect(statSync(visibleDir()).mode & 0o777).toBe(0o700)
+  })
+
+  // The server has no folder of its own to start from.
+  it('takes a relative one from there, and not from where the server started', async () => {
+    saveConfig({ fetchDir: 'exports' })
+    await upload('a.po')
+    expect(readdirSync(join(visibleDir(), 'exports'))).toEqual(['a.po'])
+  })
+
+  it('says so when it cannot be made', async () => {
+    writeFileSync(folder, 'a file')
+    const { status, value } = await upload('a.po')
+    expect([status, value.message]).toEqual([500, expect.stringContaining(folder)])
+  })
+})

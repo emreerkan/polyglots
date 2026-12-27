@@ -1,11 +1,14 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { routes } from '../serve/api/index.js'
 import { loadAssets } from '../serve/assets.js'
+import { createJobManager } from '../serve/jobs.js'
 import { isDropped, isRefused, localRequest } from '../serve/local-request.js'
 import { ApiError } from '../serve/router.js'
 import { SERVE_PORT, type ServeHandle, type startServe } from '../serve/server.js'
+import { defaultServices } from '../serve/services.js'
 import { createSessions, loadSecret, localCall, signInUrl, WrongServerError } from '../serve/session.js'
 import { openSignInPage, sweepSignInPages } from '../serve/sign-in.js'
+import { serveJobsDir } from '../paths.js'
 import { VERSION } from '../version.js'
 
 // `polyglots serve`: starts the web interface, or finds the one that runs.
@@ -211,21 +214,25 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
   // For this start alone: a token that outlived its server would be worth
   // something to whoever listens on the port next.
   const sessions = createSessions(loadSecret())
+  const onError = (err: Error): void => deps.err(`web interface: ${err.message}`)
+  // Takes up the runs that an earlier server left going.
+  const jobs = createJobManager({ dir: serveJobsDir(), onError })
   let server: ServeHandle
   try {
     server = await deps.start({
       port,
       routes,
-      services: {},
+      services: defaultServices({ jobs, sessions }),
       assets: loadAssets(),
       sessions,
       openSignIn: async (url) => {
         if (!(await openPage(url, deps))) throw new Error('no browser opened for the page that asked for a sign-in')
       },
-      onError: (err) => deps.err(`web interface: ${err.message}`),
+      onError,
       ...(flags.idleStop === false ? { idleMs: false } : {}),
     })
   } catch (err) {
+    jobs.close()
     if ((err as NodeJS.ErrnoException).code === 'EADDRINUSE') return 'taken'
     throw err
   }
@@ -239,6 +246,9 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
     return EXIT_OK
   } finally {
     signal.dispose()
+    // Before the server, so nothing that is still on its way starts a run. The
+    // runs go on, and the next server takes them up.
+    jobs.close()
     await server.close()
     endSweep()
   }

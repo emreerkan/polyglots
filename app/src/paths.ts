@@ -58,6 +58,11 @@ export function serveDir(): string {
   return join(dataDir(), 'serve')
 }
 
+// One folder for each run started from the web interface (src/serve/jobs.ts).
+export function serveJobsDir(): string {
+  return join(serveDir(), 'jobs')
+}
+
 // The folder the person sees, for files that are theirs and not polyglots' own.
 // Under POLYGLOTS_HOME when that is set, like everything else: a test or a
 // trial run that sets it must not write into the real home folder.

@@ -1,2 +1,25 @@
-/** What the routes work with, handed to every handler. The API areas fill it in as they arrive. */
-export interface Services {}
+import { defaultCommands, type TuiCommands } from '../tui/command-list.js'
+import { VERSION } from '../version.js'
+import { createChanges, type Changes } from './changes.js'
+import type { JobManager } from './jobs.js'
+import type { Sessions } from './session.js'
+import { createServedFiles, workingFolder, type ServedFiles } from './working-folder.js'
+
+/** What the routes work with, handed to every handler: all that the terminal app can do, and what only the server has. */
+export type Services = TuiCommands & {
+  jobs: JobManager
+  sessions: Sessions
+  // The only way from a file id to a path.
+  files: ServedFiles
+  // For a handler that changed the setup or the settings.
+  changes: Changes
+  /** The folder for uploads and results, made when it is not there. Throws when there can be none. */
+  workingFolder(): string
+  version: string
+}
+
+export function defaultServices(own: Pick<Services, 'jobs' | 'sessions'>): Services {
+  // Asked each time, since the settings can change while the server runs.
+  const folder = (): string => workingFolder(defaultCommands.loadConfig())
+  return { ...defaultCommands, ...own, files: createServedFiles(folder), changes: createChanges(), workingFolder: folder, version: VERSION }
+}

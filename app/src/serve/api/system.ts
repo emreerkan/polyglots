@@ -1,6 +1,81 @@
-import { ApiError, type Route } from '../router.js'
+import type { AgentStatus } from '../../agent/discover.js'
+import { configuredLocale, DEFAULT_CONFIG } from '../../config.js'
+import { memoryState, setupStatus } from '../../tui/setup.js'
+import { migrateTuiState } from '../../tui/state.js'
+import type { PolyglotsConfig } from '../../types.js'
+import type { SystemInfo } from '../api-types.js'
+import { ApiError, type RequestContext, type Route } from '../router.js'
+import type { Services } from '../services.js'
+
+// How long an answer waits for the agents. Looking for them starts a program
+// for each, which can take seconds, and the page needs the rest to draw itself.
+const AGENTS_WAIT_MS = 200
+
+/** The agents, or undefined while they are looked for. They are asked about once for each process, so the next answer has them. */
+async function agentsSoon(services: Services): Promise<AgentStatus[] | undefined> {
+  let late = false
+  // One that fails is left unknown, as in the terminal app, and nobody is
+  // told: the page would ask again, and it would fail again.
+  const found = services.discoverAgents().then(
+    (agents) => {
+      if (late) services.changes.tell('setup')
+      return agents
+    },
+    () => undefined,
+  )
+  let timer: NodeJS.Timeout | undefined
+  const waited = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => {
+      late = true
+      resolve(undefined)
+    }, AGENTS_WAIT_MS)
+  })
+  return Promise.race([found, waited]).finally(() => clearTimeout(timer))
+}
+
+async function info({ services }: RequestContext): Promise<SystemInfo> {
+  // A broken config or folder must not take the page away, which is where the
+  // person can read what is wrong.
+  let problem: string | undefined
+  const orElse = <T, E>(ask: () => T, instead: E): T | E => {
+    try {
+      return ask()
+    } catch (err) {
+      problem ??= err instanceof Error ? err.message : String(err)
+      return instead
+    }
+  }
+  const config = orElse<PolyglotsConfig, PolyglotsConfig>(() => services.loadConfig(), DEFAULT_CONFIG)
+  const workingFolder = orElse(() => services.workingFolder(), undefined)
+  const locale = configuredLocale(config)
+  const reviewer = config.reviewProvider
+  // Nothing will run an agent then, so none is started to ask about it.
+  const agents = reviewer === 'none' || reviewer === 'local' ? undefined : await agentsSoon(services)
+  const glossary = locale === undefined ? undefined : services.glossaryCount(locale)
+  const setup = setupStatus({
+    config,
+    secrets: orElse(() => services.loadSecrets(), {}),
+    state: migrateTuiState(services.loadTuiState(), locale),
+    ...(agents === undefined ? {} : { agents }),
+    localeConfigured: services.localeConfigured(),
+    ...(glossary === undefined ? {} : { glossaryCount: glossary }),
+    hasLocaleRules: locale !== undefined && services.hasLocaleRules(locale),
+    // Whether there is a memory to fetch is a question for the network, which
+    // the Setup screen asks. Here it stays unknown.
+    memory: locale === undefined ? 'missing' : memoryState(services.memoryCount(locale), undefined),
+  })
+  return {
+    version: services.version,
+    reviewer,
+    setup,
+    ...(workingFolder === undefined ? {} : { workingFolder }),
+    ...(locale === undefined ? {} : { locale }),
+    ...(problem === undefined ? {} : { problem }),
+  }
+}
 
 export const routes: Route[] = [
+  { method: 'GET', path: '/api/system/info', handler: info },
   {
     // For `polyglots serve --stop` and for a newer version that takes over.
     // Not for the page, whose session a stop would end.

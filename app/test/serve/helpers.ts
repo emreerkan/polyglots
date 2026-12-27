@@ -1,5 +1,9 @@
 import { createServer, request, type RequestListener } from 'node:http'
 import { createConnection, type AddressInfo } from 'node:net'
+import type { Services } from '../../src/serve/services.js'
+
+/** For a test whose routes use none. */
+export const noServices = {} as Services
 
 export interface Reply {
   status: number
@@ -11,7 +15,7 @@ export interface Reply {
 export function send(
   port: number,
   path: string,
-  opts: { method?: string; headers?: Record<string, string>; body?: string } = {},
+  opts: { method?: string; headers?: Record<string, string>; body?: string | Buffer } = {},
 ): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const req = request({ host: '127.0.0.1', port, path, method: opts.method ?? 'GET', headers: opts.headers ?? {}, agent: false }, (res) => {

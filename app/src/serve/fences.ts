@@ -13,10 +13,10 @@ import type { IncomingMessage } from 'node:http'
 //     is what gives it away.
 //   - Anything but a GET must carry this server's Origin. A browser sends
 //     Origin on every such request, and a page cannot forge it.
-//   - It must also be JSON or multipart. JSON cannot be sent to another
-//     origin without a preflight, which this server never answers. A form can
-//     send multipart, so for an upload it is Origin that keeps other sites
-//     out, and Sec-Fetch-Site where the browser sends it.
+//   - It must also be JSON, or the plain bytes of an upload as
+//     application/octet-stream. Neither can be sent to another origin without
+//     a preflight, which this server never answers. A form can send
+//     multipart without one, so an upload does not come as that.
 //   - A cross-site GET is let through only as a navigation: someone following
 //     a link here. What it opens is the page, which holds no data by itself.
 //
@@ -51,8 +51,8 @@ export function checkRequest(req: IncomingMessage, port: number): Refused | unde
     return { status: 403, message: 'Refused: the request did not come from the polyglots page.' }
   }
   const type = mediaType(req)
-  if (type !== 'application/json' && type !== 'multipart/form-data') {
-    return { status: 415, message: 'Refused: the body must be JSON or an upload.' }
+  if (type !== 'application/json' && type !== 'application/octet-stream') {
+    return { status: 415, message: 'Refused: the body must be JSON or the bytes of a file.' }
   }
   return undefined
 }
