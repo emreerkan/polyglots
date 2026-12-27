@@ -1,11 +1,25 @@
+import { basename, extname } from 'node:path'
 import { ApiError } from '../../router.js'
+import { engineFlag } from '../draft-engines.js'
+import { choice } from './choices.js'
 import type { RunKind } from './index.js'
 
 // Owner: Fetch, and Translate.
-// Turns the request into a run, as review.ts does. It is registered in index.ts
-// already, and its request belongs in RunRequest in src/serve/api-types.ts.
-// The 501 is held by test/serve/api/runs.test.ts, until this is filled.
 
-export const translate: RunKind = () => {
-  throw new ApiError(501, 'Translate is not in the web interface yet.')
+export const translate: RunKind = (body, services) => {
+  const { mode } = body
+  if (mode !== 'pending' && mode !== 'all') throw new ApiError(400, 'What to translate must be pending or all.')
+  const fresh = choice(body, 'fresh')
+  const engine = engineFlag(body.engine, services)
+  const file = services.files.pathOf(body.fileId)
+  if (extname(file).toLowerCase() !== '.po') throw new ApiError(400, 'Only a .po file can be translated.')
+  return {
+    // The command asks before it goes over what is translated already. The page
+    // has said it where it is chosen, as the terminal app does.
+    args: [file, ...(mode === 'all' ? ['--all', '--yes'] : []), ...engine, ...(fresh ? ['--fresh'] : [])],
+    // It writes into the file itself.
+    files: [file],
+    writes: [],
+    title: basename(file),
+  }
 }

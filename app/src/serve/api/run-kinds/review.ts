@@ -1,14 +1,8 @@
 import { basename, extname } from 'node:path'
 import { outputPath } from '../../../commands/review.js'
 import { ApiError } from '../../router.js'
+import { choice } from './choices.js'
 import type { RunKind } from './index.js'
-
-/** A choice that is on or off, or was left out. */
-function choice(body: Record<string, unknown>, name: string): boolean {
-  const value = body[name] ?? false
-  if (typeof value !== 'boolean') throw new ApiError(400, `${name} must be true or false.`)
-  return value
-}
 
 export const review: RunKind = (body, services) => {
   const noAi = choice(body, 'noAi')
