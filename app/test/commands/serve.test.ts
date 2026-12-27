@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
+import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { main, type CliDeps } from '../../src/cli.js'
 import { probeServer, serve, type Probed, type RunningServer, type ServeDeps, type ServeFlags } from '../../src/commands/serve.js'
-import { configDir, serveDir } from '../../src/paths.js'
+import { configDir, serveDir, signInDir } from '../../src/paths.js'
 import { ApiError } from '../../src/serve/router.js'
 import { SERVE_PORT, startServe, type ServeHandle, type ServeOptions } from '../../src/serve/server.js'
 import { createSessions, loadSecret, WrongServerError, type Sessions } from '../../src/serve/session.js'
@@ -259,7 +260,7 @@ describe('serve, for real', () => {
     expect(await third.run({ port, stop: true })).toBe(0)
     expect(await ended).toBe(0)
     expect(await probeServer(port)).toBe('free')
-    expect(readdirSync(serveDir())).toEqual([])
+    expect(readdirSync(signInDir())).toEqual([])
     for (const code of [...first.opened, ...second.opened].map((file) => basename(file))) expect(code).toMatch(/^sign-in-\d+-\w+\.html$/)
   })
 
@@ -372,22 +373,48 @@ describe('the sign-in page', () => {
     await h.run({ open: true })
     const [file] = h.opened
     expect(h.opened).toHaveLength(1)
-    expect(dirname(file!)).toBe(serveDir())
+    expect(dirname(file!)).toBe(signInDir())
     expect(file).not.toContain('the-code')
     expect(readFileSync(file!, 'utf8')).toContain('content="0;url=http://127.0.0.1:29118/auth?code=the-code"')
     if (posix) expect(statSync(file!).mode & 0o777).toBe(0o600)
     expect(h.all()).not.toContain('the-code')
   })
 
+  // The opener can say yes and the browser still show nothing, so the path is
+  // told in every case. It holds no code, and only its owner can read the file.
   it.each([
+    ['a browser opens', async () => true],
     ['no browser opens', async () => false],
     ['the opener fails', () => Promise.reject(new Error('no opener'))],
-  ])('is removed at once when %s, and the address is printed without a code', async (_, openBrowser) => {
+  ])('stays when %s, and its path is printed without the code', async (_, openBrowser) => {
     const h = harness({ probe: async () => ours(), openBrowser })
     expect(await h.run({ open: true })).toBe(0)
-    expect(readdirSync(serveDir())).toEqual([])
-    expect(h.said.out.join('\n')).toMatch(/http:\/\/127\.0\.0\.1:29118\/[^]*this computer[^]*polyglots serve --open/)
+    const [name] = readdirSync(signInDir())
+    const file = join(signInDir(), name!)
+    expect(codeIn(file)).toBe('the-code')
+    expect(h.said.out.filter((line) => line === `If no page opens, open ${file} in your browser.`)).toHaveLength(1)
     expect(h.all()).not.toMatch(/the-code|auth\?/)
+  })
+
+  // Snap and Flatpak browsers cannot read a hidden folder of the home folder.
+  it('is in a folder that is not hidden on Linux, and with the data elsewhere', async () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+    const on = async (name: NodeJS.Platform): Promise<string> => {
+      Object.defineProperty(process, 'platform', { ...platform, value: name })
+      try {
+        const h = harness({ probe: async () => ours() })
+        await h.run({ open: true })
+        const stop = sweepSignInPages(29118)
+        // The sweep looks where the page was written.
+        expect(existsSync(h.opened[0]!)).toBe(false)
+        stop()
+        return dirname(h.opened[0]!)
+      } finally {
+        Object.defineProperty(process, 'platform', platform)
+      }
+    }
+    expect(await on('linux')).toBe(join(homedir(), 'polyglots'))
+    for (const name of ['darwin', 'win32'] as const) expect(await on(name)).toBe(serveDir())
   })
 
   it('prints no code when the server cannot open a page that asked for a sign-in', async () => {
@@ -403,6 +430,7 @@ describe('the sign-in page', () => {
     await listening(port)
     expect((await post(port, '/api/session/request', {})).body).toBe('{"opened":false}')
     expect(h.said.err).toHaveLength(1)
+    expect(h.said.out.join('\n')).toContain('If no page opens, open ')
     expect(seen).toHaveLength(1)
     expect(h.all()).not.toContain(seen[0])
   })
@@ -436,12 +464,22 @@ describe('the sign-in page', () => {
   })
 
   it('leaves every other file in the folder alone', () => {
-    mkdirSync(join(serveDir(), 'jobs'), { recursive: true })
-    const other = join(serveDir(), 'notes.html')
-    writeFileSync(other, '')
-    utimesSync(other, 0, 0)
+    mkdirSync(join(signInDir(), 'jobs'), { recursive: true })
+    // On Linux the folder is the person's own, with files of any name.
+    for (const name of ['notes.html', 'sign-in-29118-notes.html']) {
+      writeFileSync(join(signInDir(), name), '')
+      utimesSync(join(signInDir(), name), 0, 0)
+    }
     sweepSignInPages(29118)()
-    expect(readdirSync(serveDir()).sort()).toEqual(['jobs', 'notes.html'])
+    expect(readdirSync(signInDir()).sort()).toEqual(['jobs', 'notes.html', 'sign-in-29118-notes.html'])
+  })
+
+  it('removes the others when one of them cannot be removed', () => {
+    const [stuck, page] = ['0', 'f'].map((c) => join(signInDir(), `sign-in-29118-${c.repeat(16)}.html`))
+    mkdirSync(stuck!, { recursive: true })
+    writeFileSync(page!, '')
+    sweepSignInPages(29118)()
+    expect(existsSync(page!)).toBe(false)
   })
 })
 

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { serveDir } from '../paths.js'
+import { signInDir } from '../paths.js'
 
 // How the browser gets the address that signs a page in. The address holds a
 // one-time code, and the program that opens a browser takes what to open as
@@ -13,43 +13,55 @@ import { serveDir } from '../paths.js'
 const KEEP_MS = 60_000
 const LOOK_EVERY_MS = 15_000
 
-const nameStart = (port: number | string): string => `sign-in-${port}-`
+// The whole name and not its start alone: on Linux the folder holds the
+// person's own files.
+const pageName = (port: number): RegExp => new RegExp(`^sign-in-${port}-[0-9a-f]{16}\\.html$`)
+
+export interface SignInPage {
+  // Fit to print: it holds no code.
+  file: string
+  // Whether the opener says that a browser opened. Not whether it could read
+  // the file, which nobody here learns.
+  opened: boolean
+}
 
 /**
- * Opens the address in the browser by way of a file. False when no browser
- * opened, and the file is gone again then. Otherwise the server on that port
- * removes it (sweepSignInPages): the command that wrote it has often ended
- * long before the browser reads it.
+ * Opens the address in the browser by way of a file. The file stays in every
+ * case, for a person to open by hand, and the server on that port removes it
+ * (sweepSignInPages): the command that wrote it has often ended long before
+ * the browser reads it.
  */
-export async function openSignInPage(url: string, openBrowser: (file: string) => Promise<boolean>): Promise<boolean> {
-  mkdirSync(serveDir(), { recursive: true })
-  const file = join(serveDir(), `${nameStart(new URL(url).port)}${randomBytes(8).toString('hex')}.html`)
+export async function openSignInPage(url: string, openBrowser: (file: string) => Promise<boolean>): Promise<SignInPage> {
+  mkdirSync(signInDir(), { recursive: true })
+  const file = join(signInDir(), `sign-in-${new URL(url).port}-${randomBytes(8).toString('hex')}.html`)
   // wx, so a link that somebody left under the name is not written through.
   writeFileSync(
     file,
     `<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url=${url}"><title>polyglots</title><p><a href="${url}">Open polyglots</a></p>\n`,
     { mode: 0o600, flag: 'wx' },
   )
-  let opened = false
-  try {
-    opened = await openBrowser(file)
-    return opened
-  } finally {
-    if (!opened) rmSync(file, { force: true })
-  }
+  return { file, opened: await openBrowser(file).catch(() => false) }
 }
 
-// Best effort: a file that stays holds a code nobody takes any more.
+// Best effort, for each file by itself: one that stays holds a code nobody
+// takes any more, and must not keep the others there.
 function removePages(port: number, olderThanMs: number): void {
+  let names: string[]
   try {
-    for (const name of readdirSync(serveDir())) {
-      if (!name.startsWith(nameStart(port))) continue
-      const file = join(serveDir(), name)
+    names = readdirSync(signInDir())
+  } catch {
+    // No page was ever written.
+    return
+  }
+  for (const name of names) {
+    if (!pageName(port).test(name)) continue
+    const file = join(signInDir(), name)
+    try {
       // Either way round, so a clock set back does not keep one for hours.
       if (Math.abs(Date.now() - statSync(file).mtimeMs) >= olderThanMs) rmSync(file, { force: true })
+    } catch {
+      // ignored: see above
     }
-  } catch {
-    // ignored: see above
   }
 }
 

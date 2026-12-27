@@ -149,16 +149,24 @@ async function stopRunning(port: number, deps: ServeDeps): Promise<number> {
   return EXIT_OK
 }
 
-async function openPage(port: number, code: string, deps: ServeDeps): Promise<void> {
-  let opened = false
+/** Opens the sign-in page and says where it is. Whether a browser opened. */
+async function openPage(url: string, deps: ServeDeps): Promise<boolean> {
+  const { file, opened } = await openSignInPage(url, deps.openBrowser)
+  // Said in every case: an opener that found a program to start says yes,
+  // though the program may be an editor, or a browser that cannot read the
+  // file. The path and not the address, since terminals are logged and the
+  // address holds the code.
+  deps.out(`If no page opens, open ${file} in your browser.`)
+  return opened
+}
+
+/** openPage for --open, where a page that cannot be written is no reason to end the server. */
+async function openForCommand(port: number, code: string, deps: ServeDeps): Promise<void> {
   try {
-    opened = await openSignInPage(signInUrl(port, encodeURIComponent(code)), deps.openBrowser)
+    await openPage(signInUrl(port, encodeURIComponent(code)), deps)
   } catch (err) {
-    deps.err(`Could not open the sign-in page: ${message(err)}`)
+    deps.err(`Could not write the sign-in page: ${message(err)}`)
   }
-  // Without a code, since terminals are logged, so the address by itself
-  // signs nobody in.
-  if (!opened) deps.out(`No browser opened. ${address(port)} opens on this computer only, after ${openCommand(port)} has signed the browser in.`)
 }
 
 /** The first SIGINT or SIGTERM. The listeners go with it, so a second one during a slow close still kills. */
@@ -193,7 +201,7 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
       assets: loadAssets(),
       sessions,
       openSignIn: async (url) => {
-        if (!(await openSignInPage(url, deps.openBrowser))) throw new Error('no browser opened for the page that asked for a sign-in')
+        if (!(await openPage(url, deps))) throw new Error('no browser opened for the page that asked for a sign-in')
       },
       onError: (err) => deps.err(`web interface: ${err.message}`),
       ...(flags.idleStop === false ? { idleMs: false } : {}),
@@ -206,7 +214,7 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
   const signal = deps.untilStopped ? { stopped: deps.untilStopped(), dispose: () => {} } : untilSignal()
   try {
     deps.out(`Web interface at ${server.url}. Press Ctrl+C to stop.`)
-    if (flags.open) await openPage(server.port, sessions.issueCode(), deps)
+    if (flags.open) await openForCommand(server.port, sessions.issueCode(), deps)
     const end = await Promise.race([signal.stopped.then(() => 'stopped' as const), server.done.then(() => 'closed' as const)])
     deps.out(end === 'stopped' ? 'Stopped' : `The web interface closed. Open it again with: ${openCommand(server.port)}`)
     return EXIT_OK
@@ -233,7 +241,7 @@ async function useRunning(port: number, found: RunningServer, flags: ServeFlags,
   if (found.version !== VERSION) {
     deps.out(`It is polyglots ${found.version} and has a run going. The update to ${VERSION} takes effect when the runs end and you start it again.`)
   }
-  if (flags.open) await openPage(port, code, deps)
+  if (flags.open) await openForCommand(port, code, deps)
   return EXIT_OK
 }
 

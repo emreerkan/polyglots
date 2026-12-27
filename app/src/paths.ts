@@ -53,10 +53,17 @@ export function serveFile(): string {
   return join(dataDir(), 'serve.json')
 }
 
-// What the web interface keeps while it runs: the short-lived pages that sign
-// a browser in (src/serve/sign-in.ts).
+// What the web interface keeps while it runs.
 export function serveDir(): string {
   return join(dataDir(), 'serve')
+}
+
+// The short-lived pages that sign a browser in (src/serve/sign-in.ts). On
+// Linux not beside the other data: a browser from Snap or Flatpak, as Ubuntu's
+// own Firefox is, cannot read the hidden folders of the home folder. The
+// folder is the one that holds the person's catalogues.
+export function signInDir(): string {
+  return process.platform === 'linux' ? join(homedir(), 'polyglots') : serveDir()
 }
 
 export function jobsDbFile(): string {
