@@ -55,6 +55,8 @@ const change = async (now: SignInRequest[]) => {
 }
 // By its name: a toast about a failure has the same role.
 const dialog = () => screen.queryByRole('alertdialog', { name: 'A polyglots window asks to sign in' })
+// Until its Allow works.
+const READ_MS = 700
 const press = async (name: string) => {
   fireEvent.click(within(dialog()!).getByRole('button', { name }))
   await settle()
@@ -83,6 +85,7 @@ describe('a window that asks to be signed in', () => {
   it.each([['Allow', 'allow'], ["Don't allow", 'deny'], ['Close', 'deny']])('is answered with "%s"', async (name, word) => {
     await open()
     await change([one])
+    if (name === 'Allow') await pass(READ_MS)
     await press(name)
     expect(answers()).toEqual([`POST /api/session/requests/${one.key}/${word}`])
     expect(dialog()).toBeNull()
@@ -93,6 +96,7 @@ describe('a window that asks to be signed in', () => {
     await open()
     await change([one, two])
     expect(dialog()!.textContent).toContain('482 913')
+    await pass(READ_MS)
     await press('Allow')
     expect(dialog()).toBeNull()
     await change([two])
@@ -102,6 +106,50 @@ describe('a window that asks to be signed in', () => {
     expect(dialog()!.textContent).toContain('000 517')
     await press("Don't allow")
     expect(answers()).toEqual([`POST /api/session/requests/${one.key}/allow`, `POST /api/session/requests/${two.key}/deny`])
+  })
+
+  // Whoever asks chooses the moment, and can do it again and again until the
+  // question comes up under a click.
+  it('is not allowed by a click or a key that was meant for the page', async () => {
+    await open()
+    await change([one])
+    const allow = within(dialog()!).getByRole('button', { name: 'Allow' })
+    // React Aria moves the focus with the next frame.
+    await pass(30)
+    expect(document.activeElement).toBe(dialog())
+    for (const on of [document.activeElement!, allow]) {
+      for (const key of ['Enter', ' ']) {
+        fireEvent.keyDown(on, { key })
+        fireEvent.keyUp(on, { key })
+      }
+    }
+    await press('Allow')
+    await pass(450)
+    await press('Allow')
+    expect(answers()).toEqual([])
+    expect(dialog()).not.toBeNull()
+    expect(document.activeElement).not.toBe(allow)
+    await pass(200)
+    await press('Allow')
+    expect(answers()).toEqual([`POST /api/session/requests/${one.key}/allow`])
+  })
+
+  it('does not hand its question over to the next one when it goes by itself', async () => {
+    await open()
+    await change([one, two])
+    await pass(READ_MS)
+    const allow = within(dialog()!).getByRole('button', { name: 'Allow' })
+    await change([two])
+    expect(dialog()).toBeNull()
+    fireEvent.click(allow)
+    await pass(700)
+    expect(dialog()!.textContent).toContain('000 517')
+    expect(dialog()!.textContent).not.toContain('482 913')
+    await press('Allow')
+    expect(answers()).toEqual([])
+    await pass(READ_MS)
+    await press('Allow')
+    expect(answers()).toEqual([`POST /api/session/requests/${two.key}/allow`])
   })
 
   it('is asked about no more when it is gone', async () => {
@@ -114,12 +162,14 @@ describe('a window that asks to be signed in', () => {
   it('stays when the answer did not arrive, and says so', async () => {
     await open()
     await change([one])
+    await pass(READ_MS)
     answer = () => json({ message: 'It broke.' }, 500)
     await press('Allow')
     expect(document.body.textContent).toContain('It broke.')
     await pass(1000)
     expect(dialog()!.textContent).toContain('482 913')
     // Gone by now: there is nothing to ask again.
+    await pass(READ_MS)
     answer = () => json({ message: 'It is too old.' }, 404)
     await press('Allow')
     await pass(1000)

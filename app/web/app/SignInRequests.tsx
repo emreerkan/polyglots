@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { SignInRequests as Answer } from '../../src/serve/api-types.js'
+import type { SignInRequest, SignInRequests as Answer } from '../../src/serve/api-types.js'
 import { api, type ApiError } from '../lib/api.js'
 import { session } from '../lib/session.js'
 import { useApi } from '../lib/use-api.js'
@@ -13,6 +13,11 @@ const GRACE_MS = 2000
 // press of a double click, or one meant for a request that has just gone,
 // must not allow a window whose number nobody has read.
 const PAUSE_MS = 700
+// And before a question can be answered with Allow. Whoever asks chooses when
+// it comes up, and could do so again and again until it is under a click that
+// was meant for the page. The dialog itself has the focus, and no button, so
+// no key can do it either. To refuse is possible at once.
+const READ_MS = 700
 
 /** Asks the person about each window that waits to be signed in, one after the other. */
 export function SignInRequests() {
@@ -46,18 +51,26 @@ export function SignInRequests() {
       if (error.status !== 404) setAnswered((had) => had.filter((k) => k !== request.key))
     })
   }
+  return <Question key={request.key} request={request} onAnswer={answer} />
+}
+
+function Question({ request, onAnswer }: { request: SignInRequest; onAnswer: (word: 'allow' | 'deny') => void }) {
+  const [isReadable, setReadable] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setReadable(true), READ_MS)
+    return () => clearTimeout(timer)
+  }, [])
   return (
     <Dialog
-      key={request.key}
       title={strings.asksToSignIn}
       isWarning
       isOpen
       // The cross. Whoever closes the question did not allow it.
-      onClose={() => answer('deny')}
+      onClose={() => onAnswer('deny')}
       actions={
         <>
-          <Button onPress={() => answer('deny')}>{strings.dontAllow}</Button>
-          <Button variant="primary" onPress={() => answer('allow')}>{strings.allow}</Button>
+          <Button onPress={() => onAnswer('deny')}>{strings.dontAllow}</Button>
+          <Button variant="primary" isDisabled={!isReadable} onPress={() => onAnswer('allow')}>{strings.allow}</Button>
         </>
       }
     >
