@@ -796,12 +796,13 @@ describe('the reply', () => {
     expect(requester.value).toBe('jane')
   })
 
-  it('is the message alone where there is no template, with the way to make one', async () => {
+  it('is the message alone where there is no template, and sends nobody to a terminal', async () => {
     server.reply = () => ({ templates: [], message: 'I fixed 60 entries, <a href="">here</a>.' })
     await open('/review/a')
     const message = (await screen.findByRole('textbox', { name: 'Message for the requester' })) as HTMLTextAreaElement
     expect(message.value).toBe('I fixed 60 entries, <a href="">here</a>.')
-    expect(text()).toContain('No reply template')
+    expect(text()).toContain('No reply template for this locale yet.')
+    expect(text()).not.toMatch(/terminal app|Configuration/)
     expect(screen.queryByRole('textbox', { name: 'Requester' })).toBeNull()
   })
 

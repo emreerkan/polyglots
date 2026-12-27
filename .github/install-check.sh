@@ -30,6 +30,12 @@ for file in index.html app.js app.css; do
     exit 1
   fi
 done
+# The page has other people's packages in it, whose licences ask that their
+# text goes along.
+if ! grep -q '^react-dom ' dist/web/THIRD-PARTY-NOTICES.txt; then
+  echo "The installed package has no licences of the packages in the page (dist/web/THIRD-PARTY-NOTICES.txt)." >&2
+  exit 1
+fi
 node -e 'const Database = require("better-sqlite3"); console.log("sqlite " + new Database(":memory:").prepare("select sqlite_version() as v").get().v)'
 cd /
 POLYGLOTS_HOME="$(mktemp -d)" polyglots --version

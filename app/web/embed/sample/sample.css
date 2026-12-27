@@ -1,0 +1,3 @@
+body { display: grid; gap: var(--gap-md); padding: var(--gap-lg); border: 1px solid var(--rule); border-radius: var(--radius-panel); background: var(--panel); }
+button { padding: 0.5rem 1rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--accent-soft); color: var(--accent); font: inherit; }
+input { border: 1px solid var(--field-rule); border-radius: var(--radius-small); background: var(--panel); color: inherit; font: inherit; }

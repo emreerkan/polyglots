@@ -20,6 +20,9 @@ function withoutBlocks(text: string): string {
 const codeOnly = (text: string) => withoutBlocks(text).replace(/(?<!:)\/\/.*$/gm, '')
 
 const isUi = (file: string) => file.startsWith('ui/')
+// A document in a frame has no components around it, and brings its own
+// styles, by the same rules.
+const isEmbedded = (file: string) => file.startsWith('embed/')
 
 // Every name that CSS has for a colour, but not the two that are none:
 // transparent and currentColor.
@@ -39,6 +42,7 @@ const COLOUR = new RegExp(`#[0-9a-f]{3,8}\\b|\\b(rgb|hsl|hwb|lab|lch|oklab|oklch
 // The styles that are written in code: a value that the component is given, for
 // which no class can exist. Nothing else, and a new line here is a decision.
 const STYLES_THAT_ARE_DATA: Record<string, string[]> = {
+  'ui/Embedded.tsx': ['style={{ blockSize: `${height ?? 0}px` }}'],
   'ui/ProgressBar.tsx': ['style={{ inlineSize: `${percentage}%` }}'],
 }
 
@@ -54,7 +58,7 @@ const CODE_RULES: Record<string, (text: string, file: string) => string[]> = {
     matches(codeOnly(text), /['"](\.\.\/)+src\/(?!serve\/api-types\.js['"]|progress\/)[^'"]*['"]/),
   'has no emoji, which each system draws in its own way': (text) => matches(text, /\p{Extended_Pictographic}/u),
   'has its styles in files, which only the components bring': (text, file) =>
-    isUi(file) ? [] : matches(codeOnly(text), /\bclassName\b|\bstyle\s*[=:]|['"][^'"]*\.css['"]|<svg\b|<style\b/),
+    isUi(file) || isEmbedded(file) ? [] : matches(codeOnly(text), /\bclassName\b|\bstyle\s*[=:]|['"][^'"]*\.css['"]|<svg\b|<style\b/),
   'writes no style in code but for a value that is data': (text, file) => {
     const allowed = (STYLES_THAT_ARE_DATA[file] ?? []).reduce((rest, one) => rest.replace(one, ''), codeOnly(text))
     return matches(allowed, /\bstyle\s*[=:].*|\.style\b.*|\bcssText\b/)
@@ -116,6 +120,8 @@ describe('the rules for code find', () => {
   const PART = 'ui/Tag.tsx'
   it.each([
     [SCREEN, `import '../../ui/tokens.css'`],
+    ['embed/stats/main.ts', `node.innerHTML = text`],
+    ['embed/stats/main.ts', `node.style.color = tone`],
     [SCREEN, `import "../../ui/tokens.css"`],
     [SCREEN, `<div className="x">`],
     [SCREEN, `<div style={{ color: 'red' }}>`],
@@ -161,8 +167,8 @@ describe('the rules for code find', () => {
 })
 
 describe('the styles', () => {
-  it('are all in the design system', () => {
-    expect(styles.filter((f) => !isUi(f))).toEqual([])
+  it('are all in the design system, or of a document in a frame', () => {
+    expect(styles.filter((f) => !isUi(f) && !isEmbedded(f))).toEqual([])
   })
 
   it.each(Object.keys(STYLE_RULES))('of each file: %s', (name) => {

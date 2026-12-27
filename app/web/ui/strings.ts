@@ -11,6 +11,8 @@ export const strings = {
   oneFile: 'Choose one file at a time.',
   notAFile: 'Drop a file here, not a folder or a text.',
   stepDone: 'done',
+  embedding: (title: string) => `Loading: ${title}`,
+  notEmbedded: (title: string) => `${title} could not be loaded. Try again, or open polyglots again from its shortcut.`,
   newTab: 'opens in a new tab',
   tryAgain: 'Try again',
   nothingFits: 'Nothing fits.',

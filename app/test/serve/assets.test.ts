@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buildWeb } from '../../scripts/web-build.mjs'
+import { buildWeb, embedEntries } from '../../scripts/web-build.mjs'
+import { noticesOf } from '../../scripts/web-notices.mjs'
 import { loadAssets } from '../../src/serve/assets.js'
 
 let dir: string
@@ -28,7 +29,7 @@ describe('buildWeb', () => {
   it('writes the document, the script and the styles, into a folder it makes', async () => {
     const out = join(dir, 'dist', 'web')
     await buildWeb(out)
-    expect(readdirSync(out).sort()).toEqual(['app.css', 'app.js', 'index.html'])
+    expect(readdirSync(out).sort()).toEqual(['THIRD-PARTY-NOTICES.txt', 'app.css', 'app.js', 'embed', 'index.html'])
     // React's development build is several times the size, and slower.
     expect(text('dist/web/app.js')).not.toContain('react-dom-client.development')
     expect(text('dist/web/app.js')).not.toContain('process.env')
@@ -62,6 +63,84 @@ describe('buildWeb', () => {
     expect(html).toMatch(/<meta name="viewport" /)
     expect(html).toContain('<title>polyglots</title>')
     expect(html).toContain('<div id="root"></div>')
+  })
+})
+
+describe('the documents to embed', () => {
+  // A folder of web/embed/ in a page of its own, so that nothing is written
+  // into the one that other tests read.
+  const embed = (files: Record<string, string>): string => {
+    const web = join(dir, 'web')
+    for (const [name, content] of Object.entries(files)) {
+      mkdirSync(join(web, 'embed', name, '..'), { recursive: true })
+      writeFileSync(join(web, 'embed', name), content)
+    }
+    return web
+  }
+
+  it('are built from each folder that has a document and a script, to the place they are served from', () => {
+    const web = embed({
+      'stats/index.html': '', 'stats/main.ts': '', 'stats/stats.css': '', 'glossary/index.html': '', 'glossary/main.tsx': '', 'shared/words.ts': '',
+    })
+    expect(embedEntries(web)).toEqual([
+      { in: join(web, 'embed/glossary/main.tsx'), out: 'embed/glossary/main' }, { in: join(web, 'embed/glossary/index.html'), out: 'embed/glossary/index' },
+      { in: join(web, 'embed/stats/main.ts'), out: 'embed/stats/main' }, { in: join(web, 'embed/stats/index.html'), out: 'embed/stats/index' },
+    ])
+  })
+
+  it('are none where there is no folder for them', () => {
+    expect(embedEntries(dir)).toEqual([])
+  })
+
+  it.each([['index.html', 'main.ts'], ['main.ts', 'index.html']])('are not built with %s and no %s, which nobody would notice', (there, missing) => {
+    expect(() => embedEntries(embed({ [`stats/${there}`]: '' }))).toThrow(`web/embed/stats/ has no ${missing}`)
+  })
+
+  it('come with a script and styles that are asked for by full path, and none inside', async () => {
+    await buildWeb(dir)
+    const html = text('embed/sample/index.html')
+    expect([...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].map((m) => [/src="([^"]*)"/.exec(m[1]!)?.[1], m[2]])).toEqual([['/embed/sample/main.js', '']])
+    expect(html).toContain('<link rel="stylesheet" href="/embed/sample/main.css">')
+    expect(text('embed/sample/main.js')).toContain('/api/system/info')
+    // Without the page in it, whose tokens it uses.
+    expect(text('embed/sample/main.js').length).toBeLessThan(20_000)
+    expect(text('embed/sample/main.css')).toContain('--accent')
+    const assets = await loadAssets(dir)
+    expect(assets.get('/embed/sample/index.html')?.type).toBe('text/html; charset=utf-8')
+    expect(assets.get('/embed/sample/main.js')?.type).toBe('text/javascript; charset=utf-8')
+  })
+})
+
+// The script has other people's work in it, and each licence asks that its
+// text goes along.
+describe('the notices of what is in the page', () => {
+  it('have every package that is in a file of the build, with its version and its licence', async () => {
+    const { outputs } = await buildWeb(dir)
+    const notices = text('THIRD-PARTY-NOTICES.txt')
+    const names = new Set(Object.values(outputs).flatMap(({ inputs }) => Object.keys(inputs)).flatMap((file) => /.*node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(file)?.[1] ?? []))
+    expect([...names]).toEqual(expect.arrayContaining(['react', 'react-dom', 'scheduler', 'clsx', 'lucide-react', 'react-aria-components']))
+    for (const name of names) expect(notices).toMatch(new RegExp(`^${name} \\d+\\.\\d+\\.\\d+`, 'm'))
+    // The whole of each, the part for the Feather icons included.
+    for (const words of ['Copyright (c) Meta Platforms', 'Apache License', 'Copyright (c) 2013-present Cole Bemis']) expect(notices).toContain(words)
+  })
+
+  const pack = (files: Record<string, string>) => {
+    const at = join(dir, 'node_modules/@x/thing')
+    mkdirSync(at, { recursive: true })
+    writeFileSync(join(at, 'package.json'), JSON.stringify({ name: '@x/thing', version: '1.2.3', license: 'MIT' }))
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(at, name), content)
+    return { outputs: { 'app.js': { inputs: { 'web/main.tsx': {}, 'node_modules/@x/thing/lib/a.js': {}, 'node_modules/@x/thing/lib/b.js': {} } } } }
+  }
+
+  it('have each package once, with what its authors ask to be passed on beside the licence', () => {
+    const notices = noticesOf(pack({ 'LICENCE.md': 'Do as you like.', NOTICE: 'Made by X.' }), dir)
+    expect(notices.match(/@x\/thing 1\.2\.3 \(MIT\)/g)).toHaveLength(1)
+    expect(notices).toContain('Do as you like.')
+    expect(notices).toContain('Made by X.')
+  })
+
+  it('stop the build at a package that has no licence file', () => {
+    expect(() => noticesOf(pack({}), dir)).toThrow('@x/thing')
   })
 })
 

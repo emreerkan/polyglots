@@ -39,6 +39,9 @@ export interface Api {
   blob(path: string, options?: AskOptions): Promise<Blob>
 }
 
+/** What a request needs of the session. A document in a frame has no more of it. */
+export type TokenHolder = Pick<Session, 'state' | 'refused'>
+
 export const SESSION_HEADER = 'x-polyglots-session'
 
 /** The address of a route with its query. */
@@ -57,7 +60,7 @@ export async function refusalOf(answer: Response): Promise<ApiError> {
 }
 
 /** Sends a request with the session's token. A 401 ends the session; any refusal is thrown. */
-export async function send(session: Session, path: string, init: RequestInit): Promise<Response> {
+export async function send(session: TokenHolder, path: string, init: RequestInit): Promise<Response> {
   const state = session.state()
   const token = state.status === 'signed-in' ? state.token : undefined
   const headers = new Headers(init.headers)
@@ -76,7 +79,7 @@ export async function send(session: Session, path: string, init: RequestInit): P
   throw refusal
 }
 
-export function createApi(session: Session): Api {
+export function createApi(session: TokenHolder): Api {
   const ask = (method: string, path: string, { query, signal }: AskOptions = {}, body?: BodyInit, type?: string): Promise<Response> =>
     send(session, withQuery(path, query), {
       method,
