@@ -109,15 +109,23 @@ short: components from `web/ui/` only, never styled from outside, words in the
 screen's own `strings.ts`, and what every run needs from `web/runs/`. The Review
 screen is the example to copy.
 
-**What a workstream owns**: its `web/screens/<area>/`, its
-`src/serve/api/<area>.ts` (for Translate and Fetch
-`src/serve/api/run-kinds/<kind>.ts`), and their tests. The source files exist
-and are registered already, so filling them needs no other file but
-`api-types.ts`. `web/ui/`, `web/lib/`, `web/runs/`, and in `src/serve/`
-`server.ts`, `session.ts`, `jobs.ts` and `api-types.ts` are under every other
-branch as well: change one only with the reason in the commit. `api-types.ts` is
-the one that everybody adds to. Append in a section of your own, so the merges
-stay clean.
+**What a workstream owns**: the screen folders in `web/screens/` and the modules
+in `src/serve/api/` (`run-kinds/` included) whose header comment names it, the
+tests of these, and the files it adds. The headers decide, not the file names:
+`api/projects.ts` is Fetch and Translate's, `api/locales.ts` is Setup's. Those
+files are registered already. The installed app and the documents have none of
+them: what they own in here is what they add.
+
+Everything else in `web/`, `src/serve/` and `src/progress/` is shared, whether
+it looks like yours or not, because every other branch builds on it. The
+security of the whole server is in `fences.ts` and `session.ts`. When you need a
+change in a shared file, make it in a commit of its own that says the reason,
+and name it in your report, so the order of the merges can account for it. Two
+such changes are expected: every workstream with a route adds its types to
+`api-types.ts`, in a section of its own, so a conflict there is no more than two
+sections to keep; and a new reducer in `src/progress/`, which Fetch needs, also
+goes into the list in `test/scripts/web-typecheck.test.ts` before the page can
+import it.
 
 **Rules that each cost a review round.**
 
@@ -151,8 +159,14 @@ export HOME=$T POLYGLOTS_HOME=$T POLYGLOTS_CLAUDE_BIN=$PWD/test/fixtures/fake-cl
 printf 'en,tr,pos,description\nsettings,ayarlar,noun,\n' > $T/g.csv
 npx tsx src/bin.ts config set defaultLocale tr
 npx tsx src/bin.ts glossary import $T/g.csv
+node scripts/web-build.mjs
 npx tsx src/bin.ts serve --open --port 29200
 ```
+
+The build is in there because `serve` takes the page from `dist/web/` whenever
+that exists, and `npm ci` makes it: without it you look at the page as it was
+before your edits. While you work, keep `npm run web` going in another shell
+instead, and start the server again after an edit.
 
 `HOME` as well, because the agents' own settings are read from there. The agent
 is the tests' stand-in, so a review costs nothing, and a review with no glossary
