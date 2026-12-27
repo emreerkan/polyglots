@@ -1,0 +1,11 @@
+.ui-number { display: flex; inline-size: 100%; max-inline-size: 14rem; }
+.ui-number .ui-box { border-start-end-radius: 0; border-end-end-radius: 0; font-variant-numeric: tabular-nums; }
+/* Over the button beside it, or its edge is cut. */
+.ui-number .ui-box[data-focused] { position: relative; z-index: 1; }
+.ui-number-button { display: grid; place-items: center; flex: none; inline-size: 2.35rem; padding: 0; border: 1px solid var(--field-rule); border-inline-start: 0; background: var(--panel); color: inherit; cursor: pointer; }
+.ui-number-button:last-child { border-start-end-radius: var(--radius); border-end-end-radius: var(--radius); }
+.ui-number-button[data-hovered] { background: var(--ground); }
+.ui-number-button[data-disabled] { color: var(--muted); cursor: default; }
+.ui-number[data-disabled] { opacity: 0.55; }
+/* The group is thinned as a whole. */
+.ui-number .ui-box[data-disabled] { opacity: 1; }

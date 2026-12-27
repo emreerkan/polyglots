@@ -5,8 +5,8 @@ import { useState, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registeredKeys } from '../../../web/lib/keys.js'
 import {
-  Actions, AppShell, Button, Callout, Checkbox, ComboBox, CopyButton, Dialog, EmptyState, EntryList, ExternalLink, FileDrop, Form, KeyHint, LiveRegion, Loaded, NavItem,
-  PageHeader, Panel, ProgressBar, RadioGroup, Select, StatGrid, StatTile, Steps, Switch, Table, Tag, TextField, timeText, ToastProvider, useToast,
+  Actions, AppShell, Button, Callout, Checkbox, CheckboxGroup, ComboBox, CopyButton, Dialog, EmptyState, EntryList, ExternalLink, FileDrop, Form, KeyHint, LiveRegion, Loaded, NavItem,
+  NumberField, PageHeader, Panel, ProgressBar, RadioGroup, Select, StatGrid, StatTile, Steps, Switch, Table, Tabs, Tag, TextField, timeText, ToastProvider, useToast,
 } from '../../../web/ui/index.js'
 
 afterEach(() => {
@@ -209,6 +209,68 @@ describe('the fields', () => {
       fireEvent.change(input, { target: { value: '' } })
       await waitFor(() => expect(options()).toHaveLength(3))
     })
+  })
+
+  describe('NumberField', () => {
+    const show = (props: { first?: number | null; error?: string } = {}) => {
+      const onChange = vi.fn()
+      const { first = 100, ...rest } = props
+      render(<Held<number | null> first={first}>{(value, set) => <NumberField label="Batch size" description="Strings in one batch." min={1} max={500} value={value} onChange={(v) => { onChange(v); set(v) }} {...rest} />}</Held>)
+      return { input: screen.getByRole('textbox', { name: 'Batch size' }) as HTMLInputElement, onChange }
+    }
+    const type = (input: HTMLInputElement, value: string) => {
+      act(() => input.focus())
+      fireEvent.change(input, { target: { value } })
+      act(() => input.blur())
+    }
+
+    it('takes a number that is typed once the field is left, no less and no more than it may', () => {
+      const { input, onChange } = show()
+      expect(document.getElementById(input.getAttribute('aria-describedby')!.split(' ')[0]!)!.textContent).toBe('Strings in one batch.')
+      type(input, '40')
+      expect(onChange.mock.calls).toEqual([[40]])
+      type(input, '9000')
+      expect(onChange).toHaveBeenLastCalledWith(500)
+      expect(input.value).toBe('500')
+    })
+
+    it('goes up and down by the arrows and by its buttons', () => {
+      const { input, onChange } = show()
+      act(() => input.focus())
+      fireEvent.keyDown(input, { key: 'ArrowUp' })
+      expect(onChange).toHaveBeenLastCalledWith(101)
+      fireEvent.click(screen.getByRole('button', { name: /Decrease/ }))
+      expect(onChange).toHaveBeenLastCalledWith(100)
+    })
+
+    it('is null while it is empty, and not a number that is none', () => {
+      const { input, onChange } = show()
+      type(input, '')
+      expect(onChange.mock.calls).toEqual([[null]])
+      expect(input.value).toBe('')
+    })
+
+    it('shows its error', () => {
+      const { input } = show({ first: null, error: 'Enter a number.' })
+      expect(input.getAttribute('aria-invalid')).toBe('true')
+      expect(screen.getAllByText('Enter a number.')).toHaveLength(1)
+    })
+  })
+
+  it('CheckboxGroup has a name, and gives all that are chosen, in the order of the list', () => {
+    const onChange = vi.fn()
+    const options = [{ id: 'woo', label: 'WooCommerce', description: '12 waiting' }, { id: 'bp', label: 'BuddyPress' }, { id: 'jp', label: 'Jetpack' }] as const
+    render(<Held<ReadonlyArray<string>> first={['jp']}>{(value, set) => <CheckboxGroup label="Projects" description="Those with something to review." error={value.length === 0 ? 'Choose one.' : undefined} options={options} value={value as Array<'jp'>} onChange={(v) => { onChange(v); set(v) }} />}</Held>)
+    const group = screen.getByRole('group', { name: 'Projects' })
+    const box = (name: string) => within(group).getByRole('checkbox', { name }) as HTMLInputElement
+    expect([box('WooCommerce').checked, box('Jetpack').checked]).toEqual([false, true])
+    expect(document.getElementById(box('WooCommerce').getAttribute('aria-describedby')!.split(' ')[0]!)!.textContent).toBe('12 waiting')
+    fireEvent.click(box('WooCommerce'))
+    expect(onChange).toHaveBeenLastCalledWith(['woo', 'jp'])
+    fireEvent.click(box('Jetpack'))
+    fireEvent.click(box('WooCommerce'))
+    expect(onChange).toHaveBeenLastCalledWith([])
+    expect(screen.getAllByText('Choose one.')).toHaveLength(1)
   })
 
   it('RadioGroup moves with the arrows', () => {
@@ -466,6 +528,58 @@ describe('what shows a state', () => {
     expect(screen.getByRole('region', { name: 'Result' }).textContent).toBe('ResulttodayApproved?all keys')
     expect(screen.getByRole('heading', { level: 2, name: 'Nothing yet' })).toBeDefined()
     expect(screen.getByRole('link', { name: 'Review a file' })).toBeDefined()
+  })
+})
+
+describe('Tabs', () => {
+  it('shows one part, moves by the arrows, and does not draw the others', () => {
+    function Page() {
+      const [tab, setTab] = useState<'general' | 'keys'>('general')
+      return <Tabs label="Settings" value={tab} onChange={setTab} tabs={[{ id: 'general', label: 'General', content: <p>the locale</p> }, { id: 'keys', label: 'API keys', content: <p>the keys</p> }]} />
+    }
+    render(<Page />)
+    const list = screen.getByRole('tablist', { name: 'Settings' })
+    const tab = (name: string) => within(list).getByRole('tab', { name })
+    expect([tab('General').getAttribute('aria-selected'), screen.getByRole('tabpanel', { name: 'General' }).textContent]).toEqual(['true', 'the locale'])
+    expect(screen.queryByText('the keys')).toBeNull()
+    pressOn(tab('General'), 'ArrowRight')
+    expect(screen.getByRole('tabpanel', { name: 'API keys' }).textContent).toBe('the keys')
+    expect(document.activeElement).toBe(tab('API keys'))
+  })
+})
+
+describe('a long Table', () => {
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i}`, name: `row ${i}` }))
+  const table = (n: number, limit?: number) => <Table label="Runs" columns={[{ id: 'n', label: 'Name', render: (r: { name: string }) => r.name }]} rows={rows(n)} {...(limit === undefined ? {} : { limit })} />
+  const shown = () => screen.getAllByRole('rowheader').length
+
+  it('shows its first rows, says how many there are, and gives more when it is asked', () => {
+    const { rerender } = render(table(25, 10))
+    expect(shown()).toBe(10)
+    expect(screen.getByText('10 of 25')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Show 10 more' }))
+    expect(shown()).toBe(20)
+    const last = screen.getByRole('button', { name: 'Show 5 more' })
+    act(() => last.focus())
+    fireEvent.click(last)
+    expect(shown()).toBe(25)
+    expect(screen.queryByRole('button')).toBeNull()
+    // The button is gone, and Tab goes on from where it was.
+    expect(document.activeElement!.textContent).toBe('25 of 25')
+    // One that is short from the start says nothing of it.
+    rerender(table(10, 10))
+    expect(screen.queryByText('10 of 10')).toBeNull()
+  })
+
+  it('has fifty at first, and ends at five hundred, which it says', () => {
+    render(table(1359, 450))
+    fireEvent.click(screen.getByRole('button', { name: 'Show 50 more' }))
+    expect(shown()).toBe(500)
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByText('500 of 1,359. A table shows no more than 500 rows.')).toBeDefined()
+    cleanup()
+    render(table(60))
+    expect(shown()).toBe(50)
   })
 })
 

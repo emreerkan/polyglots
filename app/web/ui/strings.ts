@@ -19,6 +19,9 @@ export const strings = {
   showLess: 'Show less',
   moreToasts: (n: number) => `Show ${n} more`,
   fewerToasts: 'Show fewer',
+  moreRows: (n: number) => `Show ${n} more`,
+  rowsOf: (shown: string, all: string) => `${shown} of ${all}`,
+  mostRows: (most: string) => `A table shows no more than ${most} rows.`,
 }
 
 /** 52428800 as "50 MB". */

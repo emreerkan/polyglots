@@ -1,0 +1,6 @@
+.ui-tabs { display: flex; flex-wrap: wrap; gap: 0 var(--gap-lg); border-block-end: 1px solid var(--rule); }
+.ui-tab { padding: 0.5rem 0.15rem; margin-block-end: -1px; border-block-end: 2px solid transparent; color: var(--muted); font-size: 0.9rem; font-weight: 600; cursor: pointer; outline: none; }
+.ui-tab[data-hovered] { color: var(--fg); }
+.ui-tab[data-selected] { border-color: var(--accent); color: var(--accent); }
+.ui-tab[data-focus-visible], .ui-tab-panel[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ui-tab-panel { outline: none; }
