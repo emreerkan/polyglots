@@ -19,6 +19,11 @@ import { own, send, type Reply } from './helpers.js'
 // input is for its own tests.
 
 const TIMEOUT_MS = 50_000
+// Less than that, so what a test waited for is in its failure.
+const EVENT_TIMEOUT_MS = 30_000
+// The agent is a script that starts by its first line, and the processes of a
+// run are looked for and ended as a group. Windows has neither.
+const posix = process.platform !== 'win32'
 // As GlotPress calls the export, which is where the reply has the project from.
 const EXPORT = 'wp-plugins-sample-forms-stable-tr.po'
 
@@ -180,31 +185,41 @@ function follow(page: Page, job: string, after?: number) {
   })
   req.on('error', () => ((end = true), look()))
   req.end()
+
+  /** What find gives, once it gives something. Asked again after each event, and rejects when find throws or the time is up. */
+  function waitFor<T>(what: string, find: () => T | undefined): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const settle = (act: () => void): void => {
+        looks.delete(one)
+        clearTimeout(timer)
+        act()
+      }
+      const one = (): void => {
+        try {
+          const found = find()
+          if (found !== undefined) settle(() => resolve(found))
+        } catch (err) {
+          settle(() => reject(err as Error))
+        }
+      }
+      const timer = setTimeout(() => {
+        settle(() => reject(new Error(`waited ${EVENT_TIMEOUT_MS / 1000} s for ${what}, with these events: ${JSON.stringify(events)}`)))
+      }, EVENT_TIMEOUT_MS)
+      looks.add(one)
+      one()
+    })
+  }
+
   return {
     events,
     /** Resolves when the connection has ended. */
-    ended: () =>
-      new Promise<void>((resolve) => {
-        const one = (): void => {
-          if (!end) return
-          looks.delete(one)
-          resolve()
-        }
-        looks.add(one)
-        one()
-      }),
+    ended: () => waitFor('the end of the stream', () => end || undefined),
     /** The first event of this type, once it is there. */
     until: (type: string) =>
-      new Promise<JobEvent['event']>((resolve, reject) => {
-        const one = (): void => {
-          const found = events.find(({ event }) => event.type === type)
-          if (!found && !end) return
-          looks.delete(one)
-          if (found) resolve(found.event)
-          else reject(new Error(`the stream ended before ${type}: ${JSON.stringify(events)}`))
-        }
-        looks.add(one)
-        one()
+      waitFor(type, () => {
+        const found = events.find(({ event }) => event.type === type)
+        if (!found && end) throw new Error(`the stream ended before ${type}: ${JSON.stringify(events)}`)
+        return found?.event
       }),
     close: () => void req.destroy(),
   }
@@ -214,7 +229,23 @@ const eventOf = <T>(events: JobEvent[], type: string) => events.find(({ event })
 const seqs = (events: JobEvent[]): number[] => events.map(({ seq }) => seq)
 const upTo = (count: number): number[] => Array.from({ length: count }, (_, i) => i)
 
-describe('a review, from the upload to the reply', () => {
+describe('the page', () => {
+  it('comes with its script and its styles, at any address that is not a file', async () => {
+    const { port } = await startServer()
+    const get = (path: string) => send(port, path)
+    const page = await get('/')
+    expect(page).toMatchObject({ status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } })
+    expect(page.body).toContain('<div id="root">')
+    for (const [path, type] of [['/app.js', 'text/javascript'], ['/app.css', 'text/css']] as const) {
+      expect(page.body).toContain(path)
+      expect(await get(path)).toMatchObject({ status: 200, headers: { 'content-type': `${type}; charset=utf-8` } })
+    }
+    // A reload of a run's address, which only the page can read.
+    expect(await get('/review/12')).toMatchObject({ status: 200, headers: { 'content-type': 'text/html; charset=utf-8' }, body: page.body })
+  }, TIMEOUT_MS)
+})
+
+describe.skipIf(!posix)('a review, from the upload to the reply', () => {
   it('ends with its numbers, its strings, a file to take and a reply for the project', async () => {
     const server = await startServer()
     const page = await openPage(server)
@@ -278,14 +309,20 @@ describe('a review, from the upload to the reply', () => {
       { path: '/api/runs', headers: own(port), body: JSON.stringify({ kind: 'review', fileId: file.id }) },
       { path: `/api/runs/${id}/control`, headers: own(port), body: JSON.stringify({ word: 'stop' }) },
     ]
-    const statuses = async (headers: Record<string, string>, only: 'all' | 'writes' = 'all') => {
+    const statuses = async (headers: Record<string, string>, only: 'all' | 'reads' | 'writes' = 'all') => {
       const answers = [
-        ...(only === 'all' ? reads.map((path) => statusOf(port, path, { headers })) : []),
-        ...writes.map((one) => statusOf(port, one.path, { method: 'POST', headers: { ...one.headers, ...headers }, body: one.body })),
+        ...(only !== 'writes' ? reads.map((path) => statusOf(port, path, { headers })) : []),
+        ...(only !== 'reads' ? writes.map((one) => statusOf(port, one.path, { method: 'POST', headers: { ...one.headers, ...headers }, body: one.body })) : []),
       ]
       return [...new Set(await Promise.all(answers))]
     }
     const signedIn = session(page.token)
+    // The page itself is let in at the same addresses. Without this, a route
+    // that has another name by now would pass for one that is refused.
+    expect(await statuses(signedIn, 'reads')).toEqual([200])
+    const control = writes.at(-1)!
+    expect(await statusOf(port, control.path, { method: 'POST', headers: { ...control.headers, ...signedIn }, body: control.body })).toBe(200)
+
     expect(await statuses({})).toEqual([401])
     expect(await statuses(session(elsewhere.token))).toEqual([401])
     expect(await statuses({ ...signedIn, host: 'polyglots.example' })).toEqual([421])
@@ -301,7 +338,10 @@ describe('a review, from the upload to the reply', () => {
   }, TIMEOUT_MS)
 })
 
-describe('a server that ends while a review goes', () => {
+// Stopped as Ctrl+C stops it. Both servers are in the process of this test, one
+// after the other, and only the review has one of its own. So this is no proof
+// for a server whose process is killed.
+describe.skipIf(!posix)('a server that is stopped while a review goes', () => {
   /** An agent that answers its nth question once it may. */
   function heldAgent() {
     const dir = join(visibleDir(), '..', 'held')
@@ -325,7 +365,7 @@ exec '${process.execPath}' '${fakeClaude}' "$@"
     return { may: (what: number | 'all') => writeFileSync(join(dir, `may-${what}`), '') }
   }
 
-  it('leaves it going, and the next one follows it to its end with every event once', async () => {
+  it('leaves the review going, and a new server follows it to its end with every event once', async () => {
     const agent = heldAgent()
     // Six batches.
     saveConfig({ defaultLocale: 'tr', batchSize: 1 })
