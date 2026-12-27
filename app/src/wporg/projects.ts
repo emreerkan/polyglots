@@ -215,6 +215,10 @@ export function localePageUrl(type: DirectoryType, slug: string, locale: Locale)
   return `${ORIGIN}/locale/${localeSlug}/${set}/${type}/${slug}/`
 }
 
+export function projectPath(type: ProjectType, slug: string, branch: string | undefined): string {
+  return branch ? `${type}/${slug}/${branch}` : `${type}/${slug}`
+}
+
 export function exportUrl(
   type: ProjectType,
   slug: string,
@@ -222,7 +226,7 @@ export function exportUrl(
   locale: Locale,
   status: FetchStatus,
 ): string {
-  const path = branch ? `${type}/${slug}/${branch}` : `${type}/${slug}`
+  const path = projectPath(type, slug, branch)
   const { slug: localeSlug, set } = splitLocale(locale)
   return `${ORIGIN}/projects/${path}/${localeSlug}/${set}/export-translations/?filters%5Bstatus%5D=${STATUS_FILTER[status]}&format=po`
 }

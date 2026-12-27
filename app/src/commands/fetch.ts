@@ -9,6 +9,7 @@ import {
   localePageUrl,
   projectApiUrl,
   projectFileName,
+  projectPath,
   readCoreParts,
   readSubProjects,
   readTranslationSet,
@@ -402,6 +403,13 @@ const exists = (path: string) =>
     () => false,
   )
 
+// Recompiling the catalogue would also reformat the translations. GlotPress
+// puts each field on its own quoted line after the empty header msgstr.
+function withProject(body: string, path: string): string {
+  const field = JSON.stringify(`X-Polyglots-Project: ${path}\n`)
+  return body.replace(/^msgid ""\r?\nmsgstr ""(\r?\n)/m, (header, newline: string) => header + field + newline)
+}
+
 /**
  * Downloads each ready project's export under `exportFileName`, so a reviewed
  * file's requester message links to the right page without anyone renaming it.
@@ -475,7 +483,7 @@ export async function fetchProjects(
         continue
       }
       const tmp = `${file}.part`
-      await writeFile(tmp, res.body, 'utf8')
+      await writeFile(tmp, withProject(res.body, projectPath(p.type, p.slug, p.branch)), 'utf8')
       await rename(tmp, file)
       ended({ input: p.input, file, state: 'fetched' })
     } catch (err) {

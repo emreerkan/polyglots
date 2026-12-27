@@ -10,6 +10,10 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+### Added
+
+- Fetch records the project path in the `X-Polyglots-Project` header of downloaded .po files.
+
 ## [1.15.0] - 2026-12-27
 
 ### Added
