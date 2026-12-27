@@ -11,14 +11,25 @@ export interface ExternalLinkProps {
 }
 
 /**
- * What an address of another site needs on its link: opened in place, it would
- * take the place of polyglots, whose window has no way back. Nothing for a
- * place in the page. noreferrer, since the other site need not know where the
- * person came from.
+ * What an address needs on its link. One of another site opens in a new tab: in
+ * place it would take the place of polyglots, whose window has no way back.
+ * noreferrer, since the other site need not know where the person came from.
+ * Nothing for a place in the page.
+ *
+ * Undefined for what is no address of the web, or none at all, and then there
+ * is no link: an address can come from a file or a server, a `data:` or
+ * `vscode:` one starts something nobody meant, and one that cannot be read
+ * must not take the screen with it.
  */
-export function leaving(href: string): { target?: '_blank'; rel?: string } {
-  const { protocol, origin } = new URL(href, location.href)
-  return protocol.startsWith('http') && origin !== location.origin ? { target: '_blank', rel: 'noopener noreferrer' } : {}
+export function linkOf(href: string): { href: string; target?: '_blank'; rel?: string } | undefined {
+  let to: URL
+  try {
+    to = new URL(href, location.href)
+  } catch {
+    return undefined
+  }
+  if (to.protocol !== 'http:' && to.protocol !== 'https:') return undefined
+  return to.origin === location.origin ? { href } : { href, target: '_blank', rel: 'noopener noreferrer' }
 }
 
 /** The sign beside the words of such a link. */
@@ -34,8 +45,11 @@ export function NewTabHint() {
 /**
  * A link inside a sentence to another site: translate.wordpress.org, a page of
  * the documents. It opens in a new tab and says so. As a button, a Button with
- * that `href` does the same. To a place in polyglots, a plain `<a href>`.
+ * that `href` does the same. What is no http or https address is shown as its
+ * words alone. To a place in polyglots, a plain `<a href>`.
  */
 export function ExternalLink({ href, children }: ExternalLinkProps) {
-  return <a className="ui-external" href={href} {...leaving(href)}>{children}<NewTabHint /></a>
+  const link = linkOf(href)
+  if (link === undefined) return children
+  return <a className="ui-external" {...link}>{children}<NewTabHint /></a>
 }

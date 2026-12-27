@@ -86,6 +86,20 @@ describe('a link that leaves polyglots', () => {
     expect(attributes(screen.getByRole('link', { name: 'WordPress.org (opens in a new tab)' }))[1]).toBe('_blank')
   })
 
+  // An address can come from a file or from a server.
+  it.each(['data:text/html,x', 'vscode://file/x', 'javascript:alert(1)', 'mailto:a@b.c', 'https://', 'http://[x'])('is only its words when the address is no web address: %s', (href) => {
+    render(<><p><ExternalLink href={href}>the forum</ExternalLink></p><Button href={href}>Open it</Button><Button href={href} icon={House} isIconOnly>Go home</Button></>)
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(document.querySelector('a')).toBeNull()
+    for (const words of ['the forum', 'Open it', 'Go home']) expect(screen.getByText(words)).toBeDefined()
+    expect(document.body.textContent).not.toContain('new tab')
+  })
+
+  it('is one with the protocol of the page left out, too', () => {
+    render(<ExternalLink href="//wordpress.org/support/">the forum</ExternalLink>)
+    expect(attributes(screen.getByRole('link'))[1]).toBe('_blank')
+  })
+
   it('is none that leads to a place in the page', () => {
     render(<><Button href="/review">Review a file</Button><Button href={`${location.origin}/stats`}>Statistics</Button></>)
     for (const name of ['Review a file', 'Statistics']) expect(attributes(screen.getByRole('link', { name })).slice(1)).toEqual([null, null])
