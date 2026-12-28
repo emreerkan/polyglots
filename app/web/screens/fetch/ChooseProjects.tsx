@@ -5,6 +5,7 @@ import { useRouter } from '../../app/router.js'
 import { api } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
 import { useApi } from '../../lib/use-api.js'
+import { ModelInUse } from '../../models/index.js'
 import { useSettled } from '../../lib/use-settled.js'
 import { RecentRuns, useStartRun } from '../../runs/index.js'
 import { Actions, Button, Callout, Checkbox, Dialog, Form, NumberField, PageHeader, Panel, RadioGroup, Table, TextField } from '../../ui/index.js'
@@ -193,9 +194,12 @@ export function ChooseProjects() {
           {get === 'waiting' ? <p>{strings.replaces}</p> : <Callout tone="warn">{strings.keeps}</Callout>}
           <Checkbox label={strings.readme} description={strings.readmeWhat} isSelected={readme} onChange={setReadme} />
           {get === 'waiting' ? (
-            <Checkbox label={strings.rulesOnly} description={hasNoReviewer ? strings.rulesOnlyAlways : strings.rulesOnlyWhat} isSelected={hasNoReviewer || rulesOnly} onChange={setRulesOnly} isDisabled={hasNoReviewer} />
+            <>
+              <Checkbox label={strings.rulesOnly} description={hasNoReviewer ? strings.rulesOnlyAlways : strings.rulesOnlyWhat} isSelected={hasNoReviewer || rulesOnly} onChange={setRulesOnly} isDisabled={hasNoReviewer} />
+              {!rulesOnly && <ModelInUse info={info} />}
+            </>
           ) : (
-            <EngineChoice value={engine} onChange={setEngine} reviewer={info?.reviewer} />
+            <EngineChoice value={engine} onChange={setEngine} info={info} />
           )}
           <Checkbox label={strings.fresh} description={get === 'waiting' ? strings.freshReview : strings.freshTranslate} isSelected={fresh} onChange={setFresh} />
           <NumberField label={strings.parallel} description={strings.parallelWhat} min={1} max={MOST_AT_A_TIME} value={parallel} onChange={(value) => setParallel(value ?? 1)} />

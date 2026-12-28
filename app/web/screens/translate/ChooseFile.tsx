@@ -48,7 +48,7 @@ export function ChooseFile() {
             <p>{mode === 'all' ? strings.overwritesAllWhat : strings.overwritesFuzzyWhat}</p>
             <p>{strings.isCopy}</p>
           </Callout>
-          <EngineChoice value={engine} onChange={setEngine} reviewer={info?.reviewer} />
+          <EngineChoice value={engine} onChange={setEngine} info={info} />
           <Checkbox label={strings.fresh} description={strings.freshWhat} isSelected={fresh} onChange={setFresh} />
           {problem !== undefined && <Callout tone="danger" isAnnounced>{problem}</Callout>}
           <Actions><Button isSubmit variant="primary" isPending={isStarting} isDisabled={choice.isAdding} isPulsing={choice.isNext} takesFocus={choice.isNext && choice.isSent}>{strings.start}</Button></Actions>

@@ -112,6 +112,9 @@ the button has no letter, as "Start the review" has none.
 - `useNow(isGoing)` from `web/lib/use-now.ts`: the time, once a second. Only in
   the small component that shows it.
 - What every run needs, from `web/runs/`: see below.
+- What a screen says of the model that reviews, from `web/models/`:
+  `<ModelInUse info={info} />` before a run is started, with the answer of
+  `/api/system/info`, and `<ModelField>` where the model is chosen.
 - `useRouter()` from `web/app/router.tsx`: `segments` for what follows the
   section in the address, `query` for what follows the question mark,
   `navigate` after something was done. A link to a place in the page is a plain

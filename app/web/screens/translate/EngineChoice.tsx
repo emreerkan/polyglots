@@ -1,5 +1,6 @@
 import type { DraftEngineId, DraftEngines, SystemInfo } from '../../../src/serve/api-types.js'
 import { useApi } from '../../lib/use-api.js'
+import { ModelInUse } from '../../models/index.js'
 import { Button, Callout, Loaded, RadioGroup } from '../../ui/index.js'
 import { strings } from './strings.js'
 
@@ -15,12 +16,13 @@ export interface EngineChoiceProps {
   /** undefined: the one of the settings, until the person chooses. */
   value: DraftEngineId | undefined
   onChange: (value: DraftEngineId) => void
-  /** Who looks at the drafts. Unknown while the page asks. */
-  reviewer: SystemInfo['reviewer'] | undefined
+  /** Has who looks at the drafts. Unknown while the page asks. */
+  info: SystemInfo | undefined
 }
 
 /** Who writes the drafts, and who reviews them. For Translate, and for a fetch of what is untranslated. */
-export function EngineChoice({ value, onChange, reviewer }: EngineChoiceProps) {
+export function EngineChoice({ value, onChange, info }: EngineChoiceProps) {
+  const reviewer = info?.reviewer
   const engines = useApi<DraftEngines>('/api/draft-engines', { on: ['settings', 'setup'] })
   return (
     <Loaded from={engines} label={strings.loadingEngines}>
@@ -41,7 +43,10 @@ export function EngineChoice({ value, onChange, reviewer }: EngineChoiceProps) {
               <Callout tone="warn" action={<Button href="/settings?tab=ai">{strings.toSettings}</Button>}>{`${strings.engines[engine.id]}: ${helpOf(engine)}`}</Callout>
             )}
             {engine !== undefined && engine.id !== 'none' && reviewer !== undefined && (
-              <p>{reviewer === 'none' ? strings.reviewedByNone : strings.reviewedBy(strings.reviewers[reviewer])}</p>
+              <>
+                <p>{reviewer === 'none' ? strings.reviewedByNone : strings.reviewedBy(strings.reviewers[reviewer])}</p>
+                <ModelInUse info={info} />
+              </>
             )}
           </>
         )

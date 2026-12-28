@@ -3,6 +3,7 @@ import type { SystemInfo } from '../../../src/serve/api-types.js'
 import { useRouter } from '../../app/router.js'
 import { withQuery } from '../../lib/api.js'
 import { useApi } from '../../lib/use-api.js'
+import { ModelInUse } from '../../models/index.js'
 import { FileField, FileUpload, RecentRuns, useFileChoice, useStartRun } from '../../runs/index.js'
 import { Actions, Button, Callout, Checkbox, Form, PageHeader, Panel, TextField } from '../../ui/index.js'
 import { strings } from './strings.js'
@@ -55,6 +56,7 @@ export function ChooseFile() {
             isDisabled={hasNoReviewer}
           />
           <Checkbox label={strings.fresh} description={strings.freshWhat} isSelected={fresh} onChange={setFresh} />
+          {!rulesOnly && <ModelInUse info={info} />}
           {problem !== undefined && <Callout tone="danger" isAnnounced>{problem}</Callout>}
           <Actions><Button isSubmit variant="primary" isPending={isStarting} isDisabled={choice.isAdding} isPulsing={choice.isNext} takesFocus={choice.isNext && choice.isSent}>{strings.start}</Button></Actions>
         </Form>
