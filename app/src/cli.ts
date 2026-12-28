@@ -41,13 +41,14 @@ import { controlEvent, createRunControl, type RunState } from './run-control.js'
 import { importTmx } from './commands/tm-import.js'
 import { translateFile, type TranslateSummary } from './commands/translate.js'
 import { findServer, probeServer, serve, type WebInterface } from './commands/serve.js'
+import { openPage } from './serve/open-page.js'
 import { SERVE_PORT, startServe } from './serve/server.js'
 import { addShellPath } from './serve/shell-path.js'
 import { DEFAULT_STATS_FILE, serveStats, writeStats } from './commands/stats.js'
 import { openJobsDb } from './jobs/db.js'
 import { runningRunCount, stopOwnRuns } from './jobs/runs.js'
 import { stopOnSignal } from './jobs/stop-on-signal.js'
-import { openInBrowser, portInUseWarning } from './stats/server.js'
+import { portInUseWarning } from './stats/server.js'
 import { rulesBuilderUrl } from './rules/builder-url.js'
 import { localeDisplayName, wpCodeOf } from './wporg/locales.js'
 import { listLocaleData, LocaleDataRemovalError, localeDataCounts, removeLocaleData, type LocaleDataCounts } from './locale-data.js'
@@ -187,8 +188,8 @@ export interface CliDeps {
   // Reads the polyglots-data manifest and downloads the files it lists
   // (src/data). Injected so no test, and no website demo, reaches GitHub.
   dataClient?: DataClient
-  // Opens a URL in the desktop's browser, false when it did not (over SSH,
-  // or with no display). Injected so no test, and no website demo, starts one.
+  // Opens a page in the desktop's browser (src/serve/open-page.ts), false when
+  // it did not (over SSH, or with no display). Injected so no test, and no website demo, starts one.
   openBrowser?: (url: string) => Promise<boolean>
   // Asks the configured provider whether it can take a batch: antigravity's
   // sign-in and quota, codex's sign-in and model (src/agent/agy-check.ts).
@@ -306,7 +307,7 @@ function createCli(deps: CliDeps): Cli {
     checkLocalModel: deps.checkLocalModel ?? checkLocalModel,
     makePot: deps.makePot ?? makePot,
     dataClient: deps.dataClient ?? dataClient,
-    openBrowser: deps.openBrowser ?? openInBrowser,
+    openBrowser: deps.openBrowser ?? openPage,
     // The config read when the check starts, not when the CLI was made: the
     // same cached config the run reads, so the two cannot name different
     // providers.

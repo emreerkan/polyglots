@@ -1,4 +1,4 @@
-import { spawn as spawnProcess, type SpawnOptions } from 'node:child_process'
+import { spawn, type SpawnOptions } from 'node:child_process'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, request, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -317,9 +317,11 @@ type Spawn = (
   command: string,
   args: string[],
   options: SpawnOptions,
-) => { once(event: 'spawn' | 'error', listener: () => void): unknown; unref(): void }
+) => { once(event: 'spawn' | 'error' | 'exit', listener: (code?: unknown) => void): unknown; unref(): void }
 
-const OPENER_OPTIONS: SpawnOptions = { detached: true, stdio: 'ignore', windowsHide: true }
+export const spawnProcess: Spawn = spawn
+
+export const OPENER_OPTIONS: SpawnOptions = { detached: true, stdio: 'ignore', windowsHide: true }
 
 export interface OpenOptions {
   platform?: NodeJS.Platform
@@ -343,14 +345,18 @@ export function openInBrowser(url: string, opts: OpenOptions = {}): Promise<bool
   )
 }
 
-/** Starts a program of the desktop, under the same conditions and with the same answer. For what is shown in another way than a URL is. */
-export function startOpener([command, args]: [string, string[]], opts: OpenOptions = {}): Promise<boolean> {
-  const platform = opts.platform ?? process.platform
+/** Whether there is a screen here that the person looks at. */
+export function hasScreen(opts: OpenOptions = {}): boolean {
   const env = opts.env ?? process.env
   // Over SSH a browser would open on the far machine's desktop, if anywhere,
   // which is not where the person typing is looking.
-  if (env.SSH_CONNECTION || env.SSH_TTY) return Promise.resolve(false)
-  if (platform === 'linux' && !env.DISPLAY && !env.WAYLAND_DISPLAY) return Promise.resolve(false)
+  if (env.SSH_CONNECTION || env.SSH_TTY) return false
+  return (opts.platform ?? process.platform) !== 'linux' || Boolean(env.DISPLAY || env.WAYLAND_DISPLAY)
+}
+
+/** Starts a program of the desktop, under the same conditions and with the same answer. For what is shown in another way than a URL is. */
+export function startOpener([command, args]: [string, string[]], opts: OpenOptions = {}): Promise<boolean> {
+  if (!hasScreen(opts)) return Promise.resolve(false)
   const spawn: Spawn = opts.spawn ?? spawnProcess
   return new Promise((resolve) => {
     try {
