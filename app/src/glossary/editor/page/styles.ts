@@ -30,6 +30,19 @@ export const EDITOR_CSS = `
   background: var(--ge-bar); border: 1px solid var(--ge-border); border-radius: 6px;
   position: sticky; top: 0; z-index: 2;
 }
+.ge-filters, .ge-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ge-filters { flex: 1 1 420px; min-width: 0; }
+.ge-tools { gap: 6px 14px; }
+.ge-tool[hidden] { display: none; }
+.ge-btn svg { display: block; flex: none; }
+.ge-btn.ge-tool { padding: 6px; }
+.ge-btn.ge-primary { display: inline-flex; align-items: center; gap: 6px; }
+.ge-tip {
+  position: fixed; z-index: 20; max-width: min(280px, calc(100vw - 16px)); padding: 4px 9px; border-radius: 4px;
+  background: var(--ge-text); color: var(--ge-surface); font-size: 12px; pointer-events: none;
+}
+.ge-tip[hidden] { display: none; }
+.ge-tip kbd { margin-left: 6px; font: inherit; opacity: .75; }
 .ge-search {
   flex: 1 1 220px; min-width: 0; padding: 5px 8px; font: inherit; color: var(--ge-text);
   background: var(--ge-surface); border: 1px solid var(--ge-border); border-radius: 4px;
@@ -53,7 +66,7 @@ export const EDITOR_CSS = `
 .ge-btn.ge-danger { background: var(--ge-warn); border-color: var(--ge-warn); color: #fff; }
 .ge-btn.ge-danger-text { color: var(--ge-warn); border-color: var(--ge-warn); }
 .ge-busy .ge-grid td.ge-cell { cursor: progress; }
-.ge-btn:disabled { opacity: .5; cursor: not-allowed; }
+.ge-btn:disabled, .ge-btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 .ge-btn:focus-visible, .ge-chip:focus-visible, .ge-link:focus-visible, .ge-search:focus-visible, .ge-pos-filter:focus-visible {
   outline: 2px solid var(--ge-accent); outline-offset: 1px;
 }

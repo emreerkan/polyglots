@@ -9,9 +9,11 @@ import {
 } from '../settings.js'
 import { readSidecar, sidecarKey, type SidecarRecord } from '../sidecar.js'
 import type { EditorHost, LoadedGlossary, SaveResult } from './host.js'
+import { iconHtml } from './icons.js'
 import { leftOut, namesOf, putBack } from './put-back.js'
 import {
   FIELD_LABEL, changesHtml, chipsHtml, confirmHtml, countText, esc, headHtml, panelHtml, posOptionsHtml, reasonHtml, rowHtml, settingsHtml,
+  toolHtml,
   type RowState,
 } from './render.js'
 
@@ -76,20 +78,30 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
   root.innerHTML = `<div class="ge">
   <header class="ge-head"><h1 class="ge-title"></h1><span class="ge-file"></span></header>
   <div class="ge-bar">
+    <div class="ge-filters">
     <input type="search" class="ge-search">
     <select class="ge-pos-filter" aria-label="Filter by part of speech"></select>
     <div class="ge-chips" role="group" aria-label="Filter rows"></div>
     <span class="ge-count" aria-live="polite"></span>
+    </div>
+    <div class="ge-tools" role="group" aria-label="Actions">
     <span class="ge-group">
-      <button type="button" class="ge-btn ge-ghost" data-action="add" title="Add a row below the focused one (Ctrl+Enter)">Add row</button>
-      <button type="button" class="ge-btn ge-ghost" data-action="duplicate" title="Duplicate the focused row (Ctrl+D)">Duplicate</button>
-      <button type="button" class="ge-btn ge-ghost" data-action="delete" title="Delete or restore the focused row (Ctrl+Backspace)">Delete row</button>
+      ${toolHtml({ action: 'add', label: 'Add row', tip: 'Add row below the focused one', key: 'Ctrl+Enter' })}
+      ${toolHtml({ action: 'duplicate', label: 'Duplicate row', key: 'Ctrl+D' })}
+      ${toolHtml({ action: 'delete', label: 'Delete row', tip: 'Delete row, or restore it', key: 'Ctrl+Backspace' })}
     </span>
-    <span class="ge-group ge-files"></span>
-    <button type="button" class="ge-btn ge-ghost" data-action="settings">Settings</button>
-    <button type="button" class="ge-btn ge-ghost" data-action="changes">Changes</button>
-    <button type="button" class="ge-btn ge-primary" data-action="save">${esc(host.saveLabel)}</button>
-    ${host.close ? '<button type="button" class="ge-btn ge-ghost" data-action="close">Close</button>' : ''}
+    <span class="ge-group">
+      ${toolHtml({ action: 'import', label: 'Import CSV' })}
+      ${toolHtml({ action: 'export', label: 'Export CSV' })}
+      ${toolHtml({ action: 'discard', label: 'Discard all local edits', isDanger: true })}
+    </span>
+    <span class="ge-group">
+      ${toolHtml({ action: 'settings', label: 'Settings', tip: 'Settings of this table' })}
+      ${toolHtml({ action: 'changes', label: 'Changes', tip: 'Changes that are not saved yet' })}
+      <button type="button" class="ge-btn ge-primary" data-action="save">${iconHtml(host.saveLabel === 'Save' ? 'save' : 'export')}<span>${esc(host.saveLabel)}</span></button>
+      ${host.close ? toolHtml({ action: 'close', label: 'Close', tip: 'Close the editor' }) : ''}
+    </span>
+    </div>
   </div>
   <p class="ge-reason"></p>
   <p class="ge-notice" hidden></p>
@@ -106,6 +118,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
   </div>
   <p class="ge-legend">Left edge of the term: <span class="ge-key ge-key-changed"></span>changed <span class="ge-key ge-key-added"></span>added <span class="ge-key-local"><span class="ge-key"></span>saved local edit</span>. Struck through: deleted when saved.</p>
   <div class="ge-layer" hidden></div>
+  <div class="ge-tip" id="ge-tip" role="tooltip" hidden></div>
 </div>`
 
   const $ = <T extends Element>(sel: string): T => root.querySelector<T>(sel)!
@@ -129,6 +142,53 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     written.set(el, html)
     el.innerHTML = html
   }
+
+  const tool = (action: string): HTMLButtonElement => $(`.ge-tools [data-action="${action}"]`)
+
+  // ---- tooltips -------------------------------------------------------------
+
+  // An element of the page and not the title of the button, which a browser
+  // shows to a pointer only, and late.
+  const tip = $<HTMLElement>('.ge-tip')
+  let tipOf: HTMLElement | undefined
+  function hideTip(): void {
+    tip.hidden = true
+    tipOf?.removeAttribute('aria-describedby')
+    tipOf = undefined
+  }
+  function showTip(el: HTMLElement): void {
+    hideTip()
+    tipOf = el
+    tip.innerHTML = `${esc(el.dataset.tip!)}${el.dataset.key === undefined ? '' : ` <kbd>${esc(el.dataset.key)}</kbd>`}`
+    tip.hidden = false
+    el.setAttribute('aria-describedby', tip.id)
+    // Under the button, and inside the window at either side.
+    const at = el.getBoundingClientRect()
+    const width = tip.offsetWidth
+    const room = doc.documentElement.clientWidth
+    tip.style.left = `${Math.max(8, Math.min(at.left + at.width / 2 - width / 2, room - width - 8))}px`
+    tip.style.top = `${at.bottom + 6}px`
+  }
+  const tipped = (ev: Event): HTMLElement | null => (ev.target as Element).closest<HTMLElement>('[data-tip]')
+  root.addEventListener('mouseover', (ev) => {
+    const el = tipped(ev)
+    if (el && el !== tipOf) showTip(el)
+  })
+  root.addEventListener('mouseout', (ev) => {
+    const el = tipped(ev)
+    // From the button to its own icon is not out of it.
+    if (el && !el.contains((ev as MouseEvent).relatedTarget as Node | null)) hideTip()
+  })
+  root.addEventListener('focusin', (ev) => {
+    const el = tipped(ev)
+    // Not for a press of the mouse, after which it would stay.
+    if (el?.matches(':focus-visible')) showTip(el)
+  })
+  root.addEventListener('focusout', hideTip)
+  root.addEventListener('click', hideTip)
+  root.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') hideTip()
+  })
 
   const row = (id: number): EditorRow | undefined => m.rows.find((r) => r.id === id)
   const tr = (id: number): HTMLTableRowElement | null => tbody.querySelector(`tr[data-id="${id}"]`)
@@ -257,7 +317,8 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
       .join('')
     const empty = $<HTMLElement>('.ge-empty')
     empty.hidden = visible.length > 0
-    empty.textContent = m.rows.length === 0 ? 'No terms yet. “Add row” begins the first one.' : 'No rows match.'
+    empty.innerHTML =
+      m.rows.length === 0 ? 'No terms yet. <button type="button" class="ge-link" data-action="add">Add row</button> begins the first one.' : 'No rows match.'
     if (hadFocus && cursor) cellEl(cursor.id, cursor.field)?.focus()
     drawChrome()
   }
@@ -331,15 +392,14 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
       contestedOn: filter.contested ?? false,
     }))
 
-    const files: string[] = []
-    if (m.mode === 'db' && host.openFile) files.push('<button type="button" class="ge-btn ge-ghost" data-action="import">Import CSV</button>')
-    if (m.mode === 'db' && host.download) {
-      files.push(`<button type="button" class="ge-btn ge-ghost" data-action="export"${busy || blocking.size > 0 ? ' disabled' : ''}>Export CSV</button>`)
-    }
-    if (m.mode === 'db' && host.discard && stamp !== undefined && localCount() > 0) {
-      files.push('<button type="button" class="ge-btn ge-ghost ge-danger-text" data-action="discard">Discard all local edits</button>')
-    }
-    setHtml($<HTMLElement>('.ge-files'), files.join(''))
+    tool('import').hidden = m.mode !== 'db' || !host.openFile
+    tool('discard').hidden = m.mode !== 'db' || !host.discard || stamp === undefined || localCount() === 0
+    const exporting = tool('export')
+    exporting.hidden = m.mode !== 'db' || !host.download
+    // Not disabled: a disabled button has no focus and no tooltip, and with an
+    // icon alone nobody could find out what it is, nor why it does nothing.
+    exporting.setAttribute('aria-disabled', String(busy || blocking.size > 0))
+    exporting.dataset.tip = blocking.size > 0 ? 'Export CSV: fix the marked rows first' : 'Export CSV'
 
     const save = $<HTMLButtonElement>('[data-action="save"]')
     const reason = $<HTMLElement>('.ge-reason')

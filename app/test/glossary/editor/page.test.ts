@@ -61,7 +61,7 @@ const cell = (id: number, field: string) => root.querySelector<HTMLElement>(`tr[
 const key = (el: Element, k: string, init: KeyboardEventInit = {}) =>
   el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }))
 const byText = (text: string) =>
-  [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => norm(b.getAttribute('aria-label') ?? b.textContent).startsWith(text))!
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => !b.hidden && norm(b.getAttribute('aria-label') ?? b.textContent).startsWith(text))!
 const count = () => norm(root.querySelector('.ge-count')?.textContent)
 const visibleTerms = () => [...root.querySelectorAll('tbody tr td[data-field="term"]')].map((td) => norm(td.textContent))
 
@@ -217,8 +217,8 @@ describe('mountEditor', () => {
   it('says how to begin in a glossary with nothing in it, and that nothing matches in any other', async () => {
     const empty = () => root.querySelector<HTMLElement>('.ge-empty')!
     await mountEditor(root, fakeHost({ rows: [] }))
-    expect([empty().hidden, empty().textContent]).toEqual([false, 'No terms yet. “Add row” begins the first one.'])
-    byText('Add row').click()
+    expect([empty().hidden, empty().textContent]).toEqual([false, 'No terms yet. Add row begins the first one.'])
+    root.querySelector<HTMLElement>('.ge-empty [data-action="add"]')!.click()
     expect(empty().hidden).toBe(true)
     const search = root.querySelector<HTMLInputElement>('input[type="search"]')!
     search.value = 'zzz'
@@ -429,13 +429,67 @@ describe('mountEditor', () => {
     it('gives no file that an import would refuse', async () => {
       await mountEditor(root, host())
       edit(1, 'translation', '')
-      expect(byText('Export CSV').disabled).toBe(true)
+      // Not disabled, or nobody could ask it why.
+      expect(byText('Export CSV').getAttribute('aria-disabled')).toBe('true')
+      byText('Export CSV').click()
+      expect(files).toEqual([])
     })
 
     // There the file is what is edited, and Save writes it.
     it('is offered for the glossary of polyglots alone', async () => {
       await mountEditor(root, host({ mode: 'csv' }))
-      expect(byText('Export CSV')?.hidden ?? true).toBe(true)
+      expect(byText('Export CSV')).toBeUndefined()
+    })
+  })
+
+  describe('the toolbar', () => {
+    const tip = () => root.querySelector<HTMLElement>('[role="tooltip"]')!
+    const full = () => fakeHost({}, { download: () => {}, openFile: async () => undefined, close: () => {} })
+    const tools = () => [...root.querySelectorAll<HTMLButtonElement>('.ge-tools button')].filter((b) => !b.hidden)
+
+    it('has an icon and a name for each action, and the word itself on the main one', async () => {
+      await mountEditor(root, full())
+      expect(tools().map((b) => [b.getAttribute('aria-label') ?? '', norm(b.textContent)])).toEqual([
+        ['Add row', ''], ['Duplicate row', ''], ['Delete row', ''], ['Import CSV', ''], ['Export CSV', ''], ['Discard all local edits', ''],
+        ['Settings', ''], ['Changes', ''], ['', 'Save'], ['Close', ''],
+      ])
+      for (const button of tools()) {
+        const svg = button.querySelector('svg')!
+        expect(['width', 'height', 'stroke', 'aria-hidden', 'focusable'].map((name) => svg.getAttribute(name))).toEqual(['18', '18', 'currentColor', 'true', 'false'])
+        expect(button.tabIndex).toBe(0)
+      }
+    })
+
+    it('says what a button does, and its key, on hover and on focus', async () => {
+      await mountEditor(root, full())
+      expect(tip().hidden).toBe(true)
+      const [add, duplicate] = tools() as [HTMLButtonElement, HTMLButtonElement]
+      add.querySelector('svg')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+      expect([tip().hidden, norm(tip().textContent)]).toEqual([false, 'Add row below the focused one Ctrl+Enter'])
+      expect(add.getAttribute('aria-describedby')).toBe(tip().id)
+      add.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }))
+      expect([tip().hidden, add.hasAttribute('aria-describedby')]).toEqual([true, false])
+      duplicate.focus()
+      expect([tip().hidden, tip().querySelector('kbd')!.textContent]).toEqual([false, 'Ctrl+D'])
+      key(duplicate, 'Escape')
+      expect(tip().hidden).toBe(true)
+      duplicate.blur()
+      duplicate.focus()
+      duplicate.click()
+      expect(tip().hidden).toBe(true)
+    })
+
+    it('shows the discard only while there is something to discard, and asks first', async () => {
+      await mountEditor(root, fakeHost({ localEdits: 0 }))
+      expect(byText('Discard all local edits')).toBeUndefined()
+      document.body.innerHTML = '<div id="root"></div>'
+      root = document.getElementById('root')!
+      const host = fakeHost({ localEdits: 2 })
+      await mountEditor(root, host)
+      expect(byText('Discard all local edits').className).toContain('ge-danger-text')
+      byText('Discard all local edits').click()
+      expect(root.querySelector('[role="alertdialog"]')!.textContent).toContain('Discard 2 local edits')
+      expect(host.discards).toEqual([])
     })
   })
 

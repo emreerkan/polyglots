@@ -2,6 +2,7 @@ import type { GlossaryDiff, GlossaryRow } from '../../types.js'
 import { FIELDS, type EditorModel, type EditorRow, type Field, type Problem } from '../model.js'
 import type { EditorSettings, SortKey } from '../settings.js'
 import type { SidecarRecord } from '../sidecar.js'
+import { iconHtml, type IconName } from './icons.js'
 
 /**
  * The editor's markup as strings, with no state and no listeners: editor.ts
@@ -79,6 +80,24 @@ export function countText(diff: GlossaryDiff): string {
   const parts = [`${diff.changed.length} changed`, `${diff.added.length} added`]
   if (diff.deleted.length > 0) parts.push(`${diff.deleted.length} deleted`)
   return parts.join(' · ')
+}
+
+export interface Tool {
+  action: IconName
+  label: string
+  /** What the tooltip says, when the name alone does not say it all. */
+  tip?: string
+  /** As a person reads it, "Ctrl+D". The Mac's command key does the same. */
+  key?: string
+  isDanger?: boolean
+}
+
+/** A button with an icon alone. Its name is for a screen reader, and for the eye in the tooltip that editor.ts shows. */
+export function toolHtml({ action, label, tip = label, key, isDanger = false }: Tool): string {
+  return (
+    `<button type="button" class="ge-btn ge-ghost ge-tool${isDanger ? ' ge-danger-text' : ''}" data-action="${action}" aria-label="${label}" data-tip="${tip}"` +
+    `${key === undefined ? '' : ` data-key="${key}" aria-keyshortcuts="${key.replace('Ctrl', 'Control')}"`}>${iconHtml(action)}</button>`
+  )
 }
 
 /** The parts of speech to filter by, in a list: a glossary can have ten of them. */
