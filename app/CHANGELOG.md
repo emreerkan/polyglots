@@ -24,10 +24,15 @@ Entries say what changed. For why and how, read the commit.
 - When the glossary changed elsewhere, `polyglots glossary edit` can put the unsaved changes back on the reloaded one.
 - The statistics page says “strings” where it said “entries”.
 - The first estimate of the time left goes by half a second a string, not four.
+- The question after a run with a problem says what the report holds, also in debug mode.
+- A problem report follows no redirect; it is then saved as one that could not be sent.
+- A problem report reads at most 8 MB of debug files, of the failed batches and the newest first, and lists what was left out.
 
 ### Fixed
 
 - The stats share image downloads when a long project name is cut at an emoji.
+- A problem report masks more: secrets of the environment by their names, encoded or folded keys, known key shapes, and other people's home folders.
+- A problem report no longer names the folder behind a home folder that is a link.
 
 ## [1.15.0] - 2026-12-27
 

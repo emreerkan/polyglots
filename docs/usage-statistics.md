@@ -121,6 +121,9 @@ In the app, the offer is on the finished screen under the summary:
 
 ```
 2 batches failed. Send a problem report to the polyglots maintainer?
+The report has the log of this run, the name and place of your file, and what
+the AI or the translation service answered when it failed, which can quote your
+file.
 s send · v see what is sent · esc no
 ```
 
@@ -128,7 +131,8 @@ In [the web interface](web.md), the question is on the page of the run, under th
 result: **Report this problem?** with **Send**, **See what is sent** and **Don't
 send**.
 
-On the command line, in a terminal, after the summary:
+On the command line, in a terminal, after the summary and the same sentences
+about what the report has:
 
 ```
 Send a problem report to the polyglots maintainer? [y/N/v]
@@ -143,7 +147,10 @@ sent.
 
 In the web interface, **See what is sent** lists the parts of the report with
 their sizes, and you can read each one in full. What you see there is what goes
-out. The contact line stands under the question, and you can clear it. For one
+out. A character that you could not see, such as one that turns the direction of
+a text, is written out there, as `\u202e`. The contact line is empty until you
+fill it. If polyglots does not hold the report any more that you have read, after
+an hour or a restart, it does not send another: look at the new one first. For one
 run, polyglots sends one report at the most: when you have pressed **Send** or
 **Don't send**, no window asks about that run again. If polyglots is closed while
 a report goes out, it says that the report may not have arrived, and does not
@@ -171,9 +178,14 @@ without a contact line. Without a problem, nothing is sent.
 Nothing else from your settings file is in it, and never your API keys or your
 `.env` file. A key that appears anywhere in the report, such as quoted in a
 prompt, is replaced with `[redacted]`: the DeepL and OpenAI keys of six
-characters or more, and any other `.env` value of eight characters or more. The
-same goes for what signs a window in to the web interface. Your home folder in
-any path is written as `~`.
+characters or more, any other `.env` value of eight characters or more, and
+variables of your environment with such a value whose names end in `KEY`,
+`TOKEN`, `SECRET`, `PASSWORD` or `PASS`. They are also found in the encodings of
+web addresses and in base64, and when a line break splits them. The same goes
+for what signs a window in to the web interface, and for text that has the shape
+of a well-known kind of key. Your home folder in any path is written as `~`, and
+the name of another person's as `[user]`. polyglots cannot know every secret: look
+at the report before you send it.
 
 Outside debug mode, the one catalogue text a report can hold is in the
 reasons for failed batches. A reason can quote the first few hundred
@@ -184,14 +196,15 @@ report, though the file path names the file. Before it is sent, press `v` at the
 offer to list every part, or **See what is sent** in the web interface to read
 them.
 
-A report is at most 1 MB compressed. When debug files make it larger, the
-largest debug files are shortened from the end, and the report lists what was
-shortened. A report that still does not fit is not sent: by then every debug
+A report is at most 1 MB compressed. At most 8 MB of debug files are read for it,
+those of the failed batches first and then the newest. When they still make it
+larger, the largest are shortened from the end. The report lists what was
+shortened or left out. A report that still does not fit is not sent: by then every debug
 file is cut to nothing, and the run logs and MCP lines alone are over the limit.
 
 ### When it cannot be sent
 
-Offline, a server error, or more reports than the server takes in an hour or
+Offline, a server error, a server that points to another address, or more reports than the server takes in an hour or
 holds in all: the report is saved as `report-<start time>-run<id>.json.gz` in
 the logs folder (`~/.local/share/polyglots/logs/` by default), named after the
 first run it holds, and the message names the file. It is kept 14 days, like the
