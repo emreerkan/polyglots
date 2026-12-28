@@ -18,6 +18,8 @@ export interface StepNavProps {
   isDone: boolean
   /** The step has a button of its own that is the one to press. */
   isQuiet?: boolean
+  /** Other words than "Next", for a step where that could be read as taking what was picked. */
+  next?: string
   /** What to do before going on, for a step that counts as done when it is skipped. */
   onSkip?: () => void
   isSkipping?: boolean
@@ -40,13 +42,13 @@ export function Onward({ step, isNews, onLeave }: { step: StepId; isNews: boolea
 }
 
 /** The way back and on, the same under each step. Every step can be passed: what is missing is said at the end. */
-export function StepNav({ step, isDone, isQuiet = false, onSkip, isSkipping = false, hasOnward = false, onLeave }: StepNavProps) {
+export function StepNav({ step, isDone, isQuiet = false, next = strings.next, onSkip, isSkipping = false, hasOnward = false, onLeave }: StepNavProps) {
   const before = beside(step, -1)
   const after = beside(step, 1)
   return (
     <Actions>
       {after !== undefined && !hasOnward &&
-        (isDone ? <Button variant={isQuiet ? 'secondary' : 'primary'} {...wayTo(after, onLeave)}>{strings.next}</Button>
+        (isDone ? <Button variant={isQuiet ? 'secondary' : 'primary'} {...wayTo(after, onLeave)}>{next}</Button>
         : onSkip !== undefined ? <Button isPending={isSkipping} onPress={onSkip}>{strings.later}</Button>
         : <Button {...wayTo(after, onLeave)}>{strings.skip}</Button>)}
       {before !== undefined && <Button variant="quiet" {...wayTo(before, onLeave)}>{strings.back}</Button>}

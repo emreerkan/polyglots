@@ -44,7 +44,7 @@ export function Progress({ job, state, events, onControlled }: ProgressProps) {
   return (
     <Panel>
       <ProgressBar {...barOf(state, intentOf(job, events))} />
-      {state.batchesTotal > 0 && <Lookups count={state.lookups} />}
+      {state.batchesTotal > 0 && <Lookups run={state} />}
       <RunTime job={job} events={events} />
       <Counts state={state} />
       <RunControls job={job} events={events} stopTitle={strings.stopTitle} onControlled={onControlled}>{strings.stopWhat}</RunControls>

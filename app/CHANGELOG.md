@@ -18,6 +18,7 @@ Entries say what changed. For why and how, read the commit.
 
 - `polyglots glossary edit` refuses to save or discard while a run goes, and keeps the changes on the page.
 - When the glossary changed elsewhere, `polyglots glossary edit` can put the unsaved changes back on the reloaded one.
+- The statistics page says “strings” where it said “entries”.
 
 ## [1.15.0] - 2026-12-27
 

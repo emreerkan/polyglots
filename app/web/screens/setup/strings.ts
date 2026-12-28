@@ -33,6 +33,7 @@ export const strings = {
   },
   back: 'Back',
   next: 'Next',
+  goOn: 'Go on without a change',
   skip: 'Skip for now',
   later: 'Not now',
   needsLocale: 'Choose your locale first',

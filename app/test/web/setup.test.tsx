@@ -207,6 +207,15 @@ describe('the AI', () => {
     expect(said('PUT /api/setup/reviewer')).toEqual({ reviewer: 'none' })
   })
 
+  // Beside "Use this one" the way on takes nothing that was picked, and says so.
+  it('has a way on that leaves the choice as it is', async () => {
+    setup = { ...setup, setup: steps({ provider: 'done' }) }
+    await open('/setup/ai')
+    await says(strings.useReviewer)
+    expect(link('Go on without a change').getAttribute('href')).toBe('/setup/drafts')
+    expect(within(main()).queryByRole('link', { name: strings.next })).toBeNull()
+  })
+
   const HYDROGEN = { id: 'gemini-4-hydrogen-low', name: 'Gemini 4 Hydrogen (Low)' }
   const NEON = { id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }
   const google = (answer: object): void => {
@@ -248,7 +257,7 @@ describe('the AI', () => {
 
   it.each([
     ['it was chosen in polyglots', { chosen: NEON }, NEON.name],
-    ['it was chosen in the agent', { own: NEON.name }, 'The agent’s own default'],
+    ['it was chosen in the agent', { own: NEON.name }, 'Its own default'],
   ])('replaces no model that the person has: %s', async (_name, has, shows) => {
     google({ models: [NEON, HYDROGEN], recommended: HYDROGEN.id, ...has })
     await chooseGoogle()
@@ -265,7 +274,7 @@ describe('the AI', () => {
     await chooseGoogle()
     await waitFor(() => expect(text()).not.toContain('Looking for the models'))
     const field = await model()
-    expect(field.value).toBe('The agent’s own default')
+    expect(field.value).toBe('Its own default')
     fireEvent.click(within(field.closest('.ui-combo')! as HTMLElement).getByRole('button'))
     fireEvent.click(await screen.findByRole('option', { name: /Neon/ }))
     fireEvent.click(button(strings.useReviewer))

@@ -26,7 +26,7 @@ export const strings = {
     antigravity: 'A model with a low effort takes a small part of the time that one with a high effort does.',
     codex: 'Your plan may not have all of these. A run finds that out before its first batch.',
   } satisfies Record<Agent, string>,
-  own: 'The agent’s own default',
+  own: 'Its own default',
   ownIs: (model: string) => `Now ${model}, by its own settings`,
   recommended: 'Recommended for reviews',
   gone: 'Not offered any more',

@@ -133,12 +133,14 @@ export interface FillInput {
  * left for the reviewer mean the outcome is theirs to decide, after the run.
  * Kept out of the reply itself, which is pasted as is, and said where the
  * reply is copied, the one moment it can still change. Undefined when nothing
- * is left for the reviewer.
+ * is left for the reviewer. The terminal calls them entries, and the web
+ * interface strings, as each does everywhere else.
  */
-export function replyCaution(counts: { needsReview: number; unreviewed: number }): string | undefined {
+export function replyCaution(counts: { needsReview: number; unreviewed: number }, called: 'entry' | 'string' = 'entry'): string | undefined {
   const n = counts.needsReview + counts.unreviewed
   if (n === 0) return undefined
-  return `${n === 1 ? '1 entry is' : `${n} entries are`} flagged for you. Check the verdict sentence before you post.`
+  const many = called === 'entry' ? 'entries' : 'strings'
+  return `${n === 1 ? `1 ${called} is` : `${n} ${many} are`} flagged for you. Check the verdict sentence before you post.`
 }
 
 /**

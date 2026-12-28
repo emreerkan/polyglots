@@ -85,7 +85,7 @@ export function ReviewerStep({ setup }: StepProps) {
           )
         }}
       </Loaded>
-      <StepNav step="ai" isDone={setup.setup.steps.provider === 'done'} isQuiet />
+      <StepNav step="ai" isDone={setup.setup.steps.provider === 'done'} isQuiet next={strings.goOn} />
       {asking !== undefined && (
         <Dialog
           title={strings.installTitle(asking)}

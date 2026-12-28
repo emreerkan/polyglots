@@ -203,7 +203,7 @@ function buildUnitReply({ message }: ReplyUnit, review: NonNullable<ReplyUnit['r
   const answer = { templates, ...(canMake ? { canMakeTemplate: true as const } : {}), ...(message === undefined ? {} : { message }) }
   if (template === undefined) return answer
   const text = readFileSync(templateFile(review.locale, template), 'utf8')
-  const caution = replyCaution({ needsReview: review.flagged, unreviewed: 0 })
+  const caution = replyCaution({ needsReview: review.flagged, unreviewed: 0 }, 'string')
   return {
     ...answer,
     template,
@@ -225,7 +225,7 @@ function buildReply(summary: ReviewSummary, query: URLSearchParams, services: Se
           (file) => readFileSync(file, 'utf8'),
         )
   // About the verdict in the reply, so with no reply there is none.
-  const caution = reply === undefined ? undefined : replyCaution(summary)
+  const caution = reply === undefined ? undefined : replyCaution(summary, 'string')
   return {
     templates,
     ...(templates.length === 0 && configuredLocale(config) === summary.locale ? { canMakeTemplate: true as const } : {}),

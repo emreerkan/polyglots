@@ -45,6 +45,20 @@ describe('the stats template', () => {
   })
 })
 
+// As the rest of the web interface and GlotPress call it. The code says entry.
+it('calls a string a string, in every English phrase of the page', () => {
+  expect(Object.entries(ALL_PHRASES).filter(([, phrase]) => /\bentr(y|ies)\b/i.test(phrase))).toEqual([])
+})
+
+// A translation is left out when its msgid is not the English of today, so a
+// new word there turned what was translated back into English.
+it('kept what was translated when the word changed', () => {
+  for (const { tag, phrases } of STATS_TRANSLATIONS as ReadonlyArray<{ tag: string; phrases: Record<string, string> }>) {
+    const missing = ['entries', 'weeklyHeading', 'colEntries', 'caveat', 'translateWeekly', 'drafted', 'flagsShareNote', 'methodEntries', 'rule:unreviewed:desc'].filter((key) => !phrases[key])
+    expect([tag, missing]).toEqual([tag, []])
+  }
+})
+
 describe('embedTranslations', () => {
   it('takes each translated string by its key, with the language from the header', () => {
     const out = embedTranslations(POT, [

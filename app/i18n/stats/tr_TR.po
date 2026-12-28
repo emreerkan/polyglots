@@ -31,7 +31,7 @@ msgid "submissions reviewed"
 msgstr "incelenen gönderi"
 
 msgctxt "entries"
-msgid "entries"
+msgid "strings"
 msgstr "dizge"
 
 msgctxt "flagged"
@@ -47,7 +47,7 @@ msgid "median turnaround"
 msgstr "ortanca süre"
 
 msgctxt "weeklyHeading"
-msgid "Entries reviewed, by week"
+msgid "Strings reviewed, by week"
 msgstr "Haftalara göre incelenen dizgeler"
 
 msgctxt "peak"
@@ -71,7 +71,7 @@ msgid "Submissions"
 msgstr "Gönderi"
 
 msgctxt "colEntries"
-msgid "Entries"
+msgid "Strings"
 msgstr "Dizge"
 
 msgctxt "colFlagged"
@@ -87,7 +87,7 @@ msgid "No finished reviews have been recorded yet. Run a review over a submissio
 msgstr "Henüz tamamlanmış inceleme kaydı yok. Bir gönderiyi incelediğinizde toplamları burada görünür."
 
 msgctxt "caveat"
-msgid "“Flagged” counts entries polyglots raised for a human to look at: a mix of mechanical faults and judgement calls. It measures what this tool flags, not the quality of anyone’s work, and a flag is not a judgement about the contributor who submitted it."
+msgid "“Flagged” counts strings polyglots raised for a human to look at: a mix of mechanical faults and judgement calls. It measures what this tool flags, not the quality of anyone’s work, and a flag is not a judgement about the contributor who submitted it."
 msgstr "“İşaretlenen”, polyglots’un bir insanın bakması için öne çıkardığı dizgeleri sayar; bunlar hem mekanik hatalar hem de yorum gerektiren durumlardır. Bu sayı, aracın neyi işaretlediğini ölçer; kimsenin emeğinin kalitesini değil. Bir işaret, gönderiyi yapan katkıcı hakkında bir yargı değildir."
 
 msgctxt "incompleteOne"
@@ -103,7 +103,7 @@ msgid "Translation"
 msgstr "Çeviri"
 
 msgctxt "translateWeekly"
-msgid "Entries drafted, by week"
+msgid "Strings drafted, by week"
 msgstr "Haftalara göre çevrilen dizgeler"
 
 msgctxt "runs"
@@ -111,7 +111,7 @@ msgid "runs"
 msgstr "çalıştırma"
 
 msgctxt "drafted"
-msgid "entries drafted"
+msgid "strings drafted"
 msgstr "çevrilen dizge"
 
 msgctxt "leftFuzzy"
@@ -259,7 +259,7 @@ msgid "Other"
 msgstr "Diğer"
 
 msgctxt "flagsShareNote"
-msgid "Shares of all flags. One entry can carry several flags, so these add up to more than the flagged count."
+msgid "Shares of all flags. One string can carry several flags, so these add up to more than the flagged count."
 msgstr "Tüm işaretler içindeki paylar. Bir dizge birden çok işaret taşıyabilir; bu yüzden toplamları işaretlenen dizge sayısını aşar."
 
 msgctxt "flagShare"
@@ -323,7 +323,7 @@ msgid "How these numbers are made"
 msgstr "Bu sayılar nasıl elde ediliyor"
 
 msgctxt "methodEntries"
-msgid "An entry is one translatable string. A submission is one review run over one .po file. Only reviews that finished are counted: a review stopped part way has no honest totals yet."
+msgid "A string is one piece of text to translate. A submission is one review run over one .po file. Only reviews that finished are counted: a review stopped part way has no honest totals yet."
 msgstr "Dizge, çevrilebilir tek bir metindir. Gönderi, tek bir .po dosyası üzerinde yapılan bir incelemedir. Yalnızca tamamlanan incelemeler sayılır: yarıda durdurulan bir incelemenin henüz dürüst bir toplamı yoktur."
 
 msgctxt "methodSplit"
@@ -587,5 +587,5 @@ msgid "Could not be reviewed"
 msgstr "İncelenemedi"
 
 msgctxt "rule:unreviewed:desc"
-msgid "The automated review failed for this entry, so it was set aside for a human."
+msgid "The automated review failed for this string, so it was set aside for a human."
 msgstr "Bu dizgenin otomatik incelemesi başarısız oldu; bir insanın bakması için ayrıldı."

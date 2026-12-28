@@ -30,9 +30,9 @@ msgctxt "submissions"
 msgid "submissions reviewed"
 msgstr ""
 
-#. Follows a number: "4,102 entries". Also the word after "peak 310".
+#. Follows a number: "4,102 strings". Also the word after "peak 310".
 msgctxt "entries"
-msgid "entries"
+msgid "strings"
 msgstr ""
 
 msgctxt "flagged"
@@ -48,7 +48,7 @@ msgid "median turnaround"
 msgstr ""
 
 msgctxt "weeklyHeading"
-msgid "Entries reviewed, by week"
+msgid "Strings reviewed, by week"
 msgstr ""
 
 msgctxt "peak"
@@ -72,7 +72,7 @@ msgid "Submissions"
 msgstr ""
 
 msgctxt "colEntries"
-msgid "Entries"
+msgid "Strings"
 msgstr ""
 
 msgctxt "colFlagged"
@@ -89,7 +89,7 @@ msgstr ""
 
 #. Read by the contributors whose work is being counted. Keep it plain and keep its point: a flag is about the tool, not the person.
 msgctxt "caveat"
-msgid "“Flagged” counts entries polyglots raised for a human to look at: a mix of mechanical faults and judgement calls. It measures what this tool flags, not the quality of anyone’s work, and a flag is not a judgement about the contributor who submitted it."
+msgid "“Flagged” counts strings polyglots raised for a human to look at: a mix of mechanical faults and judgement calls. It measures what this tool flags, not the quality of anyone’s work, and a flag is not a judgement about the contributor who submitted it."
 msgstr ""
 
 #. Follows the number 1: "1 review did not finish…".
@@ -107,7 +107,7 @@ msgid "Translation"
 msgstr ""
 
 msgctxt "translateWeekly"
-msgid "Entries drafted, by week"
+msgid "Strings drafted, by week"
 msgstr ""
 
 msgctxt "runs"
@@ -115,7 +115,7 @@ msgid "runs"
 msgstr ""
 
 msgctxt "drafted"
-msgid "entries drafted"
+msgid "strings drafted"
 msgstr ""
 
 msgctxt "leftFuzzy"
@@ -272,7 +272,7 @@ msgid "Other"
 msgstr ""
 
 msgctxt "flagsShareNote"
-msgid "Shares of all flags. One entry can carry several flags, so these add up to more than the flagged count."
+msgid "Shares of all flags. One string can carry several flags, so these add up to more than the flagged count."
 msgstr ""
 
 #. In a tooltip. {n} is a percentage such as "12%". Keep {n} as it is.
@@ -340,7 +340,7 @@ msgid "How these numbers are made"
 msgstr ""
 
 msgctxt "methodEntries"
-msgid "An entry is one translatable string. A submission is one review run over one .po file. Only reviews that finished are counted: a review stopped part way has no honest totals yet."
+msgid "A string is one piece of text to translate. A submission is one review run over one .po file. Only reviews that finished are counted: a review stopped part way has no honest totals yet."
 msgstr ""
 
 msgctxt "methodSplit"
@@ -667,5 +667,5 @@ msgstr ""
 
 #. One line explaining the check "unreviewed", shown in a tooltip.
 msgctxt "rule:unreviewed:desc"
-msgid "The automated review failed for this entry, so it was set aside for a human."
+msgid "The automated review failed for this string, so it was set aside for a human."
 msgstr ""

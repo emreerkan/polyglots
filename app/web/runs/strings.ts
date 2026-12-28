@@ -114,7 +114,7 @@ export const strings = {
   requester: 'Requester',
   requesterWhat: 'Their WordPress.org user name, for the greeting. You can leave it empty.',
   message: 'Message for the requester',
-  replyWhat: 'The source of a post for the WordPress.org forum.',
+  replyWhat: 'HTML, ready to paste into a post in the WordPress.org forum.',
   copyReply: 'Copy the reply',
   copyMessage: 'Copy the message',
   noTemplate: 'No reply template for this locale yet.',

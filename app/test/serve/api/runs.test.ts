@@ -313,7 +313,7 @@ describe('GET /api/runs/:id/reply', () => {
   it('is what the terminal app shows, in approved unless another is asked for', async () => {
     done('a')
     const { value } = await api.get('/api/runs/a/reply')
-    expect(value).toEqual({ ...shown(summary(), 'approved'), template: 'approved', templates: ['approved', 'aaa', 'declined'], caution: replyCaution(summary()) })
+    expect(value).toEqual({ ...shown(summary(), 'approved'), template: 'approved', templates: ['approved', 'aaa', 'declined'], caution: replyCaution(summary(), 'string') })
     expect(value.message).toContain('https://translate.wordpress.org/projects/wp-themes/astra/tr/default/')
     expect(value.message).toContain('reviewer')
     const asked = await api.get('/api/runs/a/reply?template=declined&requester=%20%40jane')
@@ -432,7 +432,7 @@ describe('the replies of a run over several files', () => {
 
   it('are what the terminal app writes, each with a template and a requester of its own', async () => {
     const both = await reply(code.input)
-    expect(both).toMatchObject({ template: 'approved', templates: ['approved', 'declined'], caution: replyCaution({ needsReview: 2, unreviewed: 0 }) })
+    expect(both).toMatchObject({ template: 'approved', templates: ['approved', 'declined'], caution: replyCaution({ needsReview: 2, unreviewed: 0 }, 'string') })
     // One message for both, naming each page.
     expect(both.message).toContain('/projects/wp-plugins/woo/dev/tr/default/')
     expect(both.message).toContain('/projects/wp-plugins/woo/dev-readme/tr/default/')

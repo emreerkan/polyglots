@@ -24,32 +24,32 @@ export const PHRASES = {
   noneYet: 'No finished reviews recorded yet.',
 
   submissions: 'submissions reviewed',
-  entries: 'entries',
+  entries: 'strings',
   flagged: 'flagged',
   repaired: 'repaired automatically',
   turnaround: 'median turnaround',
 
-  weeklyHeading: 'Entries reviewed, by week',
+  weeklyHeading: 'Strings reviewed, by week',
   peak: 'peak',
   donutHeading: 'What gets flagged',
   projectHeading: 'By project',
 
   colProject: 'Project',
   colSubmissions: 'Submissions',
-  colEntries: 'Entries',
+  colEntries: 'Strings',
   colFlagged: 'Flagged',
   colRate: 'Rate',
 
   emptyBody: 'No finished reviews have been recorded yet. Run a review over a submission and its totals will appear here.',
   caveat:
-    '“Flagged” counts entries polyglots raised for a human to look at: a mix of mechanical faults and judgement calls. It measures what this tool flags, not the quality of anyone’s work, and a flag is not a judgement about the contributor who submitted it.',
+    '“Flagged” counts strings polyglots raised for a human to look at: a mix of mechanical faults and judgement calls. It measures what this tool flags, not the quality of anyone’s work, and a flag is not a judgement about the contributor who submitted it.',
   incompleteOne: 'review did not finish and contributed nothing to these totals.',
   incompleteMany: 'reviews did not finish and contributed nothing to these totals.',
 
   translateHeading: 'Translation',
-  translateWeekly: 'Entries drafted, by week',
+  translateWeekly: 'Strings drafted, by week',
   runs: 'runs',
-  drafted: 'entries drafted',
+  drafted: 'strings drafted',
   leftFuzzy: 'left fuzzy',
   skippedEntries: 'skipped by the engine',
   engineHeading: 'By engine',
@@ -95,7 +95,7 @@ export const PHRASES = {
   flagsProcess: 'Not reviewed',
   flagsOther: 'Other',
   flagsShareNote:
-    'Shares of all flags. One entry can carry several flags, so these add up to more than the flagged count.',
+    'Shares of all flags. One string can carry several flags, so these add up to more than the flagged count.',
   flagShare: '{n} of all flags',
 
   turnaroundHeading: 'How long reviews take',
@@ -115,7 +115,7 @@ export const PHRASES = {
 
   methodHeading: 'How these numbers are made',
   methodEntries:
-    'An entry is one translatable string. A submission is one review run over one .po file. Only reviews that finished are counted: a review stopped part way has no honest totals yet.',
+    'A string is one piece of text to translate. A submission is one review run over one .po file. Only reviews that finished are counted: a review stopped part way has no honest totals yet.',
   methodSplit:
     'Rule checks are mechanical: a placeholder is either missing or it is not. AI findings are a model’s judgement about meaning, tone and fluency, and deserve a second look before anyone acts on them.',
   methodTurnaround:
@@ -130,7 +130,7 @@ export type PhraseKey = keyof typeof PHRASES
 // as extracted comments, which every .po editor shows beside the entry.
 export const NOTES: Partial<Record<PhraseKey, string>> = {
   rangeTo: 'Between two dates, as in "2026-09-01 to 2026-09-30". A dash is fine.',
-  entries: 'Follows a number: "4,102 entries". Also the word after "peak 310".',
+  entries: 'Follows a number: "4,102 strings". Also the word after "peak 310".',
   incompleteOne: 'Follows the number 1: "1 review did not finish…".',
   incompleteMany: 'Follows a number above 1: "3 reviews did not finish…".',
   caveat:

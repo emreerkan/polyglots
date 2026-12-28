@@ -213,7 +213,7 @@ const OTHER_LABELS: Record<'fix-rejected' | 'fix-suspect' | 'unreviewed', Findin
   },
   unreviewed: {
     name: 'Could not be reviewed',
-    description: 'The automated review failed for this entry, so it was set aside for a human.',
+    description: 'The automated review failed for this string, so it was set aside for a human.',
     source: 'process',
   },
 }

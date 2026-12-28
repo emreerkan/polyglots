@@ -342,7 +342,7 @@ describe('a fetch that goes on', () => {
     server.put({ id: 'a', kind: 'fetch', title: 'koji and 2 more', startedAt: T - 40_000 }, GOING)
     await open('/fetch/a')
     await says('Running for 3:20')
-    expect(states()['wp-plugins/woo']).toMatch(/^Working: Batch 2 of 6 · \d+:\d\d\s*$/)
+    expect(states()['wp-plugins/woo']).toMatch(/^Working: Batch 2 of 6 · \d+:\d\d0 lookups in the memory and glossary$/)
     expect(document.querySelector('.ui-progress-working')).not.toBeNull()
   })
 

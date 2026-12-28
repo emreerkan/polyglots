@@ -73,7 +73,7 @@ export function Runs() {
       <PageHeader title="What a run has" actions={<Button href="/_ui">All components</Button>} />
       <Panel title="How long it goes on">
         <ProgressBar label="Batch 1 of 9" time={<Elapsed since={OPENED} />} note="Estimating after the first batch" value={0} max={9} isWorking />
-        <Lookups count={12} />
+        <Lookups run={{ inFlight: true, lookups: 12 }} />
         <RunTime job={{ startedAt: OPENED - 65_000 }} events={[]} />
       </Panel>
       <Controls title="A run that goes on" job={run()} />

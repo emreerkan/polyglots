@@ -515,6 +515,7 @@ describe('a review that goes on', () => {
     // Its place is there from the start, so that nothing moves when it comes.
     const lines = () => main().querySelectorAll('.ui-panel p').length
     const before = lines()
+    expect(text()).toContain('0 lookups in the memory and glossary')
     await act(async () => server.emit('a', { type: 'activity', index: 1, lookups: 1, at: T + 121_000 }))
     expect(text()).toContain('1 lookup in the memory and glossary')
     await act(async () => server.emit('a', { type: 'activity', index: 1, lookups: 1200, at: T + 123_000 }))
@@ -1012,7 +1013,7 @@ describe('the reply', () => {
     server.put({ id: 'a', state: 'done', endedAt: T }, ended())
     server.reply = (query) => {
       const template = query.get('template') ?? 'approved'
-      return { templates: ['approved', 'declined'], template, message: 'm', caution: '2 entries are flagged for you.', reply: `<b>${template}</b> for ${query.get('requester') ?? 'nobody'}` }
+      return { templates: ['approved', 'declined'], template, message: 'm', caution: '2 strings are flagged for you.', reply: `<b>${template}</b> for ${query.get('requester') ?? 'nobody'}` }
     }
   })
 
@@ -1021,7 +1022,7 @@ describe('the reply', () => {
     await waitFor(() => expect(reply().value).toBe('<b>approved</b> for nobody'))
     expect(reply().readOnly).toBe(true)
     expect(main().querySelector('.ui-field b')).toBeNull()
-    expect(text()).toContain('2 entries are flagged for you.')
+    expect(text()).toContain('2 strings are flagged for you.')
     expect(asks()).toEqual([''])
   })
 

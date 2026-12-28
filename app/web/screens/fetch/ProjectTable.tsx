@@ -65,7 +65,7 @@ function BatchTime({ project: { state, review, translate } }: { project: Project
 function BatchLookups({ project: { state, review, translate } }: { project: ProjectProgress }) {
   const run = review ?? translate
   const hasBatches = (review?.batchesTotal ?? 0) > 0 || translate?.batch !== undefined
-  return state === 'working' && run !== undefined && hasBatches ? <Lookups count={run.lookups} /> : null
+  return state === 'working' && run !== undefined && hasBatches ? <Lookups run={run} /> : null
 }
 
 /** Every project of the list, with what became of it so far. */

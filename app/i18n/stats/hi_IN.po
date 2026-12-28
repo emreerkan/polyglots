@@ -33,7 +33,7 @@ msgid "submissions reviewed"
 msgstr "समीक्षा किए गए सबमिशन"
 
 msgctxt "entries"
-msgid "entries"
+msgid "strings"
 msgstr "प्रविष्टियाँ"
 
 msgctxt "flagged"
@@ -49,7 +49,7 @@ msgid "median turnaround"
 msgstr "माध्यिका समय"
 
 msgctxt "weeklyHeading"
-msgid "Entries reviewed, by week"
+msgid "Strings reviewed, by week"
 msgstr "हर सप्ताह समीक्षा की गई प्रविष्टियाँ"
 
 msgctxt "peak"
@@ -73,7 +73,7 @@ msgid "Submissions"
 msgstr "सबमिशन"
 
 msgctxt "colEntries"
-msgid "Entries"
+msgid "Strings"
 msgstr "प्रविष्टियाँ"
 
 msgctxt "colFlagged"
@@ -89,7 +89,7 @@ msgid "No finished reviews have been recorded yet. Run a review over a submissio
 msgstr "अभी तक कोई पूरी हुई समीक्षा दर्ज नहीं हुई है। किसी सबमिशन की समीक्षा चलाएँ, उसके कुल आँकड़े यहाँ दिखाई देंगे।"
 
 msgctxt "caveat"
-msgid "“Flagged” counts entries polyglots raised for a human to look at: a mix of mechanical faults and judgement calls. It measures what this tool flags, not the quality of anyone’s work, and a flag is not a judgement about the contributor who submitted it."
+msgid "“Flagged” counts strings polyglots raised for a human to look at: a mix of mechanical faults and judgement calls. It measures what this tool flags, not the quality of anyone’s work, and a flag is not a judgement about the contributor who submitted it."
 msgstr "“फ़्लैग की गईं” में वे प्रविष्टियाँ गिनी जाती हैं जिन्हें polyglots ने किसी व्यक्ति के देखने के लिए आगे रखा: इनमें कुछ यांत्रिक ग़लतियाँ होती हैं और कुछ ऐसी बातें जिन पर राय बनानी पड़ती है। यह गिनती बताती है कि यह टूल क्या फ़्लैग करता है, किसी के काम की गुणवत्ता नहीं। फ़्लैग उस योगदानकर्ता के बारे में कोई फ़ैसला नहीं है जिसने इसे सबमिट किया।"
 
 msgctxt "incompleteOne"
@@ -105,7 +105,7 @@ msgid "Translation"
 msgstr "अनुवाद"
 
 msgctxt "translateWeekly"
-msgid "Entries drafted, by week"
+msgid "Strings drafted, by week"
 msgstr "हर सप्ताह ड्राफ़्ट की गई प्रविष्टियाँ"
 
 msgctxt "runs"
@@ -113,7 +113,7 @@ msgid "runs"
 msgstr "रन"
 
 msgctxt "drafted"
-msgid "entries drafted"
+msgid "strings drafted"
 msgstr "ड्राफ़्ट की गई प्रविष्टियाँ"
 
 msgctxt "leftFuzzy"
@@ -261,7 +261,7 @@ msgid "Other"
 msgstr "अन्य"
 
 msgctxt "flagsShareNote"
-msgid "Shares of all flags. One entry can carry several flags, so these add up to more than the flagged count."
+msgid "Shares of all flags. One string can carry several flags, so these add up to more than the flagged count."
 msgstr "सभी फ़्लैग में हिस्सेदारी। एक प्रविष्टि पर कई फ़्लैग हो सकते हैं, इसलिए इनका जोड़ फ़्लैग की गई प्रविष्टियों की संख्या से ज़्यादा होता है।"
 
 msgctxt "flagShare"
@@ -325,7 +325,7 @@ msgid "How these numbers are made"
 msgstr "ये आँकड़े कैसे बनते हैं"
 
 msgctxt "methodEntries"
-msgid "An entry is one translatable string. A submission is one review run over one .po file. Only reviews that finished are counted: a review stopped part way has no honest totals yet."
+msgid "A string is one piece of text to translate. A submission is one review run over one .po file. Only reviews that finished are counted: a review stopped part way has no honest totals yet."
 msgstr "एक प्रविष्टि का मतलब है अनुवाद की जा सकने वाली एक स्ट्रिंग। एक सबमिशन का मतलब है एक .po फ़ाइल पर चली एक समीक्षा। केवल पूरी हुई समीक्षाएँ गिनी जाती हैं: बीच में रोकी गई समीक्षा के कुल आँकड़े अभी भरोसे लायक नहीं होते।"
 
 msgctxt "methodSplit"
@@ -581,5 +581,5 @@ msgid "Could not be reviewed"
 msgstr "समीक्षा नहीं हो सकी"
 
 msgctxt "rule:unreviewed:desc"
-msgid "The automated review failed for this entry, so it was set aside for a human."
+msgid "The automated review failed for this string, so it was set aside for a human."
 msgstr "इस प्रविष्टि की स्वचालित समीक्षा विफल रही, इसलिए इसे किसी व्यक्ति के देखने के लिए अलग रखा गया।"
