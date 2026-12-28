@@ -4,7 +4,9 @@ import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { coerceConfigValue } from '../../cli/config-values.js'
 import { visibleDir } from '../../paths.js'
 import type { FilesFolder, FolderList, FolderRequest } from '../api-types.js'
+import { isInBundle } from '../file-address.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
+import { readConfig, unsetInConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
 import { workingFolder } from '../working-folder.js'
 
@@ -22,6 +24,15 @@ import { workingFolder } from '../working-folder.js'
 // No folder of one server means anything to another, which the random ids see to.
 const paths = new Map<string, string>()
 const ids = new Map<string, string>()
+
+// What a list has at most. Nobody looks through more, and each gets an id.
+const MOST = 500
+
+// What the system and other programs keep in the home folder: Library on
+// macOS, AppData and the two names it had before on Windows, snap on Ubuntu.
+// Files put there are lost to the person, and macOS asks whether polyglots may
+// look into parts of Library. Only the ones directly in the home folder.
+const OF_THE_SYSTEM = new Set(['library', 'appdata', 'application data', 'local settings', 'snap'])
 
 function idOf(path: string): string {
   let id = ids.get(path)
@@ -47,7 +58,7 @@ function pathOf(id: unknown): string {
   const gone = new ApiError(404, 'There is no such folder any more. Choose another.')
   if (path === undefined) throw gone
   try {
-    if (realpathSync.native(path) !== path || !statSync(path).isDirectory() || !isIn(homeFolder(), path)) throw gone
+    if (realpathSync.native(path) !== path || !statSync(path).isDirectory() || !isIn(homeFolder(), path) || isInBundle(path)) throw gone
   } catch {
     throw gone
   }
@@ -58,11 +69,12 @@ function list({ query }: RequestContext): FolderList {
   const home = homeFolder()
   const asked = query.get('in')
   const path = asked === null ? home : pathOf(asked)
+  const isOffered = (name: string): boolean => !name.startsWith('.') && !isInBundle(join(path, name)) && !(path === home && OF_THE_SYSTEM.has(name.toLowerCase()))
   let names: string[]
   try {
     // A link is no folder here. It can lead anywhere, and to where it leads
     // there is another way when that is in the home folder.
-    names = readdirSync(path, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith('.')).map(({ name }) => name)
+    names = readdirSync(path, { withFileTypes: true }).filter((entry) => entry.isDirectory() && isOffered(entry.name)).map(({ name }) => name)
   } catch {
     throw new ApiError(403, `${basename(path)} cannot be opened. Your computer does not let polyglots look into it.`)
   }
@@ -70,17 +82,20 @@ function list({ query }: RequestContext): FolderList {
     id: idOf(path),
     path,
     ...(path === home ? {} : { parent: idOf(dirname(path)) }),
-    folders: names.sort((a, b) => a.localeCompare(b)).map((name) => ({ id: idOf(join(path, name)), name })),
+    ...(names.length > MOST ? { isCut: true } : {}),
+    folders: names.sort((a, b) => a.localeCompare(b)).slice(0, MOST).map((name) => ({ id: idOf(join(path, name)), name })),
   }
 }
 
 function current(services: Services): FilesFolder {
-  const config = services.loadConfig()
+  const config = readConfig(services)
   // By the setting and not by the path: the usual folder can be chosen too.
   return { path: services.workingFolder(), isDefault: (config.fetchDir?.trim() ?? '') === '' }
 }
 
 function choose({ body, services }: RequestContext): FilesFolder {
+  // Before the change, whose own words for a broken config are not for the page.
+  readConfig(services)
   const path = pathOf((body as Partial<FolderRequest> | null | undefined)?.id)
   // The config trims what it holds, and a folder may end in a space. The files
   // would go into another one.
@@ -104,7 +119,7 @@ export const routes: Route[] = [
     method: 'DELETE',
     path: '/api/settings/folder',
     handler: ({ services }): FilesFolder => {
-      services.unsetConfig('fetchDir')
+      unsetInConfig(services, 'fetchDir')
       services.changes.tell('settings')
       return current(services)
     },

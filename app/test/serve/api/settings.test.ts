@@ -5,9 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadConfig, loadSecrets, saveConfig, saveSecret } from '../../../src/config.js'
 import { configDir, configFile, dataDir, secretsFile, visibleDir } from '../../../src/paths.js'
 import { starterTemplate, templateFile } from '../../../src/reply/templates.js'
+import { isInBundle } from '../../../src/serve/file-address.js'
 import type { FolderList, TemplateList } from '../../../src/serve/api-types.js'
 import type { Services } from '../../../src/serve/services.js'
 import { loadTuiState } from '../../../src/tui/state.js'
+import { COMMAND, ENGINE_WORDS } from '../../web/command-words.js'
 import { own, send } from '../helpers.js'
 import { fakeServices, startApi, type Api } from '../services.js'
 
@@ -40,8 +42,6 @@ async function ask(method: string, path: string, body?: unknown): Promise<{ stat
 }
 const put = (values: unknown) => ask('PUT', '/api/settings', values)
 
-// What a person who never opens a terminal cannot follow (N-60).
-const COMMAND = /polyglots (review|translate|fetch|setup|config|serve|rules|tm|glossary|template|locale|doctor|models|stats|split|lint|usage-stats)\b|config set|--[a-z]|defaultLocale|reviewProvider|batchSize/
 
 describe('GET /api/settings', () => {
   it('says what is set, and nothing of a locale before there is one', async () => {
@@ -104,6 +104,7 @@ describe('PUT /api/settings', () => {
     const { status, value } = await put({ debug: true, startAtSignIn: true, [name]: given })
     expect(status).toBe(400)
     expect(value.message).not.toMatch(COMMAND)
+    expect(value.message).not.toMatch(ENGINE_WORDS)
     expect(existsSync(configFile())).toBe(false)
     expect(setStartAtSignIn).not.toHaveBeenCalled()
     expect(told).toEqual([])
@@ -135,8 +136,7 @@ describe('PUT /api/settings', () => {
     writeFileSync(configFile(), '{')
     await start()
     const { status, value } = await put({ debug: true })
-    expect(status).toBe(409)
-    expect(value.message).toContain(configFile())
+    expect([status, value.message]).toEqual([409, `The file with your settings has a mistake in it: ${configFile()}`])
     expect(readFileSync(configFile(), 'utf8')).toBe('{')
   })
 })
@@ -171,12 +171,24 @@ describe('the API keys', () => {
     expect((await ask('GET', '/api/settings')).value.keys.OPENAI_API_KEY).toBe('environment')
   })
 
-  it.each([[{ value: '' }], [{ value: '   ' }], [{ value: 5 }], [{}], [undefined], [{ value: `${KEY}\nX=1` }], [{ value: `${KEY}'"\`` }]])('refuses %j without saying it again', async (body) => {
+  it.each([[{ value: '' }], [{ value: '   ' }], [{ value: 5 }], [{}], [undefined], [{ value: `${KEY}\nX=1` }], [{ value: `${KEY}'"\`` }], [{ value: `my key is ${KEY}` }], [{ value: KEY.repeat(10) }]])('refuses %j without saying it again', async (body) => {
     await start({ loadSecrets, saveSecret })
     const { status, text } = await ask('PUT', '/api/settings/keys/DEEPL_API_KEY', body)
     expect(status).toBe(400)
     expect(text).not.toContain(KEY)
     expect(loadSecrets()).toEqual({})
+  })
+
+  it('takes none for a user name, whether it is saved, hidden by the environment, or only looks like one', async () => {
+    saveSecret('DEEPL_API_KEY', 'abc-in-the-file')
+    vi.stubEnv('DEEPL_API_KEY', 'abc-in-the-environment')
+    await start({ loadSecrets, saveSecret })
+    for (const wporgUsername of ['abc-in-the-file', 'abc-in-the-environment', 'sk-not-saved-yet']) {
+      const { status, text } = await put({ wporgUsername })
+      expect([wporgUsername, status]).toEqual([wporgUsername, 400])
+      expect(text).not.toContain(wporgUsername)
+    }
+    expect(loadConfig().wporgUsername).toBe('')
   })
 
   it('knows two names and no other', async () => {
@@ -199,7 +211,7 @@ describe('the API keys', () => {
 
   // The one rule that nothing may break: a key goes in and never comes out.
   it('never gives one out, in any answer, event or error', async () => {
-    saveConfig({ defaultLocale: 'tr' })
+    saveConfig({ defaultLocale: 'tr', ollama: { baseUrl: 'http://me:pw-4f9a@127.0.0.1:1', model: 'm' } })
     const other = 'dl-other-secret-fedcba9876543210'
     saveSecret('DEEPL_API_KEY', KEY)
     vi.stubEnv('OPENAI_API_KEY', other)
@@ -220,21 +232,59 @@ describe('the API keys', () => {
     for (const name of ['defaultLocale', 'reviewProvider', 'codexEffort', 'defaultDraftEngine', 'batchSize', 'wporgUsername', 'problemReports', 'debug', KEY]) await hear('PUT', '/api/settings', { [name]: `${KEY} ` })
     await hear('POST', `/api/settings/templates/${KEY}`, { locale: 'tr' })
     await hear('POST', '/api/settings/templates/approved', { locale: KEY })
+    await hear('POST', '/api/settings/templates/approved', { locale: 'tr' })
+    await hear('PUT', '/api/settings/templates/approved', { locale: 'tr', text: 'mine' })
+    await hear('POST', '/api/settings/templates/approved/reset', { locale: 'tr' })
+    await hear('DELETE', '/api/settings/templates/approved?locale=tr')
     await hear('PUT', '/api/settings/folder', { id: KEY })
+    await hear('DELETE', '/api/settings/folder')
+    await hear('POST', '/api/settings/reveal', { folder: 'settings' })
+    expect(JSON.parse(said.at(-1)!)).toEqual({ opened: true })
     await hear('POST', '/api/settings/reveal', { folder: KEY })
     await hear('DELETE', '/api/settings/keys/DEEPL_API_KEY')
     await vi.waitFor(() => expect(heard.join('')).toContain('settings'))
     stop.abort()
     await reading
-    expect(said).toHaveLength(26)
+    expect(said).toHaveLength(32)
     for (const text of [...said, ...heard, ...errors]) {
       expect(text).not.toContain(KEY)
       expect(text).not.toContain(other)
+      expect(text).not.toContain('pw-4f9a')
       // Nor a part of it, as the command shows one.
       expect(text).not.toContain(KEY.slice(0, 4))
       expect(text).not.toContain(other.slice(0, 4))
     }
   })
+})
+
+// Node quotes the file in what it says of broken JSON, and a key can have been
+// typed into the wrong one of the two files.
+it.each([
+  ['broken', (key: string) => `{"DEEPL_API_KEY": ${key}}`],
+  ['with a value that cannot be', (key: string) => `{"batchSize": "${key}", "localServerKind": "${key}"}`],
+  ['no object', (key: string) => `["${key}"]`],
+])('says of a config that is %s only where it is, on every route, and nowhere what is in it', async (_what, content) => {
+  const secret = 'sk-secret-abcdef'
+  mkdirSync(dirname(configFile()), { recursive: true })
+  writeFileSync(configFile(), content(secret))
+  await start()
+  const { value: list } = await ask('GET', '/api/settings/folders')
+  const answers = await Promise.all(
+    ([
+      ['GET', '', undefined], ['PUT', '', { debug: true }], ['PUT', '/keys/DEEPL_API_KEY', { value: 'x' }], ['DELETE', '/keys/DEEPL_API_KEY', undefined],
+      ['GET', '/local-model', undefined], ['GET', '/usage', undefined], ['GET', '/folder', undefined], ['PUT', '/folder', { id: list.id }], ['DELETE', '/folder', undefined],
+      ['GET', '/templates', undefined], ['POST', '/templates/approved', { locale: 'tr' }], ['PUT', '/templates/approved', { locale: 'tr', text: 'x' }],
+      ['POST', '/templates/approved/reset', { locale: 'tr' }], ['DELETE', '/templates/approved?locale=tr', undefined], ['POST', '/reveal', { folder: 'files' }],
+    ] as const).map(async ([method, path, body]) => [`${method} ${path}`, await ask(method, `/api/settings${path}`, body)] as const),
+  )
+  for (const [route, { status, value, text }] of answers) {
+    expect([route, status, value.message]).toEqual([route, 409, `The file with your settings has a mistake in it: ${configFile()}`])
+    expect(text).not.toContain('sk-')
+  }
+  // What needs no setting is there all the same.
+  for (const path of ['/about', '/locales', '/folders']) expect([path, (await ask('GET', `/api/settings${path}`)).status]).toEqual([path, 200])
+  expect(errors.join()).not.toContain('sk-')
+  expect(readFileSync(configFile(), 'utf8')).toBe(content(secret))
 })
 
 describe('GET /api/settings/local-model', () => {
@@ -313,6 +363,72 @@ describe('the folder for the files', () => {
     expect(existsSync(configFile())).toBe(false)
   })
 
+  // To open one of these on macOS is to start it.
+  it.each(['Thing.app', 'Thing.APP', 'a.bundle', 'a.prefPane', 'a.workflow', 'a.pkg'])('takes no program for a folder: %s', async (name) => {
+    mkdirSync(join(home(), 'Work'))
+    const openInBrowser = vi.fn(async () => true)
+    await start({ openInBrowser })
+    const id = await inside('Work')
+    mkdirSync(join(home(), 'Work', name, 'Contents'), { recursive: true })
+    expect((await list(id)).folders).toEqual([])
+    // As the command can set it.
+    for (const fetchDir of [join(home(), 'Work', name), join(home(), 'Work', name, 'Contents')]) {
+      saveConfig({ fetchDir })
+      expect((await ask('POST', '/api/settings/reveal', { folder: 'files' })).status).toBe(403)
+    }
+    expect(openInBrowser).not.toHaveBeenCalled()
+  })
+
+  it('knows a program by every name on the way, but not by the home folder', async () => {
+    mkdirSync(join(home(), 'Work.app', 'in it'), { recursive: true })
+    expect(isInBundle(join(home(), 'Work.app', 'in it'))).toBe(true)
+    expect(isInBundle(join(home(), 'My.apps', 'x.application'))).toBe(false)
+    // The home folder has the name that its owner has.
+    vi.stubEnv('POLYGLOTS_HOME', join(home(), 'jane.app'))
+    mkdirSync(process.env.POLYGLOTS_HOME!)
+    expect(isInBundle(join(process.env.POLYGLOTS_HOME!, 'Work'))).toBe(false)
+  })
+
+  // An id of a program is given out only where the program is the home folder
+  // itself. What is known by one is looked at again all the same.
+  it('chooses no program by an id either', async () => {
+    const outer = home()
+    mkdirSync(join(outer, 'jane.app', 'Work'), { recursive: true })
+    vi.stubEnv('POLYGLOTS_HOME', join(outer, 'jane.app'))
+    await start()
+    const id = await inside('Work')
+    vi.stubEnv('POLYGLOTS_HOME', outer)
+    expect((await ask('PUT', '/api/settings/folder', { id })).status).toBe(404)
+    expect((await ask('GET', `/api/settings/folders?in=${id}`)).status).toBe(404)
+  })
+
+  it.skipIf(process.platform === 'win32')('opens no program through a link', async () => {
+    mkdirSync(join(home(), 'Thing.app'))
+    symlinkSync(join(home(), 'Thing.app'), join(home(), 'harmless'))
+    const openInBrowser = vi.fn(async () => true)
+    saveConfig({ fetchDir: join(home(), 'harmless') })
+    await start({ openInBrowser })
+    expect((await ask('POST', '/api/settings/reveal', { folder: 'files' })).status).toBe(403)
+    expect(openInBrowser).not.toHaveBeenCalled()
+  })
+
+  it('lists no more than 500, and says so', async () => {
+    for (let i = 0; i < 501; i++) mkdirSync(join(home(), 'Work', `f${i}`), { recursive: true })
+    await start()
+    const work = await list(await inside('Work'))
+    expect([work.folders.length, work.isCut]).toEqual([500, true])
+    expect(await list()).not.toHaveProperty('isCut')
+  })
+
+  it('leaves out what the system keeps in the home folder, and only there', async () => {
+    for (const name of ['Library', 'AppData', 'snap']) mkdirSync(join(home(), 'Work', name), { recursive: true })
+    for (const name of ['Library', 'AppData', 'snap']) mkdirSync(join(home(), name))
+    await start()
+    const names = (await list()).folders.map((f) => f.name)
+    for (const name of ['Library', 'AppData', 'snap']) expect(names).not.toContain(name)
+    expect((await list(await inside('Work'))).folders).toHaveLength(3)
+  })
+
   it.skipIf(process.platform === 'win32')('lists no link, and does not follow one that took the place of a folder', async () => {
     mkdirSync(join(home(), 'Work'))
     symlinkSync('/', join(home(), 'all'))
@@ -381,6 +497,7 @@ describe('the reply templates', () => {
     const { status, value } = await ask('POST', at('approved'), { locale: 'tr' })
     expect(status).toBe(409)
     expect(value.message).not.toMatch(COMMAND)
+    expect(value.message).not.toMatch(ENGINE_WORDS)
     expect(readFileSync(templateFile('tr', 'approved'), 'utf8')).toBe('mine')
   })
 
@@ -414,6 +531,8 @@ describe('the reply templates', () => {
     expect((await ask('DELETE', `${at('approved')}?locale=tr`)).status).toBe(409)
     saveConfig({ defaultLocale: 'tr' })
     expect((await ask('PUT', at('approved'), { locale: 'tr' })).status).toBe(400)
+    // In bytes, which is what the file has.
+    expect((await ask('PUT', at('approved'), { locale: 'tr', text: 'ş'.repeat(33_000) })).status).toBe(413)
     expect(readFileSync(templateFile('tr', 'approved'), 'utf8')).toBe(starterTemplate('tr', 'approved'))
   })
 })
@@ -445,5 +564,6 @@ it('names no command in any refusal', async () => {
     const { status, value } = await ask(method, path, body)
     expect(status).toBeGreaterThanOrEqual(400)
     expect(value.message).not.toMatch(COMMAND)
+    expect(value.message).not.toMatch(ENGINE_WORDS)
   }
 })

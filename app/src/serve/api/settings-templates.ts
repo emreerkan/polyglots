@@ -4,6 +4,7 @@ import { createTemplate, deleteTemplate, fillTemplate, listTemplates, loadTempla
 import type { Locale } from '../../types.js'
 import type { ReplyTemplate, StarterName, TemplateList, TemplateTextRequest } from '../api-types.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
+import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
 
 // Owner: Settings and About.
@@ -17,8 +18,11 @@ const SAMPLE = {
   results: 'I fixed 3 entries, which you can see <a href="">here</a>. They included ~2 glossary issues.',
 }
 
+// Far more than a post takes. A file that was pasted by mistake is not kept.
+const MOST_BYTES = 64 * 1024
+
 function listOf(services: Services): TemplateList {
-  const locale = configuredLocale(services.loadConfig())
+  const locale = configuredLocale(readConfig(services))
   if (locale === undefined) return { templates: [], starters: [] }
   const templates = loadTemplates(locale).map(
     ({ name, text }): ReplyTemplate => ({
@@ -34,7 +38,7 @@ function listOf(services: Services): TemplateList {
 
 /** The locale of the settings, when it is still the one that the page showed. */
 function localeFor(given: unknown, services: Services): Locale {
-  const locale = configuredLocale(services.loadConfig())
+  const locale = configuredLocale(readConfig(services))
   if (locale === undefined) throw new ApiError(409, 'Choose your locale first.')
   if (given !== locale) throw new ApiError(409, 'Your locale was changed meanwhile. Load the page again to see its templates.')
   return locale
@@ -79,6 +83,7 @@ export const routes: Route[] = [
     handler: forOne((locale, name, { body }) => {
       const text = field(body, 'text')
       if (typeof text !== 'string') throw new ApiError(400, 'There is no text to save.')
+      if (Buffer.byteLength(text) > MOST_BYTES) throw new ApiError(413, 'The text is too long for a reply. Make it shorter.')
       saveTemplate(locale, name, text)
     }),
   },

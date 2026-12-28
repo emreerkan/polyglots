@@ -85,7 +85,7 @@ function ChooseFolder({ onChosen, onClose }: { onChosen: () => void; onClose: ()
       }
     >
       <Loaded from={{ ...list, data: shown }} label={strings.loadingFolders}>
-        {({ path, folders }) => (
+        {({ path, folders, isCut }) => (
           <>
             <p>{strings.chosenFolder}</p>
             <Path path={path} />
@@ -100,6 +100,7 @@ function ChooseFolder({ onChosen, onClose }: { onChosen: () => void; onClose: ()
               value={null}
               onChange={setAt}
             />
+            {isCut === true && <p>{strings.foldersCut}</p>}
             <p>{strings.folderMoves}</p>
           </>
         )}

@@ -54,6 +54,7 @@ export function Ai(props: SettingsProps) {
             {settings.codexModel !== undefined && <p>{strings.codexModel(settings.codexModel)}</p>}
           </>
         )}
+        <p>{strings.judgedAgain}</p>
         {usesLocal && model !== undefined && <LocalModel model={model} />}
       </Panel>
       <Panel title={strings.batches}>

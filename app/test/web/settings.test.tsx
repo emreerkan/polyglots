@@ -6,6 +6,7 @@ import { App } from '../../web/app/App.js'
 import { session, TOKEN_KEY } from '../../web/lib/session.js'
 import { localeOptions } from '../../web/screens/settings/locale-options.js'
 import { fakeRuns, type FakeRuns } from './fake-runs.js'
+import { COMMAND } from './command-words.js'
 import { json } from './helpers.js'
 
 let server: FakeRuns
@@ -193,6 +194,11 @@ describe('the AI', () => {
   })
 })
 
+it('says that another reviewer begins anew', async () => {
+  await open('ai')
+  await says('Strings that were judged already are judged again while another reviewer or effort is chosen.')
+})
+
 describe('the API keys', () => {
   it('sends one and forgets it', async () => {
     await open('ai')
@@ -246,6 +252,13 @@ describe('the folder for the files', () => {
     await waitFor(() => expect(sent('PUT /api/settings/folder')).toEqual([{ id: 'work' }]))
     await button('Use the usual folder')
     expect(screen.queryByRole('button', { name: 'Use this folder' })).toBeNull()
+  })
+
+  it('says when a folder has more in it than the list', async () => {
+    server.on('GET /api/settings/folders', () => ({ ...HOME, isCut: true }))
+    await open('files')
+    await press('Choose another folder')
+    await dialogSays('This folder has more in it than the list shows.')
   })
 
   it('offers another when the one of the settings cannot be used', async () => {
@@ -332,6 +345,8 @@ describe('the app', () => {
     await open('app')
     const start = await screen.findByRole<HTMLInputElement>('switch', { name: 'Start polyglots when I sign in' })
     expect(start.checked).toBe(false)
+    // Until the installed app writes the login item.
+    expect(text()).toContain('This does not work yet. Your choice is kept for when it does.')
     fireEvent.click(start)
     await waitFor(() => expect(sent('PUT /api/settings')).toEqual([{ startAtSignIn: true }]))
     await waitFor(() => expect(start.checked).toBe(true))
@@ -364,9 +379,6 @@ describe('About', () => {
 
 // N-60: a person who never opens a terminal cannot follow a command.
 describe('the words', () => {
-  // The same is asked of the code in test/scripts/web-settings-words.test.ts.
-  const COMMAND = /polyglots (review|translate|fetch|setup|config|serve|rules|tm|glossary|template|locale|doctor|models|stats|split|lint|usage-stats)\b|ollama (pull|serve)|config set|npm /
-
   it('name no command in any part, with everything that can be wrong', async () => {
     settings = { ...settings, reviewProvider: 'local', defaultDraftEngine: 'local', batchLimit: 10, batchAdvised: 25, keys: { DEEPL_API_KEY: 'unknown', OPENAI_API_KEY: 'environment' } }
     localModel = { state: 'missing', model: 'qwen3:8b' }

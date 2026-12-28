@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { ANTIGRAVITY_MIN_BATCH, batchAdvice } from '../../agent/providers.js'
 import { isSecretName, UsageError } from '../../cli/args.js'
 import { coerceCodexValue, coerceConfigValue } from '../../cli/config-values.js'
-import { CODEX_EFFORTS, configuredLocale, SECRET_KEYS } from '../../config.js'
+import { CODEX_EFFORTS, configuredLocale, savedSecrets, SECRET_KEYS } from '../../config.js'
 import { resolveLocalTarget } from '../../draft/local-chat.js'
 import { configDir, dataDir } from '../../paths.js'
 import { localReviewBatchSize } from '../../review/local.js'
@@ -10,9 +10,11 @@ import { pushRecent } from '../../tui/state.js'
 import type { PolyglotsConfig, Secrets } from '../../types.js'
 import { previewUsagePayload, usageStatus } from '../../usage/index.js'
 import { localeDisplayName, localeId, WPORG_LOCALES } from '../../wporg/locales.js'
-import type { AboutInfo, KeyState, LocaleOption, LocalModelInfo, RevealAnswer, RevealRequest, Settings, SettingValues, UsageInfo } from '../api-types.js'
-import { fileAddress } from '../file-address.js'
+import type { AboutInfo, KeyRequest, KeyState, LocaleOption, LocalModelInfo, RevealAnswer, RevealRequest, Settings, SettingValues, UsageInfo } from '../api-types.js'
+import { pastedKey } from '../api-key.js'
+import { fileAddress, isInBundle } from '../file-address.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
+import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
 import { routes as folderRoutes } from './settings-folders.js'
 import { routes as templateRoutes } from './settings-templates.js'
@@ -37,6 +39,22 @@ function savedKeys(services: Services): Secrets | undefined {
   }
 }
 
+/** Whether an API key was put where a setting goes. A user name goes into a link that is posted, and a key can pass for one. */
+function isKey(name: string, value: unknown, services: Services): boolean {
+  if (typeof value !== 'string') return false
+  const given = value.trim()
+  // One that is not saved yet is known only by how it begins.
+  if (name === 'wporgUsername' && /^sk-/.test(given)) return true
+  let fromFile: Secrets | undefined
+  try {
+    // A key in the environment hides the one in the file.
+    fromFile = savedSecrets()
+  } catch {
+    // ignored: there is nothing to compare with
+  }
+  return given !== '' && [savedKeys(services), fromFile].some((keys) => Object.values(keys ?? {}).includes(given))
+}
+
 function keyStates(services: Services): Settings['keys'] {
   const secrets = savedKeys(services)
   const stateOf = (name: keyof Secrets): KeyState => {
@@ -48,7 +66,7 @@ function keyStates(services: Services): Settings['keys'] {
 }
 
 function settingsOf(services: Services): Settings {
-  const config = services.loadConfig()
+  const config = readConfig(services)
   const locale = configuredLocale(config)
   const { reviewProvider, batchSize } = config
   const limit = reviewProvider === 'local' ? localReviewBatchSize(batchSize) : batchSize
@@ -146,15 +164,8 @@ async function change({ body, services }: RequestContext): Promise<Settings> {
   if (given.length === 0) throw new ApiError(400, 'There is no setting to change.')
   // Before anything is done, so that a broken file is not taken for a value
   // that was refused.
-  let config: PolyglotsConfig
-  try {
-    config = services.loadConfig()
-  } catch (err) {
-    throw new ApiError(409, `The file with your settings has a mistake in it, so nothing was changed. ${(err as Error).message}`)
-  }
-  // A user name goes into a link that is posted, and a key can look like one.
-  const isKey = Object.values(savedKeys(services) ?? {}).some((key) => key !== undefined && given.some(([, value]) => typeof value === 'string' && value.trim() === key))
-  if (isKey) throw new ApiError(400, 'This is one of your API keys. It belongs into the field for the key.')
+  const config = readConfig(services)
+  if (given.some(([name, value]) => isKey(name, value, services))) throw new ApiError(400, 'This is an API key. It belongs into the field for the key.')
   const patch: Partial<PolyglotsConfig> = Object.assign({}, ...given.map(([name, value]) => patchOf(name, value, () => config)))
   if (patch.startAtSignIn !== undefined) await services.setStartAtSignIn(patch.startAtSignIn)
   services.saveConfig(patch)
@@ -173,24 +184,20 @@ function keyName(given: string | undefined): keyof Secrets {
 
 function saveKey({ params, body, services }: RequestContext): Settings {
   const name = keyName(params.name)
-  const value = (body as { value?: unknown } | null | undefined)?.value
-  const key = typeof value === 'string' ? value.trim() : ''
-  if (key === '') throw new ApiError(400, 'Paste the key first.')
-  try {
-    services.saveSecret(name, key)
-  } catch (err) {
-    // The disk said no. Its words name the file, and never what was to be in it.
-    if ((err as NodeJS.ErrnoException).code !== undefined) throw err
-    throw new ApiError(400, 'This is not a key as the service gives it. Copy it again, with nothing before or after it.')
-  }
+  const key = pastedKey((body as Partial<KeyRequest> | null | undefined)?.value)
+  // The answer needs it, and a refusal after the key was saved would not be true.
+  readConfig(services)
+  services.saveSecret(name, key)
   services.changes.tell('settings')
   return settingsOf(services)
 }
 
 function removeKey({ params, services }: RequestContext): Settings {
+  const name = keyName(params.name)
+  readConfig(services)
   // An empty one is none, for loadSecrets and for every run. The name stays
   // in the file, which is the person's own and can have lines of theirs.
-  services.saveSecret(keyName(params.name), '')
+  services.saveSecret(name, '')
   services.changes.tell('settings')
   return settingsOf(services)
 }
@@ -201,7 +208,7 @@ const locales = (): LocaleOption[] =>
   WPORG_LOCALES.map(({ slug, set }) => localeId(slug, set)).map((id) => ({ id, name: localeDisplayName(id) }))
 
 async function localModel({ services }: RequestContext): Promise<LocalModelInfo> {
-  const config = services.loadConfig()
+  const config = readConfig(services)
   const { model } = config.localServerKind === 'openai-compatible' ? config.openaiCompatible : config.ollama
   // Before resolveLocalTarget, which throws then, with a command to type.
   if (model.trim() === '') return { state: 'none' }
@@ -211,21 +218,25 @@ async function localModel({ services }: RequestContext): Promise<LocalModelInfo>
 }
 
 function usage({ services }: RequestContext): UsageInfo {
-  const config = services.loadConfig()
+  const config = readConfig(services)
   return { status: usageStatus(config, process.env), payload: JSON.stringify(previewUsagePayload({ config, env: process.env }), null, 2) }
 }
 
 async function reveal({ body, services }: RequestContext): Promise<RevealAnswer> {
   const name = (body as Partial<RevealRequest> | null | undefined)?.folder
+  // workingFolder reads the config by itself, and says of a broken one what it finds.
+  if (name === 'files') readConfig(services)
   const folder = name === 'settings' ? configDir() : name === 'data' ? dataDir() : name === 'files' ? services.workingFolder() : undefined
   if (folder === undefined) throw new ApiError(400, 'There is no such folder.')
   if (!existsSync(folder)) throw new ApiError(404, 'There is nothing in this folder yet.')
+  if (isInBundle(folder)) throw new ApiError(403, 'This folder is a program for your computer, so it is not opened.')
   return { opened: await services.openInBrowser(fileAddress(folder)) }
 }
 
 export const routes: Route[] = [
   { method: 'GET', path: '/api/settings', handler: ({ services }): Settings => settingsOf(services) },
   { method: 'PUT', path: '/api/settings', handler: change },
+  // Replaced by Setup's GET /api/locales at the merge.
   { method: 'GET', path: '/api/settings/locales', handler: locales },
   { method: 'PUT', path: '/api/settings/keys/:name', handler: saveKey },
   { method: 'DELETE', path: '/api/settings/keys/:name', handler: removeKey },
