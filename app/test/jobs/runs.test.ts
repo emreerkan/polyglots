@@ -7,6 +7,7 @@ import type Database from 'better-sqlite3'
 import { openJobsDb } from '../../src/jobs/db.js'
 import {
   batchFailures,
+  endCause,
   endRun,
   finishRun,
   getRun,
@@ -320,6 +321,13 @@ describe('how a run ended', () => {
     db.prepare('UPDATE run SET pid = ? WHERE id = ?').run(999_999, id)
     reapAbandonedRuns(db)
     expect(getRun(db, id)!.ending).toBe('abandoned')
+  })
+
+  it('keeps why it failed, and nothing where that was not said', () => {
+    const [why, silent] = [startRun(db, input), startRun(db, input)]
+    endRun(db, why, 'failed', undefined, 'limit')
+    endRun(db, silent, 'failed')
+    expect([endCause(db, why), endCause(db, silent), endCause(db, 9999)]).toEqual(['limit', undefined, undefined])
   })
 
   it('leaves the ending unset on a row that predates the column', () => {

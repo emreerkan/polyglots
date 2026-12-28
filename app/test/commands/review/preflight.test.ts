@@ -7,6 +7,7 @@ import type Database from 'better-sqlite3'
 import { openDb, replaceGlossary } from '../../../src/storage/index.js'
 import { reviewFile, type ReviewOptions } from '../../../src/commands/review.js'
 import { openJobsDb } from '../../../src/jobs/db.js'
+import { problemRuns } from '../../../src/report/send.js'
 import { ProviderRefusal, type ProviderCheck } from '../../../src/agent/agy-check.js'
 import type { ProbeExec } from '../../../src/agent/providers.js'
 import { useLocaleFixture } from '../../locale-fixture.js'
@@ -120,17 +121,18 @@ describe('reviewFile: the provider check', () => {
     expect(warned.filter((l) => l.includes('in nl, not tr'))).toHaveLength(1)
   })
 
-  it('stops before the first batch when signed out, as a refusal and not a fault', async () => {
+  it('stops before the first batch when signed out, as a failure that nobody is asked to report', async () => {
     const adjudicate = vi.fn(clearAll)
     const refused = run({ adjudicate, preflight: Promise.resolve({ signIn: { state: 'signed-out', ms: 3 }, at: Date.now() }) })
     await expect(refused).rejects.toBeInstanceOf(ProviderRefusal)
     await expect(refused).rejects.toThrow('antigravity is signed out. Run agy login to sign in, then start again.')
     expect(adjudicate).not.toHaveBeenCalled()
     const row = jobs.prepare('SELECT state, ended FROM run ORDER BY id DESC LIMIT 1').get() as { state: string; ended: string }
-    expect(row).toEqual({ state: 'stopped', ended: 'stopped' })
+    expect(row).toEqual({ state: 'stopped', ended: 'failed' })
+    expect(problemRuns(jobs, [1])).toEqual([])
     const lines = logLines()
     expect(lines.find((l) => l.kind === 'provider-check')).toMatchObject({ signIn: { state: 'signed-out' } })
-    expect(lines.at(-1)).toMatchObject({ kind: 'run-end', ended: 'stopped', reason: 'provider' })
+    expect(lines.at(-1)).toMatchObject({ kind: 'run-end', ended: 'failed', reason: 'provider' })
   })
 
   // The quota read a failed batch starts must land before run-end even when
@@ -345,8 +347,8 @@ describe('reviewFile: the codex check', () => {
     await expect(refused).rejects.toBeInstanceOf(ProviderRefusal)
     await expect(refused).rejects.toThrow('codex is signed out. Run codex login, then start again.')
     expect(adjudicate).not.toHaveBeenCalled()
-    expect(lastRun()).toEqual({ state: 'stopped', ended: 'stopped' })
-    expect(logLines().at(-1)).toMatchObject({ kind: 'run-end', ended: 'stopped', reason: 'provider' })
+    expect(lastRun()).toEqual({ state: 'stopped', ended: 'failed' })
+    expect(logLines().at(-1)).toMatchObject({ kind: 'run-end', ended: 'failed', reason: 'provider' })
   })
 
   // The gate is handed the bare model, not the engine label "gpt-x (low)":
@@ -361,7 +363,7 @@ describe('reviewFile: the codex check', () => {
       "codex cannot use the model gpt-x: The 'gpt-x' model is not supported when using Codex with a ChatGPT account. Choose one your plan has: polyglots config set codex.model <name>",
     )
     expect(adjudicate).not.toHaveBeenCalled()
-    expect(lastRun()).toEqual({ state: 'stopped', ended: 'stopped' })
+    expect(lastRun()).toEqual({ state: 'stopped', ended: 'failed' })
     expect(logLines().find((l) => l.kind === 'provider-check')).toMatchObject({ provider: 'codex', model: { state: 'refused' } })
   })
 

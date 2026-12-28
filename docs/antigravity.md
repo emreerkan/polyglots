@@ -298,8 +298,8 @@ What the messages mean:
   something this version of polyglots does not recognise. An answer that
   cannot be read never stops a run.
 
-A run stopped by this check ends as stopped, not failed, so it is not counted
-as a fault and offers no [problem report](usage-statistics.md#problem-reports).
+A run stopped by this check ends as failed. That is no fault of polyglots, so
+it offers no [problem report](usage-statistics.md#problem-reports).
 
 ## Good to know
 

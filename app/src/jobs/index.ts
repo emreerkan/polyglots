@@ -24,6 +24,7 @@ export {
 } from './verdicts.js'
 export {
   batchFailures,
+  endCause,
   endRun,
   finishRun,
   liveRuns,

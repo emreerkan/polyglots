@@ -782,7 +782,8 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
       // `failed` when it gave up. What it got through is cached for the run
       // that resumes it in both cases: nothing of a resume reads the ending.
       if (pending > 0) {
-        endRun(jobs, id, failed === undefined ? 'stopped' : 'failed')
+        if (failed === undefined) endRun(jobs, id, 'stopped')
+        else endRun(jobs, id, 'failed', undefined, 'breaker')
         // With no wait after the row, so whoever hears of it, and a signal
         // that ends the process, finds the history saying the same.
         if (failed !== undefined) emit({ type: 'stopping', cause: 'failed', message: failed, at: Date.now() })
@@ -800,12 +801,12 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
     })
   } catch (err) {
     await recheck?.settle()
-    // The provider check stopping the run is the person's sign-in or quota,
-    // not a fault of the run: it ends stopped, with the reason on record, and
-    // the caller is handed the refusal to say.
+    // The provider check refused, for the person's sign-in or quota. Only a
+    // person stops a run, so it has failed, with the reason on record, which
+    // keeps it out of the problem reports. The caller is handed the refusal to say.
     if (err instanceof ProviderRefusal) {
-      runLog?.write('run-end', { ended: 'stopped', reason: 'provider' })
-      if (runId !== undefined) endRun(jobs, runId, 'stopped')
+      runLog?.write('run-end', { ended: 'failed', reason: 'provider' })
+      if (runId !== undefined) endRun(jobs, runId, 'failed', undefined, 'provider')
       throw err
     }
     // A run in progress when this throws is neither done nor still running: mark

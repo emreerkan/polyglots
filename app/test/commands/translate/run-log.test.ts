@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { translateFile, type TranslateEvent, type TranslateOptions } from '../../../src/commands/translate.js'
 import { DraftQuotaError } from '../../../src/draft/index.js'
-import { getRun, openJobsDb } from '../../../src/jobs/index.js'
+import { endCause, getRun, openJobsDb } from '../../../src/jobs/index.js'
 import { createRunControl } from '../../../src/run-control.js'
 import { fakeEngine, fakeReview, makeWorkspace, type Workspace } from './helpers.js'
 
@@ -51,6 +51,7 @@ describe('translateFile: the run log', () => {
     })
     const jobs = openJobsDb()
     expect(getRun(jobs, id)).toMatchObject({ state: 'stopped', ending: 'failed' })
+    expect(endCause(jobs, id)).toBe('limit')
     jobs.close()
   })
 

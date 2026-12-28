@@ -88,6 +88,22 @@ describe('problemRuns', () => {
 
   // Nothing in polyglots is at fault for it, and a report would tell the
   // maintainer what the person already knows.
+  // The log is pruned, and can be deleted, while the row stays.
+  it('knows a used quota and a refused sign-in from the row alone, and the breaker for what it is', () => {
+    const ids = (['limit', 'provider', 'breaker'] as const).map((cause) => {
+      const id = seed()
+      endRun(db, id, 'failed', undefined, cause)
+      return id
+    })
+    expect(problemRuns(db, ids)).toEqual([ids[2]])
+  })
+
+  it('does not count a run that the agent refused, by its log where the row has no cause', () => {
+    const id = seed({ ended: 'failed', reason: 'provider' })
+    endRun(db, id, 'failed')
+    expect(problemRuns(db, [id])).toEqual([])
+  })
+
   it('does not count a run that ended on a used quota, unless a batch was given up before it', () => {
     const id = seed({ ended: 'failed', reason: 'limit' })
     endRun(db, id, 'failed')

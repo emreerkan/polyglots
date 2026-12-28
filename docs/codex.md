@@ -140,7 +140,7 @@ What the results mean:
   answer that cannot be read never stops a run.
 
 The app re-uses an answer for five minutes. A run stopped by this check ends
-as stopped, not failed, so it is not counted as a fault and offers no
+as failed. That is no fault of polyglots, so it offers no
 [problem report](usage-statistics.md#problem-reports).
 
 ## Windows

@@ -32,12 +32,21 @@ export type RunRowState = 'running' | 'done' | 'stopped'
  * as a problem.
  *
  * - `stopped`   the operator ended it; the work so far is cached and resumable
- * - `failed`    it threw, or gave up by itself, after several failed batches in
- *               a row or on a used quota of the draft engine; what it had
- *               judged or drafted by then is cached all the same
+ * - `failed`    it threw, gave up by itself or was refused by the agent (see
+ *               EndCause); what it had judged or drafted by then is cached all
+ *               the same
  * - `abandoned` the process died and `reapAbandonedRuns` cleared the row later
  */
 export type RunEnding = 'stopped' | 'failed' | 'abandoned'
+
+/**
+ * Why a run failed that did not throw. `breaker`: several failed batches in a
+ * row. `limit`: a used quota or a rate limit of the draft engine. `provider`:
+ * the check before the first batch refused, as the agent is signed out or has
+ * no quota left. The last two are between the person and a service, so they are
+ * nothing to report to polyglots (problemRuns).
+ */
+export type EndCause = 'breaker' | 'limit' | 'provider'
 
 export interface StartRunInput {
   file: string
@@ -135,8 +144,20 @@ export function endRun(
   runId: number,
   ending: RunEnding,
   now: Clock = () => Date.now(),
+  cause?: EndCause,
 ): void {
-  db.prepare(`UPDATE run SET state = 'stopped', ended = ?, finished_at = ? WHERE id = ?`).run(ending, now(), runId)
+  db.prepare(`UPDATE run SET state = 'stopped', ended = ?, ended_by = ?, finished_at = ? WHERE id = ?`).run(ending, cause ?? null, now(), runId)
+}
+
+const CAUSES: ReadonlySet<string> = new Set<EndCause>(['breaker', 'limit', 'provider'])
+
+/**
+ * Why a run failed, where its row says so. Apart from getRun, whose row goes
+ * into a problem report as it is.
+ */
+export function endCause(db: Database.Database, runId: number): EndCause | undefined {
+  const cause = db.prepare<[number], { ended_by: string | null }>('SELECT ended_by FROM run WHERE id = ?').get(runId)?.ended_by ?? null
+  return cause !== null && CAUSES.has(cause) ? (cause as EndCause) : undefined
 }
 
 /**

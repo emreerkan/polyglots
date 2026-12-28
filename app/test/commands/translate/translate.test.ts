@@ -404,7 +404,8 @@ describe('translateFile: failures', () => {
       return new DraftQuotaError('deepl', 'Quota exceeded')
     }
     const summary = await translateFile(base({ engine, review: fakeReview(), batchSize: 2, control }))
-    expect(summary.stopped).toBe('stopped before batch 2')
+    // Its first batch was not done.
+    expect(summary.stopped).toBe('stopped before batch 1')
     expect(summary.failed).toBeUndefined()
   })
 

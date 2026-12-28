@@ -74,18 +74,18 @@ describe('translateFile: the provider check', () => {
     expect(warned.filter((l) => l.includes('in nl, not tr'))).toHaveLength(1)
   })
 
-  it('stops before the first review when signed out, and ends the run stopped', async () => {
+  it('stops before the first review when signed out, and ends the run failed', async () => {
     const review = fakeReview()
     const refused = translateFile(base({ review, preflight: Promise.resolve<ProviderCheck>({ signIn: { state: 'signed-out', ms: 2 }, at: Date.now() }) }))
     await expect(refused).rejects.toBeInstanceOf(ProviderRefusal)
     expect(review.calls).toHaveLength(0)
     const jobs = openJobsDb()
     try {
-      expect(jobs.prepare('SELECT state, ended FROM run ORDER BY id DESC LIMIT 1').get()).toEqual({ state: 'stopped', ended: 'stopped' })
+      expect(jobs.prepare('SELECT state, ended FROM run ORDER BY id DESC LIMIT 1').get()).toEqual({ state: 'stopped', ended: 'failed' })
     } finally {
       jobs.close()
     }
-    expect(logLines().at(-1)).toMatchObject({ kind: 'run-end', ended: 'stopped', reason: 'provider' })
+    expect(logLines().at(-1)).toMatchObject({ kind: 'run-end', ended: 'failed', reason: 'provider' })
   })
 
   // The gate is awaited before the first batch opens when it has a draft to
@@ -263,12 +263,12 @@ describe('translateFile: the codex check', () => {
     return rest
   }
 
-  it('stops before the first review when codex is signed out, and ends the run stopped', async () => {
+  it('stops before the first review when codex is signed out, and ends the run failed', async () => {
     const review = fakeReview()
     const refused = translateFile(codexBase({ review, preflight: Promise.resolve(codex({ signIn: { state: 'signed-out', ms: 2 } })) }))
     await expect(refused).rejects.toThrow('codex is signed out. Run codex login, then start again.')
     expect(review.calls).toHaveLength(0)
-    expect(logLines().at(-1)).toMatchObject({ kind: 'run-end', ended: 'stopped', reason: 'provider' })
+    expect(logLines().at(-1)).toMatchObject({ kind: 'run-end', ended: 'failed', reason: 'provider' })
   })
 
   it('stops on a model the plan lacks with the config hint', async () => {

@@ -476,11 +476,10 @@ function judgeCodex(check: ProviderCheck, model: string | undefined, effort: str
 
 /**
  * A run that the provider check stopped before its first batch. Its own class
- * so every caller can tell it from a failure: the run ends `stopped`, as a
- * person stopping it would, because nothing went wrong in polyglots and
- * nothing was spent. Recorded as `failed`, a signed-out agy would count
- * against the tool in history and offer a problem report about the person's
- * own sign-in.
+ * so every caller can tell it from a fault: nothing went wrong in polyglots and
+ * nothing was spent. The run ends `failed`, since `stopped` means that a person
+ * stopped it, with `provider` as the cause, by which no problem report is
+ * offered about the person's own sign-in.
  */
 export class ProviderRefusal extends Error {
   override name = 'ProviderRefusal'

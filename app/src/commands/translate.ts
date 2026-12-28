@@ -830,8 +830,9 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
           const index = i + 1
           // As in a review: a stop the person asked for while this batch ran is
           // theirs, though the run comes to its own end first.
-          const giveUp = (why: string): void => {
-            if (opts.control?.state === 'stopping') summary.stopped = `stopped before batch ${index + 1}`
+          // `next` is the first batch that is not done.
+          const giveUp = (why: string, next: number): void => {
+            if (opts.control?.state === 'stopping') summary.stopped = `stopped before batch ${next}`
             else summary.failed = why
           }
           // A batch with a draft still to write is about to pay the engine,
@@ -889,7 +890,7 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
               // failed batches: the next batch would meet the same limit.
               if (isDraftLimit(err)) {
                 limit = err.message
-                giveUp(limitReason(err))
+                giveUp(limitReason(err), index)
                 break batchLoop
               }
               // The provider check's refusal is the run's, not this batch's:
@@ -926,7 +927,7 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
             })
             emit({ type: 'batch-skipped', index, size: batch.length, reason: errorMessage(lastError), at: Date.now() })
             if (++consecutiveSkips >= MAX_CONSECUTIVE_SKIPS) {
-              giveUp(gaveUpReason(consecutiveSkips, errorMessage(lastError)))
+              giveUp(gaveUpReason(consecutiveSkips, errorMessage(lastError)), index + 1)
               break batchLoop
             }
             continue
@@ -966,7 +967,8 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
       // when it gave up, on a used quota too. Its drafts are cached for the run that
       // resumes it in both cases: nothing of a resume reads the ending.
       if (summary.stopped !== undefined || summary.failed !== undefined) {
-        endRun(jobs, id, summary.failed === undefined ? 'stopped' : 'failed')
+        if (summary.failed === undefined) endRun(jobs, id, 'stopped')
+        else endRun(jobs, id, 'failed', undefined, limit === undefined ? 'breaker' : 'limit')
         // Right after the row, as in a review.
         if (summary.failed !== undefined) emit({ type: 'stopping', cause: 'failed', message: summary.failed, at: Date.now() })
       } else {
@@ -988,11 +990,11 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
     })
   } catch (err) {
     await recheck?.settle()
-    // Stopped by the provider check: the person's sign-in or quota, not a
-    // fault of the run, so it ends stopped as in review.
+    // Refused by the provider check: it has failed, as only a person stops a
+    // run, and it says why, as in review.
     if (err instanceof ProviderRefusal) {
-      runLog?.write('run-end', { ended: 'stopped', reason: 'provider' })
-      if (runId !== undefined) endRun(jobs, runId, 'stopped')
+      runLog?.write('run-end', { ended: 'failed', reason: 'provider' })
+      if (runId !== undefined) endRun(jobs, runId, 'failed', undefined, 'provider')
       throw err
     }
     // A run in progress when this throws is neither done nor still running:
