@@ -261,6 +261,35 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
     })
   }
 
+  // The script of a service worker, which is ours whatever its address is.
+  //
+  // A worker stays in the browser when the program that gave it is gone. While
+  // no server runs, another user of this computer can hold the port, and a
+  // page of theirs can register one. It then answers every load in the place
+  // of this server, for good: our page never loads, so it never puts its own
+  // worker there, and each new token passes through theirs.
+  //
+  // The browser itself is what gets past it. After a load it asks the address
+  // that the worker came from whether there is another, and this request goes
+  // by no worker. Answered with the page, as any unknown address is, it counts
+  // as failed and the old one stays. Answered with ours, ours takes its place,
+  // and clears what the other kept (web/installed/worker.ts).
+  //
+  // The header is what a browser marks this request with, and no other. It
+  // proves nothing, and needs not: the script is the same for everybody. So
+  // the session is not asked for, under /api/ neither, where the other can
+  // have put its script; the fences are. Service-Worker-Allowed is there since
+  // a script in a folder may otherwise not go on for the whole origin, and
+  // would be refused in the place of one that was let.
+  //
+  // What stays open: the first load is still theirs, with what is stored then.
+  function serveWorker(req: IncomingMessage, res: ServerResponse): boolean {
+    const worker = req.method === 'GET' && header(req, 'service-worker') === 'script' ? assets.get('/sw.js') : undefined
+    if (worker === undefined) return false
+    send(req, res, 200, worker.type, worker.body, { 'cache-control': 'no-cache', 'service-worker-allowed': '/' })
+    return true
+  }
+
   function servePage(req: IncomingMessage, res: ServerResponse, path: string): void {
     if (req.method !== 'GET') {
       sendJson(req, res, 405, { message: 'Method not allowed.' }, { allow: 'GET' })
@@ -343,6 +372,7 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
     try {
       const refused = checkRequest(req, port)
       if (refused) throw new ApiError(refused.status, refused.message)
+      if (serveWorker(req, res)) return
       if (api) await serveApi(req, res, path, query, () => (known = true), goAhead)
       else servePage(req, res, path)
     } catch (err) {
