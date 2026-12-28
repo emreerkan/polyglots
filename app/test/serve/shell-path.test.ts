@@ -1,7 +1,7 @@
-import { chmodSync, writeFileSync } from 'node:fs'
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { addShellPath } from '../../src/serve/shell-path.js'
 
 // A stand-in for the person's shell. The real one would run whatever the
@@ -41,5 +41,13 @@ describe.skipIf(process.platform === 'win32')('the PATH of a program that no ter
     const began = performance.now()
     expect(await pathWith({ SHELL: shell('sleep 20') }, 'darwin', 200)).toBe('/usr/bin:/own')
     expect(performance.now() - began).toBeLessThan(5000)
+  })
+
+  it('leaves nothing of a shell that never ends, what that has started included', async () => {
+    const pid = join(homedir(), 'pid')
+    await pathWith({ SHELL: shell(`sleep 20 & echo $! > '${pid}'; wait`) }, 'darwin', 500)
+    const started = Number(readFileSync(pid, 'utf8'))
+    expect(started).toBeGreaterThan(0)
+    await vi.waitFor(() => expect(() => process.kill(started, 0)).toThrow())
   })
 })

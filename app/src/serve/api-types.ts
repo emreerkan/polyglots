@@ -65,7 +65,7 @@ export interface WhatsNewAnswer {
 /** GET /api/system/version: the polyglots that answers, and one that is to take its place. */
 export interface VersionInfo {
   version: string
-  // Another version is installed, was started, and was refused the port because
+  // A newer version is installed, was started, and was refused the port because
   // of what goes on here. waitsFor is absent once it could have it: the person
   // has to open polyglots again.
   installed?: { version: string; waitsFor?: 'runs' | 'work' }

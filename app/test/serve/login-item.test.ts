@@ -33,7 +33,7 @@ const powershell: Run = async (_file, _args, env) => {
 }
 function host(platform: NodeJS.Platform, patch: Partial<LoginItemHost> = {}) {
   const run = vi.fn<Run>(powershell)
-  return { platform, home, env: { APPDATA: join(home, 'AppData'), SystemRoot: 'C:\\Windows' }, program: [node, bin], isFromSource: false, run: run as Run, ...patch }
+  return { platform, home, env: { APPDATA: join(home, 'AppData'), SystemRoot: 'C:\\Windows' }, program: [node, bin], isFromSource: false, version: '1.16.0', run: run as Run, ...patch }
 }
 const FILES = {
   darwin: 'Library/LaunchAgents/tools.ada.polyglots.serve.plist',
@@ -81,6 +81,15 @@ describe.each(PLATFORMS)('on %s', (platform) => {
     expect(lstatSync(at(platform)).isSymbolicLink()).toBe(true)
   })
 
+  it.skipIf(platform === 'win32')('writes through no link that waits under the name it is first written by', async () => {
+    const other = join(home, 'other')
+    writeFileSync(other, 'mine')
+    mkdirSync(dirname(at(platform)), { recursive: true })
+    symlinkSync(other, `${at(platform)}.${process.pid}.tmp`)
+    await expect(createLoginItem(host(platform)).set(true)).rejects.toMatchObject({ status: 500 })
+    expect(readFileSync(other, 'utf8')).toBe('mine')
+  })
+
   it('says in plain words that it could not be written', async () => {
     mkdirSync(dirname(dirname(at(platform))), { recursive: true })
     writeFileSync(dirname(at(platform)), 'a file in the place of the folder')
@@ -111,6 +120,9 @@ describe('the item', () => {
     await createLoginItem({ ...computer, run }).set(true)
     const text = readFileSync(at('linux'), 'utf8')
     const exec = /^Exec=(.*)$/m.exec(text)![1]!
+    // By itself: one that is not doubled reads the same below, and a desktop
+    // drops it with the letter after it.
+    expect(exec).toContain('100%% ')
     // As the specification reads it: the escapes of a value first, then the
     // quotes and theirs, and %% for a percent sign.
     const value = exec.replace(/\\\\/g, '\\')
@@ -141,6 +153,15 @@ describe('the item', () => {
     expect(env).toMatchObject({ POLYGLOTS_LINK: at('win32'), POLYGLOTS_TARGET: node, POLYGLOTS_ARGUMENTS: `"${bin}" serve --background` })
   })
 
+  // Nobody can run it here, so that it looks again is all there is to see: the
+  // interface saves a question mark for a letter it lacks, and says nothing.
+  it('of Windows is read again after it was saved, and is no item when it is another', async () => {
+    const run = vi.fn<Run>(powershell)
+    await createLoginItem(host('win32', { run })).set(true)
+    const [, after] = run.mock.calls[0]![1].at(-1)!.split('$link.Save()')
+    expect(after).toMatch(/CreateShortcut\(\$env:POLYGLOTS_LINK\)[^]*TargetPath -ne \$env:POLYGLOTS_TARGET[^]*Arguments -ne \$env:POLYGLOTS_ARGUMENTS[^]*Remove-Item -LiteralPath \$env:POLYGLOTS_LINK; exit 1/)
+  })
+
   it('of Windows that was not made is said to be missing', async () => {
     for (const run of [async () => {}, async () => { throw new Error('This command is blocked') }]) {
       await expect(createLoginItem(host('win32', { run })).set(true)).rejects.toMatchObject({ status: 500 })
@@ -163,10 +184,37 @@ describe('the item', () => {
 describe('at the start of the server', () => {
   it.each(PLATFORMS)('makes the item of %s that a saved yes has none of, and takes away one that a no has', async (platform) => {
     const item = createLoginItem(host(platform))
-    await item.reconcile(true)
+    expect(await item.reconcile(true)).toBe(true)
     expect(item.isOn()).toBe(true)
-    await item.reconcile(false)
+    expect(await item.reconcile(false)).toBe(false)
     expect(item.isOn()).toBe(false)
+  })
+
+  // As the lists of macOS, Windows and the desktops of Linux let them do.
+  it.each(PLATFORMS)('takes an item of %s that the person has deleted for their no', async (platform) => {
+    const item = createLoginItem(host(platform))
+    await item.set(true)
+    unlinkSync(at(platform))
+    expect(await item.reconcile(true)).toBe(false)
+    expect(item.isOn()).toBe(false)
+    // A yes after that is a new one.
+    await item.set(true)
+    expect(await item.reconcile(true)).toBe(true)
+    expect(item.isOn()).toBe(true)
+  })
+
+  // With nvm or fnm each Node.js has a polyglots of its own, and the old one
+  // stays when the person goes on to the next.
+  it('has a newer copy take the place of an older one that is still there, and not the other way round', async () => {
+    const next = join(home, 'next-bin.js')
+    writeFileSync(next, '')
+    const old = createLoginItem(host('darwin'))
+    const newer = createLoginItem(host('darwin', { program: [node, next], version: '1.17.0' }))
+    await old.set(true)
+    await newer.reconcile(true)
+    expect(readFileSync(at('darwin'), 'utf8')).toContain('next-bin.js')
+    await old.reconcile(true)
+    expect(readFileSync(at('darwin'), 'utf8')).toContain('next-bin.js')
   })
 
   it('leaves one that starts another copy, as long as that is there', async () => {
@@ -185,7 +233,14 @@ describe('at the start of the server', () => {
 
   it('does nothing for a polyglots that runs from its source, which is somebody at work on it', async () => {
     const item = createLoginItem(host('darwin', { isFromSource: true }))
-    await item.reconcile(true)
+    expect(await item.reconcile(true)).toBe(true)
+    expect(existsSync(at('darwin'))).toBe(false)
+    // Their folder is there until the work is done, and the item for longer.
+    await expect(item.set(true)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/installed/) })
+    expect(existsSync(at('darwin'))).toBe(false)
+    // The setting is one for every copy, so a no counts.
+    await createLoginItem(host('darwin')).set(true)
+    await item.set(false)
     expect(existsSync(at('darwin'))).toBe(false)
   })
 })

@@ -6,6 +6,7 @@ import { memoryState, setupStatus, tmListed } from '../../tui/setup.js'
 import { migrateTuiState } from '../../tui/state.js'
 import { laterVersion, whatsNewFor } from '../../tui/whats-new.js'
 import type { Locale, PolyglotsConfig, Secrets } from '../../types.js'
+import { isNewer } from '../../update/index.js'
 import type { SetupInfo, SystemInfo, UpdateAnswer, VersionInfo, WhatsNewAnswer } from '../api-types.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
@@ -148,13 +149,13 @@ function whatsNew({ query, services }: RequestContext): WhatsNewAnswer {
   }
 }
 
-// The other version that was refused the port here, for as long as this server
+// A newer version that was refused the port here, for as long as this server
 // lives. It starts nothing by itself: a server that made way under an open
 // page would have it sign in again, with a tab that nobody asked for.
 const waiting = new WeakMap<Services, string>()
 
 function setWaiting(services: Services, version: unknown): void {
-  if (typeof version !== 'string' || !VERSION_LIKE.test(version) || version === services.version) return
+  if (typeof version !== 'string' || !isNewer(version, services.version)) return
   waiting.set(services, version)
   services.changes.tell('setup')
 }

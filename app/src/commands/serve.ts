@@ -14,7 +14,7 @@ import { isDropped, isRefused, localRequest } from '../serve/local-request.js'
 import { createLoginItem, type LoginItem } from '../serve/login-item.js'
 import { ApiError } from '../serve/router.js'
 import { SERVE_PORT, type ServeHandle, type startServe } from '../serve/server.js'
-import { defaultServices } from '../serve/services.js'
+import { defaultServices, type Services } from '../serve/services.js'
 import { createSessions, loadSecret, localCall, signInUrl, WrongServerError } from '../serve/session.js'
 import { openSignInPage, sweepSignInPages } from '../serve/sign-in.js'
 import { VERSION } from '../version.js'
@@ -348,6 +348,13 @@ function startsAtSignIn(): boolean | undefined {
   }
 }
 
+/** The setting and the login item, each after the other: an item that the person has deleted is a no, and Settings shows it. */
+async function agreeOnSignIn(isWanted: boolean, loginItem: Pick<LoginItem, 'reconcile'>, services: Services): Promise<void> {
+  if ((await loginItem.reconcile(isWanted)) === isWanted) return
+  services.saveConfig({ startAtSignIn: false })
+  services.changes.tell('settings')
+}
+
 /** Starts the server and stays until it ends. 'taken' when somebody else got the port first. */
 async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Promise<number | 'taken'> {
   await deps.readPath?.()
@@ -387,7 +394,7 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
     finishParts(services)
     const isWanted = startsAtSignIn()
     // Not waited for: Windows takes its time, and nothing here depends on it.
-    if (isWanted !== undefined) (deps.loginItem ?? createLoginItem()).reconcile(isWanted).catch(onError)
+    if (isWanted !== undefined) void agreeOnSignIn(isWanted, deps.loginItem ?? createLoginItem(), services).catch(onError)
     if (flags.open) await openForCommand(server.port, sessions.issueCode(), deps)
     const end = await Promise.race([signal.stopped.then(() => 'stopped' as const), server.done.then(() => 'closed' as const)])
     deps.out(end === 'stopped' ? 'Stopped' : `The web interface closed. Open it again with: ${openCommand(server.port)}`)

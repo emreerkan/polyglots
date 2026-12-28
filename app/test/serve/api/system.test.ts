@@ -226,10 +226,10 @@ describe('another version', () => {
     expect((await version()).installed).toEqual({ version: '1.17.0', waitsFor: 'runs' })
   })
 
-  it('is none when it only asked to stop, is this one, or sends something else', async () => {
+  it('is none when it only asked to stop, is this one or an older one, or sends something else', async () => {
     const { services, told, wants, version } = await started()
     void services.busy.while(() => new Promise(() => {}))
-    for (const body of [{}, { version: '1.16.0' }, { version: '<b>1.17.0</b>' }, { version: 7 }, { pid: 1, version: '1.17.0' }]) expect(await wants(body)).toBe(409)
+    for (const body of [{}, { version: '1.16.0' }, { version: '<b>1.17.0</b>' }, { version: 7 }, { version: '1.15.0' }, { version: '1.17.0-rc.1' }, { pid: 1, version: '1.17.0' }]) expect(await wants(body)).toBe(409)
     expect(told).toEqual([])
     expect(await version()).toEqual({ version: '1.16.0' })
   })

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { trackAgent } from '../../src/agent/children.js'
 import { main, type CliDeps } from '../../src/cli.js'
 import { findServer, probeServer, serve, type Probed, type RunningServer, type ServeDeps, type ServeFlags } from '../../src/commands/serve.js'
-import { saveConfig } from '../../src/config.js'
+import { loadConfig, saveConfig } from '../../src/config.js'
 import { configDir, dbFile, serveDir, serveFile, serveJobsDir, signInDir } from '../../src/paths.js'
 import { createTemplate } from '../../src/reply/templates.js'
 import { startWork } from '../../src/serve/api/setup-works.js'
@@ -359,6 +359,9 @@ describe('serve --background', () => {
   it.skipIf(!posix)('does it for real, and the server stays when the command has ended', async () => {
     const port = await freePort()
     const h = real()
+    // Of all the starts before.
+    mkdirSync(serveDir(), { recursive: true })
+    writeFileSync(join(serveDir(), 'server.log'), 'old line\n'.repeat(40_000), { mode: 0o600 })
     expect(await h.run({ port, open: true, background: true }), h.all()).toBe(0)
     const found = await probeServer(port)
     expect(found).toMatchObject({ version: VERSION })
@@ -368,6 +371,7 @@ describe('serve --background', () => {
     const log = readFileSync(join(serveDir(), 'server.log'), 'utf8')
     expect(log).toContain(`http://127.0.0.1:${port}/`)
     expect(log).not.toContain('code=')
+    expect(log).not.toContain('old line')
     expect(statSync(join(serveDir(), 'server.log')).mode & 0o777).toBe(0o600)
     expect(await real().run({ port, stop: true })).toBe(0)
   }, 60_000)
@@ -376,7 +380,7 @@ describe('serve --background', () => {
 describe('serve, with "Start polyglots when I sign in"', () => {
   const noted = () => {
     const asked: boolean[] = []
-    return { asked, loginItem: { reconcile: async (isWanted: boolean) => void asked.push(isWanted) } }
+    return { asked, loginItem: { reconcile: async (isWanted: boolean) => (asked.push(isWanted), isWanted) } }
   }
 
   it('has the login item agree with the setting at the start, and stays without a page while it is on', async () => {
@@ -389,6 +393,17 @@ describe('serve, with "Start polyglots when I sign in"', () => {
     expect(h.started[0]!.staysUp!()).toBe(true)
     await h.run()
     expect(asked).toEqual([false, true])
+  })
+
+  it('takes the setting back when the person has deleted the item, and tells the pages', async () => {
+    saveConfig({ startAtSignIn: true })
+    const h = harness({ loginItem: { reconcile: async () => false } })
+    const told: string[] = []
+    const { start } = h.deps
+    h.deps.start = (opts) => (opts.services.changes.subscribe((what) => told.push(what)), start(opts))
+    await h.run()
+    await vi.waitFor(() => expect(told).toContain('settings'))
+    expect(loadConfig().startAtSignIn).toBe(false)
   })
 
   it('leaves the item as it is while the settings cannot be read', async () => {

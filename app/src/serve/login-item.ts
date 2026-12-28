@@ -3,6 +3,8 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, wri
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { serveDir } from '../paths.js'
+import { isNewer } from '../update/index.js'
+import { VERSION } from '../version.js'
 import { cliLaunch } from './jobs.js'
 import { ApiError } from './router.js'
 
@@ -21,7 +23,8 @@ import { ApiError } from './router.js'
 // Windows: a shortcut in the Startup folder, and not the Run key of the
 // registry. A program with no window of its own gets one there from the
 // system, and only a shortcut can say that it is to be a small one. It is also
-// what the person finds, and can remove, without a tool.
+// what the person finds without a tool. One that they delete by hand, there or
+// on another system, is their no: it is not made again.
 //
 // Each names the program by its full path, as the installers' shortcuts do. No
 // line for a shell is made of a path anywhere: a path is a person's own name
@@ -56,6 +59,7 @@ export interface LoginItemHost {
   /** The program and what comes before the command: Node.js and the script, by their full paths. */
   program: string[]
   isFromSource: boolean
+  version: string
   /** Runs a program to its end, with these variables beside its own. Rejects when it fails. Only Windows needs one. */
   run(file: string, args: string[], env: Record<string, string>): Promise<void>
 }
@@ -67,11 +71,14 @@ export interface LoginItem {
   set(isOn: boolean): Promise<void>
   /**
    * For the start of the server: has the item agree with the setting, which
-   * can be older than the item, or come from another computer. One that starts
-   * another copy of polyglots stays while that copy is there: with two of them
-   * each would otherwise take it from the other at every start.
+   * can be older than the item, or come from another computer. Gives what the
+   * setting has to be: false for a yes whose item the person has deleted.
+   *
+   * An item that starts another copy of polyglots stays while that copy is
+   * there and not older than this one. With two of the same version each would
+   * otherwise take it from the other at every start.
    */
-  reconcile(isWanted: boolean): Promise<void>
+  reconcile(isWanted: boolean): Promise<boolean>
 }
 
 export function thisComputer(): LoginItemHost {
@@ -82,6 +89,7 @@ export function thisComputer(): LoginItemHost {
     env: process.env,
     program: [command, ...args],
     isFromSource: args.length > 1,
+    version: VERSION,
     run: (file, given, env) =>
       new Promise((resolve, reject) => {
         execFile(file, given, { env: { ...process.env, ...env }, windowsHide: true, timeout: RUN_TIMEOUT_MS }, (err) => (err ? reject(err) : resolve()))
@@ -176,15 +184,17 @@ function stateOf(file: string): 'none' | 'ours' | 'other' {
   return bytes.includes(MARK) || bytes.includes(Buffer.from(MARK, 'utf16le')) ? 'ours' : 'other'
 }
 
-// What the item starts, kept apart because a shortcut of Windows is not to be
-// read without Windows.
+// What the item starts, and of which version, kept apart because a shortcut of
+// Windows is not to be read without Windows. It is there for as long as
+// polyglots has not taken the item away itself, so without an item it says
+// that somebody else did.
 const recordFile = (): string => join(serveDir(), 'login-item.json')
 
-/** Whether all that the item starts is still there. */
-function isAlive(): boolean {
+/** Whether all that the item starts is still there, and this version is not newer. */
+function isCurrent(version: string): boolean {
   try {
-    const { program } = JSON.parse(readFileSync(recordFile(), 'utf8')) as { program: string[] }
-    return program.length > 0 && program.every((path) => existsSync(path))
+    const { program, version: written } = JSON.parse(readFileSync(recordFile(), 'utf8')) as { program: string[]; version: string }
+    return program.length > 0 && program.every((path) => existsSync(path)) && !isNewer(version, written)
   } catch {
     return false
   }
@@ -208,7 +218,7 @@ export function createLoginItem(host: LoginItemHost = thisComputer()): LoginItem
     await write(file)
     if (stateOf(file) !== 'ours') throw new Error('it is not there')
     mkdirSync(serveDir(), { recursive: true })
-    writeFileSync(recordFile(), JSON.stringify({ program: host.program }), { mode: 0o600 })
+    writeFileSync(recordFile(), JSON.stringify({ program: host.program, version: host.version }), { mode: 0o600 })
   }
 
   function remove(): void {
@@ -235,13 +245,22 @@ export function createLoginItem(host: LoginItemHost = thisComputer()): LoginItem
         if (isOn) throw new ApiError(409, 'This polyglots keeps its settings in a folder that POLYGLOTS_HOME names, and one that starts when you sign in would not know of it.')
         return
       }
+      if (isOn && host.isFromSource) throw new ApiError(409, `${NOT_ADDED} This one runs from its source code. Switch it on in a polyglots that is installed.`)
       await (isOn ? add() : takeAway())
     },
     async reconcile(isWanted) {
-      if (isApart || host.isFromSource) return
-      const isThere = stateOf(file) === 'ours'
-      if (isWanted && !(isThere && isAlive())) await add()
-      if (!isWanted && isThere) await takeAway()
+      if (isApart || host.isFromSource) return isWanted
+      const state = stateOf(file)
+      if (!isWanted) {
+        if (state === 'ours') await takeAway()
+        return false
+      }
+      if (state === 'none' && existsSync(recordFile())) {
+        rmSync(recordFile(), { force: true })
+        return false
+      }
+      if (state !== 'ours' || !isCurrent(host.version)) await add()
+      return true
     },
   }
 }
