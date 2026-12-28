@@ -86,6 +86,16 @@ describe('problemRuns', () => {
     expect(problemRuns(db, [id, old])).toEqual([id, old])
   })
 
+  // Nothing in polyglots is at fault for it, and a report would tell the
+  // maintainer what the person already knows.
+  it('does not count a run that ended on a used quota, unless a batch was given up before it', () => {
+    const id = seed({ ended: 'failed', reason: 'limit' })
+    endRun(db, id, 'failed')
+    expect(problemRuns(db, [id])).toEqual([])
+    failure(id, 1, true)
+    expect(problemRuns(db, [id])).toEqual([id])
+  })
+
   it('does not count an attempt the retry rescued', () => {
     const id = seed({ ended: 'done' })
     failure(id, 1, false)

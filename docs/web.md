@@ -236,7 +236,8 @@ start the same file again. Strings that were judged are not sent a second time.
 One failed batch does not end a run. Its strings are listed under **Not
 reviewed** or **Not translated** with the reason, and the run goes on. After
 three failed batches in a row polyglots gives up, because the next ones would
-fail too. The run is then **Failed**, and its page says why: most often the
+fail too. When the quota of DeepL or OpenAI is used, a translation gives up at
+once. The run is then **Failed**, and its page says why: most often the
 limit of your AI account is used up, or you are no longer signed in to the AI.
 Put that right and press **Try it again**. What was finished before is kept.
 

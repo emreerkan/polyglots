@@ -236,9 +236,9 @@ export interface TranslateSummary {
   // Locale rules given up on because a regex ran past the sandbox's budget.
   // Absent when none was.
   skippedRules?: string[]
-  // Why it ended early: the person's stop, or a limit of the draft engine.
+  // Where the person's stop ended it.
   stopped?: string
-  // Why it gave up by itself, in a line, after several failed batches in a row.
-  // It ends as failed then, and has no `stopped`.
+  // Why it gave up by itself, in a line: a limit of the draft engine, or several
+  // failed batches in a row. It ends as failed then, and has no `stopped`.
   failed?: string
 }

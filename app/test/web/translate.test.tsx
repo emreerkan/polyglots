@@ -278,12 +278,13 @@ describe('a translation that is over', () => {
     expect(within(main()).getByRole('link', { name: 'Go on with it' }).getAttribute('href')).toBe('/translate?file=f1')
   })
 
-  it('that stopped by itself says why, and one that the person stopped does not', async () => {
-    put('stopped', ended({ stopped: 'DeepL quota exceeded' }))
+  it('that used up the quota is a failure that goes on from there, and a stop is the person\'s', async () => {
+    put('failed', ended({ failed: 'The quota of DeepL is used' }))
     await open('/translate/a')
-    await says('The translation stopped by itself')
-    expect(text()).toContain('DeepL quota exceeded')
-    expect(within(main()).getByRole('link', { name: 'Go on with it' }).getAttribute('href')).toBe('/translate?file=f1')
+    await says('The translation failed')
+    expect(text()).toContain('The quota of DeepL is used')
+    expect(text()).toContain('What was translated is in the file')
+    expect(within(main()).getByRole('link', { name: 'Try it again' }).getAttribute('href')).toBe('/translate?file=f1')
     cleanup()
     put('stopped', [...GOING, { type: 'stopping', at: T }, { type: 'done', summary: { ...SUMMARY, stopped: 'stopped before batch 4' } }])
     await open('/translate/a')

@@ -202,15 +202,15 @@ that the person started there spends the same quota as yours: check with
 - The `p`, `r` and `q` keys work only on a terminal. In a pipe a run goes to
   the end; interrupting it keeps every batch already finished.
 - `translate --all` needs `--yes` when standard input is not a terminal.
-- A run that was stopped, or that gave up after three failed batches in a row,
-  resumes: run the same command again and only unfinished entries are sent.
+- A run that was stopped, or that gave up (after three failed batches in a row,
+  or on a used quota of DeepL or OpenAI), resumes: run the same command again and only unfinished entries are sent.
 
 | Exit code | Meaning | What to do |
 |---|---|---|
 | `0` | Success | Report the summary. |
-| `1` | Error or aborted, or the run gave up after three failed batches in a row | Report the error line; do not retry blindly. What a run had finished is kept. |
+| `1` | Error or aborted, or the run gave up: three failed batches in a row, or a used quota or rate limit of DeepL or OpenAI | Report the error line; do not retry blindly. What a run had finished is kept. After a quota or rate limit, run the same command later to carry on. |
 | `2` | Usage error | Fix the command; see the reference below. |
-| `3` | Stopped on a quota or rate limit | Tell the person. Run the same command later to carry on. |
+| `3` | A person stopped the translation or the batch | Do not start it again unasked. The same command carries on. |
 
 ## Reading the results
 

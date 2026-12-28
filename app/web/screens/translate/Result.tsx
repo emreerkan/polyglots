@@ -43,7 +43,7 @@ const isWholeOf = (job: JobInfo, { summary }: ProgressState): boolean =>
   summary !== undefined && summary.stopped === undefined && summary.failed === undefined && (job.state === 'done' || job.state === 'stopped')
 
 function Ending({ job, state, errors: said, isNews }: ResultProps) {
-  const { summary, intent } = state
+  const { summary } = state
   const errors = summary?.failed === undefined ? said : [inWindow(summary.failed), ...said]
   const file = job.files?.[0]
   // To the choices and not to a start at once: what was chosen for this run is
@@ -74,12 +74,10 @@ function Ending({ job, state, errors: said, isNews }: ResultProps) {
   if (job.state === 'lost') {
     return <Callout tone="warn" title={strings.lost} action={again(strings.again)} isAnnounced={isNews}><p>{strings.lostWhy}</p>{gone}</Callout>
   }
-  // One that had to be ended by force left no summary. It was the person who
-  // stopped it all the same.
-  const gaveUp = summary?.stopped !== undefined && intent !== 'stop'
+  // Only a person stops a run, also one that had to be ended by force and left
+  // no summary. One that gave up by itself has failed.
   return (
-    <Callout tone="warn" title={gaveUp ? strings.gaveUp : strings.stopped} action={again(strings.again)} isAnnounced={isNews}>
-      {gaveUp && <p>{inWindow(summary?.stopped ?? '')}</p>}
+    <Callout tone="warn" title={strings.stopped} action={again(strings.again)} isAnnounced={isNews}>
       <p>{hasSome ? strings.kept : strings.nothingKept}</p>
       {gone}
     </Callout>

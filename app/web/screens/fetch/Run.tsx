@@ -51,8 +51,6 @@ function Fetch({ job, events, onControlled }: { job: JobInfo; events: ReadonlyAr
   // opened is not.
   const [wasGoing] = useState(isGoing)
   const warnings = warningsOf(events)
-  // One that was ended by force has no last word, and only a person does that.
-  const isStopped = held === 'stop' || !events.some(({ event }) => event.type === 'exit')
 
   return (
     <>
@@ -60,7 +58,7 @@ function Fetch({ job, events, onControlled }: { job: JobInfo; events: ReadonlyAr
       {isGoing ? (
         <Progress job={job} state={state} events={events} held={held} onControlled={onControlled} />
       ) : (
-        <Ending job={job} state={state} isStopped={isStopped} errors={messagesOf(events, 'error')} isNews={wasGoing} />
+        <Ending job={job} state={state} errors={messagesOf(events, 'error')} isNews={wasGoing} />
       )}
       {state.projects.length > 0 && <Panel title={strings.projects}><ProjectTable state={state} /></Panel>}
       {!isGoing && state.projects.length > 0 && <Result job={job} state={state} />}

@@ -212,8 +212,8 @@ typed carries over, and one that came from the file's `Language` header is
 read again for the new file. When a carried locale does not match the new
 file's `Language` header, the options screen says what the header names.
 
-A run that was stopped, or that gave up after three failed batches in a row, is
-never wasted. Start the same file again and only the entries
+A run that was stopped, or that gave up after three failed batches in a row or
+on a used quota of DeepL or OpenAI, is never wasted. Start the same file again and only the entries
 that were not reached are sent; the rest come from the cache.
 
 ### Several files in one batch

@@ -330,9 +330,9 @@ a prompt, add it to the hash in the same commit.
 
 **How a run ended is not the same as that it ended.** `state` says only that a run
 is terminal. `ended` says which: `stopped` by the operator, `failed` on a throw
-or when the run gave up after several failed batches in a row, `abandoned` when
-the reaper found the process gone. Stopping part way to look at the output and
-resuming later is ordinary use, and its work is cached, so it must never be
+or when the run gave up by itself (several failed batches in a row, or a used
+quota of the draft engine), `abandoned` when the reaper found the process gone.
+Stopping part way to look at the output and resuming later is ordinary use, and its work is cached, so it must never be
 counted beside a crash. `ended` is NULL on rows written before the column
 existed, and those are deliberately not counted as faults.
 

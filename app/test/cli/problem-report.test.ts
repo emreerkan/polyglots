@@ -6,6 +6,7 @@ import { PassThrough } from 'node:stream'
 import { gunzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { main, type CliDeps } from '../../src/cli.js'
+import { DraftQuotaError } from '../../src/draft/index.js'
 import { reviewFile } from '../../src/commands/review.js'
 import { translateFile } from '../../src/commands/translate.js'
 import { openDb, replaceGlossary } from '../../src/storage/index.js'
@@ -118,6 +119,39 @@ async function run(argv: string[], t: ReturnType<typeof terminal>, deps: Omit<Cl
 }
 
 describe('the problem report offer on the command line', () => {
+  // The run is recorded as failed, which is what an offer goes by, and nothing
+  // in polyglots is at fault for it.
+  it('offers and sends nothing for a used quota', async () => {
+    await config({ draftEngine: 'deepl' })
+    await writeFile(file, `${PO}\nmsgid "Close"\nmsgstr ""\n`)
+    const translate: CliDeps['translate'] = (opts) =>
+      translateFile({
+        ...opts,
+        engine: {
+          name: 'deepl',
+          translate: async () => {
+            throw new DraftQuotaError('deepl', 'Quota exceeded')
+          },
+        },
+        mcpConfigPath: join(home, 'mcp.json'),
+      })
+    const env = { DEEPL_API_KEY: process.env.DEEPL_API_KEY }
+    process.env.DEEPL_API_KEY = 'a-key'
+    try {
+      const { sendReport } = recorder()
+      const t = terminal(true, ['y', ''])
+      const r = await run(['translate', file], t, { translate, sendReport })
+      expect(r.code).toBe(1)
+      expect(r.stderr).toContain('Failed: The quota of DeepL is used')
+      expect(t.asked).toEqual([])
+      await run(['translate', file, '--send-report'], terminal(false, []), { translate, sendReport })
+      expect(sendReport).not.toHaveBeenCalled()
+    } finally {
+      if (env.DEEPL_API_KEY === undefined) delete process.env.DEEPL_API_KEY
+      else process.env.DEEPL_API_KEY = env.DEEPL_API_KEY
+    }
+  })
+
   it('asks on a terminal, and y sends once with the contact typed', async () => {
     await config({ wporgUsername: 'emre-test' })
     const { sendReport, sent } = recorder()

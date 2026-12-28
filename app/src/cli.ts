@@ -1544,7 +1544,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
         else cli.streams.stderr.write(chunk)
       },
     })
-    .addHelpText('after', '\nExit codes: 0 success, 1 error, aborted, or gave up after failed batches, 2 usage error, 3 run stopped early (API quota or rate limit).')
+    .addHelpText('after', '\nExit codes: 0 success, 1 error, aborted, or gave up (failed batches, a used quota), 2 usage error, 3 stopped before the end by a person.')
 
   const translateCommand = program
     .command('translate <files...>')

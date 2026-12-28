@@ -252,19 +252,20 @@ describe('translate summary output', () => {
     expect(h.stdout.text).not.toContain(`Open ${file} in your .po editor`)
   })
 
-  it('exits 3 with a Stopped summary on a quota stop and does not touch later files', async () => {
+  it('exits 1 with a Failed summary on a used quota and does not touch later files', async () => {
     const second = join(home, 'second.po')
     await copyFile(samplePo, second)
     const h = harness()
-    const translate = fakeTranslate(() => ({ translated: 2, fuzzy: 0, stopped: 'DeepL quota exceeded' }))
+    const translate = fakeTranslate(() => ({ translated: 2, fuzzy: 0, failed: 'The quota of DeepL is used' }))
     const code = await h.run(['translate', file, second], { translate: translate.fn })
-    expect(code).toBe(3)
+    expect(code).toBe(1)
     expect(translate.calls).toHaveLength(1)
     expect(h.stdout.text).not.toContain('✓ Done')
-    expect(h.stdout.text).toContain('! Stopped')
+    expect(h.stdout.text).toContain('✗ Failed')
     expect(h.stdout.text).toMatch(/translated\s+2/)
     expect(h.stdout.text).toContain('› Re-run the same command to resume.')
-    expect(h.stderr.text).toContain('! Stopped: DeepL quota exceeded')
+    expect(h.stderr.text).toContain('✗ Failed: The quota of DeepL is used')
+    expect(h.stderr.text).toContain('Already-written entries are kept; re-run the same command to resume.')
   })
 })
 

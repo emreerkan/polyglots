@@ -560,7 +560,7 @@ describe('translate --json-events', () => {
   it('ends a stopped run with done and exit code 3', async () => {
     const r = await run(['translate', a, '--json-events'], {
       translate: async (opts) => {
-        const summary: TranslateSummary = { file: a, total: 1, pending: 1, fromTm: 0, translated: 0, fuzzy: 0, skipped: 0, stopped: 'DeepL quota exceeded' }
+        const summary: TranslateSummary = { file: a, total: 1, pending: 1, fromTm: 0, translated: 0, fuzzy: 0, skipped: 0, stopped: 'stopped before batch 2' }
         opts.onProgress!({ type: 'done', summary })
         return summary
       },
@@ -568,7 +568,7 @@ describe('translate --json-events', () => {
     expect(r.code).toBe(3)
     expect(r.stderr).toBe('')
     expect(ending(parse(r.stdout))).toEqual({ type: 'exit', code: 3 })
-    expect(parse(r.stdout).at(-2)).toMatchObject({ type: 'done', summary: { stopped: 'DeepL quota exceeded' } })
+    expect(parse(r.stdout).at(-2)).toMatchObject({ type: 'done', summary: { stopped: 'stopped before batch 2' } })
   })
 
   it('ends a run that gave up by itself with exit code 1, and says nothing beside the events', async () => {

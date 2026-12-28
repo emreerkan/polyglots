@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openDb, upsertTm } from '../../../src/storage/index.js'
 import { DraftQuotaError, DraftRateLimitError } from '../../../src/draft/index.js'
+import { createRunControl } from '../../../src/run-control.js'
 import { ReviewError } from '../../../src/review/draft-review.js'
 import { translateFile, type TranslateOptions } from '../../../src/commands/translate.js'
 import {
@@ -351,26 +352,33 @@ describe('translateFile: failures', () => {
     expect(summary).toMatchObject({ translated: 5, skipped: 2 })
   })
 
-  it('stops cleanly on a quota error, keeping already saved work, without throwing', async () => {
+  it('fails on a used quota, keeping already saved work, without throwing', async () => {
     const engine = fakeEngine()
     engine.failWith = (index) => (index === 1 ? new DraftQuotaError('deepl', 'Quota exceeded') : undefined)
     const { events, onProgress } = collect()
 
     const summary = await translateFile(base({ engine, review: fakeReview(), batchSize: 2, onProgress }))
 
-    expect(summary.stopped).toBe('deepl: Quota exceeded')
+    // The service's own words are in the run's log: a person needs to know
+    // whose quota it is.
+    expect(summary.failed).toBe('The quota of DeepL is used')
+    expect(summary.stopped).toBeUndefined()
     expect(summary).toMatchObject({ pending: 7, translated: 2, skipped: 0, fromTm: 0 })
     expect(engine.calls).toHaveLength(2)
     expect(ofType(events, 'batch-start').map((e) => e.index)).toEqual([1, 2])
     expect(ofType(events, 'batch-skipped')).toMatchObject([])
-    expect(events.at(-1)).toEqual({ type: 'done', summary })
+    // As a run ends that gave up after three failed batches.
+    expect(events.slice(-2)).toEqual([
+      { type: 'stopping', cause: 'failed', message: summary.failed, at: expect.any(Number) },
+      { type: 'done', summary },
+    ])
 
     const after = await parseFile(ws.file)
     expect(entryOf(after, 'Save Changes').msgstr).toEqual(['[draft] Save Changes'])
     expect(entryOf(after, `post type singular name${CTX}Form`).msgstr).toEqual([''])
   })
 
-  it('stops cleanly on a rate-limit error raised during the retry', async () => {
+  it('fails on a rate limit raised during the retry, with what the service said of it', async () => {
     const engine = fakeEngine()
     let calls = 0
     engine.failWith = () => {
@@ -382,9 +390,22 @@ describe('translateFile: failures', () => {
 
     const summary = await translateFile(base({ engine, review: fakeReview(), batchSize: 2 }))
 
-    expect(summary.stopped).toBe('deepl: Too many requests')
+    expect(summary.failed).toBe('DeepL takes no more requests for now: Too many requests')
+    expect(summary.stopped).toBeUndefined()
     expect(summary.translated).toBe(0)
     expect(engine.calls).toHaveLength(2)
+  })
+
+  it('leaves a stop to the person who asked for it while the quota ran out', async () => {
+    const control = createRunControl()
+    const engine = fakeEngine()
+    engine.failWith = () => {
+      control.stop()
+      return new DraftQuotaError('deepl', 'Quota exceeded')
+    }
+    const summary = await translateFile(base({ engine, review: fakeReview(), batchSize: 2, control }))
+    expect(summary.stopped).toBe('stopped before batch 2')
+    expect(summary.failed).toBeUndefined()
   })
 
   it('never applies review results for keys outside the batch', async () => {
@@ -432,7 +453,7 @@ describe('translateFile: summary arithmetic', () => {
     const summary = await translateFile(base({ db, engine, review, batchSize: 2 }))
     db.close()
 
-    expect(summary).toMatchObject({ pending: 7, fromTm: 1, skipped: 2, translated: 2, stopped: 'deepl: Quota exceeded' })
+    expect(summary).toMatchObject({ pending: 7, fromTm: 1, skipped: 2, translated: 2, failed: 'The quota of DeepL is used' })
 
     const second = await translateFile(base({ engine: fakeEngine(), review: fakeReview() }))
     expect(second.pending).toBe(4)

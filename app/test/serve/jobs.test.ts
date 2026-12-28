@@ -137,7 +137,7 @@ describe('how a job ended', () => {
 
   it('is stopped when the summary says that something is left, and not that the run gave up', async () => {
     expect(await ends([{ type: 'done', summary: { reviewed: 3, pending: 4 } }, { type: 'exit', code: 0 }])).toBe('stopped')
-    expect(await ends([{ type: 'done', summary: { stopped: 'DeepL quota exceeded' } }, { type: 'exit', code: 3 }])).toBe('stopped')
+    expect(await ends([{ type: 'done', summary: { stopped: 'stopped before batch 2' } }, { type: 'exit', code: 3 }])).toBe('stopped')
   })
 
   // As a batch ends that found the agent signed out: src/cli/batch.ts.

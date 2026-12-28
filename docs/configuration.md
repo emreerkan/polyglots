@@ -114,6 +114,6 @@ Reviewing needs no key: the agent uses its own sign-in.
 | Code | Meaning |
 |---|---|
 | `0` | Success. |
-| `1` | An error, the run was aborted, or it gave up after three failed batches in a row. What it finished is kept, and the same command carries on. |
+| `1` | An error, the run was aborted, or it gave up: after three failed batches in a row, or on a used quota or rate limit of DeepL or OpenAI. What it finished is kept, and the same command carries on. |
 | `2` | A usage error: a missing argument or an invalid option. |
-| `3` | The run stopped early on an API quota or rate limit. Run it again later to carry on. |
+| `3` | A person stopped the translation or the batch before its end. Run it again to carry on. A review of one file that was stopped ends with `0`. |

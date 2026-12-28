@@ -47,7 +47,10 @@ function runEndReason(startedAt: number, runId: number): unknown {
  * The runs among `runIds` that had a problem the person could see: a batch
  * given up (a final batch_failure row), a run that ended `failed`, or one the
  * failure breaker stopped. Not a run the person stopped, and not an attempt
- * the retry rescued, which leaves only non-final rows behind.
+ * the retry rescued, which leaves only non-final rows behind. Nor one that a
+ * used quota or a rate limit of the draft engine ended, though its row says
+ * `failed`: that is between the person and the service, and only the log tells
+ * it from a fault. A batch given up before it counts as in any other run.
  *
  * The breaker ends a run as `failed`. Before 1.16.0 its row said `stopped`, as
  * for the person's own stop, so for an older run the log is asked too.
@@ -56,9 +59,9 @@ export function problemRuns(jobs: Database.Database, runIds: number[]): number[]
   return runIds.filter((id) => {
     const row = getRun(jobs, id)
     if (!row) return false
-    if (row.ending === 'failed') return true
     if (batchFailures(jobs, id).some((f) => f.final)) return true
-    return runEndReason(row.startedAt, id) === 'breaker'
+    const reason = runEndReason(row.startedAt, id)
+    return row.ending === 'failed' ? reason !== 'limit' : reason === 'breaker'
   })
 }
 

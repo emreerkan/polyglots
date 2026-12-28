@@ -172,8 +172,9 @@ strings in a file and reviewing it again sends three.
 
 What a review costs depends on the agent's account. polyglots makes one call
 per batch and nothing else. On a plan with usage limits, a large file uses a
-noticeable part of them. When the agent reports a quota or rate limit, the run
-stops cleanly and exits with code 3; run it again later to carry on.
+noticeable part of them. When the agent's limit is used up, its batches
+fail, and after three failed batches in a row the run gives up and exits with
+code 1. Run it again later to carry on.
 
 Verdicts are cached per reviewer and per model, so switching reviewers
 reviews again rather than serving one's opinions as another's.

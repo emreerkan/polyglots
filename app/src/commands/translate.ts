@@ -18,9 +18,9 @@ import { gateRun, hasProviderCheck, ProviderRefusal, quotaRecheck, type Provider
 import { defaultExec } from '../agent/discover.js'
 import {
   draftEngineId,
-  DraftQuotaError,
-  DraftRateLimitError,
   getDraftEngine,
+  isDraftLimit,
+  limitReason,
   normalizeDraftEngine,
   type DraftEngineInput,
 } from '../draft/index.js'
@@ -126,9 +126,6 @@ type Emit = (e: TranslateEvent) => void
 // process spawns per batch to learn the same thing again.
 const MAX_CONSECUTIVE_SKIPS = 3
 
-function isStopError(err: unknown): err is DraftQuotaError | DraftRateLimitError {
-  return err instanceof DraftQuotaError || err instanceof DraftRateLimitError
-}
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
@@ -567,6 +564,8 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
   // would otherwise write run-end with the read still out, and its quota line
   // would land after the line that says how the run ended.
   let recheck: ReturnType<typeof quotaRecheck> | undefined
+  // What the draft engine's service said when a limit of it ended the run.
+  let limit: string | undefined
   try {
     // The prompt is what this hash covers. The rules' findings on each draft
     // are part of that entry's own cache key instead (see reviewDrafts), so a
@@ -829,6 +828,12 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
             break batchLoop
           }
           const index = i + 1
+          // As in a review: a stop the person asked for while this batch ran is
+          // theirs, though the run comes to its own end first.
+          const giveUp = (why: string): void => {
+            if (opts.control?.state === 'stopping') summary.stopped = `stopped before batch ${index + 1}`
+            else summary.failed = why
+          }
           // A batch with a draft still to write is about to pay the engine,
           // and a fresh draft always misses the review cache, so the gate is
           // passed before the batch opens: a refused run then has spent no
@@ -880,8 +885,11 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
                 return unit ? checker.finalize(unit, r) : r
               })
             } catch (err) {
-              if (isStopError(err)) {
-                summary.stopped = err.message
+              // It gives up at once, and by the same way out as after several
+              // failed batches: the next batch would meet the same limit.
+              if (isDraftLimit(err)) {
+                limit = err.message
+                giveUp(limitReason(err))
                 break batchLoop
               }
               // The provider check's refusal is the run's, not this batch's:
@@ -918,10 +926,7 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
             })
             emit({ type: 'batch-skipped', index, size: batch.length, reason: errorMessage(lastError), at: Date.now() })
             if (++consecutiveSkips >= MAX_CONSECUTIVE_SKIPS) {
-              // As in a review: a stop the person asked for while this batch
-              // ran is theirs, though the breaker comes to it first.
-              if (opts.control?.state === 'stopping') summary.stopped = `stopped before batch ${index + 1}`
-              else summary.failed = gaveUpReason(consecutiveSkips, errorMessage(lastError))
+              giveUp(gaveUpReason(consecutiveSkips, errorMessage(lastError)))
               break batchLoop
             }
             continue
@@ -957,8 +962,8 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
       // Written once, from the same numbers the caller is about to be handed, so
       // the history and the report cannot disagree. A run stopped part way is
       // ended rather than marked done: it has no totals worth freezing. It ends
-      // as `stopped`, not as a fault, when the operator or a quota ended it, and
-      // as `failed` when it gave up. Its drafts are cached for the run that
+      // as `stopped`, not as a fault, when the operator ended it, and as `failed`
+      // when it gave up, on a used quota too. Its drafts are cached for the run that
       // resumes it in both cases: nothing of a resume reads the ending.
       if (summary.stopped !== undefined || summary.failed !== undefined) {
         endRun(jobs, id, summary.failed === undefined ? 'stopped' : 'failed')
@@ -1016,7 +1021,9 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
   } finally {
     runLog?.write(
       'run-end',
-      summary.failed !== undefined ? { ended: 'failed', reason: 'breaker' }
+      // Told apart for the problem report (problemRuns), as a limit is nothing
+      // that polyglots did wrong.
+      summary.failed !== undefined ? { ended: 'failed', ...(limit === undefined ? { reason: 'breaker' } : { reason: 'limit', error: limit }) }
         : summary.stopped !== undefined ? { ended: 'stopped' }
         : { ended: 'done', translated: summary.translated, fuzzy: summary.fuzzy, skipped: summary.skipped },
     )

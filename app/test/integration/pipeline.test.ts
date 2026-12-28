@@ -245,18 +245,18 @@ describe('C. resume after a failed run', () => {
   })
 })
 
-describe('D. quota stop', () => {
+describe('D. a used quota', () => {
   beforeEach(async () => {
     ws = await makeWorkspace()
   })
 
-  it('persists batch 1, records the stop reason and leaves the rest for the next run', async () => {
+  it('persists batch 1, records the reason and leaves the rest for the next run', async () => {
     const engine = fakeEngine()
     engine.failWith = (index) => (index === 1 ? new DraftQuotaError('deepl', 'Quota exceeded') : undefined)
 
     const { summary, events } = await run({ engine })
 
-    expect(summary).toMatchObject({ pending: 7, translated: 4, fuzzy: 0, skipped: 0, stopped: 'deepl: Quota exceeded' })
+    expect(summary).toMatchObject({ pending: 7, translated: 4, fuzzy: 0, skipped: 0, failed: 'The quota of DeepL is used' })
     expect(events.at(-1)).toEqual({ type: 'done', summary })
     expect(ofType(events, 'batch-done').map((e) => e.index)).toEqual([1])
     expect(ofType(events, 'batch-start').map((e) => e.index)).toEqual([1, 2])
@@ -270,7 +270,7 @@ describe('D. quota stop', () => {
 
     const resumed = await run()
     expect(resumed.summary).toMatchObject({ pending: 3, translated: 3 })
-    expect(resumed.summary.stopped).toBeUndefined()
+    expect(resumed.summary.failed).toBeUndefined()
     expect(resumed.engine.seenKeys().sort()).toEqual([...left].sort())
   })
 })

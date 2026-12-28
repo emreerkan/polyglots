@@ -138,7 +138,7 @@ describe('a fetch', () => {
     const done = [...RUNNING, { type: 'done', summary: summary(koji.file), item: koji }, end(koji, { state: 'done', summary: summary(koji.file) })]
     expect(states(done)).toMatchObject({ koji: 'done', 'wp-plugins/woo': 'working' })
     expect(states([...RUNNING, end(koji, { state: 'done', summary: summary(koji.file, { pending: 3 }) })]).koji).toBe('stopped')
-    expect(states([...RUNNING, end(koji, { state: 'done', summary: { file: koji.file, translated: 3, stopped: 'quota' } })]).koji).toBe('stopped')
+    expect(states([...RUNNING, end(koji, { state: 'done', summary: { file: koji.file, translated: 3, stopped: 'stopped before batch 2' } })]).koji).toBe('stopped')
     const failed = '3 batches failed in a row: no.'
     expect(reduce([...RUNNING, end(koji, { state: 'done', summary: summary(koji.file, { pending: 3, failed }) })]).projects[0]).toMatchObject({ state: 'failed', reason: failed })
     const others = reduce([...RUNNING, end(koji, { state: 'failed', reason: 'bad po' }), end(woo, { state: 'stopped', reason: 'signed out' }), end(readme, { state: 'stopped' })]).projects

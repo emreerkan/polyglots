@@ -24,6 +24,7 @@ Entries say what changed. For why and how, read the commit.
 - When the glossary changed elsewhere, `polyglots glossary edit` can put the unsaved changes back on the reloaded one.
 - The statistics page says “strings” where it said “entries”.
 - The first estimate of the time left goes by half a second a string, not four.
+- A translation that DeepL or OpenAI ends with a used quota or a rate limit fails with exit code 1 and the reason, instead of exit code 3; 3 now means that a person stopped it.
 
 ### Fixed
 

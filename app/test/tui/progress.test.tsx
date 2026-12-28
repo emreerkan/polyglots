@@ -168,12 +168,12 @@ describe('Progress', () => {
       { type: 'batch-start', index: 1, of: 3, size: 2, at: T },
       {
         type: 'done',
-        summary: { file: FILE, total: 10, pending: 6, fromTm: 0, translated: 0, fuzzy: 0, skipped: 0, stopped: 'DeepL quota exceeded' },
+        summary: { file: FILE, total: 10, pending: 6, fromTm: 0, translated: 0, fuzzy: 0, skipped: 0, stopped: 'stopped before batch 2' },
       },
     ]
     const { lastFrame } = render(<Progress events={stopped} />)
     await tick()
-    expect(lastFrame()).toContain('Stopped: DeepL quota exceeded')
+    expect(lastFrame()).toContain('Stopped: stopped before batch 2')
     expect(lastFrame()).toContain('Done. 0 translated')
   })
 

@@ -6,7 +6,7 @@ import { createLocalTargetEngine, createQwenEngine, DEFAULT_QWEN_BASE_URL, DEFAU
 import { localModelId, type LocalChat, type LocalTarget } from './local-chat.js'
 import type { WarningSink } from './placeholders.js'
 
-export { DraftQuotaError, DraftRateLimitError, type DraftEngineName } from './errors.js'
+export { DraftQuotaError, DraftRateLimitError, isDraftLimit, limitReason, type DraftEngineName } from './errors.js'
 export { missingPlaceholders, warnMissingPlaceholders, type WarningSink } from './placeholders.js'
 export { createDeepLEngine, createOpenAIEngine, createQwenEngine }
 export { DEFAULT_QWEN_BASE_URL, DEFAULT_QWEN_MODEL } from './qwen.js'

@@ -2,7 +2,7 @@ import RotateCcw from 'lucide-react/icons/rotate-ccw'
 import type { JobInfo, RepliesAnswer } from '../../../src/serve/api-types.js'
 import type { FetchProgressState } from '../../../src/progress/fetch.js'
 import { useApi } from '../../lib/use-api.js'
-import { inWindow, Reply, RunFiles } from '../../runs/index.js'
+import { Reply, RunFiles } from '../../runs/index.js'
 import { Button, Callout, Loaded, Panel } from '../../ui/index.js'
 import { listAddress } from './list-address.js'
 import { strings as runStrings } from '../../runs/strings.js'
@@ -11,8 +11,6 @@ import { strings } from './strings.js'
 interface EndingProps {
   job: JobInfo
   state: FetchProgressState
-  /** The person has told the run to stop. */
-  isStopped: boolean
   /** What the run said went wrong. */
   errors: string[]
   /** It has ended while the page showed it. */
@@ -20,7 +18,7 @@ interface EndingProps {
 }
 
 /** How a fetch ended, and the way on. */
-export function Ending({ job, state: { projects, get }, isStopped, errors, isNews }: EndingProps) {
+export function Ending({ job, state: { projects, get }, errors, isNews }: EndingProps) {
   const again = projects.length > 0 && (
     <Button icon={RotateCcw} variant={job.state === 'done' ? 'secondary' : 'primary'} href={listAddress(projects.map(({ input }) => input), get)}>
       {job.state === 'done' ? strings.sameAgain : strings.again}
@@ -52,14 +50,7 @@ export function Ending({ job, state: { projects, get }, isStopped, errors, isNew
   if (job.state === 'lost') {
     return <Callout tone="warn" title={strings.lost} action={again} isAnnounced={isNews}><p>{strings.lostWhy}</p><p>{strings.kept}</p></Callout>
   }
-  // Nobody stopped it: the engine that writes the drafts has a limit, and says so.
-  const limits = [...new Set(projects.flatMap(({ translate }) => (translate?.summary?.stopped === undefined ? [] : [inWindow(translate.summary.stopped)])))]
-  return (
-    <Callout tone="warn" title={isStopped ? strings.stopped : strings.gaveUp} action={again} isAnnounced={isNews}>
-      {!isStopped && limits.map((limit) => <p key={limit}>{limit}</p>)}
-      <p>{strings.kept}</p>
-    </Callout>
-  )
+  return <Callout tone="warn" title={strings.stopped} action={again} isAnnounced={isNews}><p>{strings.kept}</p></Callout>
 }
 
 /** What a fetch left: its files, and after a review what to post for each project. */
