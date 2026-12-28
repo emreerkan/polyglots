@@ -420,7 +420,9 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     if (job.saved.ended !== undefined || job.saved.pid !== pid) return
     if (job.saved.forced) {
       recordStop(job)
-      finish(job, 'stopped', goneAt())
+      // One that had given up is no less a failure for not being waited for,
+      // and only a failure is shown with its reason.
+      finish(job, job.refused ? 'failed' : 'stopped', goneAt())
     }
     else if (!readable) {
       // Its last words may be in the file. A read can fail for a moment, so

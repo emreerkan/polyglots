@@ -183,6 +183,21 @@ describe('end', () => {
     }
   })
 
+  // The other files of the batch go on after it, which can take long, and
+  // whoever does not wait for them has still to be told what to put right.
+  it('leaves a run that had given up by itself failed, with the reason, for the next server too', async () => {
+    const jobs = manager()
+    const { id } = jobs.start('fetch', ['idle'], 'koji')
+    await seen(jobs, id, 'ready')
+    appendFileSync(eventsFile(id), `{"t":1,"type":"error","message":"Claude is not signed in."}\n{"t":2,"type":"stopping","cause":"refused"}\n`)
+    await state(jobs, id, 'stopping')
+    jobs.control(id, 'end')
+    await until(() => expect(infoOf(jobs, id).endedAt).toBeDefined())
+    expect(infoOf(jobs, id)).toMatchObject({ state: 'failed', reason: 'Claude is not signed in.' })
+    jobs.close()
+    expect(infoOf(manager(), id)).toMatchObject({ state: 'failed', reason: 'Claude is not signed in.' })
+  })
+
   it('is not taken back by a word after it, and is kept for the next server', async () => {
     const first = manager()
     const { id } = first.start('review', ['idle'], 'a.po')

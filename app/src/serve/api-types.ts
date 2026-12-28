@@ -141,7 +141,8 @@ export type JobKind = 'review' | 'translate' | 'fetch'
  *
  * stopping is not always the person's doing. In a batch, a `stopping` event
  * with `cause: 'refused'` says that the agent refused and the batch stops
- * itself, and that job ends as failed.
+ * itself, and that job ends as failed, also when the person does not wait for
+ * its end.
  */
 export type JobState = 'running' | 'paused' | 'stopping' | 'done' | 'stopped' | 'failed' | 'lost'
 
