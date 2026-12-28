@@ -1,5 +1,6 @@
 import type { Locale } from '../types.js'
 import { WPORG_LOCALES, type WporgLocaleRow } from './locales-data.js'
+import { PO_CODES } from './po-codes-data.js'
 
 export { WPORG_LOCALES }
 
@@ -101,6 +102,14 @@ export function localeDisplayName(id: Locale): string {
 
 /** The locale as part of a file name, which cannot hold a slash: nl-formal. */
 export const localeFileTag = (id: Locale): string => id.replace('/', '-')
+
+/**
+ * What translate.wordpress.org writes as the Language of the locale's exports:
+ * "ja_JP" for ja, "ca" for ca-val. Several locales can have one code, since a
+ * set such as nl/formal has none of its own. Undefined for me, whose exports
+ * have no Language.
+ */
+export const poCodeOf = (id: Locale): string | undefined => PO_CODES[splitLocale(id).slug]
 
 export function wpCodeOf(id: Locale): string | undefined {
   const { slug, set } = splitLocale(id)

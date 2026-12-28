@@ -2,13 +2,14 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ESM script without types
-import { parseStats } from '../../scripts/update-locales.mjs'
+import { parsePoCodes, parseStats } from '../../scripts/update-locales.mjs'
 import {
   WPORG_LOCALES,
   intlTag,
   languageOf,
   localeFileTag,
   localeOfWpCode,
+  poCodeOf,
   resolveLocale,
   splitLocale,
   suggestLocales,
@@ -16,6 +17,30 @@ import {
 } from '../../src/wporg/locales.js'
 
 const stats = readFileSync(join(import.meta.dirname, '..', 'fixtures', 'wporg', 'stats-page.html'), 'utf8')
+
+describe('parsePoCodes', () => {
+  const locale = (name: string, ...lines: string[]) => [`$${name} = new GP_Locale();`, ...lines.map((line) => `\t\t$${name}->${line};`)].join('\n')
+  // As get_language_code of GlotPress has it, in gp-includes/format.php.
+  it('makes the Language of an export from the shortest code and the country', () => {
+    const php = [
+      locale('ja', "lang_code_iso_639_1 = 'ja'", "country_code = 'jp'", "slug = 'ja'"),
+      locale('tr', "lang_code_iso_639_1 = 'tr'", "lang_code_iso_639_2 = 'tur'", "country_code = 'tr'", "slug = 'tr'"),
+      locale('ca_val', "lang_code_iso_639_1 = 'ca'", "slug = 'ca-val'"),
+      locale('arq', "lang_code_iso_639_3 = 'arq'", "country_code = 'dz'", "slug = 'arq'"),
+      locale('none', "slug = 'none'"),
+      locale('odd', "lang_code_iso_639_1 = 'x'y'", "slug = 'odd'"),
+    ].join('\n\n')
+    expect(parsePoCodes(php)).toEqual({ ja: 'ja_JP', tr: 'tr', 'ca-val': 'ca', arq: 'arq_DZ' })
+  })
+})
+
+describe('poCodeOf', () => {
+  it('knows what translate.wordpress.org writes into an export, for each of its locales', () => {
+    expect(['ja', 'uk', 'el', 'ca-val', 'pt-br', 'tr', 'nl/formal'].map((id) => poCodeOf(id))).toEqual(['ja_JP', 'uk_UA', 'el_GR', 'ca', 'pt_BR', 'tr', 'nl'])
+    expect(poCodeOf('nowhere')).toBeUndefined()
+    expect(WPORG_LOCALES.filter(({ slug }) => poCodeOf(slug) === undefined).map(({ slug }) => slug)).toEqual(['me'])
+  })
+})
 
 describe('parseStats', () => {
   it('reads each WordPress code with its slug and set, once each, sorted', () => {
