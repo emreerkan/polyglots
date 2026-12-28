@@ -100,6 +100,9 @@ CREATE TABLE IF NOT EXISTS batch_failure (
   reason   TEXT NOT NULL,
   ms       INTEGER NOT NULL,
   final    INTEGER NOT NULL,
+  -- 1 where the usage limit of the AI account is known to be why, though the
+  -- reason does not say it: see markUsageLimit.
+  limited  INTEGER,
   at       INTEGER NOT NULL
 );
 
@@ -115,6 +118,7 @@ function addMissingColumns(db: Database.Database): void {
   if (!has('run', 'pid')) db.exec('ALTER TABLE run ADD COLUMN pid INTEGER')
   if (!has('run', 'ended')) db.exec('ALTER TABLE run ADD COLUMN ended TEXT')
   if (!has('run', 'ended_by')) db.exec('ALTER TABLE run ADD COLUMN ended_by TEXT')
+  if (!has('batch_failure', 'limited')) db.exec('ALTER TABLE batch_failure ADD COLUMN limited INTEGER')
 }
 
 // Until 0.32.0 a run listed its entries in an `entry` table, in order, so that

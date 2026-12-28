@@ -241,6 +241,22 @@ describe('the problem report offer on the command line', () => {
     expect(sendReport).not.toHaveBeenCalled()
   })
 
+  it('offers and sends nothing when the usage limit of the AI account ended the run', async () => {
+    await config({})
+    const { sendReport } = recorder()
+    const limited: CliDeps['reviewFile'] = (opts) =>
+      reviewFile({
+        ...opts,
+        adjudicate: async () => {
+          throw new Error("claude exited with exit code 1; stdout: You've hit your session limit · resets 3:45pm")
+        },
+        mcpConfigPath: join(home, 'mcp.json'),
+      })
+    const r = await run(['review', file, '--send-report'], terminal(false, []), { reviewFile: limited, sendReport })
+    expect(r.stderr).toContain("You've hit your session limit")
+    expect(sendReport).not.toHaveBeenCalled()
+  })
+
   it('asks nothing after a clean run', async () => {
     await config({})
     const { sendReport } = recorder()

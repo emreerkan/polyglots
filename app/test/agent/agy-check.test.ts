@@ -231,6 +231,32 @@ describe('a chosen model that agy no longer has', () => {
 })
 
 describe('quotaRecheck', () => {
+  const EMPTY = 'Claude Opus 5.5 (Low)'
+  const usage = (stdout = USAGE) => fakeExec({ usage: { code: 0, stdout, stderr: '', timedOut: false } })
+  const found = async (model: string | undefined, reasons: string[], stdout?: string) => {
+    const empty: number[][] = []
+    const recheck = quotaRecheck(usage(stdout), () => {}, undefined, { model, onEmpty: (batches) => empty.push(batches) })
+    reasons.forEach((reason, i) => recheck.afterFailure({ batch: i + 1, reason }))
+    await recheck.settle()
+    return empty
+  }
+
+  it('names the batches that failed while nothing was left for the model', async () => {
+    expect(await found(EMPTY, ['antigravity reported ERROR: a', 'antigravity exited with exit code 1; no output'])).toEqual([[1, 2]])
+  })
+
+  it('names none while there is some left, without a model, or when the answer cannot be read', async () => {
+    const failed = ['antigravity reported ERROR: a']
+    expect(await found('Gemini 4 Argon (Low)', failed)).toEqual([])
+    expect(await found(undefined, failed)).toEqual([])
+    expect(await found(EMPTY, failed, 'nothing useful\n')).toEqual([])
+  })
+
+  // It has used the quota to say something, and what it said was wrong.
+  it('names none that had an answer, or failed before it was asked', async () => {
+    expect(await found(EMPTY, ['antigravity response field is not JSON: x', 'failed to spawn agy: ENOENT', 'deepl: down'])).toEqual([])
+  })
+
   // Failed batches can follow each other faster than /usage answers. A read
   // still out already answers the question the next failure asks, and
   // stacking more only fills the log with the same line.

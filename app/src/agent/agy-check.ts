@@ -557,6 +557,9 @@ export async function gateRun(opts: {
   return check
 }
 
+// As spawnAgent and the envelope's reader write a call that brought no answer.
+const UNANSWERED = /^antigravity (?:reported |exited with |timed out )/
+
 /**
  * The quota read again after a batch was given up, so the run log, and the
  * problem report built from it, say whether the quota ran out part way.
@@ -574,14 +577,30 @@ export async function gateRun(opts: {
  * read answers the same question, and failed batches can follow each other
  * faster than /usage does, which stacked one call per failure and filled the
  * log with the same line.
+ *
+ * `empty` hears which batches failed while nothing was left for the model. It is
+ * the only sign that a limit was why: what agy itself says then was never seen.
+ * One that had an answer, or never came to ask, failed by something else.
  */
-export function quotaRecheck(exec: ProbeExec, log: LogWrite, bin?: string): { afterFailure(): void; settle(): Promise<void> } {
+export function quotaRecheck(
+  exec: ProbeExec,
+  log: LogWrite,
+  bin?: string,
+  empty?: { model: string | undefined; onEmpty: (batches: number[]) => void },
+): { afterFailure(failed?: { batch: number; reason: string }): void; settle(): Promise<void> } {
   let pending: Promise<void> | undefined
+  let unanswered: number[] = []
   return {
-    afterFailure() {
+    afterFailure(failed) {
+      if (failed !== undefined && UNANSWERED.test(failed.reason)) unanswered.push(failed.batch)
       if (pending !== undefined) return
       const read: Promise<void> = agyQuota(exec, bin)
-        .then((quota) => log('quota', { lines: quota?.lines ?? null }))
+        .then((quota) => {
+          log('quota', { lines: quota?.lines ?? null })
+          const batches = unanswered
+          unanswered = []
+          if (batches.length > 0 && quotaFor(quota?.lines ?? [], empty?.model)?.remaining === 0) empty?.onEmpty(batches)
+        })
         .catch(() => undefined)
         .finally(() => {
           if (pending === read) pending = undefined

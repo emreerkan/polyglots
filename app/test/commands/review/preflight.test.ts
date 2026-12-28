@@ -201,6 +201,18 @@ describe('reviewFile: the provider check', () => {
     expect(lines.indexOf(quota!)).toBeLessThan(lines.findIndex((l) => l.kind === 'run-end'))
   })
 
+  it('offers no report for batches that antigravity gave up with an empty quota', async () => {
+    const { exec } = fakeExec()
+    const failing = async () => {
+      throw new Error('antigravity reported ERROR: no')
+    }
+    await run({ adjudicate: failing, providerExec: exec, preflight: Promise.resolve(signedIn()) })
+    expect(problemRuns(jobs, [1])).toEqual([1])
+    const { exec: empty } = fakeExec('Gemini Models\tGemini Weekly Limit\t0%\t2026-10-24T17:13:13Z')
+    await run({ fresh: true, adjudicate: failing, providerExec: empty, preflight: Promise.resolve(signedIn()) })
+    expect(problemRuns(jobs, [2])).toEqual([])
+  })
+
   // /usage opens the sign-in flow on a signed-out agy, so the read after a
   // failed batch is earned only by a start check that said signed in. An
   // unknown answer, a check past the wait, and no check at all each leave the

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type Database from 'better-sqlite3'
 import { openJobsDb } from '../../src/jobs/db.js'
-import { endRun, recordBatchFailure, startRun } from '../../src/jobs/runs.js'
+import { endRun, markUsageLimit, recordBatchFailure, startRun } from '../../src/jobs/runs.js'
 import { logsDir, runLogStem } from '../../src/logs/paths.js'
 import {
   DEFAULT_REPORTS_URL,
@@ -50,8 +50,8 @@ function seed(runEnd?: Record<string, unknown>): number {
   return id
 }
 
-function failure(runId: number, attempt: number, final: boolean): void {
-  recordBatchFailure(db, { runId, batch: 1, attempt, size: 10, phase: 'review', reason: 'timed out', ms: 1000, final, at: START + attempt })
+function failure(runId: number, attempt: number, final: boolean, reason = 'timed out', batch = 1, phase: 'review' | 'drafting' = 'review'): void {
+  recordBatchFailure(db, { runId, batch, attempt, size: 10, phase, reason, ms: 1000, final, at: START + attempt })
 }
 
 describe('reportsUrl', () => {
@@ -69,6 +69,43 @@ describe('problemRuns', () => {
     failure(id, 1, false)
     failure(id, 2, true)
     expect(problemRuns(db, [id])).toEqual([id])
+  })
+
+  describe('and the usage limit of the AI account', () => {
+    const LIMIT = "claude reported an error: You've hit your weekly limit · resets Mon 12:00am"
+
+    it('does not count batches that were given up for it, in a run that went on or gave up', () => {
+      const [on, gaveUp] = [seed({ ended: 'done' }), seed()]
+      for (const id of [on, gaveUp]) for (const batch of [1, 2, 3]) failure(id, 2, true, LIMIT, batch)
+      endRun(db, gaveUp, 'failed', undefined, 'breaker')
+      expect(problemRuns(db, [on, gaveUp])).toEqual([])
+    })
+
+    it('counts a run with a real fault among them, before or after', () => {
+      const id = seed()
+      failure(id, 2, true, 'claude exited with exit code 1; no output', 1)
+      for (const batch of [2, 3, 4]) failure(id, 2, true, LIMIT, batch)
+      endRun(db, id, 'failed', undefined, 'breaker')
+      expect(problemRuns(db, [id])).toEqual([id])
+    })
+
+    it('counts a run that threw after it', () => {
+      const id = seed()
+      failure(id, 2, true, LIMIT)
+      endRun(db, id, 'failed')
+      expect(problemRuns(db, [id])).toEqual([id])
+    })
+
+    // Antigravity's own words are not known, so /usage says it.
+    it('does not count the batches that were marked for it', () => {
+      const id = seed()
+      for (const batch of [1, 2]) failure(id, 2, true, 'antigravity reported ERROR: no', batch)
+      endRun(db, id, 'failed', undefined, 'breaker')
+      markUsageLimit(db, id, [1])
+      expect(problemRuns(db, [id])).toEqual([id])
+      markUsageLimit(db, id, [2])
+      expect(problemRuns(db, [id])).toEqual([])
+    })
   })
 
   it('counts a run that ended failed', () => {

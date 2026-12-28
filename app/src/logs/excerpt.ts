@@ -1,3 +1,5 @@
+import { usageLimitIn } from '../agent/usage-limit.js'
+
 // The one way agent and error text is cut to a length before it is shown,
 // logged or kept as a batch failure's reason. Every cut ends in CUT_MARK.
 //
@@ -37,5 +39,9 @@ export function reasonIn(message: string): string | undefined {
 }
 
 /** Why a run gave up by itself, for its summary and for whatever shows it: the count of the failed batches, and what the last one came to. */
-export const gaveUpReason = (failed: number, error: string): string =>
-  `${failed} batches failed in a row: ${reasonIn(error) ?? 'no reason was given'}`
+export function gaveUpReason(failed: number, error: string): string {
+  // As of a used quota of the draft engine: whose it is, and not how it was found out.
+  const limit = usageLimitIn(error)
+  if (limit !== undefined) return `The usage limit of ${limit.service} is reached${limit.until === undefined ? '' : `, until ${limit.until}`}`
+  return `${failed} batches failed in a row: ${reasonIn(error) ?? 'no reason was given'}`
+}

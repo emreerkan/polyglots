@@ -27,6 +27,7 @@ Entries say what changed. For why and how, read the commit.
 - The link in the message takes the project from the `X-Polyglots-Project` header of a fetched file, so a renamed file keeps it.
 - The first estimate of the time left goes by half a second a string, not four.
 - A translation that DeepL or OpenAI ends with a used quota or a rate limit fails with exit code 1 and the reason, instead of exit code 3; 3 now means that a person stopped it.
+- No problem report is offered when batches failed only because the usage limit of the Claude, Codex or Antigravity account is reached, and a run that Claude or Codex ends so names the limit and when it resets.
 - A review or translation that is refused because the agent is signed out or has no quota left is recorded as failed, not stopped.
 
 ### Fixed

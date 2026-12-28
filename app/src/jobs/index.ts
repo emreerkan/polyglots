@@ -25,6 +25,8 @@ export {
 export {
   batchFailures,
   endCause,
+  limitedBatches,
+  markUsageLimit,
   endRun,
   finishRun,
   liveRuns,

@@ -41,6 +41,7 @@ import {
   putDraftVerdict,
   draftSrcHash,
   engineId,
+  markUsageLimit,
   recordBatchFailure,
   startRun,
   translateConfigHash,
@@ -812,7 +813,10 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
               }).then(
                 (check) => {
                   if (checked === 'antigravity' && check?.signIn.state === 'signed-in') {
-                    recheck = quotaRecheck(opts.providerExec ?? defaultExec, (kind, fields) => runLog?.write(kind, fields), opts.bin)
+                    recheck = quotaRecheck(opts.providerExec ?? defaultExec, (kind, fields) => runLog?.write(kind, fields), opts.bin, {
+                      model: reviewResolved.model,
+                      onEmpty: (batches) => markUsageLimit(jobs, id, batches),
+                    })
                   }
                 },
               ))
@@ -918,7 +922,7 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
             // A failed draft is the engine's, not antigravity's, but which
             // step failed is not worth telling apart here: one /usage read
             // is cheap, and an empty quota is the likeliest reason for both.
-            recheck?.afterFailure()
+            recheck?.afterFailure({ batch: index, reason: errorMessage(lastError) })
             summary.skipped += batch.length
             emit({
               type: 'entries',

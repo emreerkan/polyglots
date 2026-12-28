@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
-import { batchFailures, endCause, getRun } from '../jobs/index.js'
+import { usageLimitIn } from '../agent/usage-limit.js'
+import { batchFailures, endCause, getRun, limitedBatches } from '../jobs/index.js'
 import { logsDir, runLogStem } from '../logs/paths.js'
 import { dataDir } from '../paths.js'
 import type { PolyglotsConfig } from '../types.js'
@@ -52,6 +53,10 @@ function runEndReason(startedAt: number, runId: number): unknown {
  * refused before its first batch, though these have failed: that is between the
  * person and the service. A batch given up before it counts as in any other run.
  *
+ * So is a batch that was given up for the usage limit of the AI account, and a
+ * run that ended on nothing but such batches. One batch among them with another
+ * reason, or one whose reason is not known for a limit, and the run counts.
+ *
  * The row says which it was (EndCause). Before 1.16.0 it did not, and called one
  * that the breaker had ended `stopped`, as for the person's own stop, so for a
  * row without a cause the log is asked.
@@ -60,9 +65,14 @@ export function problemRuns(jobs: Database.Database, runIds: number[]): number[]
   return runIds.filter((id) => {
     const row = getRun(jobs, id)
     if (!row) return false
-    if (batchFailures(jobs, id).some((f) => f.final)) return true
+    const givenUp = batchFailures(jobs, id).filter((f) => f.final)
+    const limited = limitedBatches(jobs, id)
+    // A draft is the engine's and not the agent's, whatever it says.
+    if (givenUp.some((f) => f.phase === 'drafting' || (!limited.has(f.batch) && usageLimitIn(f.reason) === undefined))) return true
     const cause = endCause(jobs, id) ?? runEndReason(row.startedAt, id)
-    return row.ending === 'failed' ? cause !== 'limit' && cause !== 'provider' : cause === 'breaker'
+    // Given up for batches that are all accounted for above, if there are any.
+    if (cause === 'breaker') return givenUp.length === 0
+    return row.ending === 'failed' && cause !== 'limit' && cause !== 'provider'
   })
 }
 

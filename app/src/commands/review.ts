@@ -35,6 +35,7 @@ import {
   reapAbandonedRuns,
   pruneStaleConfigs,
   putAuditVerdict,
+  markUsageLimit,
   recordBatchFailure,
   startRun,
 } from '../jobs/index.js'
@@ -620,7 +621,10 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
               warn,
             })
             if (checked === 'antigravity' && check?.signIn.state === 'signed-in') {
-              recheck = quotaRecheck(opts.providerExec ?? defaultExec, (kind, fields) => runLog?.write(kind, fields), opts.bin)
+              recheck = quotaRecheck(opts.providerExec ?? defaultExec, (kind, fields) => runLog?.write(kind, fields), opts.bin, {
+                model: resolved.model,
+                onEmpty: (batches) => markUsageLimit(jobs, id, batches),
+              })
             }
           }
         : undefined
@@ -718,7 +722,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
           // A batch given up is the moment the quota is most worth reading
           // again: three in a row trip the breaker, and the log should say
           // whether an empty quota was why.
-          if (b.failed) recheck?.afterFailure()
+          if (b.failed) recheck?.afterFailure({ batch: b.index, reason: b.failed })
           // One terminal event per batch: the reducer counts either as progress, so
           // emitting both would advance the bar twice.
           if (b.failed) emit({ type: 'batch-failed', index: b.index, size: b.size, reason: b.failed, at: Date.now() })

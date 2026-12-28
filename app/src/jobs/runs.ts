@@ -433,3 +433,19 @@ export function batchFailures(db: Database.Database, runId: number): BatchFailur
       at: r.at,
     }))
 }
+
+/**
+ * Marks these batches as given up for the usage limit of the AI account, for an
+ * agent whose own words do not say so: only a look at what is left of it does,
+ * and that comes after the failure is on record.
+ */
+export function markUsageLimit(db: Database.Database, runId: number, batches: readonly number[]): void {
+  const mark = db.prepare('UPDATE batch_failure SET limited = 1 WHERE run_id = ? AND batch = ?')
+  for (const batch of batches) mark.run(runId, batch)
+}
+
+/** The batches that are marked so. Apart from batchFailures, whose rows go into a problem report as they are. */
+export function limitedBatches(db: Database.Database, runId: number): Set<number> {
+  const rows = db.prepare<[number], { batch: number }>('SELECT DISTINCT batch FROM batch_failure WHERE run_id = ? AND limited = 1').all(runId)
+  return new Set(rows.map(({ batch }) => batch))
+}
