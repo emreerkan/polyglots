@@ -232,10 +232,10 @@ extend it with every change to `JobManager`.
 **One person's computer.** The port is fixed, because the browser keeps an
 installed app by its origin. On a computer that several people use, another user
 who holds the port while no server runs can stay between a window and the next
-server. Decided on 2026-12-27: this is accepted for 1.16.0, the user guide must
-say that the web interface is for a computer that one person uses, and the step
-after 1.16.0 removes the fixed port. Do not try to close it in the pairing: that
-was tried, and the header of `src/serve/session.ts` says what is left and why.
+server. The maintainer accepted this, and the port stays fixed: another one would
+break every installed app. The user guide says that the web interface is for a
+computer that one person uses. Do not try to close it in the pairing: that was
+tried, and the header of `src/serve/session.ts` says what is left and why.
 
 **To look at the page without touching real data**, in `app/`, in a shell of its
 own, since the exports stay:

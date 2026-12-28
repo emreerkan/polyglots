@@ -3,10 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    # web is where the parts of the web interface meet (#110), and a merge into
-    # it has no pull request that would check it. Remove it when web is merged
-    # into main.
-    branches: [main, web]
+    branches: [main]
   # The publish workflow runs this whole file again on the tag before it
   # publishes, so a tag pushed by hand cannot skip the checks.
   workflow_call:
