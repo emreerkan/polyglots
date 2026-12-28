@@ -1,13 +1,17 @@
-import { readFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { killAgents } from '../agent/children.js'
-import { serveFile, serveJobsDir } from '../paths.js'
+import { loadConfig } from '../config.js'
+import { serveDir, serveFile, serveJobsDir } from '../paths.js'
 import { routes } from '../serve/api/index.js'
 import { finishParts } from '../serve/api/setup-parts.js'
 import { stopWorks } from '../serve/api/setup-works.js'
 import { loadAssets } from '../serve/assets.js'
-import { createJobManager } from '../serve/jobs.js'
+import { cliLaunch, createJobManager } from '../serve/jobs.js'
 import { isDropped, isRefused, localRequest } from '../serve/local-request.js'
+import { createLoginItem, type LoginItem } from '../serve/login-item.js'
 import { ApiError } from '../serve/router.js'
 import { SERVE_PORT, type ServeHandle, type startServe } from '../serve/server.js'
 import { defaultServices } from '../serve/services.js'
@@ -39,11 +43,17 @@ const STOP_LOOK_MS = 100
 // followed by another look, but not without end.
 const TRIES = 3
 const LOOK_AGAIN_MS = 100
+// The first start after an update can take long: a virus scanner reads every
+// file of it.
+const START_WAIT_MS = 60_000
+const KEEP_LOG_BYTES = 256 * 1024
 
 export interface ServeFlags {
   // Default SERVE_PORT.
   port?: number
   open?: boolean
+  // Has a process of its own run the server, and ends once that answers.
+  background?: boolean
   stop?: boolean
   // false: never stop for being idle.
   idleStop?: boolean
@@ -70,6 +80,21 @@ export interface ServeDeps {
   call?(port: number, path: string, body?: unknown): Promise<unknown>
   untilStopped?(): Promise<void>
   stopWaitMs?: number
+  startWaitMs?: number
+  startApart?(args: string[]): Promise<Ended>
+  // The default is the computer's own. It leaves that alone in a test, which
+  // has POLYGLOTS_HOME set.
+  loginItem?: Pick<LoginItem, 'reconcile'>
+  // Before the server starts, for one that no terminal has started
+  // (src/serve/shell-path.ts). Only the command line gives it: a test must not
+  // run the developer's shell.
+  readPath?(): Promise<void>
+}
+
+/** How a server in a process of its own ended, and what it said. */
+export interface Ended {
+  code: number
+  said: string
 }
 
 /**
@@ -196,11 +221,15 @@ async function openForCommand(port: number, code: string, deps: ServeDeps): Prom
 }
 
 /** What doctor says of the web interface. */
-export type WebInterface =
+export type WebInterface = (
   | ({ state: 'running'; port: number } & Omit<RunningServer, 'polyglots'>)
   | { state: 'stopped' }
   | { state: 'port-taken'; port: number }
   | { state: 'unknown'; problem: string }
+) & {
+  // By the login item itself and not by the setting, which can say otherwise.
+  startsAtSignIn?: true
+}
 
 /** The port in the file of the last server that started, which one that was killed leaves behind. */
 function recordedPort(): number | undefined {
@@ -213,7 +242,19 @@ function recordedPort(): number | undefined {
 }
 
 /** Whether the web interface runs, on the port it wrote down or the usual one. Never throws. */
-export async function findServer({ probe = probeServer, call }: Partial<Pick<ServeDeps, 'probe' | 'call'>> = {}): Promise<WebInterface> {
+export async function findServer({ loginItem, ...deps }: FindDeps = {}): Promise<WebInterface> {
+  const found = await lookForServer(deps)
+  try {
+    return (loginItem ?? createLoginItem()).isOn() ? { ...found, startsAtSignIn: true } : found
+  } catch {
+    // A folder that cannot be read. It is no fault of the server's.
+    return found
+  }
+}
+
+type FindDeps = Partial<Pick<ServeDeps, 'probe' | 'call'>> & { loginItem?: Pick<LoginItem, 'isOn'> }
+
+async function lookForServer({ probe = probeServer, call }: Omit<FindDeps, 'loginItem'>): Promise<WebInterface> {
   let answer: WebInterface = { state: 'stopped' }
   for (const port of new Set([recordedPort() ?? SERVE_PORT, SERVE_PORT])) {
     const found = await probe(port)
@@ -255,8 +296,61 @@ function untilSignal(): { stopped: Promise<void>; dispose(): void } {
   return { stopped, dispose }
 }
 
+/**
+ * Runs `polyglots serve` in a process of its own, which has no window, stays
+ * when this one ends, and writes its lines to a file. They hold no code: see
+ * openPage. The promise is over when that process is.
+ */
+function startApart(args: string[]): Promise<Ended> {
+  const launch = cliLaunch()
+  const log = join(serveDir(), 'server.log')
+  mkdirSync(serveDir(), { recursive: true })
+  const sizeOf = (): number => statSync(log, { throwIfNoEntry: false })?.size ?? 0
+  // Not emptied: a server that was started at the same time may write to it.
+  if (sizeOf() > KEEP_LOG_BYTES) rmSync(log, { force: true })
+  const before = sizeOf()
+  const out = openSync(log, 'a', 0o600)
+  return new Promise((resolve) => {
+    const child = spawn(launch.command, [...launch.args, 'serve', ...args], { detached: true, stdio: ['ignore', out, out], windowsHide: true })
+    closeSync(out)
+    child.once('error', (err) => resolve({ code: EXIT_ERROR, said: err.message }))
+    child.once('exit', (code) => resolve({ code: code ?? EXIT_ERROR, said: readFileSync(log).subarray(before).toString('utf8').trim() }))
+    child.unref()
+  })
+}
+
+/** Starts the server for a caller that does not stay: the shortcut and the login item of Windows. 'taken' when somebody else got the port first. */
+async function startInBackground(port: number, flags: ServeFlags, deps: ServeDeps): Promise<number | 'taken'> {
+  let ended: Ended | undefined
+  void (deps.startApart ?? startApart)(['--port', String(port), ...(flags.idleStop === false ? ['--no-idle-stop'] : [])]).then((how) => (ended = how))
+  const until = performance.now() + (deps.startWaitMs ?? START_WAIT_MS)
+  do {
+    const found = await deps.probe(port)
+    if (found !== 'free' && found !== 'other') return useRunning(port, found, flags, deps, true)
+    // It uses the server of another command then, as this one is about to.
+    if (ended?.code === EXIT_OK) return 'taken'
+    if (ended !== undefined) {
+      deps.err(ended.said === '' ? 'The web interface could not start.' : ended.said)
+      return EXIT_ERROR
+    }
+    await sleep(LOOK_AGAIN_MS)
+  } while (performance.now() < until)
+  deps.err('The web interface did not start in time. Try again.')
+  return EXIT_ERROR
+}
+
+/** The setting, or undefined while the file cannot be read: that is no answer of the person's. */
+function startsAtSignIn(): boolean | undefined {
+  try {
+    return loadConfig().startAtSignIn === true
+  } catch {
+    return undefined
+  }
+}
+
 /** Starts the server and stays until it ends. 'taken' when somebody else got the port first. */
 async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Promise<number | 'taken'> {
+  await deps.readPath?.()
   // For this start alone: a token that outlived its server would be worth
   // something to whoever listens on the port next.
   const sessions = createSessions(loadSecret())
@@ -273,6 +367,7 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
       assets: await loadAssets(),
       sessions,
       runningJobs: () => jobs.running(),
+      staysUp: () => startsAtSignIn() === true,
       openSignIn: async (url) => {
         if (!(await openPage(url, deps))) throw new Error('no browser opened for the page that asked for a sign-in')
       },
@@ -290,12 +385,22 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
     deps.out(`Web interface at ${server.url}. Press Ctrl+C to stop.`)
     // Once somebody can see it, and not before the port is this server's.
     finishParts(services)
+    const isWanted = startsAtSignIn()
+    // Not waited for: Windows takes its time, and nothing here depends on it.
+    if (isWanted !== undefined) (deps.loginItem ?? createLoginItem()).reconcile(isWanted).catch(onError)
     if (flags.open) await openForCommand(server.port, sessions.issueCode(), deps)
     const end = await Promise.race([signal.stopped.then(() => 'stopped' as const), server.done.then(() => 'closed' as const)])
     deps.out(end === 'stopped' ? 'Stopped' : `The web interface closed. Open it again with: ${openCommand(server.port)}`)
     return EXIT_OK
   } finally {
     signal.dispose()
+    // No run from here on, though the server still answers for a moment.
+    jobs.closing()
+    // While there is somebody to hear it: else a page finds out by itself, and
+    // cannot tell it from a fault. It goes out with the next turn, and what
+    // follows would cut it off in this one.
+    services.changes.tell('stopping')
+    await new Promise((resolve) => setImmediate(resolve))
     // Before the server, so nothing that is still on its way starts a run. The
     // runs go on, and the next server takes them up.
     jobs.close()
@@ -310,7 +415,7 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
 }
 
 /** Uses the server that runs. 'taken' when it was gone by then. */
-async function useRunning(port: number, found: RunningServer, flags: ServeFlags, deps: ServeDeps): Promise<number | 'taken'> {
+async function useRunning(port: number, found: RunningServer, flags: ServeFlags, deps: ServeDeps, isNew = false): Promise<number | 'taken'> {
   // Asked for even when no page is to open, because the server proves itself
   // on the way.
   const asked = await ask(port, '/api/session/code', deps)
@@ -321,7 +426,7 @@ async function useRunning(port: number, found: RunningServer, flags: ServeFlags,
     deps.err('refused' in asked ? asked.refused.message : `The web interface on port ${port} gave no sign-in code.`)
     return EXIT_ERROR
   }
-  deps.out(`The web interface already runs at ${address(port)}.`)
+  deps.out(`The web interface ${isNew ? '' : 'already '}runs at ${address(port)}.`)
   if (found.version !== VERSION) {
     deps.out(`It is polyglots ${found.version} and has a run or other work going. The update to ${VERSION} takes effect when that ends and you start it again.`)
   }
@@ -336,8 +441,10 @@ export async function serve(flags: ServeFlags, deps: ServeDeps): Promise<number>
   for (let tries = 0; tries < TRIES; tries++) {
     const found = await deps.probe(port)
     if (found === 'other') return refusePort(port, deps)
-    if (found !== 'free' && found.version !== VERSION && found.runs === 0) {
-      const asked = await ask(port, '/api/system/stop', deps, { pid: found.pid })
+    if (found !== 'free' && found.version !== VERSION) {
+      // Also while it has a run, and will refuse: it learns by this which
+      // version waits, and its pages say so.
+      const asked = await ask(port, '/api/system/stop', deps, { pid: found.pid, version: VERSION })
       if (asked === 'other') return refusePort(port, deps, found)
       if (asked === 'gone' || !('refused' in asked)) {
         if (!(await waitForEnd(port, found.pid, deps))) return EXIT_ERROR
@@ -352,7 +459,7 @@ export async function serve(flags: ServeFlags, deps: ServeDeps): Promise<number>
       const now = await deps.probe(port)
       if (now === 'free' || now === 'other' || now.pid !== found.pid) continue
     }
-    const end = found === 'free' ? await startHere(port, flags, deps) : await useRunning(port, found, flags, deps)
+    const end = found === 'free' ? await (flags.background ? startInBackground : startHere)(port, flags, deps) : await useRunning(port, found, flags, deps)
     if (end !== 'taken') return end
   }
   deps.err(`Port ${port} keeps changing hands. Try again, or choose another port with --port <number>.`)

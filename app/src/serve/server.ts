@@ -71,6 +71,10 @@ export interface ServeOptions {
   // false: never stop for being idle.
   idleMs?: number | false
   version?: string
+  // Whether the person has it start with the computer. While they have, it
+  // does not stop for being idle, or it would be gone when they need it. Asked
+  // each time, as they can change that while it runs.
+  staysUp?: () => boolean
   // How many runs are going. While there are any the server does not stop
   // for being idle, and health reports the number. One that throws is
   // reported and counts as a run: not knowing is no reason to stop.
@@ -240,7 +244,7 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
     idleMs === false
       ? undefined
       : setInterval(() => {
-          if (openPages.size > 0 || runningJobs() > 0 || services.busy.count() > 0) touch()
+          if (openPages.size > 0 || runningJobs() > 0 || services.busy.count() > 0 || opts.staysUp?.()) touch()
           else if (performance.now() - quietSince >= idleMs) finish()
         }, idleMs / 30)
   // The listening server keeps the process alive; the timer must not keep it

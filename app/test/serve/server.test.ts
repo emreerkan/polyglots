@@ -519,6 +519,14 @@ describe('the idle stop', () => {
     await server!.done
   })
 
+  it('waits while it is told to stay, and counts from when that ends', async () => {
+    let stays = true
+    await start([], { idleMs: 150, staysUp: () => stays })
+    expect(await Promise.race([server!.done.then(() => 'over'), wait(400).then(() => 'on')])).toBe('on')
+    stays = false
+    expect(await Promise.race([server!.done.then(() => 'over'), wait(1500).then(() => 'on')])).toBe('over')
+  })
+
   it('never ends when told so', async () => {
     await start([], { idleMs: false })
     expect(await settled(server!.done, 200)).toBe(false)

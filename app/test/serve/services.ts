@@ -131,6 +131,8 @@ export function fakeServices(patch: Partial<Services> = {}): Services {
     hasRunWith: (provider) => hasRunWith(provider),
     agentModels: { list: async () => ({ models: [], missing: 'no-answer' }), forget: () => {} },
     setStartAtSignIn: async () => {},
+    // Nor npm, about a newer version.
+    newerVersion: async () => undefined,
     version: '9.9.9',
     ...patch,
   }
@@ -146,9 +148,9 @@ export interface Api {
 }
 
 /** The real server with every route of the API, and a page that is signed in. */
-export async function startApi(services: Services, onError: (err: Error) => void = () => {}, assets: WebAssets = { index: Buffer.from(''), get: () => undefined }): Promise<Api> {
+export async function startApi(services: Services, onError: (err: Error) => void = () => {}, assets: WebAssets = { index: Buffer.from(''), get: () => undefined }, runningJobs?: () => number): Promise<Api> {
   const { sessions } = services
-  const server = await startServe({ port: 0, routes, services, sessions, assets, onError })
+  const server = await startServe({ port: 0, routes, services, sessions, assets, onError, ...(runningJobs === undefined ? {} : { runningJobs }) })
   const token = sessions.redeem(sessions.issueCode())!
   const headers = { 'x-polyglots-session': token }
   const read = (res: Reply) => ({ status: res.status, value: JSON.parse(res.body), res })

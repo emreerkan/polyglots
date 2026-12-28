@@ -137,7 +137,7 @@ export const strings = {
   // --- App ---
   startTitle: 'Start',
   start: 'Start polyglots when I sign in',
-  startWhat: 'This does not work yet. Your choice is kept for when it does.',
+  startWhat: 'polyglots is then there whenever you open its window. Otherwise it stops half an hour after the last window is closed, unless a run is going.',
   updates: 'Look for new versions',
   updatesWhat: 'Asks once a day whether there is one. Nothing is installed by itself.',
   lookTitle: 'Look',
