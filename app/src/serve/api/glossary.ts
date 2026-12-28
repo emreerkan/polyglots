@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import { isGoing, recordedRun, refusalDuringRun } from '../../glossary/editor/during-run.js'
+import { isGoing, recordedRun, refusalDuringRun, refusalUnread } from '../../glossary/editor/during-run.js'
 import { discardDb, loadDb, loadSettings, Refusal, saveDb, saveSettings } from '../../glossary/editor/store.js'
 import { readSettings } from '../../glossary/editor/settings.js'
 import { isBusy } from '../../stats/server.js'
@@ -97,7 +97,10 @@ function runThatGoes({ jobs }: Services): string | undefined {
  * too: its rows are changes of the page until they are saved.
  */
 function refuseDuringRun(services: Services): void {
-  if (isRunGoing(services)) throw new ApiError(409, refusalDuringRun(runThatGoes(services)))
+  if (!isRunGoing(services)) return
+  // Its own runs it knows without the record.
+  const isUnread = services.jobs.running() === 0 && services.liveRunCount() === 'unknown'
+  throw new ApiError(409, isUnread ? refusalUnread() : refusalDuringRun(runThatGoes(services)))
 }
 
 /** Nothing in here waits between the first look and the end of the write, so no other work of the server can come between. */

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { saveConfig, unsetConfig } from '../../../src/config.js'
 import { openJobsDb } from '../../../src/jobs/db.js'
 import { endRun, startRun } from '../../../src/jobs/runs.js'
+import { refusalUnread } from '../../../src/glossary/editor/during-run.js'
 import type { GlossaryDiff, GlossaryRow } from '../../../src/glossary/types.js'
 import { dbFile, glossaryEditorSettingsFile } from '../../../src/paths.js'
 import { startWork } from '../../../src/serve/api/setup-works.js'
@@ -292,8 +293,10 @@ describe('during a run', () => {
     expect(await tried()).toEqual(refused('A review of b.po is going in a terminal'))
     endRun(jobsDb, id, 'stopped')
     jobsDb.close()
-    going = 'unknown'
+    // Between the two looks at them it can have ended.
     expect(await tried()).toEqual(refused('A run is going'))
+    going = 'unknown'
+    expect(await tried()).toEqual(PATHS.map(() => [409, refusalUnread()]))
     going = 0
     expect((await save(adding(row('user', 'kullanıcı')))).status).toBe(200)
   })

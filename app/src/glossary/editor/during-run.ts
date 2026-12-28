@@ -27,5 +27,17 @@ export function recordedRun(): string | undefined {
 export const refusalDuringRun = (run = 'A run is going'): string =>
   `${run}, and it works with the glossary as it was when it began. Wait for it to end, or stop it, and try again.`
 
-/** Those words while any run of this installation goes. A record that cannot be read counts as one, as it does for runningRunCount. */
-export const recordedRefusal = (): string | undefined => (runningRunCount() === 0 ? undefined : refusalDuringRun(recordedRun()))
+/**
+ * The refusal when nobody can tell whether a run goes. It is still one, since
+ * a run may well go, but in words of its own: nobody can wait for the end of a
+ * run that there may never have been, so it names the file that is in the way.
+ */
+export const refusalUnread = (): string =>
+  `polyglots cannot tell whether a run is working with the glossary, because its record of the runs cannot be read: ${jobsDbFile()}. Try again in a moment. If that does not help and nothing runs, delete that file: your statistics then begin anew, and what was reviewed is reviewed again.`
+
+/** The refusal while any run of this installation goes, or may go. */
+export function recordedRefusal(): string | undefined {
+  const count = runningRunCount()
+  if (count === 0) return undefined
+  return count === 'unknown' ? refusalUnread() : refusalDuringRun(recordedRun())
+}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { request } from 'node:http'
 import { createConnection } from 'node:net'
@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { saveConfig } from '../../../src/config.js'
 import { EDITOR_JS } from '../../../src/glossary/editor/client-bundle.js'
+import { refusalUnread } from '../../../src/glossary/editor/during-run.js'
 import { startGlossaryEditor, type GlossaryEditorServer } from '../../../src/glossary/editor/server.js'
 import { openDb } from '../../../src/storage/db.js'
 import { countGlossaryEdits, effectiveGlossary, glossaryStamp } from '../../../src/storage/glossary-edits.js'
@@ -405,7 +406,13 @@ describe('startGlossaryEditor: during a run', () => {
     openJobsDb().close()
     writeFileSync(jobsDbFile(), 'not a database')
     const res = await post(server, 'save', { diff: adding, stamp: await stampOf(server) })
-    expect([res.status, JSON.parse(res.body).message]).toEqual([423, `A run is going, ${WAIT}`])
+    // Not that a run goes: nobody could wait for the end of that.
+    expect([res.status, JSON.parse(res.body).message]).toEqual([423, refusalUnread()])
+    expect(refusalUnread()).toContain(jobsDbFile())
+    expect(refusalUnread()).not.toMatch(/is going|stop it/)
+    expect(countGlossaryEdits(db, 'tr')).toBe(0)
+    rmSync(jobsDbFile())
+    expect((await post(server, 'save', { diff: adding, stamp: await stampOf(server) })).status).toBe(200)
   })
 
   it('lets a CSV be saved, which no run reads', async () => {
