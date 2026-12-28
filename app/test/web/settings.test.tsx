@@ -468,13 +468,12 @@ describe('the app', () => {
     expect(start.checked).toBe(false)
   })
 
-  // No screen of a run asks: the switch is for what the terminal does.
-  it('says where polyglots offers to report a problem, and where it does not', async () => {
+  // The page of a run asks too, by this switch.
+  it('says when polyglots offers to report a problem, and that it asks first', async () => {
     await open('app')
     const field = await screen.findByRole('switch', { name: 'Offer to report a problem' })
     const about = document.getElementById(field.getAttribute('aria-describedby')!.split(' ')[0]!)!.textContent
-    expect(about).toContain('For the terminal app and the commands')
-    expect(about).toContain('A run that you start in this window is not asked about')
+    expect(about).toBe('After a run that had a problem, polyglots asks whether to send a report to its maintainer. Nothing is sent before you say so.')
   })
 
   it('saves whether to ask about a report as the word that the config has', async () => {
