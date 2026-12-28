@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type Database from 'better-sqlite3'
 import { normaliseGlossaryRow, readGlossaryCsv } from '../glossary/csv.js'
-import { problemLines } from '../glossary/editor/server.js'
+import { problemLines } from '../glossary/editor/store.js'
 import { openDb } from '../storage/db.js'
 import { glossaryStamp, importGlossaryRows } from '../storage/glossary-edits.js'
 import type { Locale } from '../types.js'
