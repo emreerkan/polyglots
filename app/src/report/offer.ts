@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { defaultExec } from '../agent/discover.js'
 import { agentEngineLabel, agentModel, PROVIDERS, resolveAgentBin, type ProbeExec } from '../agent/providers.js'
@@ -6,7 +8,7 @@ import { findOnPath } from '../spawn-plan.js'
 import type { ReviewProvider } from '../types.js'
 import { localModelId, resolveLocalTarget } from '../draft/local-chat.js'
 import { batchFailures, getRun } from '../jobs/index.js'
-import { runLogStem } from '../logs/paths.js'
+import { logsDir, runLogStem } from '../logs/paths.js'
 import type { PolyglotsConfig } from '../types.js'
 import { unanswered } from './answers.js'
 import { buildReport, encodeReport, oneLine, ReportTooLarge, type RedactOptions, type Report } from './build.js'
@@ -36,14 +38,18 @@ export interface Problems {
   failedBatches: number
   // Distinct files among them, for a batch of files.
   files: number
+  // Debug mode has kept the texts of one of them. By what is there and not by
+  // the setting, which can have changed since, or been a flag.
+  isDebug: boolean
 }
 
 /** Without the runs that somebody has answered for already, in the web interface: nobody is asked twice. */
 export function findProblems(jobs: Database.Database, runIds: number[]): Problems {
   const problems = unanswered(jobs, problemRuns(jobs, runIds))
-  const files = new Set(problems.map((id) => getRun(jobs, id)!.file))
+  const rows = problems.map((id) => getRun(jobs, id)!)
+  const files = new Set(rows.map(({ file }) => file))
   const failedBatches = problems.reduce((n, id) => n + batchFailures(jobs, id).filter((f) => f.final).length, 0)
-  return { runIds: problems, failedBatches, files: files.size }
+  return { runIds: problems, failedBatches, files: files.size, isDebug: rows.some(({ id, startedAt }) => existsSync(join(logsDir(), runLogStem(startedAt, id)))) }
 }
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
