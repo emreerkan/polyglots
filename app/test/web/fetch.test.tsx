@@ -373,6 +373,25 @@ describe('a fetch that is over', () => {
     expect(text().match(/No reply template/g)).toHaveLength(1)
   })
 
+  it('leads to where a template is made, when the settings have the locale of the fetch', async () => {
+    put([...DONE, ...END()], { state: 'done', endedAt: T })
+    server.replies.set('a', ['koji', 'wp-plugins/woo'].map((unit) => ({ unit, inputs: [unit] })))
+    server.reply = () => ({ templates: [], canMakeTemplate: true, message: 'I fixed 3 entries.' })
+    await open('/fetch/a')
+    await says('No reply template')
+    expect(within(main()).getAllByRole('link', { name: 'Make a template' }).map((a) => a.getAttribute('href'))).toEqual(['/settings?tab=replies'])
+    expect(text()).not.toContain('Choose this locale in the settings')
+  })
+
+  it('says how to come to a template, when the settings have another locale', async () => {
+    put([...DONE, ...END()], { state: 'done', endedAt: T })
+    server.replies.set('a', [{ unit: 'koji', inputs: ['koji'] }])
+    server.reply = () => ({ templates: [], message: 'I fixed 3 entries.' })
+    await open('/fetch/a')
+    await says('No reply template for this locale yet. Choose this locale in the settings to make one.')
+    expect(within(main()).queryByRole('link', { name: 'Make a template' })).toBeNull()
+  })
+
   it('that the agent refused is a failure with its reason, and leads to the same list', async () => {
     put([
       ...DOWNLOADED, { type: 'item-start', item: koji, t: T }, { type: 'error', message: 'Claude is not signed in.', item: koji },

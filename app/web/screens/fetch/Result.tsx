@@ -74,6 +74,12 @@ export function Result({ job, state: { projects, get } }: { job: JobInfo; state:
   )
 }
 
+/** A fetch has one locale, so it is so for each of its replies, and is said once. The settings make templates for their own locale alone. */
+function NoTemplate({ canMake }: { canMake: boolean }) {
+  if (canMake) return <Callout tone="accent" action={<Button href="/settings?tab=replies">{runStrings.makeTemplate}</Button>}>{runStrings.noTemplate}</Callout>
+  return <Callout tone="accent">{`${runStrings.noTemplate} ${runStrings.otherLocale}`}</Callout>
+}
+
 /** One for each request: a plugin and its readme are one. Each has a requester of its own, so each is filled in by itself. */
 function Replies({ id }: { id: string }) {
   const replies = useApi<RepliesAnswer>(`/api/runs/${encodeURIComponent(id)}/replies`)
@@ -81,8 +87,7 @@ function Replies({ id }: { id: string }) {
     <Loaded from={replies} label={strings.looking}>
       {({ replies }) => (
         <>
-          {/* A fetch has one locale, so it is so for each of them. */}
-          {replies.some(({ answer }) => answer.templates.length === 0) && <Callout tone="accent">{runStrings.noTemplate}</Callout>}
+          {replies.some(({ answer }) => answer.templates.length === 0) && <NoTemplate canMake={replies.some(({ answer }) => answer.canMakeTemplate === true)} />}
           {replies.map(({ unit, inputs, answer }) => <Reply key={unit} id={id} unit={unit} first={answer} title={strings.replyFor(inputs)} isWhole isTold />)}
         </>
       )}
