@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { reduceFetch, type FetchEvent } from '../../../src/progress/fetch.js'
 import type { JobEvent, JobInfo } from '../../../src/serve/api-types.js'
 import { useJob } from '../../lib/use-job.js'
-import { intentOf, LatestStrings, messagesOf } from '../../runs/index.js'
+import { intentOf, inWindow, LatestStrings, messagesOf } from '../../runs/index.js'
 import { Button, Callout, EmptyState, Loaded, PageHeader, Panel } from '../../ui/index.js'
 import { Progress } from './Progress.js'
 import { ProjectTable } from './ProjectTable.js'
@@ -36,7 +36,7 @@ function warningsOf(events: ReadonlyArray<JobEvent>): string[] {
   return events.flatMap(({ event }) => {
     if (event.type !== 'warning' || typeof event.message !== 'string') return []
     const { input } = (event.item ?? {}) as { input?: string }
-    return [input === undefined ? event.message : `${input}: ${event.message}`]
+    return [input === undefined ? inWindow(event.message) : `${input}: ${inWindow(event.message)}`]
   })
 }
 

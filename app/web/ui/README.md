@@ -219,6 +219,10 @@ a kind. `take()` has the field ask for a file when there is none.
 are the strings a run has just decided, and what to post to who asked for the
 review. The reply is HTML source, and stands in a field.
 
+`messagesOf(events, 'warning')`, or `'error'`, is what a run said in words, and
+`inWindow(message)` makes such words fit for the page: without the sentences
+that say what to type into a terminal. Put any text of a run through it.
+
 ## The components
 
 **PageHeader**: the first thing on a screen, once.

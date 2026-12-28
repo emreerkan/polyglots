@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JobEvent, JobInfo } from '../../src/serve/api-types.js'
 import { Router } from '../../web/app/router.js'
 import { session, TOKEN_KEY } from '../../web/lib/session.js'
-import { intentOf, refusalOf, RunControls, RunFiles, RunLink, runRow, RunTag, useStartRun } from '../../web/runs/index.js'
+import { inWindow, intentOf, messagesOf, refusalOf, RunControls, RunFiles, RunLink, runRow, RunTag, useStartRun } from '../../web/runs/index.js'
 import { ToastProvider } from '../../web/ui/index.js'
 import { fakeRuns, fileInfo, type FakeRuns } from './fake-runs.js'
 
@@ -151,4 +151,18 @@ describe('a run that is told something', () => {
     await waitFor(() => expect(document.querySelector('.ui-callout')?.textContent).toBe('It did not work.'))
     expect(button('Pause').getAttribute('aria-disabled')).toBeNull()
   })
+})
+
+// The words of a run are written for the command line too.
+it.each([
+  ["No locale rules for tr; only the universal checks run. Fetch your locale team's file with: polyglots rules fetch tr, or start one with: polyglots rules edit tr", 'No locale rules for tr; only the universal checks run.'],
+  ['the server sent nothing for 180s, so the reply was abandoned (polyglots config set localIdleTimeout <seconds> if the model is only slow)', 'the server sent nothing for 180s, so the reply was abandoned'],
+  ['codex cannot use x: no. Choose one your plan has: polyglots config set codex.model <name>', 'codex cannot use x: no.'],
+  ['The files declare de, not one locale polyglots can use.', 'The files declare de, not one locale polyglots can use.'],
+  // Better with a command in it than without a word.
+  ['Set it up with: polyglots setup', 'Set it up with: polyglots setup'],
+])('a message of a run is shown without its commands: %s', (said, shown) => {
+  expect(inWindow(said)).toBe(shown)
+  const events = [{ type: 'warning', message: said }, { type: 'error', message: said }, { type: 'stopping', cause: 'refused' }].map((event, seq) => ({ seq, event: { t: seq, ...event } })) as JobEvent[]
+  expect([messagesOf(events, 'warning'), refusalOf(events)]).toEqual([[shown], shown])
 })

@@ -2,7 +2,7 @@ import RotateCcw from 'lucide-react/icons/rotate-ccw'
 import type { JobInfo } from '../../../src/serve/api-types.js'
 import type { ProgressState } from '../../../src/progress/translate.js'
 import { withQuery } from '../../lib/api.js'
-import { RunFiles } from '../../runs/index.js'
+import { inWindow, RunFiles } from '../../runs/index.js'
 import { Button, Callout, Panel } from '../../ui/index.js'
 import { Counts } from './Progress.js'
 import { strings } from './strings.js'
@@ -68,7 +68,7 @@ function Ending({ job, state, errors, isNews }: ResultProps) {
   const gaveUp = summary?.stopped !== undefined && intent !== 'stop'
   return (
     <Callout tone="warn" title={gaveUp ? strings.gaveUp : strings.stopped} action={again(strings.again)} isAnnounced={isNews}>
-      {gaveUp && <p>{summary.stopped}</p>}
+      {gaveUp && <p>{inWindow(summary?.stopped ?? '')}</p>}
       <p>{strings.kept}</p>
       {gone}
     </Callout>

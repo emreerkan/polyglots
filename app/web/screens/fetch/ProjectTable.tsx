@@ -1,5 +1,6 @@
 import type { FetchProgressState, ProjectProgress, ProjectState } from '../../../src/progress/fetch.js'
 import { barDone, barTotal } from '../../../src/progress/review.js'
+import { inWindow } from '../../runs/index.js'
 import { Table, Tag, type Tone } from '../../ui/index.js'
 import { listAddress } from './list-address.js'
 import { strings } from './strings.js'
@@ -18,7 +19,7 @@ function sayOf({ state, reason, count, review, translate }: ProjectProgress): st
   if (state === 'not-found') return strings.notThere
   // The state says it already, and its reason says it in other words.
   if (state === 'nothing') return ''
-  if (reason !== undefined) return reason
+  if (reason !== undefined) return inWindow(reason)
   if (state === 'working') {
     if (review && review.batchesTotal > 0) return strings.batchOf(Math.min(barDone(review) + (review.inFlight ? 1 : 0), barTotal(review)), barTotal(review))
     if (translate?.batch) return strings.batchOf(translate.batch.index, translate.batch.of)

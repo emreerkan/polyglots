@@ -6,6 +6,7 @@ import type { ControlRequest, JobEvent, JobInfo } from '../../src/serve/api-type
 import { api } from '../lib/api.js'
 import { useAction } from '../lib/use-action.js'
 import { Actions, Button, Callout, Dialog } from '../ui/index.js'
+import { inWindow } from './messages.js'
 import { strings } from './strings.js'
 
 type Word = ControlRequest['word']
@@ -38,7 +39,7 @@ export function refusalOf(events: ReadonlyArray<JobEvent>): string | undefined {
   const at = events.findIndex(isRefusal)
   if (at < 0) return undefined
   const said = events.slice(0, at).filter(({ event }) => event.type === 'error').at(-1)?.event.message
-  return typeof said === 'string' ? said : strings.noReason
+  return typeof said === 'string' ? inWindow(said) : strings.noReason
 }
 
 export interface RunControlsProps {
