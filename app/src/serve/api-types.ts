@@ -127,13 +127,17 @@ export interface FileInfo {
 }
 
 /**
- * GET /api/files/:id/strings: how many the file has, the header left out. 0 for
- * one that is no catalogue whatever its name says. Not a part of FileInfo, as
- * the server would read every file of the folder for each list of them.
+ * GET /api/files/:id/strings: whether the file can be read, and how many
+ * strings it has, the header left out. The server reads it for this with the
+ * loader of a run. checking: that is not done yet, and the page asks again.
+ * held: a run has it now, and it is not read beside that. reason: one line,
+ * which can quote the file. Not a part of FileInfo, as the server would read
+ * every file of the folder for each list of them.
  */
-export interface FileStrings {
-  strings: number
-}
+export type FileCheck =
+  | { state: 'checking' | 'held' }
+  | { state: 'ready'; strings: number }
+  | { state: 'unreadable'; reason: string }
 
 /** POST /api/files/:id/reveal. Not opened: no desktop to open the folder on. */
 export interface RevealAnswer {

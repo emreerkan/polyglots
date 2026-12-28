@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FileCheck } from '../../src/serve/api-types.js'
 import type { ReviewEvent, ReviewSummary } from '../../src/progress/events.js'
 import { barDone, barTotal, reduceReviewProgress } from '../../src/progress/review.js'
 import { App } from '../../web/app/App.js'
@@ -132,17 +133,17 @@ describe('choosing a file', () => {
     expect(row()).toBeUndefined()
     act(() => button('Choose a file').focus())
     choose(new File(['x'], 'woo-tr.po'))
-    await waitFor(() => expect(row()).toBe('woo-tr.po1,359 stringsChosen'))
+    await waitFor(() => expect(row()).toBe('woo-tr.po1,359 stringsReady'))
     expect(document.querySelector('.ui-file-state svg')).not.toBeNull()
     await waitFor(() => expect(startsNext()).toEqual([true, true]))
-    expect(document.querySelector('.ui-hidden[aria-live]')!.textContent).toContain('woo-tr.po, 1,359 strings, Chosen')
+    expect(document.querySelector('.ui-hidden[aria-live]')!.textContent).toContain('woo-tr.po, 1,359 strings, Ready')
   })
 
   it('shows the same of one that was picked, and leaves the focus in the field', async () => {
     server.files = [fileInfo('a.po')]
     await open()
     await pick('a.po')
-    await waitFor(() => expect(row()).toBe('a.po1,359 stringsChosen'))
+    await waitFor(() => expect(row()).toBe('a.po1,359 stringsReady'))
     await waitFor(() => expect(startsNext()).toEqual([true, false]))
   })
 
@@ -159,17 +160,57 @@ describe('choosing a file', () => {
   it('shows the file of a link, and calls for nothing', async () => {
     server.files = [fileInfo('a.po', 'f1')]
     await open('/review?file=f1')
-    await waitFor(() => expect(row()).toBe('a.po1,359 stringsChosen'))
+    await waitFor(() => expect(row()).toBe('a.po1,359 stringsReady'))
     expect(startsNext()).toEqual([false, false])
   })
 
-  // Counted by its lines and not read: one that is broken has them as well, and
-  // the run is what finds that out.
-  it('promises nothing of what is in the file', async () => {
+  it('says that it checks the file, and calls for the start only when it is in order', async () => {
+    let found: FileCheck = { state: 'checking' }
+    server.strings = () => found
+    await open()
+    choose(new File(['x'], 'woo-tr.po'))
+    await waitFor(() => expect(row()).toBe('woo-tr.poChecking…'))
+    expect(startsNext()).toEqual([false, false])
+    // Nobody is told when it is done: the page asks.
+    found = { state: 'ready', strings: 1359 }
+    await waitFor(() => expect(row()).toBe('woo-tr.po1,359 stringsReady'), { timeout: 3000 })
+    await waitFor(() => expect(startsNext()).toEqual([true, true]))
+  })
+
+  it('does not start with a file that cannot be read, and says why it cannot', async () => {
+    server.strings = (id) => (id === 'id-of-bad.po' ? { state: 'unreadable', reason: 'Error parsing PO data: <b>at line 6' } : 3)
+    server.files = [fileInfo('good.po')]
+    await open()
+    choose(new File(['x'], 'bad.po'))
+    await waitFor(() => expect(row()).toBe('bad.poThis file cannot be readError parsing PO data: <b>at line 6'))
+    expect(button('Start the review').hasAttribute('data-disabled')).toBe(true)
+    expect(startsNext()).toEqual([false, false])
+    fireEvent.submit(button('Start the review').closest('form')!)
+    await act(async () => {})
+    expect(server.to('POST /api/runs')).toEqual([])
+    // Only of this one.
+    await pick('good.po')
+    await waitFor(() => expect(row()).toBe('good.po3 stringsReady'))
+    expect(button('Start the review').hasAttribute('data-disabled')).toBe(false)
+  })
+
+  it('says that a run works on it, and does not call for a second', async () => {
+    server.strings = () => ({ state: 'held' })
+    server.files = [fileInfo('a.po')]
+    await open()
+    await pick('a.po')
+    await waitFor(() => expect(row()).toBe('a.poA run works on it'))
+    expect(startsNext()).toEqual([false, false])
+  })
+
+  it('looks at the file again when the person comes back, who may have mended it elsewhere', async () => {
     server.files = [fileInfo('a.po', 'f1')]
+    server.strings = () => ({ state: 'unreadable', reason: 'No.' })
     await open('/review?file=f1')
-    await waitFor(() => expect(row()).toContain('1,359 strings'))
-    expect(text()).not.toMatch(/ready/i)
+    await waitFor(() => expect(row()).toContain('cannot be read'))
+    server.strings = () => 5
+    act(() => void window.dispatchEvent(new Event('focus')))
+    await waitFor(() => expect(row()).toBe('a.po5 stringsReady'))
   })
 
   it('counts anew when a run has ended, which can have written into the file', async () => {

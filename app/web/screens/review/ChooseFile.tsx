@@ -56,7 +56,7 @@ export function ChooseFile() {
           />
           <Checkbox label={strings.fresh} description={strings.freshWhat} isSelected={fresh} onChange={setFresh} />
           {problem !== undefined && <Callout tone="danger" isAnnounced>{problem}</Callout>}
-          <Actions><Button isSubmit variant="primary" isPending={isStarting} isDisabled={choice.isAdding} isPulsing={choice.isNext} takesFocus={choice.isNext && choice.isSent}>{strings.start}</Button></Actions>
+          <Actions><Button isSubmit variant="primary" isPending={isStarting} isDisabled={choice.isBlocked} isPulsing={choice.isNext} takesFocus={choice.isNext && choice.isSent}>{strings.start}</Button></Actions>
         </Form>
       </Panel>
       <RecentRuns kind="review" title={strings.recent} empty={strings.noRecent} />

@@ -2,14 +2,23 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { killAgents, liveAgents } from '../../../src/agent/children.js'
 import { saveConfig } from '../../../src/config.js'
 import { visibleDir } from '../../../src/paths.js'
 import { moveToFreeName } from '../../../src/serve/working-folder.js'
-import type { FileInfo } from '../../../src/serve/api-types.js'
+import * as ownProcess from '../../../src/serve/own-process.js'
+import type { FileCheck, FileInfo } from '../../../src/serve/api-types.js'
 import type { Services } from '../../../src/serve/services.js'
 import { own, send, wait } from '../helpers.js'
-import { fakeJobs, fakeServices, onMacOS, startApi, type Api } from '../services.js'
+import { fakeJobs, fakeServices, onMacOS, startApi, type Api, type FakeJobs } from '../services.js'
+
+// The processes that were started, with nothing of theirs changed.
+vi.mock('../../../src/serve/own-process.js', async (original) => {
+  const real = await original<typeof ownProcess>()
+  return { ...real, askOwnProcess: vi.fn(real.askOwnProcess) }
+})
+const started = vi.mocked(ownProcess.askOwnProcess)
 
 const posix = process.platform !== 'win32'
 const MiB = 1024 * 1024
@@ -27,6 +36,7 @@ beforeEach(async () => {
   saveConfig({ fetchDir: folder })
   errors = []
   showInFolder.mockClear()
+  started.mockClear()
   services = fakeServices({ showInFolder })
   api = await startApi(services, (err) => errors.push(err))
 })
@@ -43,19 +53,106 @@ async function upload(name: string, body: string | Buffer = 'msgid ""\n') {
 const list = async (): Promise<FileInfo[]> => (await api.get('/api/files')).value as FileInfo[]
 const inFolder = (): string[] => (existsSync(folder) ? readdirSync(folder).sort() : [])
 
-describe('the strings of a file', () => {
+describe('the check of a file', () => {
   const PO = 'msgid ""\nmsgstr "Language: tr\\n"\n\nmsgid "Cart"\nmsgstr "Sepet"\n\nmsgid "Order"\nmsgid_plural "Orders"\nmsgstr[0] ""\n\n#~ msgid "Old"\n#~ msgstr "Eski"\n'
+  const BROKEN = `${PO}\nmsgid "a\nmsgstr b"\nxx yy\n`
+  const large = (n: number) => PO + Array.from({ length: n }, (_, i) => `\nmsgid "Order ${i} was received"\nmsgstr "Sipariş ${i} alındı"\n`).join('')
+  const ask = async (id: string) => (await api.get(`/api/files/${id}/strings`)).value as FileCheck
+  /** Asks as the page does, until it is known. */
+  const checked = async (id: string): Promise<FileCheck> => {
+    for (;;) {
+      const now = await ask(id)
+      if (now.state !== 'checking') return now
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+  }
 
-  it('are counted when they are asked for, as the terminal app counts them', async () => {
+  it('reads it with the loader of a run, and counts what a run would', async () => {
     const { value: file } = await upload('a.po', PO)
     // Not in the list: a folder can have hundreds of files, and each would be read for it.
     expect(file).not.toHaveProperty('strings')
-    expect(await api.get(`/api/files/${file.id}/strings`)).toMatchObject({ status: 200, value: { strings: 2 } })
-    writeFileSync(join(folder, 'a.po'), 'no catalogue at all')
-    expect((await api.get(`/api/files/${file.id}/strings`)).value).toEqual({ strings: 0 })
+    expect(await checked(file.id)).toEqual({ state: 'ready', strings: 2 })
+    // The parser makes one of two that are the same, where a count of lines has both.
+    const { value: twice } = await upload('b.po', `${PO}\nmsgid "Cart"\nmsgstr "Araba"\n`)
+    expect(await checked(twice.id)).toEqual({ state: 'ready', strings: 2 })
+    const { value: empty } = await upload('c.po', 'msgid ""\nmsgstr "Language: tr\\n"\n')
+    expect(await checked(empty.id)).toEqual({ state: 'ready', strings: 0 })
   })
 
-  it('are refused for what is no catalogue, for a file that is gone, and for an id nobody gave out', async () => {
+  it('says of a broken one why, in one line without its path', async () => {
+    const { value: file } = await upload('a.po', BROKEN)
+    const found = await checked(file.id)
+    expect(found).toEqual({ state: 'unreadable', reason: expect.stringMatching(/^Error parsing PO data: .*line \d+/) })
+    expect(JSON.stringify(found)).not.toContain(root)
+    expect(JSON.stringify(found)).not.toContain('\\n')
+  })
+
+  // Issue #117: the loader throws a TypeError there, whose words say nothing to anybody.
+  it.each([['with no header', 'msgid "Cart"\nmsgstr "Sepet"\n'], ['with nothing in it', '\n']])('says it of one %s, in words for a person', async (_what, content) => {
+    const { value: file } = await upload('a.po', content)
+    expect(await checked(file.id)).toEqual({ state: 'unreadable', reason: 'It does not begin with a header, as a .po file does.' })
+  })
+
+  it('reads each once, however often it is asked for, until it changes on the disk', async () => {
+    const { value: file } = await upload('a.po', PO)
+    expect(await Promise.all([checked(file.id), checked(file.id), checked(file.id)])).toEqual(Array(3).fill({ state: 'ready', strings: 2 }))
+    expect(started).toHaveBeenCalledTimes(1)
+    writeFileSync(join(folder, 'a.po'), BROKEN)
+    expect(await checked(file.id)).toMatchObject({ state: 'unreadable' })
+    expect(started).toHaveBeenCalledTimes(2)
+  })
+
+  it('answers others meanwhile, says that it is not done, and reads one at a time', async () => {
+    const files = [await upload('a.po', large(60_000)), await upload('b.po', PO)].map(({ value }) => value.id)
+    expect(await ask(files[0]!)).toEqual({ state: 'checking' })
+    let slowest = 0
+    let atOnce = 0
+    const sampling = setInterval(() => (atOnce = Math.max(atOnce, liveAgents())), 5)
+    onTestFinished(() => clearInterval(sampling))
+    const done = new Set<string>()
+    while (done.size < 2) {
+      for (const id of files) {
+        const asked = performance.now()
+        if ((await ask(id)).state !== 'checking') done.add(id)
+        // A question waits a moment for its answer, and nothing holds it longer.
+        slowest = Math.max(slowest, performance.now() - asked)
+      }
+    }
+    expect(await ask(files[0]!)).toEqual({ state: 'ready', strings: 60_002 })
+    expect(atOnce).toBe(1)
+    expect(slowest).toBeLessThan(700)
+  })
+
+  it('gives up one that nobody asks about any more, for the one that is asked for', async () => {
+    const [first, second] = [await upload('a.po', large(200_000)), await upload('b.po', PO)].map(({ value }) => value.id) as [string, string]
+    expect(await ask(first)).toEqual({ state: 'checking' })
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000)
+    onTestFinished(() => void vi.mocked(Date.now).mockRestore())
+    expect(await checked(second)).toEqual({ state: 'ready', strings: 2 })
+    expect(liveAgents()).toBe(0)
+    // And it begins anew when it is asked for again.
+    expect(await ask(first)).toEqual({ state: 'checking' })
+    killAgents()
+  })
+
+  it('does not keep what it read of a file that was changed under it', async () => {
+    const { value: file } = await upload('a.po', large(60_000))
+    expect(await ask(file.id)).toEqual({ state: 'checking' })
+    writeFileSync(join(folder, 'a.po'), PO)
+    expect(await checked(file.id)).toEqual({ state: 'ready', strings: 2 })
+  })
+
+  it('says that a run has it, and reads it when that has ended', async () => {
+    const { value: file } = await upload('a.po', PO)
+    const jobs = services.jobs as FakeJobs
+    jobs.put({ id: 'r', kind: 'translate' }, [], [join(folder, 'a.po')])
+    expect(await ask(file.id)).toEqual({ state: 'held' })
+    expect(started).not.toHaveBeenCalled()
+    jobs.change('r', { state: 'done', endedAt: 2 })
+    expect(await checked(file.id)).toEqual({ state: 'ready', strings: 2 })
+  })
+
+  it('is refused for what is no catalogue, for a file that is gone, and for an id nobody gave out', async () => {
     const { value: csv } = await upload('a.csv', 'en,tr')
     expect((await api.get(`/api/files/${csv.id}/strings`)).status).toBe(400)
     const { value: po } = await upload('a.po', PO)

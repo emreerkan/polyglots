@@ -69,7 +69,7 @@ describe('choosing a file to translate', () => {
     const input = document.querySelector('input[type="file"]') as HTMLInputElement
     Object.defineProperty(input, 'files', { value: [new File(['x'], 'b.po')], configurable: true })
     fireEvent.change(input)
-    await waitFor(() => expect(document.querySelector('.ui-file')?.textContent).toBe('b.po1,359 stringsChosen'))
+    await waitFor(() => expect(document.querySelector('.ui-file')?.textContent).toBe('b.po1,359 stringsReady'))
     await waitFor(() => expect(document.activeElement).toBe(button('Start the translation')))
     expect(button('Start the translation').className).toContain('ui-button-pulsing')
   })

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { MAX_UPLOAD_BYTES, type FileInfo, type FileStrings } from '../../src/serve/api-types.js'
+import { MAX_UPLOAD_BYTES, type FileCheck, type FileInfo } from '../../src/serve/api-types.js'
 import { useRouter } from '../app/router.js'
 import { api } from '../lib/api.js'
 import { useAction, type Action } from '../lib/use-action.js'
 import { useApi, type Loaded as LoadedApi } from '../lib/use-api.js'
-import { Callout, ComboBox, FileDrop, FileRow, Loaded, ProgressBar, timeText } from '../ui/index.js'
+import { Callout, ComboBox, FileDrop, FileRow, Loaded, ProgressBar, timeText, type FileRowProps } from '../ui/index.js'
 import { strings } from './strings.js'
+
+const ASK_AGAIN_MS = 500
 
 /** What useFileChoice gives, for the two components below and the button that starts. */
 export interface FileChoice {
@@ -13,13 +15,15 @@ export interface FileChoice {
   file: FileInfo | undefined
   /** The same, for the button that starts: without one it has the field say that one is to be chosen. */
   take: () => FileInfo | undefined
-  /** A file is on its way to the server. */
-  isAdding: boolean
-  /** The person has chosen one here and it has strings, so the start comes next: for the button's `isPulsing`. */
+  /** Nothing can be started: a file is on its way to the server, or the chosen one cannot be read. For the button's `isDisabled`. */
+  isBlocked: boolean
+  /** The person has chosen one here, and it can be read and has strings, so the start comes next: for the button's `isPulsing`. */
   isNext: boolean
+  /** The person has chosen it here, and it is not that of the address. */
+  isPicked: boolean
   /** It was sent, by a button that is of no use any more: with `isNext`, for `takesFocus`. */
   isSent: boolean
-  counted: LoadedApi<FileStrings>
+  check: LoadedApi<FileCheck>
   /** Looks into the folder again: after a refusal, which is mostly about the file. */
   reload: () => void
   files: LoadedApi<FileInfo[]>
@@ -70,18 +74,33 @@ export function useFileChoice(): FileChoice {
   })
 
   // On jobs, as a translate writes into the file that it was given.
-  const counted = useApi<FileStrings>(file === undefined ? undefined : `/api/files/${encodeURIComponent(file.id)}/strings`, { on: ['jobs'] })
+  const check = useApi<FileCheck>(file === undefined ? undefined : `/api/files/${encodeURIComponent(file.id)}/strings`, { on: ['jobs'] })
+
+  const { data: found, reload: checkAgain } = check
+  const isChecking = found?.state === 'checking'
+  useEffect(() => {
+    if (!isChecking) return
+    const timer = setInterval(checkAgain, ASK_AGAIN_MS)
+    return () => clearInterval(timer)
+  }, [isChecking, checkAgain])
+  // A file is mended in another program, and nobody tells the server of it.
+  useEffect(() => {
+    window.addEventListener('focus', checkAgain)
+    return () => window.removeEventListener('focus', checkAgain)
+  }, [checkAgain])
+  const isUnreadable = found?.state === 'unreadable'
 
   return {
     file,
-    isNext: picked !== null && !add.isPending && (counted.data?.strings ?? 0) > 0,
+    isNext: picked !== null && !add.isPending && found?.state === 'ready' && found.strings > 0,
+    isPicked: picked !== null,
     isSent: file !== undefined && added?.file.id === file.id,
-    counted,
+    check,
     take: () => {
       if (file === undefined) setMissing(true)
-      return file
+      return isUnreadable ? undefined : file
     },
-    isAdding: add.isPending,
+    isBlocked: add.isPending || isUnreadable,
     reload: files.reload,
     files,
     offered: known.filter((f) => f.isReviewOutput !== true),
@@ -114,9 +133,19 @@ export function FileUpload({ choice: { add, adding } }: { choice: FileChoice }) 
   )
 }
 
+/** What the row of the file says of it. */
+function look(found: FileCheck | undefined): Omit<FileRowProps, 'name'> {
+  if (found === undefined) return {}
+  switch (found.state) {
+    case 'checking': return { state: strings.checking, isWorking: true }
+    case 'held': return { state: strings.held, isWarning: true }
+    case 'unreadable': return { state: strings.unreadable, reason: found.reason, isWarning: true }
+    case 'ready': return found.strings === 0 ? { state: strings.noStrings, isWarning: true } : { state: strings.ready, detail: strings.strings(found.strings) }
+  }
+}
+
 /** The files of the working folder, to choose one, and the one that is chosen. folder: where that is, when it is known. */
-export function FileField({ choice: { files, offered, file, pick, error, counted, isNext }, folder }: { choice: FileChoice; folder: string | undefined }) {
-  const n = counted.data?.strings
+export function FileField({ choice: { files, offered, file, pick, error, check, isPicked }, folder }: { choice: FileChoice; folder: string | undefined }) {
   return (
     <Loaded from={files} label={strings.loadingFiles}>
       {() => (
@@ -130,17 +159,10 @@ export function FileField({ choice: { files, offered, file, pick, error, counted
             onChange={pick}
             error={error}
           />
-          {file !== undefined && (counted.error === undefined ? (
-            <FileRow
-              key={file.id}
-              name={file.name}
-              detail={n === undefined || n === 0 ? undefined : strings.strings(n)}
-              state={n === undefined ? undefined : n === 0 ? strings.noStrings : strings.taken}
-              isWarning={n === 0}
-              isAnnounced={isNext || n === 0}
-            />
+          {file !== undefined && (check.error === undefined ? (
+            <FileRow key={file.id} name={file.name} {...look(check.data)} isAnnounced={isPicked || check.data?.state !== 'ready'} />
           ) : (
-            <Callout tone="danger" isAnnounced>{counted.error.message}</Callout>
+            <Callout tone="danger" isAnnounced>{check.error.message}</Callout>
           ))}
         </>
       )}

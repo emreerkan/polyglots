@@ -3,8 +3,8 @@ import { open } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
 import { basename, dirname } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import { countEntries } from '../../po/count.js'
-import { MAX_UPLOAD_BYTES, type FileInfo, type FileStrings, type RevealAnswer } from '../api-types.js'
+import { MAX_UPLOAD_BYTES, type FileCheck, type FileInfo, type RevealAnswer } from '../api-types.js'
+import { checkFile } from '../check-file.js'
 import { mediaType } from '../fences.js'
 import { reveal } from '../reveal.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
@@ -105,10 +105,10 @@ export const routes: Route[] = [
   {
     method: 'GET',
     path: '/api/files/:id/strings',
-    handler: ({ params, services }): FileStrings => {
-      const strings = countEntries(services.files.pathOf(params.id))
-      if (strings === undefined) throw new ApiError(400, 'The strings of this file cannot be counted. Choose a .po file that can be opened.')
-      return { strings }
+    handler: ({ params, services }): FileCheck | Promise<FileCheck> => {
+      const path = services.files.pathOf(params.id)
+      if (!/\.pot?$/i.test(path)) throw new ApiError(400, 'Only a .po file has strings. Choose another.')
+      return services.jobs.holderOf(path) === undefined ? checkFile(services, path) : { state: 'held' }
     },
   },
   {
