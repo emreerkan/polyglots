@@ -90,6 +90,19 @@ describe('effective glossary', () => {
     expect(lookupEffectiveGlossary(db, '  ', 'tr')).toEqual([])
   })
 
+  // 5,000 took 2.7 seconds when each looked through all of them, and the web
+  // interface answers nobody meanwhile.
+  it('drops ten thousand additions in one save without looking through all of them for each', () => {
+    const rows = Array.from({ length: 10_000 }, (_, i): GlossaryRow => ({ term: `t${i}`, pos: 'noun', translation: 'x', notes: '' }))
+    const twin = rows[0]!
+    const stamp = saveGlossaryEdits(db, 'tr', { added: [...rows, twin], changed: [], deleted: [] }, glossaryStamp(db, 'tr'))
+    const added = effectiveGlossary(db, 'tr').filter(({ origin }) => origin === 'added').reverse()
+    const before = performance.now()
+    saveGlossaryEdits(db, 'tr', { added: [], changed: [], deleted: added }, stamp)
+    expect(performance.now() - before).toBeLessThan(2000)
+    expect(effectiveGlossary(db, 'tr').filter(({ origin }) => origin === 'added')).toEqual([])
+  })
+
   it('changes the stamp on insert and on delete', () => {
     const s0 = glossaryStamp(db, 'tr')
     edit(db, 'add', null, ['a', '', 'b', ''])

@@ -11,7 +11,7 @@ import {
   StaleGlossaryError,
 } from '../../storage/glossary-edits.js'
 import type { Locale } from '../../types.js'
-import { GLOSSARY_POS } from '../csv.js'
+import { GLOSSARY_POS, normaliseGlossaryRow } from '../csv.js'
 import type { EffectiveRow, GlossaryDiff, GlossaryRow } from '../types.js'
 import { createModel, problemsOf, type Problem } from './model.js'
 import { readSettings, type EditorSettings } from './settings.js'
@@ -50,6 +50,22 @@ export function asRow(v: unknown): GlossaryRow | undefined {
   return { term, pos, translation, notes }
 }
 
+// Neither is ever in a term, and the prompt that the glossary goes into, and
+// its CSV, are read line by line.
+const NO_SPACE_CONTROL = /[^\P{Cc}\s]/gu
+
+/**
+ * A row as it is to be written, held to what the page does with a typed cell,
+ * for a page that did not. Not for the row that a change begins with: that one
+ * is looked for by its content, and may be older than this rule.
+ */
+function asWritten(v: unknown): GlossaryRow | undefined {
+  const row = asRow(v)
+  if (row === undefined) return undefined
+  const clean = (text: string): string => text.replace(NO_SPACE_CONTROL, '')
+  return normaliseGlossaryRow({ term: clean(row.term), pos: clean(row.pos), translation: clean(row.translation), notes: clean(row.notes) })
+}
+
 function asEffective(v: unknown): EffectiveRow | undefined {
   const row = asRow(v)
   if (!row || !isObject(v)) return undefined
@@ -72,12 +88,12 @@ export function listOf<T>(v: unknown, read: (x: unknown) => T | undefined): T[] 
 
 function asDiff(v: unknown): GlossaryDiff | undefined {
   if (!isObject(v)) return undefined
-  const added = listOf(v.added, asRow)
+  const added = listOf(v.added, asWritten)
   const deleted = listOf(v.deleted, asEffective)
   const changed = listOf(v.changed, (c) => {
     if (!isObject(c)) return undefined
     const from = asEffective(c.from)
-    const to = asRow(c.to)
+    const to = asWritten(c.to)
     return from && to ? { from, to } : undefined
   })
   return added && deleted && changed ? { added, changed, deleted } : undefined
