@@ -238,6 +238,143 @@ describe('mountEditor', () => {
     expect(document.activeElement).toBe(cell(2, 'term').querySelector('input'))
   })
 
+  describe('the arrow keys', () => {
+    const open = () => root.querySelector<HTMLInputElement>('.ge-editing input, .ge-editing select')!
+    const at = () => {
+      const td = open().closest('td')!
+      return [Number(td.closest('tr')!.dataset.id), td.dataset.field]
+    }
+    /** Opens a cell, with the caret or the marked text at these places. */
+    const begin = (id: number, field: string, start?: number, end = start) => {
+      cell(id, field).focus()
+      key(cell(id, field), 'Enter')
+      if (start !== undefined) open().setSelectionRange(start, end!)
+    }
+    const press = (k: string, init: KeyboardEventInit = {}) => !key(document.activeElement!, k, init)
+
+    it('go up and down in the column at once, keep what was typed, and stop at the first and the last row', async () => {
+      const { model } = await mountEditor(root, fakeHost())
+      begin(2, 'translation', 2)
+      open().value = 'test'
+      open().setSelectionRange(2, 2)
+      expect(press('ArrowDown')).toBe(true)
+      expect([at(), open().value, open().selectionStart]).toEqual([[3, 'translation'], 'ders', 2])
+      expect(diffOf(model()).changed.map(({ to }) => to.translation)).toEqual(['test'])
+      expect(cell(2, 'term').classList.contains('ge-changed')).toBe(true)
+      press('ArrowUp')
+      press('ArrowUp')
+      expect(at()).toEqual([1, 'translation'])
+      open().value = 'x'
+      expect(press('ArrowUp')).toBe(true)
+      expect([at(), open().value]).toEqual([[1, 'translation'], 'x'])
+      begin(5, 'translation')
+      press('ArrowDown')
+      expect(at()).toEqual([5, 'translation'])
+    })
+
+    it('go left from the start and right from the end of the text, and through it in between', async () => {
+      await mountEditor(root, fakeHost())
+      begin(1, 'translation', 2)
+      expect([press('ArrowLeft'), press('ArrowRight'), at()]).toEqual([false, false, [1, 'translation']])
+      open().setSelectionRange(4, 4)
+      expect(press('ArrowLeft')).toBe(false)
+      expect(press('ArrowRight')).toBe(true)
+      expect([at(), open().selectionStart]).toEqual([[1, 'notes'], 0])
+      begin(1, 'translation', 0)
+      expect(press('ArrowRight')).toBe(false)
+      open().setSelectionRange(0, 0)
+      press('ArrowLeft')
+      expect(at()).toEqual([1, 'pos'])
+      press('ArrowLeft')
+      // At its end, so that the next press goes on through the text.
+      expect([at(), open().selectionStart]).toEqual([[1, 'term'], 'course'.length])
+    })
+
+    it('go from the last cell of a row to the first of the next and back, and nowhere from the ends of the table', async () => {
+      await mountEditor(root, fakeHost())
+      begin(1, 'notes')
+      press('ArrowRight')
+      expect(at()).toEqual([2, 'term'])
+      open().setSelectionRange(0, 0)
+      press('ArrowLeft')
+      expect(at()).toEqual([1, 'notes'])
+      begin(1, 'term', 0)
+      press('ArrowLeft')
+      expect(at()).toEqual([1, 'term'])
+      begin(5, 'notes')
+      press('ArrowRight')
+      expect([at(), document.querySelectorAll('tbody tr').length]).toEqual([[5, 'notes'], 5])
+    })
+
+    it('are left to the field with marked text, with another key held, and while a word is composed', async () => {
+      await mountEditor(root, fakeHost())
+      begin(2, 'translation', 0, 5)
+      expect([press('ArrowLeft'), press('ArrowRight')]).toEqual([false, false])
+      open().setSelectionRange(0, 0)
+      for (const held of [{ shiftKey: true }, { altKey: true }, { ctrlKey: true }, { metaKey: true }, { isComposing: true }]) {
+        for (const k of ['ArrowLeft', 'ArrowUp', 'ArrowDown']) expect(press(k, held)).toBe(false)
+      }
+      expect(at()).toEqual([2, 'translation'])
+    })
+
+    it('leave the list of the parts of speech as any cell, and never choose in it', async () => {
+      await mountEditor(root, fakeHost())
+      begin(2, 'pos')
+      press('ArrowDown')
+      expect(at()).toEqual([3, 'pos'])
+      press('ArrowUp')
+      press('ArrowRight')
+      expect(at()).toEqual([2, 'translation'])
+      begin(2, 'pos')
+      press('ArrowLeft')
+      expect(at()).toEqual([2, 'term'])
+      begin(2, 'pos')
+      // This opens the list, on every system.
+      expect(press('ArrowDown', { altKey: true })).toBe(false)
+      expect(count()).toBe('0 changed · 0 added')
+    })
+
+    it('turn round in a text that is written from the right', async () => {
+      await mountEditor(root, fakeHost())
+      begin(1, 'translation', 0)
+      expect(open().dir).toBe('auto')
+      open().value = 'محتوى'
+      open().style.direction = 'rtl'
+      open().setSelectionRange(0, 0)
+      expect(press('ArrowLeft')).toBe(false)
+      open().setSelectionRange(5, 5)
+      press('ArrowLeft')
+      expect(at()).toEqual([1, 'pos'])
+    })
+
+    it('go by the rows and columns that are shown, and by a deleted one without opening it', async () => {
+      await mountEditor(root, fakeHost({}, { settings: { load: async () => ({ ...DEFAULT_SETTINGS, sort: 'term-desc', columns: { pos: false, notes: true } }), save: async () => {} } }))
+      expect(visibleTerms()).toEqual(['quiz', 'post', 'post', 'lesson', 'course'])
+      begin(2, 'term')
+      press('ArrowRight')
+      expect(at()).toEqual([2, 'translation'])
+      cell(4, 'term').focus()
+      byText('Delete row').click()
+      begin(2, 'term')
+      press('ArrowDown')
+      expect([open(), document.activeElement]).toEqual([null, cell(4, 'term')])
+      press('ArrowDown')
+      expect(document.activeElement).toBe(cell(5, 'term'))
+    })
+
+    it('go round the end of a row from a cell that is only in focus too', async () => {
+      await mountEditor(root, fakeHost())
+      cell(1, 'notes').focus()
+      press('ArrowRight')
+      expect(document.activeElement).toBe(cell(2, 'term'))
+      press('ArrowLeft')
+      expect(document.activeElement).toBe(cell(1, 'notes'))
+      cell(1, 'term').focus()
+      press('ArrowLeft')
+      expect(document.activeElement).toBe(cell(1, 'term'))
+    })
+  })
+
   it('disables Save while a problem remains, and says how many', async () => {
     await mountEditor(root, fakeHost())
     edit(1, 'translation', '')

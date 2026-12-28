@@ -504,6 +504,8 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
       input.type = 'text'
       input.setAttribute('aria-label', FIELD_LABEL[field])
       input.value = typed ?? r[field]
+      // By what is in it: Arabic from the right, with the caret and the arrow keys.
+      input.dir = 'auto'
       control = input
     }
     td.classList.add('ge-editing')
@@ -537,6 +539,48 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     if (!refocus) return
     const to = then ?? { id: e.id, field: e.field }
     focusCell(to.id, to.field)
+  }
+
+  /** Ends the edit as Tab does and opens the cell that it goes to. One that cannot be opened, in a deleted row, has the focus alone. */
+  function moveEdit(to: { id: number; field: Field }, caret?: number): void {
+    finishEdit(true, to)
+    startEdit(to.id, to.field, undefined, caret)
+  }
+
+  /**
+   * An arrow key in an open cell, and whether it was for the table. Up and Down
+   * always are. Left and Right belong to the text until the caret stands at its
+   * end on that side, and with marked words, which a field first lets go of. A
+   * list has no caret, and is left at once: it would take Up and Down for a
+   * choice, and go through a table of verbs changing each to a noun. Space or
+   * Alt+Down opens it, and a letter chooses in it.
+   */
+  function arrow(ev: KeyboardEvent, control: HTMLInputElement | HTMLSelectElement): boolean {
+    if (ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey) return false
+    const caret = control instanceof HTMLInputElement ? control.selectionStart! : undefined
+    if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
+      const to = step(ev.key === 'ArrowUp' ? -1 : 1, 0, false)
+      if (to) moveEdit(to, caret)
+      return true
+    }
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return false
+    const isLeft = ev.key === 'ArrowLeft'
+    if (control instanceof HTMLInputElement) {
+      if (caret !== control.selectionEnd) return false
+      const isTurned = win?.getComputedStyle(control).direction === 'rtl'
+      if (caret !== (isLeft === isTurned ? control.value.length : 0)) return false
+    }
+    const to = step(0, isLeft ? -1 : 1, true)
+    if (!to) return true
+    // On the side that it is entered from, so that the same key goes on through.
+    moveEdit(to)
+    const entered = editing?.control
+    if (entered instanceof HTMLInputElement) {
+      const isAtStart = isLeft === (win?.getComputedStyle(entered).direction === 'rtl')
+      const place = isAtStart ? 0 : entered.value.length
+      entered.setSelectionRange(place, place)
+    }
+    return true
   }
 
   // ---- row operations -------------------------------------------------------
@@ -1054,6 +1098,8 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
       } else if (ev.key === 'Escape') {
         ev.preventDefault()
         finishEdit(false)
+      } else if (arrow(ev, editing.control)) {
+        ev.preventDefault()
       } else if (ev.key === 'Tab') {
         // The next cell opens too, so a row is filled in one pass. At either
         // end of the table the edit closes and focus stays, as Enter on the
@@ -1078,8 +1124,8 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     switch (ev.key) {
       case 'ArrowUp': to = step(-1, 0, false); break
       case 'ArrowDown': to = step(1, 0, false); break
-      case 'ArrowLeft': to = step(0, -1, false); break
-      case 'ArrowRight': to = step(0, 1, false); break
+      case 'ArrowLeft': to = step(0, -1, true); break
+      case 'ArrowRight': to = step(0, 1, true); break
       case 'Home': to = { id: cursor.id, field: columns()[0]! }; break
       case 'End': to = { id: cursor.id, field: columns().at(-1)! }; break
       case 'Tab':
