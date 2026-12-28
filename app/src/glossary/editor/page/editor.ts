@@ -8,7 +8,7 @@ import {
   DEFAULT_SETTINGS, collatorFor, nextHeaderSort, readSettings, sortRows, type EditorSettings,
 } from '../settings.js'
 import { readSidecar, sidecarKey, type SidecarRecord } from '../sidecar.js'
-import type { EditorHost, LoadedGlossary } from './host.js'
+import type { EditorHost, LoadedGlossary, SaveResult } from './host.js'
 import {
   FIELD_LABEL, changesHtml, chipsHtml, confirmHtml, countText, esc, headHtml, panelHtml, reasonHtml, rowHtml, settingsHtml,
   type RowState,
@@ -589,12 +589,21 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
         )
       } else {
         setBusy(false)
-        setStatus(result.message, 'error')
+        refused(result, 'save')
       }
     } catch (e) {
       setBusy(false)
       setStatus(message(e), 'error')
     }
+  }
+
+  /** Says why nothing was written, with a way to send the same again when that is all it takes. */
+  function refused(result: SaveResult & { ok: false }, again: 'save' | 'confirm-discard'): void {
+    setStatus(
+      result.message,
+      'error',
+      result.reason === 'busy' ? ` <button type="button" class="ge-link" data-action="${again}">Try again</button>` : '',
+    )
   }
 
   /** What was just written becomes what was loaded, so the page is clean again. */
@@ -616,7 +625,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
       if (result.ok) await reload('Local edits discarded.')
       else {
         setBusy(false)
-        setStatus(result.message, 'error')
+        refused(result, 'confirm-discard')
       }
     } catch (e) {
       setBusy(false)

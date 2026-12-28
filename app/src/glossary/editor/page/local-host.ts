@@ -40,6 +40,29 @@ export function pickCsv(): Promise<{ name: string; text: string } | undefined> {
   })
 }
 
+/**
+ * Import CSV. The rows go into the table being edited whatever locale the
+ * header names, so a mismatch is said, not refused: the person may mean
+ * it, but it more often means the wrong file. Compared by slug alone, since
+ * GlotPress writes nl/formal's export as plain nl; the locales table that
+ * would resolve a WordPress code is left out of this bundle on purpose.
+ */
+export function importedFrom(picked: { name: string; text: string }, locale: string): LoadedGlossary {
+  const read = readGlossaryCsv(picked.text)
+  const slug = locale.split('/')[0]!.toLowerCase()
+  const other = read.headerLocale !== '' && slug !== '' && read.headerLocale.toLowerCase() !== slug
+  return {
+    mode: 'csv',
+    locale: read.headerLocale,
+    headerLocale: read.headerLocale,
+    file: picked.name,
+    rows: read.rows.map(normaliseGlossaryRow),
+    ...(other
+      ? { notice: `${picked.name}'s header says "${read.headerLocale}", but its rows were imported into ${locale}, the glossary this page edits.` }
+      : {}),
+  }
+}
+
 export function localHost(page: string = location.href, pick: PickFile = pickCsv): EditorHost {
   const url = (path: string): string => new URL(path, page).toString()
   // The locale the page edits, from the last load: an imported file whose
@@ -64,27 +87,9 @@ export function localHost(page: string = location.href, pick: PickFile = pickCsv
       return loaded
     },
 
-    // Import CSV. The rows go into the table being edited whatever locale the
-    // header names, so a mismatch is said, not refused: the person may mean
-    // it, but it more often means the wrong file. Compared by slug alone, since
-    // GlotPress writes nl/formal's export as plain nl; the locales table that
-    // would resolve a WordPress code is left out of this bundle on purpose.
     async openFile(): Promise<LoadedGlossary | undefined> {
       const picked = await pick()
-      if (!picked) return undefined
-      const read = readGlossaryCsv(picked.text)
-      const slug = locale.split('/')[0]!.toLowerCase()
-      const other = read.headerLocale !== '' && slug !== '' && read.headerLocale.toLowerCase() !== slug
-      return {
-        mode: 'csv',
-        locale: read.headerLocale,
-        headerLocale: read.headerLocale,
-        file: picked.name,
-        rows: read.rows.map(normaliseGlossaryRow),
-        ...(other
-          ? { notice: `${picked.name}'s header says "${read.headerLocale}", but its rows were imported into ${locale}, the glossary this page edits.` }
-          : {}),
-      }
+      return picked === undefined ? undefined : importedFrom(picked, locale)
     },
 
     // A db save sends only what changed, with the stamp it loaded under; a CSV
