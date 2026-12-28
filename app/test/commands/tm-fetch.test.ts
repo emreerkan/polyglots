@@ -178,18 +178,19 @@ describe('tm fetch', () => {
 
   // The web interface's server does its other work in that time.
   it('waits for a listener that answers with a promise before the next chunk', async () => {
-    await publish()
-    let answered = 0
-    const seen: number[] = []
+    const units = Array.from({ length: 5001 }, (_, i) => `<tu><tuv xml:lang="en"><seg>S${i}</seg></tuv><tuv xml:lang="tr-TR"><seg>K${i}</seg></tuv></tu>`)
+    await publishTmx(units.join(''), { units: 5001 })
+    const held: number[] = []
     await runTmFetch(await planTmFetch('tr', dataClient, db), dataClient, {
       db,
       onProgress: async (e) => {
         await new Promise((resolve) => setImmediate(resolve))
-        answered += 1
-        if (e.phase === 'importing') seen.push(e.done)
+        // Read after the wait: the next chunk would be in by then.
+        held.push(count())
+        expect(e.phase === 'importing' ? e.done : 0).toBe(count())
       },
     })
-    expect([answered, seen]).toEqual([2, [1002]])
+    expect(held).toEqual([0, 5000, 5001])
   })
 
   it('says how many strings the memory already holds', async () => {
