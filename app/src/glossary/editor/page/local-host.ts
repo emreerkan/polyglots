@@ -41,6 +41,22 @@ export function pickCsv(): Promise<{ name: string; text: string } | undefined> {
 }
 
 /**
+ * The file as a download of the browser. From a blob: address, which the
+ * policies of both servers let a link have: they refuse it for an image, and
+ * say nothing of a download. UTF-8 with no byte order mark, as GlotPress
+ * writes it.
+ */
+export function downloadCsv(name: string, text: string): void {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
+  link.download = name
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
+/**
  * Import CSV. The rows go into the table being edited whatever locale the
  * header names, so a mismatch is said, not refused: the person may mean
  * it, but it more often means the wrong file. Compared by slug alone, since
@@ -91,6 +107,7 @@ export function localHost(page: string = location.href, pick: PickFile = pickCsv
       const picked = await pick()
       return picked === undefined ? undefined : importedFrom(picked, locale)
     },
+    download: downloadCsv,
 
     // A db save sends only what changed, with the stamp it loaded under; a CSV
     // save sends the whole table, since the file is rewritten whole anyway,

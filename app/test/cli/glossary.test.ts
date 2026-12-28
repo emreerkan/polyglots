@@ -7,6 +7,7 @@ import { main, type CliDeps } from '../../src/cli.js'
 import { editGlossary, type EditGlossaryOptions } from '../../src/commands/glossary-edit.js'
 import { importGlossaryCsv } from '../../src/commands/glossary-import.js'
 import { syncGlossary } from '../../src/commands/glossary-sync.js'
+import { formatGlossaryCsv } from '../../src/glossary/csv.js'
 import type { GlossaryEditorOptions, GlossaryEditorServer } from '../../src/glossary/editor/server.js'
 import { finishRun, openJobsDb, startRun } from '../../src/jobs/index.js'
 import { openDb } from '../../src/storage/db.js'
@@ -426,4 +427,22 @@ describe('the glossary during a run', () => {
     expect(terms()).toEqual(['post yazı'])
     end()
   })
+})
+
+// What the editor's Export CSV writes: the effective glossary, by the writer of the CSV mode.
+it('imports an exported glossary again without a single edit', async () => {
+  const db = openDb()
+  try {
+    replaceGlossary(db, 'tr', [
+      { locale: 'tr', sourceTerm: 'Hello, world', translation: 'Merhaba "dünya"', partOfSpeech: 'expression', notes: 'a, b' },
+      { locale: 'tr', sourceTerm: '=SUM', translation: '@toplam' },
+      { locale: 'tr', sourceTerm: 'İçerik', translation: '-内容', partOfSpeech: 'noun' },
+    ])
+    const file = join(home, 'glossary-tr.csv')
+    await writeFile(file, formatGlossaryCsv(effectiveGlossary(db, 'tr'), 'tr'))
+    expect(await importGlossaryCsv({ file, db })).toMatchObject({ locale: 'tr', replaced: 3, added: 0 })
+    expect(countGlossaryEdits(db, 'tr')).toBe(0)
+  } finally {
+    db.close()
+  }
 })

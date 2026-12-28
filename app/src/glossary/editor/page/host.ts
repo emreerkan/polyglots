@@ -49,6 +49,8 @@ export interface EditorHost {
   discard?(stamp: string): Promise<SaveResult>
   saveLabel: 'Save' | 'Export'
   openFile?(): Promise<LoadedGlossary | undefined>
+  /** Hands the person a file that the page has made. Without it no export is offered; a host whose Save is an export needs none. */
+  download?(name: string, text: string): void
   // Returns a warning when the work could not be kept, which the page shows.
   persist?(m: EditorModel): string | void
   // Tells a server that stops when idle that the page is still open. Editing

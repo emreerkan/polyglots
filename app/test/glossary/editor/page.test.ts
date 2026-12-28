@@ -4,7 +4,7 @@ import { GLOSSARY_POS } from '../../../src/glossary/csv.js'
 import { createModel, currentRows, diffOf, setCell, type EditorModel } from '../../../src/glossary/editor/model.js'
 import { mountEditor } from '../../../src/glossary/editor/page/editor.js'
 import type { EditorHost, LoadedGlossary, SaveResult } from '../../../src/glossary/editor/page/host.js'
-import { localHost } from '../../../src/glossary/editor/page/local-host.js'
+import { importedFrom, localHost } from '../../../src/glossary/editor/page/local-host.js'
 import { DEFAULT_SETTINGS, type EditorSettings } from '../../../src/glossary/editor/settings.js'
 import type { EffectiveRow } from '../../../src/glossary/types.js'
 
@@ -61,7 +61,7 @@ const cell = (id: number, field: string) => root.querySelector<HTMLElement>(`tr[
 const key = (el: Element, k: string, init: KeyboardEventInit = {}) =>
   el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }))
 const byText = (text: string) =>
-  [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => norm(b.textContent).startsWith(text))!
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => norm(b.getAttribute('aria-label') ?? b.textContent).startsWith(text))!
 const count = () => norm(root.querySelector('.ge-count')?.textContent)
 const visibleTerms = () => [...root.querySelectorAll('tbody tr td[data-field="term"]')].map((td) => norm(td.textContent))
 
@@ -351,6 +351,64 @@ describe('mountEditor', () => {
     expect(discard.isConnected).toBe(true)
     discard.click()
     expect(root.querySelector('[role="alertdialog"]')).not.toBeNull()
+  })
+
+  describe('Export CSV', () => {
+    const ODD = [
+      eff('Hello, world', 'Merhaba, dünya', '', 'wporg', 'A "quoted" note, with a comma'), eff('"quote"', 'tırnak “içinde”'), eff('=SUM(A1)', '-1+2', '', 'added', '@home'), eff('İçerik', '内容', 'noun', 'changed'),
+    ]
+    let files: Array<{ name: string; text: string }>
+    const host = (loaded: Partial<LoadedGlossary> = {}, over: Partial<EditorHost> = {}) => {
+      files = []
+      return fakeHost(loaded, { download: (name, text) => void files.push({ name, text }), ...over })
+    }
+    const status = () => norm(root.querySelector('.ge-status')?.textContent)
+
+    it('gives a file that changes nothing when it is imported again, whatever is in a cell', async () => {
+      const { model } = await mountEditor(root, host({ rows: ODD, locale: 'nl/formal' }, { openFile: async () => importedFrom(files[0]!, 'nl/formal') }))
+      edit(4, 'notes', 'one\r\nline\t only')
+      byText('Export CSV').click()
+      const { name, text } = files[0]!
+      const now = new Date()
+      expect(name).toBe(`glossary-nl-formal-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.csv`)
+      expect(text.split('\n')).toHaveLength(ODD.length + 2)
+      expect(text).toMatch(/^en,nl,pos,description\n/)
+      const before = JSON.stringify(model())
+      byText('Import CSV').click()
+      await flush()
+      expect(JSON.stringify(model())).toBe(before)
+      expect(root.querySelector<HTMLElement>('.ge-notice')!.hidden).toBe(true)
+    })
+
+    it('is what the table holds, unsaved changes included, which it says', async () => {
+      await mountEditor(root, host())
+      byText('Export CSV').click()
+      expect(status()).toMatch(/^Exported 5 rows to glossary-tr-[\d-]+\.csv\.$/)
+      const td = cell(1, 'translation')
+      td.focus()
+      key(td, 'Enter')
+      td.querySelector('input')!.value = 'eğitim'
+      byText('Export CSV').click()
+      expect(status()).toMatch(/^Exported 5 rows to \S+\.csv\. 1 unsaved change is in the file, but not in your glossary until you save\.$/)
+      expect(files[1]!.text).toContain('course,eğitim,noun,')
+      cell(3, 'term').focus()
+      byText('Delete row').click()
+      byText('Export CSV').click()
+      expect(files[2]!.text).not.toContain('lesson')
+      expect(count()).toBe('1 changed · 0 added · 1 deleted')
+    })
+
+    it('gives no file that an import would refuse', async () => {
+      await mountEditor(root, host())
+      edit(1, 'translation', '')
+      expect(byText('Export CSV').disabled).toBe(true)
+    })
+
+    // There the file is what is edited, and Save writes it.
+    it('is offered for the glossary of polyglots alone', async () => {
+      await mountEditor(root, host({ mode: 'csv' }))
+      expect(byText('Export CSV')?.hidden ?? true).toBe(true)
+    })
   })
 
   it('stops warning on leaving once the editor is closed', async () => {

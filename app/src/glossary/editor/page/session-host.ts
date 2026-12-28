@@ -1,7 +1,7 @@
 import type { EffectiveRow, GlossaryDiff, GlossaryRow } from '../../types.js'
 import { diffOf, FIELDS } from '../model.js'
 import type { EditorHost, LoadedGlossary, SaveResult } from './host.js'
-import { importedFrom, pickCsv, type PickFile } from './local-host.js'
+import { downloadCsv, importedFrom, pickCsv, type PickFile } from './local-host.js'
 import { leftOut, putBack } from './put-back.js'
 
 // The host for the editor as a part of the web interface, where it stands in a
@@ -138,6 +138,7 @@ export function sessionHost({ api, storage, pick = pickCsv }: SessionHostOptions
       const picked = await pick()
       return picked === undefined ? undefined : importedFrom(picked, locale)
     },
+    download: downloadCsv,
 
     persist(m) {
       if (isWritten) return NOT_READ

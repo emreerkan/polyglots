@@ -1,4 +1,4 @@
-import { GLOSSARY_POS, normaliseGlossaryValue } from '../../csv.js'
+import { formatGlossaryCsv, GLOSSARY_POS, normaliseGlossaryValue } from '../../csv.js'
 import type { GlossaryRow } from '../../types.js'
 import {
   FIELDS, addRow, applyImport, checkProblems, createModel, currentRows, diffOf, duplicateRow, revertRow, rowChanged,
@@ -329,6 +329,9 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
 
     const files: string[] = []
     if (m.mode === 'db' && host.openFile) files.push('<button type="button" class="ge-btn ge-ghost" data-action="import">Import CSV</button>')
+    if (m.mode === 'db' && host.download) {
+      files.push(`<button type="button" class="ge-btn ge-ghost" data-action="export"${busy || blocking.size > 0 ? ' disabled' : ''}>Export CSV</button>`)
+    }
     if (m.mode === 'db' && host.discard && stamp !== undefined && localCount() > 0) {
       files.push('<button type="button" class="ge-btn ge-ghost ge-danger-text" data-action="discard">Discard all local edits</button>')
     }
@@ -726,6 +729,32 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
   }
 
   /**
+   * What the table holds, with what is not saved yet: it is what the person
+   * looks at, and a file that lacks a change they see would be found out only
+   * where it is used. So the status says when there is such a change.
+   *
+   * Every cell is written as it is, one that begins with = or @ too, which a
+   * spreadsheet takes for a formula. A mark before it would be a part of the
+   * term when the file is imported again, here or by GlotPress, whose own
+   * export has none either.
+   */
+  function exportCsv(): void {
+    if (!host.download || busy) return
+    finishEdit(true, undefined, false)
+    if (blocking.size > 0) return
+    const rows = currentRows(m)
+    const now = new Date()
+    const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
+    const name = `glossary-${data.locale.replaceAll('/', '-')}-${day}.csv`
+    host.download(name, formatGlossaryCsv(rows, data.locale.split('/')[0]!))
+    const n = unsavedCount()
+    setStatus(
+      `Exported ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} to ${name}.` +
+        (n === 0 ? '' : ` ${n === 1 ? '1 unsaved change is' : `${n} unsaved changes are`} in the file, but not in your glossary until you save.`),
+    )
+  }
+
+  /**
    * The analysis a terminology pass writes (see sidecar.ts) is the
    * maintainer's own tool, not part of the released editor: nobody else has a
    * way to produce one. So no control offers it, and no host reads it. It
@@ -816,6 +845,9 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
         break
       case 'import':
         void importCsv()
+        break
+      case 'export':
+        exportCsv()
         break
       case 'discard': {
         if (busy) break
