@@ -114,38 +114,40 @@ short: components from `web/ui/` only, never styled from outside, words in the
 screen's own `strings.ts`, and what every run needs from `web/runs/`. The Review
 screen is the example to copy.
 
-**A document in a frame.** What exists as a page of its own already, the
-statistics and the glossary editor, is shown by `<Embedded>`. The document goes
-into `web/embed/<name>/` (`index.html` and `main.ts`), and the build finds it
-there. Its data goes into routes in `src/serve/api/<name>.ts`, under the session
-like every other. The server answers `/embed/<name>/` by itself, so neither needs
-a change in `server.ts` or `router.ts`, and the policy is not loosened for
-either. For Statistics and Glossary this is prepared, and this is left to them:
+**A document in a frame.** The statistics and the glossary editor existed as
+pages of their own, and `<Embedded>` shows them: `web/embed/<name>/`
+(`index.html`, `main.ts` and a style sheet, which the build finds by itself)
+holds the document, and `src/serve/api/<name>.ts` the routes with its data,
+under the session like every other. What they draw and do stays where the
+commands have it, in `src/stats/page/` and `src/glossary/editor/page/`, so an
+edit there changes both, and stales the bundle of the command. Whatever is new
+is made of components and needs no frame.
 
 - **Imports.** `web/embed/stats/` may import from `src/stats/page/`, and
   `web/embed/glossary/` from `src/glossary/editor/page/`. `web-source.test.ts`
   opens these two and nothing else.
-- **Types.** That code reaches Node's types by `import type` (`better-sqlite3`,
-  `dotenv`), and in the page's program one such line would let `process` pass in
-  every screen. So the two folders and their tests, in `test/embed/`, have a
-  program of their own, `tsconfig.embed.json`, and `tsconfig.web.json` leaves
-  them out. The page's program stays as it is: no screen imports from these
-  folders. If a row type is to be shared with a screen, move it to a module that
-  imports nothing of Node's.
+- **Types.** That code reaches Node's types by `import type`, and in the page's
+  program one such line would let `process` pass in every screen. So the two
+  folders and their tests, in `test/embed/`, have a program of their own,
+  `tsconfig.embed.json`, and no screen imports from them. What a screen has to
+  know of either is a type in `api-types.ts` (`StatsStatus`, `GlossaryStatus`).
 - **HTML.** Nothing in `web/embed/` makes HTML out of text, by the same test. The
-  `innerHTML` that there is stands in `src/stats/page/client.ts` and
-  `src/glossary/editor/page/editor.ts`, which that test does not read. There,
-  `esc` (`src/stats/page/html.ts`, `src/glossary/editor/page/render.ts`) goes on
-  every value from a catalogue, a project or a glossary, with a test that puts
-  markup into each. It matters more than in the old pages: the frame shares the
-  origin and can read the token, and the policy stops an inline script but not
-  markup that was let in.
-- **The share image.** `share()` in `src/stats/page/client.ts` loads its SVG from
-  a `blob:` address, which the policy refuses (`img-src 'self' data:`). It has to
-  use a `data:` address.
+  code in `src/` does, and there `esc` goes on every value from a catalogue, a
+  project or a glossary. The frame shares the origin and can read the token,
+  and the policy stops an inline script but not markup that was let in.
+  `test/embed/markup.test.ts` puts markup into each value: a new one goes in
+  there too.
+- **Images.** The policy lets them come from the origin or a `data:` address, and
+  refuses `blob:`. The share image is drawn from a `data:` address for that.
 - **Height.** A frame is as high as its document, so `100vh` and
-  `position: sticky`, which the glossary editor's styles use, do not work in it.
-  `<Embedded isFilling>` is as high as the window has room and scrolls inside.
+  `position: sticky` do not work in it, and what stands below its end is cut
+  off. `<Embedded isFilling>`, which the glossary has, is as high as the window
+  has room and scrolls inside.
+- **Leaving.** A letter or a link takes the frame away and the browser asks
+  nothing. What is not saved has to be kept by the document itself, as
+  `session-host.ts` does for the glossary.
+- **Writes to the glossary** are refused with 409 while a run, a file or a fetch
+  is at work with it, and with 412 when it has changed since it was loaded.
 
 **What a workstream owns**: every file with a line `// Owner: <workstream>.` that
 names it, in `web/screens/` and in `src/serve/api/` (`run-kinds/` included), the
