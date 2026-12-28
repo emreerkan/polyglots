@@ -15,6 +15,8 @@ export const GET: APIRoute = async () => {
     '',
     `Install: curl -fsSL https://ada.tools/polyglots/install.sh | sh -s -- --no-open on macOS and Linux; on Windows, see ${base}/docs/install/. With Node.js 24 or later, npm install -g polyglots works too. Reviews also need an agent CLI (claude, agy or codex) installed and signed in; the desktop apps do not provide it. Then run polyglots setup, which checks the rest and says what is missing. Agents should start with the runbook, which says what to run in which order and what to ask the person before running.`,
     '',
+    `polyglots serve --open opens a web interface for people who do not use a terminal (${base}/docs/web/). Agents use the commands instead.`,
+    '',
     '## For agents',
     '',
     `- [Agent runbook, plain text](${base}/ai.txt): the order of work, checkpoints, exit codes and the full command reference`,

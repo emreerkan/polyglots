@@ -1,4 +1,6 @@
 ---
+import { Image } from 'astro:assets';
+import webReview from '../../../docs/images/web-review-running.webp';
 import Base from '../layouts/Base.astro';
 import Install from '../components/Install.astro';
 import Terminal from '../components/Terminal.astro';
@@ -9,7 +11,7 @@ import { approx, loadUsageTotals } from '../lib/usage';
 
 const TAGLINE = 'Review a locale’s submissions in minutes, not evenings.';
 const DESCRIPTION =
-  'polyglots reviews and translates WordPress .po files for translate.wordpress.org locale teams, in an app you drive with the arrow keys or from the command line: deterministic checks, an AI agent for judgement, and repairs written into the file. Nothing is uploaded to translate.wordpress.org.';
+  'polyglots reviews and translates WordPress .po files for translate.wordpress.org locale teams, in your browser, in a terminal app or from the command line: deterministic checks, an AI agent for judgement, and repairs written into the file. Nothing is uploaded to translate.wordpress.org.';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const docs = await allDocs();
@@ -26,25 +28,56 @@ const doc = (slug: string) => `${base}docs/${slug}/`;
       </div>
       <div class="hero-copy">
         <p class="lede">
-          polyglots is an app for WordPress locale teams. Pick a contributor’s <code>.po</code> file and it checks every
+          polyglots is a tool for WordPress locale teams. Pick a contributor’s <code>.po</code> file and it checks every
           string against your glossary and the translations your team already approved, repairs what it can, and hands you
           back only the entries that still need you, with a message ready for the contributor.
         </p>
         <Install id="hero" />
-        <p class="start-it">The app opens in your terminal window, and a setup wizard walks you through the first run. Next time, open polyglots from your applications, or type <code>polyglots</code>.</p>
+        <p class="start-it">Work in your browser or in the terminal: they do the same work and share your settings. Next time, open polyglots from your applications for the web interface, or type <code>polyglots</code> for the terminal app. Either walks you through the first run.</p>
         <p class="more">
           <a href={doc('getting-started')}>Get started <Icon name="arrow" /></a>
-          <a href={doc('interactive')}>Tour the app <Icon name="arrow" /></a>
+          <a href={doc('web')}>The web interface <Icon name="arrow" /></a>
+          <a href={doc('interactive')}>The terminal app <Icon name="arrow" /></a>
         </p>
       </div>
     </div>
   </section>
 
+  <section class="wrap band" aria-labelledby="web">
+    <p class="eyebrow">In your browser</p>
+    <h2 id="web">After the install, no terminal needed</h2>
+    <p class="lede">
+      The web interface runs on your own computer and opens from a shortcut. Drop a <code>.po</code> file on it, or type a
+      project’s name, and follow the review string by string.
+    </p>
+    <div class="web-grid">
+      <Image src={webReview} widths={[640, 960, 1280]} sizes="(min-width: 1000px) 640px, 100vw" alt="The web interface during a review: batch 4 of 6, 27 strings approved and 3 repaired, and the latest strings with their Turkish translations." />
+      <ul class="points">
+        <li>
+          <h3>Setup does the downloads</h3>
+          <p>Choose your locale, and its glossary, translation memory and rules are fetched, as far as they exist. Choose your AI, and polyglots installs what it needs and opens the sign-in.</p>
+        </li>
+        <li>
+          <h3>Close the window, the run goes on</h3>
+          <p>Open polyglots again later, and Home shows how far it is. Pause and stop keep everything that was done.</p>
+        </li>
+        <li>
+          <h3>The file and the reply together</h3>
+          <p>A finished review gives you the repaired strings to download and the reply to post to the contributor.</p>
+        </li>
+        <li>
+          <h3>For a computer that one person uses</h3>
+          <p>No other computer can open it. If several people share yours, use the terminal app. <a href={doc('web')}>The whole guide</a></p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
   <section class="wrap band" aria-labelledby="app">
-    <p class="eyebrow">The app</p>
+    <p class="eyebrow">The terminal app</p>
     <h2 id="app">Arrow keys and enter, and every key on screen</h2>
     <p class="lede">
-      You do not need to know the command line. Run <code>polyglots</code> with nothing after it and you get the screen
+      You do not need to know any commands for this one either. Run <code>polyglots</code> with nothing after it and you get the screen
       above: a card for each job, your setup at the top, and the keys for the screen you are on at the bottom. Each screen
       shown here is the app itself, rendered from its source when this page was built.
     </p>
@@ -55,8 +88,8 @@ const doc = (slug: string) => `${base}docs/${slug}/`;
           <p>Review and Translate open on a list of the <code>.po</code> files in your folder, newest first, with how many strings each holds. Choose one, check the options, start.</p>
         </li>
         <li>
-          <h3>Set up once, in five steps</h3>
-          <p>Your locale, which AI agent reviews, drafting keys, the glossary from translate.wordpress.org, and your locale’s rules. Skip any step; the header shows what is left, and the wizard is always under Configuration.</p>
+          <h3>Set up once, in six steps</h3>
+          <p>Your locale, which AI agent reviews, drafting keys, the glossary from translate.wordpress.org, your locale’s translation memory and its rules. Skip any step; the header shows what is left, and the wizard is always under Configuration.</p>
         </li>
         <li>
           <h3>Watch it work, stop when you like</h3>
@@ -281,6 +314,9 @@ const doc = (slug: string) => `${base}docs/${slug}/`;
 
   .app-grid { display: grid; gap: 2.5rem; margin-top: 2rem; align-items: start; }
   @media (min-width: 1000px) { .app-grid { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 3rem; } }
+  .web-grid { display: grid; gap: 2.5rem; margin-top: 2rem; align-items: start; }
+  @media (min-width: 1000px) { .web-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 3rem; } }
+  .web-grid img { width: 100%; height: auto; border: 1px solid var(--rule); border-radius: var(--radius); }
   .points { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.4rem; }
   .points h3 { font-size: 1.1rem; margin-bottom: 0.35em; }
   .points p { margin: 0; color: var(--fg-2); }

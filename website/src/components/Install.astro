@@ -33,10 +33,10 @@ const name = `install-${id}`;
       <CopyButton text={o.command} label={`Copy: ${o.command}`} />
     </div>
   ))}
-  <p class="note muted" data-for="unix">Paste it into Terminal. It installs polyglots for you alone, asks for no password, and opens the app. <a href={`${base}docs/install/`}>Step by step</a></p>
-  <p class="note muted" data-for="windows">Paste it into PowerShell or Command Prompt. It installs polyglots for you alone, asks for no password, and opens the app. <a href={`${base}docs/install/#windows`}>Step by step</a></p>
-  <p class="note muted" data-for="npm">Needs Node.js 24 or later. Then run <code>polyglots</code>. <a href={`${base}docs/install/#with-npm`}>How to install Node.js</a></p>
-  <p class="note muted">Reviews also need an AI agent’s command-line tool. The app’s setup wizard installs it and opens the sign-in for you: Claude Code, the Antigravity CLI or Codex. The desktop apps do not include it. On the command line, <code>polyglots setup</code> shows what is missing.</p>
+  <p class="note muted" data-for="unix">Paste it into Terminal. It installs polyglots for you alone, asks for no password, and opens it. <a href={`${base}docs/install/`}>Step by step</a></p>
+  <p class="note muted" data-for="windows">Paste it into PowerShell or Command Prompt. It installs polyglots for you alone, asks for no password, and opens it. <a href={`${base}docs/install/#windows`}>Step by step</a></p>
+  <p class="note muted" data-for="npm">Needs Node.js 24 or later. Then run <code>polyglots serve --open</code> for the web interface, or <code>polyglots</code> for the terminal app. <a href={`${base}docs/install/#with-npm`}>How to install Node.js</a></p>
+  <p class="note muted">Reviews also need an AI agent’s command-line tool. The setup installs it and opens the sign-in for you: Claude Code, the Antigravity CLI or Codex. The desktop apps do not include it. On the command line, <code>polyglots setup</code> shows what is missing.</p>
 </div>
 
 <script>
