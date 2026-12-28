@@ -10,6 +10,8 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-28
+
 ### Added
 
 - The web interface: `polyglots serve --open` sets up, reviews, translates and fetches in your browser, with statistics, the glossary editor and the settings. Its guide is `docs/web.md`.
