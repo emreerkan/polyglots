@@ -29,7 +29,7 @@ beforeEach(() => {
   settings = {
     reviewProvider: 'claude', codexEffort: '', efforts: ['low', 'high'], defaultDraftEngine: 'none', batchSize: 25, consistencyTtlDays: 30,
     wporgUsername: 'me', usageStats: false, problemReports: 'ask', updateCheck: true, autoSyncGlossary: false, debug: false, startAtSignIn: false,
-    keys: { DEEPL_API_KEY: 'saved', OPENAI_API_KEY: 'missing' },
+    keys: { DEEPL_API_KEY: { state: 'saved', hint: 'abc…' }, OPENAI_API_KEY: { state: 'missing' } },
   }
   templates = { locale: 'tr', templates: [template('approved', 'Merhaba')], starters: ['declined'] }
   folder = { path: '/home/me/polyglots', isDefault: true }
@@ -44,8 +44,8 @@ beforeEach(() => {
     return { locales: LOCALES, recent: [locale], current: locale }
   })
   server.on('GET /api/settings/local-model', () => localModel)
-  server.on('PUT /api/settings/keys/:name', ({ params }) => (settings = { ...settings, keys: { ...settings.keys, [params.name as KeyName]: 'saved' } }))
-  server.on('DELETE /api/settings/keys/:name', ({ params }) => (settings = { ...settings, keys: { ...settings.keys, [params.name as KeyName]: 'missing' } }))
+  server.on('PUT /api/settings/keys/:name', ({ params }) => (settings = { ...settings, keys: { ...settings.keys, [params.name as KeyName]: { state: 'saved', hint: 'sk-…6789' } } }))
+  server.on('DELETE /api/settings/keys/:name', ({ params }) => (settings = { ...settings, keys: { ...settings.keys, [params.name as KeyName]: { state: 'missing' } } }))
   server.on('GET /api/settings/usage', (): UsageInfo => ({ status: 'off', payload: '{\n  "reviews": 12\n}' }))
   server.on('GET /api/settings/folder', () => folder)
   server.on('GET /api/settings/folders', ({ query }) => (query.get('in') === 'work' ? WORK : query.get('in') === 'music' ? json({ message: 'Music cannot be opened.' }, 403) : HOME))
@@ -233,6 +233,27 @@ describe('the API keys', () => {
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain(KEY)
   })
 
+  it('shows how the saved one begins and ends, until another is typed', async () => {
+    await open('ai')
+    expect((await field('DeepL key')).placeholder).toBe('abc…')
+    const input = await field('OpenAI key')
+    expect(input.placeholder).toBe('')
+    fireEvent.change(input, { target: { value: KEY } })
+    await press('Save the OpenAI key')
+    await waitFor(() => expect(input.placeholder).toBe('sk-…6789'))
+    // It stands where a text would, and is none: nothing of it is sent.
+    expect(input.value).toBe('')
+    await press('Save the OpenAI key')
+    await waitFor(() => expect(sent('PUT /api/settings/keys/OPENAI_API_KEY')).toEqual([{ value: KEY }, { value: '' }]))
+  })
+
+  it('says that one is from the environment, and shows it alike', async () => {
+    settings = { ...settings, keys: { ...settings.keys, OPENAI_API_KEY: { state: 'environment', hint: 'sk-…a1b2' } } }
+    await open('ai')
+    expect((await field('OpenAI key')).placeholder).toBe('sk-…a1b2')
+    expect(text()).toContain('set outside of polyglots, by your computer’s environment')
+  })
+
   it('asks before one is removed', async () => {
     await open('ai')
     await press('Remove the DeepL key')
@@ -399,7 +420,7 @@ describe('About', () => {
 // N-60: a person who never opens a terminal cannot follow a command.
 describe('the words', () => {
   it('name no command in any part, with everything that can be wrong', async () => {
-    settings = { ...settings, reviewProvider: 'local', defaultDraftEngine: 'local', batchLimit: 10, batchAdvised: 25, keys: { DEEPL_API_KEY: 'unknown', OPENAI_API_KEY: 'environment' } }
+    settings = { ...settings, reviewProvider: 'local', defaultDraftEngine: 'local', batchLimit: 10, batchAdvised: 25, keys: { DEEPL_API_KEY: { state: 'unknown' }, OPENAI_API_KEY: { state: 'environment', hint: 'sk-…a1b2' } } }
     localModel = { state: 'missing', model: 'qwen3:8b' }
     await open()
     for (const [name, words] of [['Locale', 'Your locale'], ['AI', 'Machine translation'], ['Files', 'usual folder'], ['Replies', 'Reply templates'], ['App', 'usage totals'], ['About', 'Version']] as const) {

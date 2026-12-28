@@ -336,11 +336,19 @@ export interface SettingValues {
 export type KeyName = 'DEEPL_API_KEY' | 'OPENAI_API_KEY'
 
 /**
- * All that is ever said of an API key. environment: it comes from the
+ * Where an API key comes from. environment: it comes from the
  * environment that polyglots was started in, which goes before a saved one.
  * unknown: the file with the keys cannot be read.
  */
 export type KeyState = 'saved' | 'environment' | 'missing' | 'unknown'
+
+/** All that is ever said of an API key. */
+export interface KeyInfo {
+  state: KeyState
+  // How it begins and ends, "sk-…a1b2", to tell it from another. Only the
+  // beginning for DeepL, and absent for a short one: src/serve/api-key.ts.
+  hint?: string
+}
 
 /** GET /api/settings */
 export interface Settings extends SettingValues {
@@ -348,7 +356,7 @@ export interface Settings extends SettingValues {
   // The model that ChatGPT's agent is told to use, when the config names one.
   // Not to be changed from here: it would be free text in a command line.
   codexModel?: string
-  keys: Record<KeyName, KeyState>
+  keys: Record<KeyName, KeyInfo>
   // The most that the local reviewer takes in one batch, when batchSize is more.
   batchLimit?: number
   // A batch smaller than this costs the chosen reviewer more, and batchSize is.

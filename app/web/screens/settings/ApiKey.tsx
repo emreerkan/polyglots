@@ -6,7 +6,7 @@ import { Actions, Button, Dialog, Form, TextField, useToast } from '../../ui/ind
 import { strings } from './strings.js'
 import type { SettingsProps } from './use-setting.js'
 
-/** A key goes in here and never comes back: the field is empty again once it is saved, and the page knows only that there is one. */
+/** A key goes in here and never comes back: the field is empty again once it is saved. In its place stands how the saved one begins and ends, which is all that the page knows of it. */
 export function ApiKey({ name, settings, reload }: SettingsProps & { name: KeyName }) {
   const toast = useToast()
   const [value, setValue] = useState('')
@@ -21,12 +21,12 @@ export function ApiKey({ name, settings, reload }: SettingsProps & { name: KeyNa
     await api.delete(path)
     toast(strings.keyRemoved, { tone: 'success' })
   })
-  const state = settings.keys[name]
+  const { state, hint } = settings.keys[name]
   const label = strings.keyNames[name]
   return (
     <>
       <Form onSubmit={() => void save.run().then(reload)}>
-        <TextField label={label} description={strings.keyStates[state]} type="password" isMono value={value} onChange={setValue} error={save.problem ?? remove.problem} />
+        <TextField label={label} description={strings.keyStates[state]} type="password" isMono {...(hint === undefined ? {} : { placeholder: hint })} value={value} onChange={setValue} error={save.problem ?? remove.problem} />
         <Actions>
           <Button isSubmit isPending={save.isPending}>{strings.saveKey(label)}</Button>
           {state === 'saved' && <Button variant="quiet" isPending={remove.isPending} onPress={() => setAsking(true)}>{strings.removeKey(label)}</Button>}

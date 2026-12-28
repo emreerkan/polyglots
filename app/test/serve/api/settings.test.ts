@@ -49,7 +49,7 @@ describe('GET /api/settings', () => {
     expect(value).toEqual({
       reviewProvider: 'claude', codexEffort: '', efforts: expect.arrayContaining(['low', 'high']), defaultDraftEngine: 'deepl', batchSize: 25,
       consistencyTtlDays: 30, wporgUsername: '', usageStats: false, problemReports: 'ask', updateCheck: true, autoSyncGlossary: false, debug: false,
-      startAtSignIn: false, keys: { DEEPL_API_KEY: 'missing', OPENAI_API_KEY: 'missing' },
+      startAtSignIn: false, keys: { DEEPL_API_KEY: { state: 'missing' }, OPENAI_API_KEY: { state: 'missing' } },
     })
   })
 
@@ -161,14 +161,15 @@ it('has no list of locales of its own', async () => {
 describe('the API keys', () => {
   const KEY = 'sk-very-secret-0123456789abcdef'
 
-  it('saves, replaces and removes one, and says only that it is there', async () => {
+  it('saves, replaces and removes one, and says that it is there and how it begins', async () => {
     await start({ loadSecrets, saveSecret })
     const path = '/api/settings/keys/DEEPL_API_KEY'
-    expect((await ask('PUT', path, { value: `  ${KEY}\n` })).value.keys).toEqual({ DEEPL_API_KEY: 'saved', OPENAI_API_KEY: 'missing' })
+    expect((await ask('PUT', path, { value: `  ${KEY}\n` })).value.keys).toEqual({ DEEPL_API_KEY: { state: 'saved', hint: 'sk-…' }, OPENAI_API_KEY: { state: 'missing' } })
     expect(loadSecrets().DEEPL_API_KEY).toBe(KEY)
-    await ask('PUT', path, { value: 'another' })
+    // Too short to show any of it.
+    expect((await ask('PUT', path, { value: 'another' })).value.keys.DEEPL_API_KEY).toEqual({ state: 'saved' })
     expect(loadSecrets().DEEPL_API_KEY).toBe('another')
-    expect((await ask('DELETE', path)).value.keys.DEEPL_API_KEY).toBe('missing')
+    expect((await ask('DELETE', path)).value.keys.DEEPL_API_KEY).toEqual({ state: 'missing' })
     expect(loadSecrets().DEEPL_API_KEY).toBeUndefined()
     expect(readFileSync(secretsFile(), 'utf8')).not.toContain('another')
     expect(told).toEqual(['settings', 'settings', 'settings'])
@@ -177,7 +178,7 @@ describe('the API keys', () => {
   it('says when one comes from the environment', async () => {
     vi.stubEnv('OPENAI_API_KEY', KEY)
     await start({ loadSecrets, saveSecret })
-    expect((await ask('GET', '/api/settings')).value.keys.OPENAI_API_KEY).toBe('environment')
+    expect((await ask('GET', '/api/settings')).value.keys.OPENAI_API_KEY).toEqual({ state: 'environment', hint: 'sk-…cdef' })
   })
 
   it.each([[{ value: '' }], [{ value: '   ' }], [{ value: 5 }], [{}], [undefined], [{ value: `${KEY}\nX=1` }], [{ value: `${KEY}'"\`` }], [{ value: `my key is ${KEY}` }], [{ value: KEY.repeat(10) }]])('refuses %j without saying it again', async (body) => {
@@ -214,11 +215,12 @@ describe('the API keys', () => {
   it('still shows the settings when the file with the keys cannot be read', async () => {
     await start({ loadSecrets: () => { throw new Error(`EACCES ${KEY}`) } })
     const { status, value, text } = await ask('GET', '/api/settings')
-    expect([status, value.keys]).toEqual([200, { DEEPL_API_KEY: 'unknown', OPENAI_API_KEY: 'unknown' }])
+    expect([status, value.keys]).toEqual([200, { DEEPL_API_KEY: { state: 'unknown' }, OPENAI_API_KEY: { state: 'unknown' } }])
     expect(text).not.toContain(KEY)
   })
 
-  // The one rule that nothing may break: a key goes in and never comes out.
+  // The one rule that nothing may break: a key goes in and never comes out. The
+  // one exception has a name, `hint`, and a place, `keys` in the settings.
   it('never gives one out, in any answer, event or error', async () => {
     saveConfig({ defaultLocale: 'tr', ollama: { baseUrl: 'http://me:pw-4f9a@127.0.0.1:1', model: 'm' } })
     const other = 'dl-other-secret-fedcba9876543210'
@@ -257,14 +259,27 @@ describe('the API keys', () => {
     stop.abort()
     await reading
     expect(said).toHaveLength(33)
-    for (const text of [...said, ...heard, ...errors]) {
+    const hints: unknown[] = []
+    /** An answer without the hints in the one place where they may be. */
+    const withoutHints = (text: string): string => {
+      const value = JSON.parse(text) as { keys?: Record<string, { hint?: string }> }
+      for (const state of Object.values(value.keys ?? {})) {
+        if (state.hint !== undefined) hints.push(state.hint)
+        delete state.hint
+      }
+      return JSON.stringify(value)
+    }
+    for (const text of [...said.map(withoutHints), ...heard, ...errors]) {
       expect(text).not.toContain(KEY)
       expect(text).not.toContain(other)
       expect(text).not.toContain('pw-4f9a')
       // Nor a part of it, as the command shows one.
       expect(text).not.toContain(KEY.slice(0, 4))
       expect(text).not.toContain(other.slice(0, 4))
+      for (const end of [KEY.slice(-4), other.slice(-4), '…']) expect(text).not.toContain(end)
     }
+    // DeepL's by its beginning alone, and the other by both ends.
+    expect(new Set(hints)).toEqual(new Set(['sk-…', 'dl-…3210']))
   })
 })
 

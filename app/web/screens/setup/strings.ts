@@ -131,6 +131,7 @@ export const strings = {
   } satisfies Record<DraftEngineId, string>,
   key: (engine: 'deepl' | 'openai') => `Key from ${engine === 'deepl' ? 'DeepL' : 'OpenAI'}`,
   keyThere: 'There is one already. Leave this empty to keep it.',
+  keyOutside: 'There is one already, set outside of polyglots by your computer’s environment. It is used before one that you save here.',
   keyHow: 'It is kept on this computer only.',
   keyMissing: 'Paste the key, or choose another engine.',
   keyWhere: 'Make a key',

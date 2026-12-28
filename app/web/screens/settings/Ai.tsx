@@ -71,7 +71,7 @@ export function Ai(props: SettingsProps) {
           onChange={(id) => void engine.change(id)}
           error={engine.problem}
         />
-        {engineKey !== undefined && settings.keys[engineKey] === 'missing' && (
+        {engineKey !== undefined && settings.keys[engineKey].state === 'missing' && (
           <Callout tone="warn">{strings.engineNeedsKey(strings.engines[engine.value].label)}</Callout>
         )}
       </Panel>

@@ -7,8 +7,8 @@ import { configDir, dataDir } from '../../paths.js'
 import { localReviewBatchSize } from '../../review/local.js'
 import type { PolyglotsConfig, Secrets } from '../../types.js'
 import { previewUsagePayload, usageStatus } from '../../usage/index.js'
-import type { AboutInfo, KeyRequest, KeyState, LocalModelInfo, RevealAnswer, RevealRequest, Settings, SettingValues, UsageInfo } from '../api-types.js'
-import { pastedKey } from '../api-key.js'
+import type { AboutInfo, KeyInfo, KeyRequest, LocalModelInfo, RevealAnswer, RevealRequest, Settings, SettingValues, UsageInfo } from '../api-types.js'
+import { keyHint, pastedKey } from '../api-key.js'
 import { reveal } from '../reveal.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
@@ -19,8 +19,9 @@ import { routes as templateRoutes } from './settings-templates.js'
 // Owner: Settings and About.
 // The config, the API keys, and what the About page says.
 //
-// Two rules hold for every answer from here. An API key is never in one, not
-// even masked as the command masks it: the page learns only that there is one.
+// Two rules hold for every answer from here. An API key is never in one: the page
+// learns that there is one, and in `keys` alone how it begins and ends, as
+// keyHint in api-key.ts has it. Not in a refusal, a log or an event.
 // And a refusal has words of its own, because the engine's name config keys
 // and commands to type, and repeat what was typed, which can be a key that
 // was pasted into the wrong field.
@@ -54,12 +55,14 @@ function isKey(name: string, value: unknown, services: Services): boolean {
 
 function keyStates(services: Services): Settings['keys'] {
   const secrets = savedKeys(services)
-  const stateOf = (name: keyof Secrets): KeyState => {
-    if (process.env[name]) return 'environment'
-    if (secrets === undefined) return 'unknown'
-    return secrets[name] ? 'saved' : 'missing'
+  const infoOf = (name: keyof Secrets): KeyInfo => {
+    const outside = process.env[name]
+    const key = outside || secrets?.[name]
+    if (!key) return { state: secrets === undefined ? 'unknown' : 'missing' }
+    const hint = keyHint(name, key)
+    return { state: outside ? 'environment' : 'saved', ...(hint === undefined ? {} : { hint }) }
   }
-  return Object.fromEntries(SECRET_KEYS.map((name) => [name, stateOf(name)])) as Settings['keys']
+  return Object.fromEntries(SECRET_KEYS.map((name) => [name, infoOf(name)])) as Settings['keys']
 }
 
 function settingsOf(services: Services): Settings {

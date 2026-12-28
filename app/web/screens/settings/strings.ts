@@ -67,7 +67,7 @@ export const strings = {
   } satisfies Record<DraftEngineId, Choice>,
   engineNeedsKey: (label: string) => `${label} cannot translate without a key. Add it below.`,
   keysTitle: 'API keys',
-  keysWhat: 'A key is kept on this computer. It is not shown here again.',
+  keysWhat: 'A key is kept on this computer. Of a saved one only a few characters are shown here, for you to tell which it is.',
   keyNames: { DEEPL_API_KEY: 'DeepL key', OPENAI_API_KEY: 'OpenAI key' } satisfies Record<KeyName, string>,
   keyStates: {
     saved: 'A key is saved. Paste another to replace it.',

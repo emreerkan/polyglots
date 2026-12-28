@@ -16,7 +16,7 @@ let setup: SetupAnswer
 let works: SetupWorks
 let reviewers: ReviewersAnswer
 let published: PublishedAnswer
-let settings: Pick<Settings, 'wporgUsername'>
+let settings: Pick<Settings, 'wporgUsername' | 'keys'>
 let templates: Pick<TemplateList, 'locale' | 'starters'> & { templates: Array<{ name: string }> }
 // All that was shown in a test, for what must never be.
 let shown: string
@@ -52,7 +52,7 @@ beforeEach(() => {
   works = {}
   reviewers = { chosen: 'claude', choices: [{ id: 'none', state: 'ready' }] }
   published = { answered: true, rules: 'none', maintainers: [] }
-  settings = { wporgUsername: '' }
+  settings = { wporgUsername: '', keys: { DEEPL_API_KEY: { state: 'missing' }, OPENAI_API_KEY: { state: 'missing' } } }
   templates = { locale: 'tr', templates: [], starters: ['approved', 'declined'] }
   server.on('GET /api/settings', () => settings)
   server.on('PUT /api/settings', ({ sent }) => {
@@ -296,6 +296,17 @@ describe('the drafts', () => {
     await at('/setup/glossary')
     expect([said('PUT /api/setup/key'), said('PUT /api/setup/drafts')]).toEqual([{ engine: 'deepl', key: 'secret-key' }, { engine: 'deepl' }])
     expect(document.body.innerHTML).not.toContain('secret-key')
+  })
+
+  it.each([['saved', 'keyThere'], ['environment', 'keyOutside']] as const)('show how the key begins and ends that is there: %s', async (state, words) => {
+    setup = { ...setup, keys: { deepl: false, openai: true } }
+    settings = { ...settings, keys: { ...settings.keys, OPENAI_API_KEY: { state, hint: 'sk-…a1b2' } } }
+    await open('/setup/drafts')
+    fireEvent.click(await screen.findByRole('radio', { name: strings.engines.openai }))
+    await says(strings[words])
+    expect((screen.getByLabelText(strings.key('openai')) as HTMLInputElement).placeholder).toBe('sk-…a1b2')
+    fireEvent.click(screen.getByRole('radio', { name: strings.engines.deepl }))
+    expect((screen.getByLabelText(strings.key('deepl')) as HTMLInputElement).placeholder).toBe('')
   })
 
   it('want none when there is one, or for what needs none', async () => {
