@@ -97,7 +97,8 @@ export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
  *
  * GET /api/files answers a list of them. POST /api/files?name=<name> takes the
  * bytes as application/octet-stream and answers the one it saved, whose name
- * can differ from the one that was sent. GET /api/files/:id gives the bytes.
+ * can differ from the one that was sent. With &for=setup the server removes the
+ * copy again when the setup refuses it. GET /api/files/:id gives the bytes.
  */
 export interface FileInfo {
   id: string
