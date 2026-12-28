@@ -3,4 +3,7 @@
 /* What a PageHeader, the foot and the gaps around them leave of the window. In a
    low window the page scrolls rather than the frame being of no use. */
 .ui-embedded-filling { block-size: max(24rem, calc(100dvh - 11rem)); }
+/* It fills the width beside the sidebar too. The cap of a page is for lines of
+   text to be read, and the tables that need a window of a height need its width. */
+.ui-page:has(> .ui-embedded-filling) { max-inline-size: none; }
 @media (width < 48rem) { .ui-embedded-filling { block-size: max(24rem, calc(100dvh - 13.5rem)); } }

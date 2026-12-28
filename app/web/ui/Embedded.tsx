@@ -10,7 +10,7 @@ export interface EmbeddedProps {
   name: string
   /** What is in it, for a screen reader: "Statistics". */
   title: string
-  /** It fills the window under the header and scrolls inside, for a document whose head stays in place, or that measures by the height of its window. */
+  /** It fills the window under the header, in its whole width, and scrolls inside, for a document whose head stays in place, or that measures by the height of its window. */
   isFilling?: boolean
 }
 

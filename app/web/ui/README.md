@@ -556,7 +556,8 @@ components.
 ```
 
 One that needs a window of a height gets it with `isFilling`: it is as high as
-the window has room under the header, and scrolls inside.
+the window has room under the header, and scrolls inside. The screen is as wide
+as the window has room beside the sidebar then, without the cap of the others.
 
 ```tsx
 <PageHeader title="Glossary" />
