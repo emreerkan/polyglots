@@ -21,7 +21,7 @@ export function GlossaryPart({ locale, now, works, isBusy }: PartProps) {
       {work?.state === 'done' && (isNews || work.from === 'file') && <Callout tone="success" isAnnounced={isNews}>{strings.gotGlossary(work.terms)}</Callout>}
       {/* Only what the list above does not say. */}
       {work?.state === 'failed' && work.problem !== 'nothing-there' && now.state !== 'failed' && <Failed title={strings.failed.glossary} problem={work.problem} isNews={isNews} />}
-      {now.state === 'none' && <p>{strings.noGlossaryThere(locale.name)} <a href="/glossary">{strings.writeTerms}</a></p>}
+      {now.state === 'none' && <p>{strings.noGlossaryThere(locale.name)} <a href="/glossary?write=1">{strings.writeTerms}</a></p>}
       {work?.state === 'done' && work.removed.length > 0 && (
         <>
           <p><strong>{strings.removedTitle}</strong> {strings.removedWhat}</p>

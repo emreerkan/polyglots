@@ -141,7 +141,7 @@ describe('the glossary', () => {
     works = { glossary: { startedAt: 1, state: 'failed', locale: 'tr', from: 'wporg', problem: 'nothing-there' } }
     await open()
     await says(strings.noGlossaryThere('Turkish'))
-    expect(within(main()).getByRole('link', { name: strings.writeTerms }).getAttribute('href')).toBe('/glossary')
+    expect(within(main()).getByRole('link', { name: strings.writeTerms }).getAttribute('href')).toBe('/glossary?write=1')
     // Which is no failure.
     expect(text()).not.toContain(strings.failed.glossary)
   })
