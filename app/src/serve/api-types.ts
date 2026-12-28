@@ -410,6 +410,8 @@ export interface LocalModelInfo {
   // none: the config names no model.
   state: 'installed' | 'missing' | 'unreachable' | 'none'
   model?: string
+  // Whether it is among the choices: where it works, or is chosen already.
+  isOffered: { reviewer: boolean; engine: boolean }
 }
 
 /** GET /api/settings/usage */
@@ -728,10 +730,12 @@ export interface ProjectWork {
 export interface DraftEngines {
   // The one of the settings.
   chosen: DraftEngineId
+  // Without the local model where that is not offered: see LocalModelInfo.
   engines: Array<{
     id: DraftEngineId
-    // What has to be set before it can be used.
-    needs?: 'key' | 'model'
+    // What is missing before it can be used. program: what runs the local
+    // model does not answer.
+    needs?: 'key' | 'model' | 'program'
     // Which local model it is.
     model?: string
   }>

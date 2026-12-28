@@ -1,4 +1,4 @@
-import type { DraftEngineId } from '../../../src/serve/api-types.js'
+import type { DraftEngineId, DraftEngines } from '../../../src/serve/api-types.js'
 import { batchesDone, batchOf, count } from '../../runs/index.js'
 import { numberText } from '../../ui/index.js'
 
@@ -33,8 +33,11 @@ export const strings = {
   engines: { deepl: 'DeepL', openai: 'OpenAI', local: 'A local model', none: 'Only the translation memory' } satisfies Record<DraftEngineId, string>,
   localModel: (model: string) => model,
   noneWhat: 'What the memory does not have stays empty. No AI is asked.',
-  needsKey: 'It needs an API key first.',
-  needsModel: 'It needs a model first.',
+  needs: {
+    key: 'It needs an API key first.',
+    model: 'It needs a model first.',
+    program: 'The program for local models does not answer. Start it, or choose another.',
+  } satisfies Record<NonNullable<DraftEngines['engines'][number]['needs']>, string>,
   toSettings: 'Open the settings',
   reviewedBy: (reviewer: string) => `${reviewer} reviews every draft before it is written.`,
   reviewedByNone: 'No review AI is set up, so every draft is written as fuzzy, for you to check.',

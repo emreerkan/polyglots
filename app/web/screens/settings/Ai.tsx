@@ -19,9 +19,8 @@ export function Ai(props: SettingsProps) {
   const engine = useSetting('defaultDraftEngine', props)
   const effort = useSetting('codexEffort', props)
 
-  // One that is configured can be chosen, and setting one up is not for this
-  // page. So it is offered where it would work, and where it is chosen already.
-  const isOffered = (id: string, chosen: string): boolean => id !== 'local' || chosen === 'local' || model?.state === 'installed'
+  // The server says where it is offered. Until it has, nothing is said of it.
+  const isOffered = (id: string, as: 'reviewer' | 'engine'): boolean => id !== 'local' || model?.isOffered[as] === true
   const isNotReady = info?.reviewer === reviewer.value && info.setup.steps.provider === 'missing'
   const engineKey = KEY_OF[engine.value]
   const usesLocal = reviewer.value === 'local' || engine.value === 'local'
@@ -30,7 +29,7 @@ export function Ai(props: SettingsProps) {
       <Panel title={strings.reviewerTitle}>
         <RadioGroup
           label={strings.reviewer}
-          options={REVIEWERS.filter((id) => isOffered(id, reviewer.value)).map((id) => ({ id, ...strings.reviewers[id] }))}
+          options={REVIEWERS.filter((id) => isOffered(id, 'reviewer')).map((id) => ({ id, ...strings.reviewers[id] }))}
           value={reviewer.value}
           onChange={(id) => void reviewer.change(id)}
           error={reviewer.problem}
@@ -65,7 +64,7 @@ export function Ai(props: SettingsProps) {
       <Panel title={strings.engineTitle}>
         <RadioGroup
           label={strings.engine}
-          options={ENGINES.filter((id) => isOffered(id, engine.value)).map((id) => ({ id, ...strings.engines[id] }))}
+          options={ENGINES.filter((id) => isOffered(id, 'engine')).map((id) => ({ id, ...strings.engines[id] }))}
           value={engine.value}
           onChange={(id) => void engine.change(id)}
           error={engine.problem}

@@ -237,7 +237,7 @@ describe('GET /api/draft-engines', () => {
   })
 
   it('says that a local model is to be chosen first', async () => {
-    saveConfig({ defaultLocale: 'tr', localServerKind: 'openai-compatible' })
+    saveConfig({ defaultLocale: 'tr', localServerKind: 'openai-compatible', defaultDraftEngine: 'local' })
     expect((await api.get('/api/draft-engines')).value.engines[2]).toEqual({ id: 'local', needs: 'model' })
   })
 })

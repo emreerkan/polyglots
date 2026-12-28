@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { saveConfig } from '../../src/config.js'
 import { visibleDir } from '../../src/paths.js'
 import { reduceFetch, type FetchEvent } from '../../src/progress/fetch.js'
@@ -15,6 +15,13 @@ import { own, send } from './helpers.js'
 // line. The agent, WordPress.org and the local model are stand-ins.
 
 useFullServer()
+
+// The stand-in for the model answers in the processes of the runs alone. The
+// server, which is this process, looks whether it is there before it starts one.
+vi.mock('../../src/draft/discover.js', async (load) => ({
+  ...(await load<typeof import('../../src/draft/discover.js')>()),
+  checkLocalModel: async (target: object) => ({ ...target, state: 'installed' }),
+}))
 
 const post = async <T>(page: Page, path: string, body: unknown): Promise<T> => {
   const res = await send(page.port, path, { method: 'POST', headers: { ...own(page.port), ...session(page.token) }, body: JSON.stringify(body) })

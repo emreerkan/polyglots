@@ -7,7 +7,7 @@ import { strings } from './strings.js'
 type Engine = DraftEngines['engines'][number]
 
 const helpOf = ({ id, needs, model }: Engine): string | undefined => {
-  if (needs !== undefined) return needs === 'key' ? strings.needsKey : strings.needsModel
+  if (needs !== undefined) return strings.needs[needs]
   if (id === 'none') return strings.noneWhat
   return model === undefined ? undefined : strings.localModel(model)
 }

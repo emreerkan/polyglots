@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FolderList, KeyName, LocaleInfo, ReplyTemplate, Settings, StarterName, TemplateList, UsageInfo } from '../../src/serve/api-types.js'
+import type { FolderList, KeyName, LocaleInfo, LocalModelInfo, ReplyTemplate, Settings, StarterName, TemplateList, UsageInfo } from '../../src/serve/api-types.js'
 import { App } from '../../web/app/App.js'
 import { session, TOKEN_KEY } from '../../web/lib/session.js'
 import { fakeRuns, type FakeRuns } from './fake-runs.js'
@@ -13,7 +13,7 @@ let settings: Settings
 let templates: TemplateList
 let folder: { path: string; isDefault: boolean }
 let locale: string | undefined
-let localModel: { state: string; model?: string }
+let localModel: LocalModelInfo
 
 const KEY = 'sk-very-secret-0123456789'
 const template = (name: string, text: string, isStarter = false): ReplyTemplate => ({ name, text, isStarter, clean: `clean: ${text}`, withProblems: `problems: ${text}` })
@@ -34,7 +34,7 @@ beforeEach(() => {
   templates = { locale: 'tr', templates: [template('approved', 'Merhaba')], starters: ['declined'] }
   folder = { path: '/home/me/polyglots', isDefault: true }
   locale = 'tr'
-  localModel = { state: 'unreachable', model: 'qwen3:8b' }
+  localModel = { state: 'unreachable', model: 'qwen3:8b', isOffered: { reviewer: false, engine: false } }
   server = fakeRuns()
   server.on('GET /api/settings', () => settings)
   server.on('PUT /api/settings', ({ sent }) => (settings = { ...settings, ...(sent as Partial<Settings>) }))
@@ -161,16 +161,17 @@ describe('the AI', () => {
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Claude' }).checked).toBe(true)
   })
 
-  it('offers a local model only where it would work, or where it is chosen', async () => {
+  it('offers a local model only where the server does', async () => {
     await open('ai')
     await screen.findByRole('radio', { name: 'Google' })
     expect(screen.queryByRole('radio', { name: 'A model on this computer' })).toBeNull()
     settings = { ...settings, reviewProvider: 'local', batchLimit: 10 }
+    localModel = { ...localModel, isOffered: { reviewer: true, engine: false } }
     server.tell('settings')
     await says('The program for local models does not answer.')
     expect(text()).toContain('gets 10 at a time')
     expect(screen.getAllByRole('radio', { name: 'A model on this computer' })).toHaveLength(1)
-    localModel = { state: 'installed', model: 'qwen3:8b' }
+    localModel = { state: 'installed', model: 'qwen3:8b', isOffered: { reviewer: true, engine: true } }
     server.tell('settings')
     await waitFor(() => expect(screen.getAllByRole('radio', { name: 'A model on this computer' })).toHaveLength(2))
   })
@@ -481,7 +482,7 @@ describe('About', () => {
 describe('the words', () => {
   it('name no command in any part, with everything that can be wrong', async () => {
     settings = { ...settings, reviewProvider: 'local', defaultDraftEngine: 'local', batchLimit: 10, batchAdvised: 25, keys: { DEEPL_API_KEY: { state: 'unknown' }, OPENAI_API_KEY: { state: 'environment', hint: 'sk-…a1b2' } } }
-    localModel = { state: 'missing', model: 'qwen3:8b' }
+    localModel = { state: 'missing', model: 'qwen3:8b', isOffered: { reviewer: true, engine: true } }
     await open()
     for (const [name, words] of [['Locale', 'Your locale'], ['AI', 'Machine translation'], ['Files', 'usual folder'], ['Replies', 'Reply templates'], ['App', 'usage totals'], ['About', 'Version']] as const) {
       fireEvent.click(tab(name))

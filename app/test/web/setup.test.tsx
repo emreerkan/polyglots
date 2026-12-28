@@ -420,11 +420,12 @@ describe('the drafts', () => {
     expect(((await screen.findByRole('radio', { name: strings.engines.deepl })) as HTMLInputElement).checked).toBe(isChosen)
   })
 
-  it('offer a model of this computer only where there is one', async () => {
+  it('offer a model of this computer only where the server does', async () => {
+    server.engines = { ...server.engines, engines: server.engines.engines.filter(({ id }) => id !== 'local') }
     await open('/setup/drafts')
     await screen.findByRole('radio', { name: strings.engines.none })
     expect(screen.queryByRole('radio', { name: strings.engines.local })).toBeNull()
-    reviewers = { ...reviewers, choices: [...reviewers.choices, { id: 'local', state: 'ready' }] }
+    server.engines = { ...server.engines, engines: [...server.engines.engines, { id: 'local', model: 'qwen3:8b' }] }
     await act(async () => server.tell('setup'))
     await screen.findByRole('radio', { name: strings.engines.local })
   })

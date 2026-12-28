@@ -55,12 +55,14 @@ export function afterOf(query: URLSearchParams): number | undefined {
   return Number(after)
 }
 
-function start({ body, services }: RequestContext): JobInfo {
+async function start({ body, services }: RequestContext): Promise<JobInfo> {
   const fields = fieldsOf(body)
   const kind = fields.kind
   // By the registry's own keys: `constructor` is a name every object has.
   if (typeof kind !== 'string' || !Object.hasOwn(runKinds, kind)) throw new ApiError(400, 'There is no such kind of run.')
-  const { args, files, writes, title } = runKinds[kind as keyof typeof runKinds](fields, services)
+  const { args, files, writes, title } = await runKinds[kind as keyof typeof runKinds](fields, services)
+  // From here to the start nothing waits, or two requests could both find the
+  // file free.
   for (const file of files) {
     // An upload cannot have such a name, but a file somebody put in the folder
     // can. The command line takes a file that is there by its name, and one
