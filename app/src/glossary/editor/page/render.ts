@@ -24,8 +24,12 @@ const PROBLEM_LABEL: Record<Problem, string> = {
   duplicate: 'duplicate row',
 }
 
+// Both kinds of quotes, though every attribute here is written with the double
+// one: in the web interface this markup shares its origin with a page that
+// holds a token, and an attribute that somebody writes with the other kind
+// must not become the way in.
 export const esc = (s: string): string =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
 
