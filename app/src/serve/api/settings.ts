@@ -224,8 +224,6 @@ function usage({ services }: RequestContext): UsageInfo {
 
 async function reveal({ body, services }: RequestContext): Promise<RevealAnswer> {
   const name = (body as Partial<RevealRequest> | null | undefined)?.folder
-  // workingFolder reads the config by itself, and says of a broken one what it finds.
-  if (name === 'files') readConfig(services)
   const folder = name === 'settings' ? configDir() : name === 'data' ? dataDir() : name === 'files' ? services.workingFolder() : undefined
   if (folder === undefined) throw new ApiError(400, 'There is no such folder.')
   if (!existsSync(folder)) throw new ApiError(404, 'There is nothing in this folder yet.')

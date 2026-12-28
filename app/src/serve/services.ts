@@ -3,6 +3,7 @@ import { VERSION } from '../version.js'
 import { createBusy, type Busy } from './busy.js'
 import { createChanges, type Changes } from './changes.js'
 import type { JobManager } from './jobs.js'
+import { readConfig } from './safe-config.js'
 import type { Sessions } from './session.js'
 import { createServedFiles, workingFolder, type ServedFiles } from './working-folder.js'
 
@@ -32,6 +33,6 @@ export type Services = TuiCommands & {
 
 export function defaultServices(own: Pick<Services, 'jobs' | 'sessions'>): Services {
   // Asked each time, since the settings can change while the server runs.
-  const folder = (): string => workingFolder(defaultCommands.loadConfig())
+  const folder = (): string => workingFolder(readConfig(defaultCommands))
   return { ...defaultCommands, ...own, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, setStartAtSignIn: async () => {}, version: VERSION }
 }

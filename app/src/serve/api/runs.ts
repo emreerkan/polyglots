@@ -13,6 +13,7 @@ import type { ReviewSummary } from '../../types.js'
 import type { ControlRequest, ElsewhereRun, FileInfo, JobInfo, ReplyAnswer, RunDetail, RunInfo } from '../api-types.js'
 import { JobsClosedError, type JobManager } from '../jobs.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
+import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
 import { runKinds } from './run-kinds/index.js'
 
@@ -148,7 +149,7 @@ async function replyOf({ params, query, services }: RequestContext): Promise<Rep
 }
 
 function buildReply(summary: ReviewSummary, query: URLSearchParams, services: Services): ReplyAnswer {
-  const config = services.loadConfig()
+  const config = readConfig(services)
   const { wporgUsername } = config
   const templates = listTemplates(summary.locale)
   // Empty is none: a page can send a field nobody filled in.

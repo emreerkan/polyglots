@@ -3,6 +3,7 @@ import { createChanges } from '../../src/serve/changes.js'
 import { JobsClosedError, type JobEvent, type JobInfo, type JobManager } from '../../src/serve/jobs.js'
 import { startServe, type ServeHandle } from '../../src/serve/server.js'
 import { routes } from '../../src/serve/api/index.js'
+import { readConfig } from '../../src/serve/safe-config.js'
 import type { Services } from '../../src/serve/services.js'
 import { createSessions } from '../../src/serve/session.js'
 import { createServedFiles, workingFolder } from '../../src/serve/working-folder.js'
@@ -104,7 +105,7 @@ export function fakeJobs(): FakeJobs {
 /** Services over the commands of the terminal app's tests, with the real files and folder. */
 export function fakeServices(patch: Partial<Services> = {}): Services {
   const commands = { ...fakeCommands(), ...patch }
-  const folder = (): string => workingFolder(commands.loadConfig())
+  const folder = (): string => workingFolder(readConfig(commands))
   return {
     ...commands,
     jobs: fakeJobs(),
