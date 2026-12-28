@@ -100,6 +100,13 @@ describe('the parts of the settings', () => {
     await says('/home/me/polyglots')
   })
 
+  // The last step of the setup says that the person can come back to it, and
+  // Home leads there only while something is missing.
+  it.each([undefined, 'app', 'about'])('has a way to the setup beside every one of them: %s', async (part) => {
+    await open(part)
+    expect((await screen.findByRole('link', { name: 'Go to setup' })).getAttribute('href')).toBe('/setup')
+  })
+
   it('opens the first for one that is not there', async () => {
     await open('nope')
     expect(tab('Locale').getAttribute('aria-selected')).toBe('true')
@@ -483,7 +490,7 @@ describe('About', () => {
     await waitFor(() => expect(sent('POST /api/settings/reveal')).toEqual([{ folder: 'data' }]))
     await press('Show the licences of other software')
     expect((await field('Who made what, and on which terms')).value).toBe('React, MIT')
-    for (const link of within(main()).getAllByRole('link')) expect([link.getAttribute('target'), link.getAttribute('rel')]).toEqual(['_blank', 'noopener noreferrer'])
+    for (const link of within(screen.getByRole('tabpanel')).getAllByRole('link')) expect([link.getAttribute('target'), link.getAttribute('rel')]).toEqual(['_blank', 'noopener noreferrer'])
   })
 })
 

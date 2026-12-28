@@ -29,7 +29,7 @@ export const strings = {
     ai: 'It reads each translation and says what is wrong with it.',
     drafts: 'The service that writes the first version of a translation, which the AI then checks.',
     replies: 'After a review, polyglots writes the reply to the person who asked for it. You can leave out either, or both.',
-    done: 'What is set up. You can come back here at any time.',
+    done: 'What is set up. You can come back here at any time, from the settings.',
   },
   back: 'Back',
   next: 'Next',
