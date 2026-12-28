@@ -265,7 +265,7 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
     server = await deps.start({
       port,
       routes,
-      services: defaultServices({ jobs, sessions }),
+      services: defaultServices({ jobs, sessions, onError }),
       assets: await loadAssets(),
       sessions,
       runningJobs: () => jobs.running(),

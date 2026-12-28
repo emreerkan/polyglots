@@ -112,6 +112,7 @@ export function fakeServices(patch: Partial<Services> = {}): Services {
     files: createServedFiles(folder),
     changes: createChanges(),
     busy: createBusy(),
+    onError: () => {},
     workingFolder: folder,
     version: '9.9.9',
     ...patch,
