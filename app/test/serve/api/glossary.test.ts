@@ -1,4 +1,6 @@
 import Database from 'better-sqlite3'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync, readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { saveConfig, unsetConfig } from '../../../src/config.js'
@@ -226,8 +228,11 @@ describe('beside the work of the setup', () => {
     const other = new Database(dbFile())
     other.exec('BEGIN IMMEDIATE')
     try {
+      const before = performance.now()
       const answer = await api.post('/api/glossary/save', { locale, stamp, diff: adding(row('user', 'kullanıcı')) })
       expect(answer.status).toBe(503)
+      // Nobody else is answered meanwhile, and the database by itself waits for five seconds.
+      expect(performance.now() - before).toBeLessThan(3500)
       expect(answer.value.message).toMatch(/try again/i)
     } finally {
       other.exec('ROLLBACK')
@@ -235,6 +240,26 @@ describe('beside the work of the setup', () => {
     }
     expect(errors).toEqual([])
   })
+})
+
+// As the pieces of a published memory are written, one after the other.
+it('waits for a short write of another program, and is saved then', async () => {
+  const { locale, stamp } = await load()
+  const holder = spawn(process.execPath, ['-e', `const db = new (require('better-sqlite3'))(${JSON.stringify(dbFile())}); db.exec('BEGIN IMMEDIATE'); console.log('held'); setTimeout(() => { db.exec('COMMIT'); db.close() }, 400)`], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const ended = once(holder, 'exit')
+  await once(holder.stdout, 'data')
+  const answer = await api.post('/api/glossary/save', { locale, stamp, diff: adding(row('user', 'kullanıcı')) })
+  expect([answer.status, terms().length]).toEqual([200, 3])
+  await ended
+})
+
+it('writes no line break and no control character into a row, and finds one that has them', async () => {
+  inDb((db) => db.prepare("INSERT INTO glossary_edits (locale, kind, term, pos, translation, notes, base_snapshot, created_at, updated_at) VALUES ('tr', 'add', ?, 'noun', 'x', '', '[]', '1', '1')").run('old\nterm'))
+  const { rows } = await load()
+  const old = rows.find((one) => (one as GlossaryRow).term === 'old\nterm') as never
+  expect((await save({ added: [row(' us\0er\r\nname ', 'kul\u001flanıcı')], changed: [{ from: old, to: row('new\nterm', 'y') }], deleted: [] })).status).toBe(200)
+  expect(terms().slice(2)).toEqual([['new term', 'y', 'added'], ['user name', 'kullanıcı', 'added']])
+  expect((await save(adding(row('\0', 'x')))).status).toBe(400)
 })
 
 describe('the settings of the editor', () => {

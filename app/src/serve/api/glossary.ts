@@ -89,7 +89,10 @@ const write =
     const locale = localeOf(services)
     if (fieldsOf(body).locale !== locale) throw new ApiError(412, 'You work in another locale now than when you opened this glossary.')
     refuseDuringWork(services, locale)
-    const answer = inGlossary((db) => work(db, locale, body))
+    // With the right to write from the first look on. One that asks for it only
+    // when it writes is refused at once while another writes, without a wait,
+    // and the pieces of a published memory come one after the other.
+    const answer = inGlossary((db) => db.transaction(() => work(db, locale, body)).immediate())
     services.changes.tell('setup')
     return answer
   }

@@ -170,6 +170,25 @@ describe('startStatsServer', () => {
     expect(isBusy(Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' }))).toBe(true)
     expect(isBusy(Object.assign(new Error('locked'), { code: 'SQLITE_LOCKED' }))).toBe(true)
     expect(isBusy(new Error('The database connection is not open'))).toBe(false)
+    expect(isBusy(Object.assign(new Error('x'), { code: 'SQLITE_CORRUPT' }))).toBe(false)
+  })
+
+  // A code of its own, and no waiting helps then: what was read is old.
+  it('takes a commit of another connection between the read and the write of a transaction for the same', () => {
+    const other = openJobsDb(join(dir, 'jobs.db'))
+    db.exec('BEGIN')
+    db.prepare('SELECT count(*) FROM run').get()
+    other.exec('CREATE TABLE theirs (x)')
+    let failed: unknown
+    try {
+      db.exec('CREATE TABLE mine (x)')
+    } catch (err) {
+      failed = err
+    }
+    db.exec('ROLLBACK')
+    other.close()
+    expect((failed as { code: string }).code).toBe('SQLITE_BUSY_SNAPSHOT')
+    expect(isBusy(failed)).toBe(true)
   })
 
   it('closes idempotently, even with a browser holding a keep-alive connection open', async () => {

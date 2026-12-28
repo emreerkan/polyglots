@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import Database from 'better-sqlite3'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { saveConfig, unsetConfig } from '../../../src/config.js'
 import { openJobsDb } from '../../../src/jobs/db.js'
 import { endRun, finishRun, startRun } from '../../../src/jobs/runs.js'
@@ -92,6 +93,18 @@ describe('GET /api/stats/status', () => {
     unsetConfig('defaultLocale')
     expect(await status()).toEqual({ hasRuns: false })
   })
+})
+
+it('says to try again when the numbers cannot be read just now', async () => {
+  const spy = vi.spyOn(Database.prototype, 'prepare').mockImplementation(() => { throw Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' }) })
+  try {
+    for (const path of ['/api/stats', '/api/stats/status']) {
+      const { status, value } = await api.get(path)
+      expect([status, value.message]).toEqual([503, expect.stringMatching(/Try again/)])
+    }
+  } finally {
+    spy.mockRestore()
+  }
 })
 
 it('answers nobody without the session, and changes nothing', async () => {

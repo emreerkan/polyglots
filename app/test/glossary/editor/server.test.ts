@@ -270,6 +270,20 @@ describe('startGlossaryEditor: polyglots mode', () => {
     expect(again.localEdits).toBe(3)
   })
 
+  it('says to try again when another program writes between the look and the write of a save', async () => {
+    server = await startGlossaryEditor(dbSource())
+    const stamp = await stampOf(server)
+    const other = openDb(join(dir, 'polyglots.db'))
+    const prepare = db.prepare.bind(db)
+    vi.spyOn(db, 'prepare').mockImplementation(((sql: string) => {
+      if (/INSERT INTO glossary_edits/.test(sql)) other.exec("INSERT INTO glossary (locale, source_term, translation, updated_at) VALUES ('de', 'a', 'b', '1')")
+      return prepare(sql)
+    }) as never)
+    const res = await post(server, 'save', { stamp, diff: { added: [{ term: 'user', pos: 'noun', translation: 'üye', notes: '' }], changed: [], deleted: [] } })
+    other.close()
+    expect([res.status, JSON.parse(res.body).message]).toEqual([503, expect.stringMatching(/try again/)])
+  })
+
   it('refuses a save under a stale stamp with 409 and writes nothing', async () => {
     server = await startGlossaryEditor(dbSource())
     const loaded = JSON.parse((await call(`${server.url}data`)).body)

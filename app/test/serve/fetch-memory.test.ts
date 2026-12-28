@@ -12,6 +12,7 @@ import { loadTuiState, markMemoryUnfinished, saveTuiState } from '../../src/tui/
 import { bytes, serve, type TestServer } from '../data/server.js'
 import { manifestWith, tmEntry } from '../tui/helpers.js'
 import { startServer, useFullServer } from './full-server.js'
+import { fakeServices, startApi } from './services.js'
 
 // The published memory, read by a process of its own against a real site and
 // the real database.
@@ -40,6 +41,33 @@ it('gives what the fetch itself gives, and how far it is, from a process of its 
   expect(result).toMatchObject({ units: N, added: N, present: 0, projects: 1 })
   expect(seen).toEqual([{ phase: 'downloading' }, ...[5000, 10_000, N].map((done) => ({ phase: 'importing', done, total: N }))])
   expect([atOnce, memoryCount('tr')]).toEqual([1, N])
+})
+
+// Both write to one database, from two processes.
+it('goes beside the saves of the glossary editor, and neither loses anything', async () => {
+  saveConfig({ defaultLocale: 'tr' })
+  const services = fakeServices({ glossaryCount: () => 1 })
+  const api = await startApi(services)
+  try {
+    const before = (await api.get('/api/glossary')).value.rows.length as number
+    let isOver = false
+    const fetching = fetchMemoryApart(await planTmFetch('tr', dataClient), dataClient).finally(() => (isOver = true))
+    const answers: number[] = []
+    let saved = 0
+    while (!isOver) {
+      const { stamp } = (await api.get('/api/glossary')).value
+      const { status } = await api.post('/api/glossary/save', { locale: 'tr', stamp, diff: { added: [{ term: `t${saved}`, pos: 'noun', translation: 'x', notes: '' }], changed: [], deleted: [] } })
+      answers.push(status)
+      if (status === 200) saved += 1
+    }
+    expect(await fetching).toMatchObject({ units: N, added: N })
+    // 503 is a save to be sent again; nothing else may come of it.
+    expect(answers.filter((status) => status !== 200 && status !== 503)).toEqual([])
+    expect(saved).toBeGreaterThan(3)
+    expect([(await api.get('/api/glossary')).value.rows.length, memoryCount('tr')]).toEqual([before + saved, N])
+  } finally {
+    await api.server.close()
+  }
 })
 
 it('names what went wrong as the fetch does', async () => {

@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { basename } from 'node:path'
 import type Database from 'better-sqlite3'
 import { configuredLocale, loadConfig } from '../../config.js'
+import { isBusy } from '../../stats/server.js'
 import { openDb } from '../../storage/db.js'
 import { StaleGlossaryError } from '../../storage/glossary-edits.js'
 import type { Locale } from '../../types.js'
@@ -429,8 +430,7 @@ export async function startGlossaryEditor(opts: GlossaryEditorOptions): Promise<
         sendJson(res, head, 409, { reason: 'stale', message: err.message })
         return
       }
-      const code = (err as { code?: unknown } | null)?.code
-      if (code === 'SQLITE_BUSY' || code === 'SQLITE_LOCKED') {
+      if (isBusy(err)) {
         sendJson(res, head, 503, { message: 'polyglots.db is busy with another write; try again.' }, { 'retry-after': '2' })
         return
       }
