@@ -1,7 +1,7 @@
 import type { TranslateSummary } from '../commands/translate.js'
 import { fuzzyTotal } from '../commands/translate-counts.js'
 import type { ReviewSummary } from '../types.js'
-import type { Tally } from '../commands/fetch-report.js'
+import { CARRY_ON, hasRest, type Tally } from '../commands/fetch-report.js'
 import type { StatsSummary } from '../commands/stats.js'
 import { box, displayWidth, padTo, sparkline, table } from '../ui/layout.js'
 import { hintLine, nextLine } from '../ui/messages.js'
@@ -147,7 +147,7 @@ export function fetchTally(p: Painter, t: Tally, verb = 'Fetched'): string[] {
     { align: ['left', 'right'] },
   )
   const out = box(p, title, rows)
-  if (t.stopped > 0) out.push(nextLine(p, 'Run the same list again to carry on.'))
+  if (hasRest(t)) out.push(nextLine(p, CARRY_ON))
   return out
 }
 

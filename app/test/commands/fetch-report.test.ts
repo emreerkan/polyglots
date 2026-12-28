@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeChecked, describeDownload, endOfJob, replyUnits } from '../../src/commands/fetch-report.js'
+import { describeChecked, describeDownload, endOfJob, replyUnits, tallyLine, tallyOf } from '../../src/commands/fetch-report.js'
 import { buildPairReport } from '../../src/review/message.js'
 import type { TranslateSummary } from '../../src/commands/translate.js'
 import type { ReviewSummary } from '../../src/types.js'
@@ -67,8 +67,15 @@ describe('endOfJob: a file with a batch given up', () => {
 
   it('counts a run that gave up by itself as failed, with its reason and what is left', () => {
     const failed = '3 batches failed in a row: Usage limit reached.'
-    expect(endOfJob({ file: 'a.po', state: 'done', summary: reviewed({ reviewed: 5, pending: 5, unreviewed: 0, failed }) }, 'me')).toEqual({ tally: 'failed', detail: `5 reviewed, 1 flagged, 0 repaired, 5 not reviewed yet: ${failed}` })
-    expect(endOfJob({ file: 'a.po', state: 'done', summary: translated({ skipped: 4, failed }) }, 'me')).toEqual({ tally: 'failed', detail: `5 translated, 1 fuzzy, 2 from TM, 4 in failed batches: ${failed}` })
+    expect(endOfJob({ file: 'a.po', state: 'done', summary: reviewed({ reviewed: 5, pending: 5, unreviewed: 0, failed }) }, 'me')).toEqual({ tally: 'failed', detail: `5 reviewed, 1 flagged, 0 repaired, 5 not reviewed yet: ${failed} Run it again to carry on.`, gaveUp: true })
+    expect(endOfJob({ file: 'a.po', state: 'done', summary: translated({ skipped: 4, failed }) }, 'me')).toEqual({ tally: 'failed', detail: `5 translated, 1 fuzzy, 2 from TM, 4 in failed batches: ${failed} Run it again to carry on.`, gaveUp: true })
+    // An agent's own words can end without a full stop.
+    const bare = endOfJob({ file: 'a.po', state: 'done', summary: translated({ failed: '3 batches failed in a row: exit code 1' }) }, 'me')
+    expect(bare.detail).toContain('exit code 1. Run it again to carry on.')
+    const tally = tallyOf([bare, { tally: 'failed', detail: 'bad po' }, { tally: 'done', detail: '' }])
+    expect(tally).toEqual({ done: 1, failed: 2, skipped: 0, stopped: 0, gaveUp: 1 })
+    expect(tallyLine(tally)).toBe('1 done, 2 failed, 0 skipped. Run the same list again to carry on.')
+    expect(tallyLine(tallyOf([{ tally: 'failed', detail: 'bad po' }]))).toBe('0 done, 1 failed, 0 skipped.')
   })
 
   it('names the failed batches on a stopped translate line', () => {

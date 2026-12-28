@@ -23,6 +23,8 @@ export interface ProjectEnd {
   // failed, but the command still did not do what was asked and needs the
   // person to sign in or wait, so the batch exits as an error does.
   refused?: true
+  // The run gave up by itself. It failed, and still has a rest to carry on with.
+  gaveUp?: true
 }
 
 export interface ReviewedEnd {
@@ -36,7 +38,8 @@ export interface ReviewedEnd {
   byGroup: Record<string, number>
 }
 
-export type Tally = Record<ProjectEnd['tally'], number>
+/** `gaveUp` is how many of the failed ones gave up by themselves. Absent when none did. */
+export type Tally = Record<ProjectEnd['tally'], number> & { gaveUp?: number }
 
 export function describeResolution(r: Resolution, status: FetchStatus): string {
   if (r.state === 'ready') {
@@ -80,6 +83,13 @@ export function endOfResolution(r: Resolution, status: FetchStatus): ProjectEnd 
   return undefined
 }
 
+/** A run that gave up by itself: a failure, but one that goes on where it ended. */
+const gaveUpEnd = (counts: string, why: string): ProjectEnd => ({
+  tally: 'failed',
+  detail: `${counts}: ${why}${/[.!?\u2026]$/.test(why) ? '' : '.'} Run it again to carry on.`,
+  gaveUp: true,
+})
+
 export function endOfJob(outcome: ProjectOutcome<BatchSummary>, wporgUsername: string): ProjectEnd {
   if (outcome.state === 'failed') return { tally: 'failed', detail: outcome.reason }
   if (outcome.state === 'stopped') {
@@ -98,7 +108,7 @@ export function endOfJob(outcome: ProjectOutcome<BatchSummary>, wporgUsername: s
     const counts = `${s.reviewed} reviewed, ${flagged} flagged, ${s.repaired} repaired${unreviewed}`
     // A review stopped part way returns normally with entries still pending.
     // Calling that done would read like a finished review in the table.
-    if (s.failed !== undefined) return { tally: 'failed', detail: `${counts}, ${s.pending} not reviewed yet: ${s.failed}` }
+    if (s.failed !== undefined) return gaveUpEnd(`${counts}, ${s.pending} not reviewed yet`, s.failed)
     if (s.pending > 0) return { tally: 'stopped', detail: `${counts}, ${s.pending} not reviewed yet` }
     const message = buildReport(s, wporgUsername)
     const written = s.problemsFile ? `, wrote ${s.problemsFile}` : ''
@@ -114,7 +124,7 @@ export function endOfJob(outcome: ProjectOutcome<BatchSummary>, wporgUsername: s
   // words as a review's above.
   const skipped = s.skipped > 0 ? `, ${s.skipped} in failed batches` : ''
   const counts = `${s.translated} translated, ${fuzzyTotal(s)} fuzzy, ${s.fromTm} from TM${fixed}${skipped}`
-  if (s.failed !== undefined) return { tally: 'failed', detail: `${counts}: ${s.failed}` }
+  if (s.failed !== undefined) return gaveUpEnd(counts, s.failed)
   return s.stopped ? { tally: 'stopped', detail: `${counts}, stopped: ${s.stopped}` } : { tally: 'done', detail: counts }
 }
 
@@ -127,13 +137,21 @@ export function waitNotice(ms: number): string {
 export function tallyOf(ends: ProjectEnd[]): Tally {
   const tally: Tally = { done: 0, failed: 0, skipped: 0, stopped: 0 }
   for (const end of ends) tally[end.tally] += 1
+  const gaveUp = ends.filter((end) => end.gaveUp).length
+  if (gaveUp > 0) tally.gaveUp = gaveUp
   return tally
 }
+
+export const CARRY_ON = 'Run the same list again to carry on.'
+
+/** Whether the same list, run again, goes on where this one ended. A file that failed otherwise only fails again. */
+export const hasRest = (t: Tally): boolean => t.stopped > 0 || (t.gaveUp ?? 0) > 0
 
 export function tallyLine(t: Tally): string {
   return (
     `${t.done} done, ${t.failed} failed, ${t.skipped} skipped` +
-    (t.stopped > 0 ? `, ${t.stopped} stopped. Run the same list again to carry on.` : '.')
+    (t.stopped > 0 ? `, ${t.stopped} stopped.` : '.') +
+    (hasRest(t) ? ` ${CARRY_ON}` : '')
   )
 }
 

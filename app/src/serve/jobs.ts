@@ -160,8 +160,8 @@ interface Job {
   // The batch stopped itself because the agent refused to work.
   refused: boolean
   // It gave up by itself after several failed batches in a row, or one of its
-  // files did.
-  gaveUp: boolean
+  // files did, after which the others went on.
+  gaveUp?: 'whole' | 'file'
   // Something of the job was gone through to its end.
   hasResult: boolean
   // Something of it was not, because the run was stopped: what a run that gave
@@ -215,7 +215,6 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
       paused: false,
       stopping: false,
       refused: false,
-      gaveUp: false,
       hasResult: false,
       hasRest: false,
       errored: false,
@@ -325,7 +324,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
         // The run ends in a moment, or it is one file of several and the
         // others go on: the job is not stopping either way.
         if (event.cause === 'failed') {
-          job.gaveUp = true
+          job.gaveUp = event.item === undefined ? 'whole' : 'file'
           if (typeof event.message === 'string' && !job.refused) job.complaint = reasonIn(event.message) ?? job.complaint
           return
         }
@@ -365,9 +364,10 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
   function endOf(job: Job, code: unknown): EndState {
     // Nobody asked for that stop, and there is something for the person to do.
     if (job.refused) return 'failed'
-    // A stop of the person's counts for more than what had failed before it,
-    // also one that the run has not heard: it can give up in the same second.
-    if (job.gaveUp) return (job.stopping ? job.hasRest : job.stop !== undefined) ? 'stopped' : 'failed'
+    // A stop of the person's that the run has heard counts for more than one
+    // file that gave up before it, when others are left. One that it had not
+    // heard has stopped nothing: the run ended by itself, and jobs.db says so.
+    if (job.gaveUp !== undefined) return job.stopping && job.hasRest ? 'stopped' : 'failed'
     if (job.hasRest) return 'stopped'
     // A stop that came in the last batch has stopped nothing. A translate of
     // several files says only by its code that it left some out.
@@ -437,7 +437,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
       recordStop(job)
       // One that had given up is no less a failure for not being waited for,
       // and only a failure is shown with its reason.
-      finish(job, job.refused ? 'failed' : 'stopped', goneAt())
+      finish(job, job.refused || job.gaveUp === 'whole' ? 'failed' : 'stopped', goneAt())
     }
     else if (!readable) {
       // Its last words may be in the file. A read can fail for a moment, so

@@ -276,7 +276,11 @@ describe('a translate that gives up after several failed batches in a row', () =
 
   it('ends as failed and says why in a line', async () => {
     const events: Array<{ type: string }> = []
-    const summary = await translate(failsAfter(2), { onProgress: (e) => events.push(e) })
+    const summary = await translate(failsAfter(2), { onProgress: (e) => {
+      events.push(e)
+      // Whoever hears of it finds the same in the history.
+      if (e.type === 'stopping') expect(ending()).toEqual({ state: 'stopped', ended: 'failed' })
+    } })
     const failed = '3 batches failed in a row: Usage limit reached.'
     expect(summary).toMatchObject({ failed, translated: 2 })
     expect(summary).not.toHaveProperty('stopped')

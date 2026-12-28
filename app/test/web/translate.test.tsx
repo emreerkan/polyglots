@@ -193,6 +193,15 @@ describe('a translation that is over', () => {
     expect(text()).not.toContain('It gave no reason')
   })
 
+  // The person ended it in the moment in which it gave up.
+  it('that gave up is not finished, also when it counts as stopped', async () => {
+    put('stopped', ended({ failed: '3 batches failed in a row: You are out of quota.' }))
+    await open('/translate/a')
+    await says('The translation was stopped')
+    expect(text()).not.toContain('The translation is finished')
+    expect(within(main()).getByRole('link', { name: 'Go on with it' }).getAttribute('href')).toBe('/translate?file=f1')
+  })
+
   it('that stopped by itself says why, and one that the person stopped does not', async () => {
     put('stopped', ended({ stopped: 'DeepL quota exceeded' }))
     await open('/translate/a')

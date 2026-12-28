@@ -718,7 +718,6 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
       })
 
       await recheck?.settle()
-      if (failed !== undefined) emit({ type: 'stopping', cause: 'failed', message: failed, at: Date.now() })
 
       const problems = verdicts.filter((v) => v.problem)
       // Set only when the run was stopped part way, by auditEntries, which is the
@@ -772,8 +771,12 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
       // `stopped`, not as a fault, when the operator asked for it, and as
       // `failed` when it gave up. What it got through is cached for the run
       // that resumes it in both cases: nothing of a resume reads the ending.
-      if (pending > 0) endRun(jobs, id, failed === undefined ? 'stopped' : 'failed')
-      else {
+      if (pending > 0) {
+        endRun(jobs, id, failed === undefined ? 'stopped' : 'failed')
+        // With no wait after the row, so whoever hears of it, and a signal
+        // that ends the process, finds the history saying the same.
+        if (failed !== undefined) emit({ type: 'stopping', cause: 'failed', message: failed, at: Date.now() })
+      } else {
         finishRun(jobs, id, {
           entries: result.reviewed,
           flagged: result.problems,

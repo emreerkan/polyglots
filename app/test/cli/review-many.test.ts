@@ -295,6 +295,7 @@ describe('review with several files', () => {
     expect(r.code).toBe(1)
     expect(r.stdout).toMatch(/failed\s+.*5 not reviewed yet: 3 batches failed in a row: Usage limit reached\./)
     expect(r.stderr).toMatch(/\[1\/2\] .*: failed/)
+    expect(r.stdout.trimEnd()).toMatch(/Run the same list again to carry on\.$/)
   })
 
   describe('locale', () => {

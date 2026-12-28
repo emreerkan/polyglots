@@ -135,9 +135,9 @@ describe('how a job ended', () => {
     expect(await ends([{ type: 'stopping' }, { type: 'exit', code: 3 }])).toBe('stopped')
   })
 
-  it('is stopped when the summary says that the run gave up', async () => {
+  it('is stopped when the summary says that something is left, and not that the run gave up', async () => {
     expect(await ends([{ type: 'done', summary: { reviewed: 3, pending: 4 } }, { type: 'exit', code: 0 }])).toBe('stopped')
-    expect(await ends([{ type: 'done', summary: { stopped: 'three batches failed' } }, { type: 'exit', code: 3 }])).toBe('stopped')
+    expect(await ends([{ type: 'done', summary: { stopped: 'DeepL quota exceeded' } }, { type: 'exit', code: 3 }])).toBe('stopped')
   })
 
   // As a batch ends that found the agent signed out: src/cli/batch.ts.
@@ -200,6 +200,33 @@ describe('how a job ended', () => {
       appendFileSync(eventsFile(id), `${JSON.stringify({ t: 1, ...gaveUp, item })}\n`)
       await seen(jobs, id, 'stopping')
       expect(infoOf(jobs, id).state).toBe('running')
+    })
+
+    // The run looks for a word once a second, and had ended before it did.
+    it('is failed all the same when it never heard the stop', async () => {
+      const jobs = manager()
+      const { id } = jobs.start('review', ['idle'], 'a.po')
+      await seen(jobs, id, 'ready')
+      jobs.control(id, 'stop')
+      appendFileSync(eventsFile(id), [gaveUp, review, { type: 'exit', code: 1 }].map((e) => `${JSON.stringify({ t: 1, ...e })}\n`).join(''))
+      await until(() => expect(infoOf(jobs, id).endedAt).toBeDefined())
+      expect(infoOf(jobs, id)).toMatchObject({ state: 'failed', reason: why })
+    })
+
+    // Its row in jobs.db says failed by then: the run tells of it after that.
+    it('is failed when it was ended before its last word, and one with other files stopped', async () => {
+      const jobs = manager()
+      const endOne = async (event: Record<string, unknown>) => {
+        const { id } = jobs.start('review', ['idle'], 'a.po')
+        await seen(jobs, id, 'ready')
+        appendFileSync(eventsFile(id), `${JSON.stringify({ t: 1, ...event })}\n`)
+        await seen(jobs, id, 'stopping')
+        jobs.control(id, 'end')
+        await until(() => expect(infoOf(jobs, id).endedAt).toBeDefined())
+        return infoOf(jobs, id)
+      }
+      expect(await endOne(gaveUp)).toMatchObject({ state: 'failed', reason: why })
+      expect((await endOne({ ...gaveUp, item })).state).toBe('stopped')
     })
 
     it('is stopped when the person stopped it then, with work left', async () => {

@@ -691,6 +691,14 @@ describe('a review that is over', () => {
     expect(within(main()).getByRole('link', { name: 'Try it again' }).getAttribute('href')).toBe('/review?file=f1')
   })
 
+  it('that gave up is not finished, also when it counts as stopped', async () => {
+    put('stopped', ended({ pending: 700, failed: '3 batches failed in a row: no.' }))
+    await open('/review/a')
+    await says('The review was stopped')
+    expect(text()).toContain('700 strings are not reviewed')
+    expect(text()).not.toContain('The review is finished')
+  })
+
   it('that was stopped by force has no result, and still what was done', async () => {
     put('stopped', GOING)
     await open('/review/a')

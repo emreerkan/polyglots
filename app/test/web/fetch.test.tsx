@@ -414,6 +414,15 @@ describe('a fetch that is over', () => {
     expect(states()['wp-plugins/woo']).toBe(`Failed: ${failed}`)
   })
 
+  it('that was stopped is not finished, and keeps the project that gave up before as failed', async () => {
+    const failed = '3 batches failed in a row: You are out of quota.'
+    put([...GOING, ...doneOf(plugin, { pending: 300, failed }), { type: 'stopping', at: T }, ...END()], { state: 'stopped', endedAt: T })
+    await open('/fetch/a')
+    await says('The fetch was stopped')
+    expect(states()['wp-plugins/woo']).toBe(`Failed: ${failed}`)
+    expect(text()).not.toContain('The fetch is finished')
+  })
+
   it('that stopped by itself says what the run said', async () => {
     const translated = { file: plugin.file, total: 9, pending: 9, translated: 3, fromTm: 0, skipped: 0, fuzzy: 0, stopped: 'DeepL quota exceeded' }
     const untranslated = DOWNLOADED.map((e) => (e.type === 'projects' ? { ...e, get: 'untranslated' } : e))

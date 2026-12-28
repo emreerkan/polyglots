@@ -918,10 +918,7 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
               // As in a review: a stop the person asked for while this batch
               // ran is theirs, though the breaker comes to it first.
               if (opts.control?.state === 'stopping') summary.stopped = `stopped before batch ${index + 1}`
-              else {
-                summary.failed = gaveUpReason(consecutiveSkips, errorMessage(lastError))
-                emit({ type: 'stopping', cause: 'failed', message: summary.failed, at: Date.now() })
-              }
+              else summary.failed = gaveUpReason(consecutiveSkips, errorMessage(lastError))
               break batchLoop
             }
             continue
@@ -962,6 +959,8 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
       // resumes it in both cases: nothing of a resume reads the ending.
       if (summary.stopped !== undefined || summary.failed !== undefined) {
         endRun(jobs, id, summary.failed === undefined ? 'stopped' : 'failed')
+        // Right after the row, as in a review.
+        if (summary.failed !== undefined) emit({ type: 'stopping', cause: 'failed', message: summary.failed, at: Date.now() })
       } else {
         finishRun(jobs, id, {
           // The entries this run worked on, which is what review freezes in the

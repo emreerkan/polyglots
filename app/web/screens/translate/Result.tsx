@@ -37,9 +37,10 @@ export function Result({ job, state, errors, isNews }: ResultProps) {
   )
 }
 
-// A stop that came while the last batch ran left nothing undone.
+// A stop that came while the last batch ran left nothing undone. A run that
+// gave up did, whatever its state is called.
 const isWholeOf = (job: JobInfo, { summary }: ProgressState): boolean =>
-  summary !== undefined && summary.stopped === undefined && (job.state === 'done' || job.state === 'stopped')
+  summary !== undefined && summary.stopped === undefined && summary.failed === undefined && (job.state === 'done' || job.state === 'stopped')
 
 function Ending({ job, state, errors: said, isNews }: ResultProps) {
   const { summary, intent } = state

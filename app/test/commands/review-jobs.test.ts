@@ -370,7 +370,11 @@ describe('a review that gives up after several failed batches in a row', () => {
 
   it('ends as failed, says why in a line, and counts in the statistics as a run that did not finish', async () => {
     const events: Array<{ type: string }> = []
-    const summary = await review(failsAfter(2), { onProgress: (e) => events.push(e) })
+    const summary = await review(failsAfter(2), { onProgress: (e) => {
+      events.push(e)
+      // Whoever hears of it finds the same in the history.
+      if (e.type === 'stopping') expect(ending()).toEqual({ state: 'stopped', ended: 'failed' })
+    } })
     const failed = '3 batches failed in a row: Usage limit reached.'
     expect(summary).toMatchObject({ failed, pending: 4 })
     expect(ending()).toEqual({ state: 'stopped', ended: 'failed' })
