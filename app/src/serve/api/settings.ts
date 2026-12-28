@@ -15,6 +15,7 @@ import { localModelOf } from './local-model.js'
 import type { Services } from '../services.js'
 import { modelPatch, routes as modelRoutes } from './agent-models.js'
 import { routes as folderRoutes } from './settings-folders.js'
+import { routes as resetRoutes } from './settings-reset.js'
 import { routes as templateRoutes } from './settings-templates.js'
 
 // Owner: Settings and About.
@@ -227,5 +228,6 @@ export const routes: Route[] = [
   { method: 'POST', path: '/api/settings/reveal', handler: show },
   ...modelRoutes,
   ...folderRoutes,
+  ...resetRoutes,
   ...templateRoutes,
 ]

@@ -7,7 +7,6 @@ export const strings = {
   loadingSetup: 'Looking at your settings',
 
   // --- What to do next ---
-  problemTitle: 'Something is wrong with your settings',
   setUp: 'Set up',
   setUpFirst: 'Set polyglots up first',
   setUpFirstWhat: (missing: string) => `Reviews need your locale, its glossary, and an AI to ask. ${missing}`,

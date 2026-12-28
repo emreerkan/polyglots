@@ -13,7 +13,6 @@ export const strings = {
   title: 'Set up polyglots',
   section: 'Setup',
   loading: 'Looking at what is set up',
-  problemTitle: 'Something is wrong with your settings',
 
   // --- The steps ---
   steps: { locale: 'Locale', ai: 'Review AI', drafts: 'Machine translation', replies: 'Replies', done: 'Ready' },

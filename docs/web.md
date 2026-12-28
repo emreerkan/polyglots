@@ -351,6 +351,20 @@ Some things are only there: to edit [locale rules](locale-rules.md), to split a
 file, to export a translation memory, and to choose a
 [local model](local-models.md).
 
+### When the settings cannot be read
+
+The settings are in one file, `config.json`. If somebody has edited it and made a
+mistake, polyglots cannot read it, and Home, Setup and Settings say which file it is.
+Correct the file and press **Check again**, or press **Reset the settings**.
+
+A reset starts with new settings, and Setup opens so that you can choose your locale,
+your AI and the rest again. It does not touch your API keys, the glossary, the
+translation memory, the locale rules, the reply templates, the history of your runs
+or your files. The old file is kept beside the new one, under a name with the date,
+such as `config-broken-2026-12-29.json`. polyglots shows you that name.
+
+A reset waits for your runs: while one is going, it changes nothing and says so.
+
 ### Your files
 
 What you add, what is fetched and what a run writes is in one folder: `polyglots`

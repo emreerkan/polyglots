@@ -51,6 +51,8 @@ export interface SetupReading {
   setup: SetupInfo
   // What cannot be read, in words to show.
   problem?: string
+  // It is the config that cannot be.
+  hasBrokenSettings?: true
 }
 
 /** Runs what can throw, and keeps the first reason in words to show. */
@@ -78,6 +80,8 @@ export async function readSetup(services: Services): Promise<SetupReading> {
   // read what is wrong.
   const { orElse, problem } = reader()
   const config = orElse<PolyglotsConfig, PolyglotsConfig>(() => readConfig(services), DEFAULT_CONFIG)
+  // It is asked first, so nothing else can have failed yet.
+  const hasBrokenSettings = problem() !== undefined
   const secrets = orElse<Secrets, Secrets>(() => services.loadSecrets(), {}, 'The file with your API keys cannot be read.')
   const locale = configuredLocale(config)
   const reviewer = config.reviewProvider
@@ -111,11 +115,12 @@ export async function readSetup(services: Services): Promise<SetupReading> {
     ...(glossary === undefined ? {} : { glossary }),
     ...(memory === undefined ? {} : { memory }),
     ...(why === undefined ? {} : { problem: why }),
+    ...(hasBrokenSettings ? { hasBrokenSettings } : {}),
   }
 }
 
 async function info({ services }: RequestContext): Promise<SystemInfo> {
-  const { config, locale, setup, problem } = await readSetup(services)
+  const { config, locale, setup, problem, hasBrokenSettings } = await readSetup(services)
   const folder = reader()
   const workingFolder = folder.orElse(() => services.workingFolder(), undefined)
   const why = problem ?? folder.problem()
@@ -129,6 +134,7 @@ async function info({ services }: RequestContext): Promise<SystemInfo> {
     ...(workingFolder === undefined ? {} : { workingFolder }),
     ...(locale === undefined ? {} : { locale }),
     ...(why === undefined ? {} : { problem: why }),
+    ...(hasBrokenSettings === undefined ? {} : { hasBrokenSettings }),
   }
 }
 

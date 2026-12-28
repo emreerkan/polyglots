@@ -1,9 +1,10 @@
 import { useEffect, type ComponentType } from 'react'
 import type { SetupAnswer } from '../../../src/serve/api-types.js'
 import { useRouter } from '../../app/router.js'
+import { SettingsProblem } from '../../broken-settings/index.js'
 import { useApi } from '../../lib/use-api.js'
 import { PartsStatus, useParts } from '../../locale-parts/index.js'
-import { Callout, Loaded, PageHeader, Steps } from '../../ui/index.js'
+import { Loaded, PageHeader, Steps } from '../../ui/index.js'
 import { DoneStep } from './DoneStep.js'
 import { DraftsStep } from './DraftsStep.js'
 import { LocaleStep } from './LocaleStep.js'
@@ -60,7 +61,7 @@ export default function SetupScreen() {
               onSelect={(id) => navigate(pathOf(id as StepId))}
               steps={ORDER.map((id) => ({ id, label: strings.steps[id], isDone: isStepDone(answer, id) }))}
             />
-            {answer.problem !== undefined && <Callout tone="danger" title={strings.problemTitle}>{answer.problem}</Callout>}
+            <SettingsProblem from={answer} reload={setup.reload} />
             {/* In one place through all the steps, so that it stays while the
                 person goes on. Not where the locale is chosen: it is about
                 the one of before then. */}

@@ -115,6 +115,10 @@ the button has no letter, as "Start the review" has none.
 - What a screen says of the model that reviews, from `web/models/`:
   `<ModelInUse info={info} />` before a run is started, with the answer of
   `/api/system/info`, and `<ModelField>` where the model is chosen.
+- What is wrong with the settings, from `web/broken-settings/`:
+  `<SettingsProblem from={info} reload={reload} />`, with the answer of
+  `/api/system/info` or `/api/setup`. It has the button that resets a file that
+  cannot be read, and stands there without a problem too, for what it says after.
 - The glossary, the memory and the rules of a locale, from `web/locale-parts/`:
   `useParts()` and `PartsStatus` for how each stands, `OwnParts` for what a
   person does with them by hand. The server fetches them by itself when a

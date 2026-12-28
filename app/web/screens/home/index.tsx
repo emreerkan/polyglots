@@ -2,6 +2,7 @@ import History from 'lucide-react/icons/history'
 import SlidersHorizontal from 'lucide-react/icons/sliders-horizontal'
 import { useEffect } from 'react'
 import type { JobInfo, RunInfo, SetupInfo, SetupStepName, SystemInfo } from '../../../src/serve/api-types.js'
+import { SettingsProblem } from '../../broken-settings/index.js'
 import { events } from '../../lib/events.js'
 import { useApi } from '../../lib/use-api.js'
 import { Actions, Button, Callout, EmptyState, Loaded, PageHeader } from '../../ui/index.js'
@@ -49,7 +50,9 @@ export default function HomeScreen() {
   const runs = useApi<RunInfo[]>('/api/runs', { on: ['jobs'] })
   useElsewhere(runs.reload)
   const system = useApi<SystemInfo>('/api/system/info', { on: ['setup', 'settings'] })
-  const missing = system.data === undefined ? [] : missingOf(system.data.setup)
+  // Everything seems to be missing then, and no step of the setup could save.
+  const isBroken = system.data?.hasBrokenSettings === true
+  const missing = system.data === undefined || isBroken ? [] : missingOf(system.data.setup)
   const coming = system.data?.setup.coming ?? []
   const isNotReady = missing.some((step) => NEEDED.includes(step))
   const isEmpty = runs.data?.length === 0
@@ -57,7 +60,7 @@ export default function HomeScreen() {
   return (
     <>
       <PageHeader title={strings.title} {...(runs.data === undefined || isEmpty ? {} : { actions: <NewRun /> })} />
-      {system.data?.problem !== undefined && <Callout tone="danger" title={strings.problemTitle}>{system.data.problem}</Callout>}
+      <SettingsProblem from={system.data} reload={system.reload} />
       {missing.length > 0 && !(isEmpty && isNotReady) && (
         <Callout {...(isNotReady ? { tone: 'warn' as const } : {})} title={strings.notComplete} action={<Button href="/setup">{strings.setUp}</Button>}>
           {strings.missing(missing)}
@@ -78,7 +81,7 @@ export default function HomeScreen() {
           return (
             <Loaded from={system} label={strings.loadingSetup}>
               {() =>
-                isNotReady ? (
+                isBroken ? null : isNotReady ? (
                   <EmptyState icon={SlidersHorizontal} title={strings.setUpFirst} action={<Button variant="primary" href="/setup">{strings.setUp}</Button>}>
                     {strings.setUpFirstWhat(strings.missing(missing))}
                   </EmptyState>
