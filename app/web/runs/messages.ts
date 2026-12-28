@@ -1,6 +1,6 @@
 import type { JobEvent } from '../../src/serve/api-types.js'
 
-const COMMAND = 'polyglots (?:config|setup|rules|glossary|template|tm|models|doctor|review|translate|fetch|serve)\\b'
+const COMMAND = '(?:polyglots (?:config|setup|rules|glossary|template|tm|models|doctor|review|translate|fetch|serve)|ollama (?:serve|pull|run))\\b'
 const IN_BRACKETS = new RegExp(`\\s*\\([^()]*${COMMAND}[^()]*\\)`, 'g')
 const HAS_COMMAND = new RegExp(COMMAND)
 

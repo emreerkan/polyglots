@@ -157,6 +157,7 @@ describe('a run that is told something', () => {
 it.each([
   ["No locale rules for tr; only the universal checks run. Fetch your locale team's file with: polyglots rules fetch tr, or start one with: polyglots rules edit tr", 'No locale rules for tr; only the universal checks run.'],
   ['the server sent nothing for 180s, so the reply was abandoned (polyglots config set localIdleTimeout <seconds> if the model is only slow)', 'the server sent nothing for 180s, so the reply was abandoned'],
+  ['Ollama is not reachable at http://localhost:11434. Start it with: ollama serve', 'Ollama is not reachable at http://localhost:11434.'],
   ['codex cannot use x: no. Choose one your plan has: polyglots config set codex.model <name>', 'codex cannot use x: no.'],
   ['The files declare de, not one locale polyglots can use.', 'The files declare de, not one locale polyglots can use.'],
   // Better with a command in it than without a word.

@@ -84,7 +84,7 @@ export const strings = {
   doneOf: (n: number, of: number) => `${numberText(n)} of ${projectCount(of)} done`,
   isPaused: 'Paused',
   left: timeLeft,
-  atMost: (ms: number) => `${timeLeft(ms)} at most`,
+  atMost: (ms: number) => `at most ${timeLeft(ms)}`,
   willPause: 'pauses after the batch in progress',
   willPauseFirst: 'pauses before the first project begins',
   willStop: 'stops after the batch in progress',
