@@ -32,6 +32,9 @@ export interface EngineChoiceProps {
 export function EngineChoice({ value, onChange, info }: EngineChoiceProps) {
   const reviewer = info?.reviewer
   const engines = useEngines()
+  // The engines are in the settings too, so the answer is the same problem a
+  // second time. The screen has it above, with what mends it.
+  if (info?.hasBrokenSettings === true) return null
   return (
     <Loaded from={engines} label={strings.loadingEngines}>
       {({ chosen, engines }) => {

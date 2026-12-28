@@ -70,3 +70,11 @@ describe('a usage limit of the AI account', () => {
     expect(gaveUpReason(3, "claude reported an error: You've hit your weekly limit · resets Mon 1…")).toBe('The usage limit of Claude is reached')
   })
 })
+
+// What a tool was asked or has answered can quote a catalogue.
+it('takes the words of Codex only from an event that says it failed', () => {
+  const line = (event: object) => `codex exited with exit code 1; stdout: {"type":"turn.started"}\n${JSON.stringify(event)}`
+  const message = 'You’ve hit your usage limit.'
+  expect(usageLimitIn(line({ type: 'item.completed', item: { type: 'mcp_tool_call', arguments: { message } } }))).toBeUndefined()
+  expect(usageLimitIn(line({ type: 'turn.failed', error: { message } }))).toEqual({ service: 'Codex' })
+})

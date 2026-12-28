@@ -102,6 +102,15 @@ it.each(['/', '/review', '/translate', '/fetch', '/setup/locale', '/setup/ai', '
   expect(within(main()).queryByRole('button', { name: 'Use this locale' })).toBeNull()
 })
 
+it.each(['/translate', '/fetch'])('does not ask who translates, which nobody can answer then, on %s', async (path) => {
+  server.on('GET /api/draft-engines', () => json({ message: PROBLEM }, 500))
+  await open(path)
+  await button()
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(main().textContent!.split(PROBLEM)).toHaveLength(2)
+  expect(within(main()).queryByRole('button', { name: 'Try again' })).toBeNull()
+})
+
 it('says it when the file was a link', async () => {
   answer = () => (repair(), { state: 'reset', copy: COPY, wasLink: true })
   await open('/')

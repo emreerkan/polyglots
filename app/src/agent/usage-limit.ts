@@ -20,8 +20,10 @@ export interface UsageLimit {
 
 // Where the words of a failure begin: after what spawnAgent and the readers in
 // providers.ts and codex.ts put before them, or in the JSON that was printed.
+// Codex prints an event a line, and a "message" can also be what a tool was
+// asked, so it counts only in the two events that say a turn has failed.
 const CLAUDE = /^claude (?:reported an error: |exited with [^;]{1,40}; (?:stderr: [^]*?; )?std(?:out|err): (?:\{[^]*?"result":")?)/
-const CODEX = /^codex (?:failed: |exited with [^;]{1,40}; (?:stderr: [^]*?; )?std(?:out|err): (?:[^]*?"message":")?)/
+const CODEX = /^codex (?:failed: |exited with [^;]{1,40}; (?:stderr: [^]*?; )?std(?:out|err): (?:[^]*?"type":"(?:error|turn\.failed)"[^}\n]*?"message":")?)/
 
 // The first is the stand-in's in test/fixtures/fake-claude, from a Claude Code of
 // 2026. The others are the messages under "Usage limits" in

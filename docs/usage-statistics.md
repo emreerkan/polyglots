@@ -114,9 +114,9 @@ Only after a run that had one of these:
 
 Not after a run you stopped yourself, not when the retry rescued a batch, not
 when a used quota or a rate limit of DeepL or OpenAI ended the run, not when
-the usage limit of your AI account is why batches failed, and not when
-antigravity's sign-in or quota check stopped a run before its first
-batch. A batch of files gets one offer at the end, covering every file that
+the usage limit of your AI account is why batches failed, and not when a run
+was refused before its first batch because antigravity or codex is signed out
+or has no quota left. A batch of files gets one offer at the end, covering every file that
 had a problem.
 
 In the app, the offer is on the finished screen under the summary:
