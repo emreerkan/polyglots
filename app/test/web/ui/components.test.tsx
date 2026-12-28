@@ -24,6 +24,14 @@ function pressOn(element: HTMLElement, key: string): void {
   fireEvent.keyUp(element, { key })
 }
 
+describe('Panel', () => {
+  it('has what leads on from it at the end of the line of its title', () => {
+    render(<Panel title="Result" action={<a href="/settings">Settings</a>}>x</Panel>)
+    const link = within(screen.getByRole('region', { name: 'Result' })).getByRole('link', { name: 'Settings' })
+    expect(link.closest('.ui-panel-head')).toBe(screen.getByRole('heading', { name: 'Result' }).parentElement)
+  })
+})
+
 describe('StatusList', () => {
   const said = () => document.querySelector('.ui-hidden[aria-live]')!.textContent
 
@@ -62,6 +70,23 @@ describe('StatusList', () => {
     expect(said()).toBe('Memory: 8,000 strings')
     rerender(list('8,000 strings', false))
     expect(said()).toBe('Memory: 8,000 strings')
+  })
+
+  it('has a bar in the place of the words while something is done, with its true value for a reader', () => {
+    const list = (memory: object) => <StatusList label="Turkish" items={[{ id: 'glossary', label: 'Glossary', state: 'In progress', isWorking: true }, { id: 'memory', label: 'Memory', state: '100 of 8,000 strings', ...memory }]} />
+    const { rerender } = render(list({ isWorking: true, value: 100, max: 8000 }))
+    const [glossary, memory] = screen.getAllByRole('progressbar')
+    // The end of the first is not known, so it has no value to tell.
+    expect([glossary!.getAttribute('aria-label'), glossary!.getAttribute('aria-valuenow')]).toEqual(['Glossary: In progress', null])
+    expect(['aria-label', 'aria-valuenow', 'aria-valuemax', 'aria-valuetext'].map((name) => memory!.getAttribute(name))).toEqual(['Memory', '100', '8000', '100 of 8,000 strings'])
+    // Not rounded up: nothing is at its end before it is.
+    expect(memory!.textContent).toBe('1%')
+    const place = memory!.parentElement!
+    rerender(list({ state: '8,000 strings', tone: 'success' }))
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1)
+    // The same element, whose height the styles keep.
+    expect(place.textContent).toBe('8,000 strings')
+    expect(place.className).toContain('ui-status-state')
   })
 })
 

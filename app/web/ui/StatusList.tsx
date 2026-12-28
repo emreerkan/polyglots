@@ -1,12 +1,12 @@
 import CircleCheck from 'lucide-react/icons/circle-check'
 import CircleDashed from 'lucide-react/icons/circle-dashed'
 import Info from 'lucide-react/icons/info'
-import LoaderCircle from 'lucide-react/icons/loader-circle'
 import OctagonAlert from 'lucide-react/icons/octagon-alert'
 import TriangleAlert from 'lucide-react/icons/triangle-alert'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Icon } from './Icon.js'
 import { announce } from './LiveRegion.js'
+import { ProgressBar } from './ProgressBar.js'
 import { toneClass, type Tone } from './tone.js'
 import './StatusList.css'
 
@@ -16,8 +16,11 @@ export interface StatusItem {
   /** How it stands, in a few words: "513 terms". */
   state: string
   tone?: Tone
-  /** Something is done to it right now. */
+  /** Something is done to it right now: a bar stands in the place of the state, which a reader is told. */
   isWorking?: boolean
+  /** How far that is, of max. Left out when it is not known. */
+  value?: number | undefined
+  max?: number | undefined
   /** Why it is so, when the words above do not say it. */
   detail?: ReactNode
   /** The Button that does something about it. */
@@ -33,8 +36,9 @@ export interface StatusListProps {
 const ICONS = { neutral: CircleDashed, accent: Info, success: CircleCheck, warn: TriangleAlert, danger: OctagonAlert }
 
 /**
- * A few things that are done side by side, and how each stands. Small, since
- * it stands beside what the person does meanwhile. For one work that they wait
+ * Two or three things that are done side by side, and how each stands: a column
+ * for each, or a line where there is no room for columns. Small, since it
+ * stands beside what the person does meanwhile. For one work that they wait
  * for, use ProgressBar; for things with several values each, Table.
  *
  * A screen reader reads out how a thing has ended, and not how far it is.
@@ -60,10 +64,14 @@ export function StatusList({ label, items }: StatusListProps) {
   })
   return (
     <ul className="ui-status" aria-label={label} ref={list}>
-      {items.map(({ id, label, state, tone = 'neutral', isWorking = false, detail, action }) => (
+      {items.map(({ id, label, state, tone = 'neutral', isWorking = false, value, max, detail, action }) => (
         <li key={id} className="ui-status-row" tabIndex={-1} onFocus={() => (row.current = id)} onBlur={() => (row.current = undefined)}>
           <strong className="ui-status-name">{label}</strong>
-          <span className={`ui-status-state ${toneClass(isWorking ? 'accent' : tone)}${isWorking ? ' ui-status-working' : ''}`}><Icon of={isWorking ? LoaderCircle : ICONS[tone]} />{state}</span>
+          <span className={`ui-status-state ${toneClass(tone)}`}>
+            {isWorking
+              ? <ProgressBar isCompact isWorking {...(value === undefined || max === undefined ? { label: `${label}: ${state}` } : { label, note: state, value, max })} />
+              : <><Icon of={ICONS[tone]} />{state}</>}
+          </span>
           {detail !== undefined && <span className="ui-status-detail">{detail}</span>}
           {action !== undefined && <span className="ui-status-action">{action}</span>}
         </li>

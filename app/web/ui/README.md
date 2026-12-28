@@ -306,6 +306,7 @@ const runs = useApi<RunInfo[]>('/api/runs', { on: ['jobs'] })
 
 ```tsx
 <Panel title="Result" note="today">…</Panel>
+<Panel title="Your files" action={<a href="/settings?tab=files">Change the folder</a>}>…</Panel>
 <Stack>…</Stack>
 <Stack isTight><p>One of several</p><ProgressBar label="Batch 5 of 14" value={5} max={14} /></Stack>
 ```
@@ -452,8 +453,10 @@ const toast = useToast(); toast('Saved.', { tone: 'success' })
 ```tsx
 <ProgressBar label="Batch 5 of 14" time="1:40" note="about 6 minutes left" value={5} max={14} isWorking />
 <ProgressBar label="Reading the file" />
+<ProgressBar label="Memory" note="5,000 of 69,302 strings" value={5000} max={69302} isWorking isCompact />
 ```
 
+`isCompact` is the bar alone, for a place where its name stands beside it.
 `isWorking` is for a value that stays for minutes while something is done: a
 light goes over the bar, or a word stands there where nothing is to move. `time`
 is how long that has gone on. It is not a part of the label, which a screen
@@ -519,12 +522,13 @@ const { query, navigate } = useRouter()
 ```
 
 **StatusList**: a few things that are done side by side while the person does
-something else, and how each stands. One that ends is read out.
+something else, and how each stands: a column for each, with a bar in the place
+of the words while something is done. One that ends is read out.
 
 ```tsx
 <StatusList label="Turkish" items={[
   { id: 'glossary', label: 'Glossary', state: '513 terms', tone: 'success' },
-  { id: 'memory', label: 'Memory', state: '5,000 of 69,302 strings', isWorking: true },
+  { id: 'memory', label: 'Memory', state: '5,000 of 69,302 strings', isWorking: true, value: 5000, max: 69302 },
   { id: 'rules', label: 'Rules', state: 'Not downloaded', tone: 'warn', detail: 'There was no answer.', action: <Button onPress={reload}>Try again</Button> }]} />
 ```
 

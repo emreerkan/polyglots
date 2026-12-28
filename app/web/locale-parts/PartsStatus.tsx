@@ -8,12 +8,11 @@ import { strings } from './strings.js'
 
 const PARTS: readonly LocalePart[] = ['glossary', 'memory', 'rules']
 
-/** What a row says of a state. The button for it is the row's. */
-function look(part: LocalePart, now: PartState): Pick<StatusItem, 'state' | 'tone' | 'detail' | 'isWorking'> {
+/** What a column says of a state. The button for it is the column's. */
+function look(part: LocalePart, now: PartState): Pick<StatusItem, 'state' | 'tone' | 'detail' | 'isWorking' | 'value' | 'max'> {
   switch (now.state) {
     case 'here': return { tone: 'success', state: now.count === undefined ? strings.states.here : part === 'glossary' ? strings.terms(now.count) : strings.strings(now.count) }
-    case 'running': return { isWorking: true, state: now.done === undefined || now.total === undefined ? strings.states.running : strings.progress(now.done, now.total) }
-    case 'waiting': return { state: strings.states.waiting, detail: strings.waitsWhat }
+    case 'running': return { isWorking: true, state: now.done === undefined || now.total === undefined ? strings.states.running : strings.progress(now.done, now.total), value: now.done, max: now.total }
     // No warning: most locales have not all of it, and nobody here can change that.
     case 'none': return now.hasDraft === true ? { state: strings.states.draft, detail: strings.draftWhat } : { state: strings.states.none }
     case 'failed': return { tone: 'warn', state: now.isIncomplete === true ? strings.states.incomplete : strings.states.failed, detail: strings.problems[now.problem] }
@@ -38,7 +37,7 @@ export function PartsStatus({ from, hasWayOut = false }: { from: LoadedApi<Parts
   return (
     <Loaded from={from} label={strings.loadingParts}>
       {({ locale, parts }) => locale !== undefined && parts !== undefined && (
-        <Panel title={strings.partsOf(locale.name)}>
+        <Panel title={strings.partsOf(locale.name)} action={hasWayOut ? <a href="/settings?tab=locale">{strings.ownFiles}</a> : undefined}>
           <StatusList
             // Another locale is no news of the one before.
             key={locale.id}
@@ -53,7 +52,6 @@ export function PartsStatus({ from, hasWayOut = false }: { from: LoadedApi<Parts
             })}
           />
           {get.problem !== undefined && <Callout tone="danger" isAnnounced>{get.problem}</Callout>}
-          {hasWayOut && <p><a href="/settings?tab=locale">{strings.ownFiles}</a></p>}
         </Panel>
       )}
     </Loaded>

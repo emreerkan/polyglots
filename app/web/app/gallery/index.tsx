@@ -235,11 +235,19 @@ function StatePart() {
           label="What belongs to a locale"
           items={[
             { id: 'glossary', label: 'Glossary', state: '513 terms', tone: 'success' },
-            { id: 'memory', label: 'Memory', state: '5,000 of 69,302 strings', isWorking: true },
+            { id: 'memory', label: 'Memory', state: '5,000 of 69,302 strings', isWorking: true, value: 5000, max: 69_302 },
             { id: 'rules', label: 'Rules', state: 'Not downloaded', tone: 'warn', detail: 'There was no answer. Check your internet connection, then try again.', action: <Button onPress={() => {}}>Try again</Button> },
-            { id: 'more', label: 'Something else', state: 'Not available for this locale yet' },
           ]}
         />
+        <StatusList
+          label="The same of another locale"
+          items={[
+            { id: 'glossary', label: 'Glossary', state: 'In progress', isWorking: true },
+            { id: 'memory', label: 'Memory', state: 'Not available for this locale yet' },
+            { id: 'rules', label: 'Rules', state: 'Waiting for its turn' },
+          ]}
+        />
+        <ProgressBar label="A bar alone" note="5 of 14" value={5} max={14} isWorking isCompact />
         <Digits value="482913" />
         <ProgressBar label="Reading the file" />
         <ProgressBar label="Batch 1 of 14" time="0:12" note="Estimating after the first batch" value={0} max={14} isWorking />
@@ -301,7 +309,7 @@ function Components() {
         <Table label="Nothing" columns={[{ id: 'file', label: 'File', render: () => '' }]} rows={[]} empty="No run yet." />
         <EntryList title="Latest strings" entries={[]} empty="No string is decided yet." />
       </Panel>
-      <Panel title="A long table">
+      <Panel title="A long table" action={<a href="/glossary">All of them</a>}>
         <Table label="Terms" limit={5} columns={[{ id: 'term', label: 'Term', render: (row) => row.term }]} rows={MANY} />
       </Panel>
       <Embedded name="sample" title="A sample document" />

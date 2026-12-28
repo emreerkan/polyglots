@@ -5,6 +5,8 @@ export interface PanelProps {
   title?: string
   /** A few words at the end of the title's line. */
   note?: string
+  /** A link that leads on from all of it, in the same place. What does something with it is a Button in it. */
+  action?: ReactNode
   /** What is in it stands one below the other, with a gap between. */
   children: ReactNode
 }
@@ -13,14 +15,15 @@ export interface PanelProps {
  * A sheet that holds what belongs together. Not inside another Panel, and not
  * around a Callout or an EmptyState, which have an edge or air of their own.
  */
-export function Panel({ title, note, children }: PanelProps) {
+export function Panel({ title, note, action, children }: PanelProps) {
   const id = useId()
   return (
     <section className="ui-panel" {...(title === undefined ? {} : { 'aria-labelledby': id })}>
       {title !== undefined && (
         <div className="ui-panel-head">
           <h2 id={id}>{title}</h2>
-          {note !== undefined && <span>{note}</span>}
+          {note !== undefined && <span className="ui-panel-note">{note}</span>}
+          {action !== undefined && <span className="ui-panel-action">{action}</span>}
         </div>
       )}
       {children}

@@ -446,6 +446,11 @@ it('says what the server says of a broken config', async () => {
 describe('what belongs to the locale', () => {
   const HERE: Parts = { glossary: { state: 'here', count: 513 }, memory: { state: 'here', count: 69_302 }, rules: { state: 'here' } }
   const row = async (name: string) => (await screen.findAllByRole('listitem')).find((one) => one.closest('ul')?.getAttribute('aria-label') === words.partsOf('Turkish') && one.textContent!.startsWith(name))!
+  /** What the bar of a part says, where it has one. */
+  const bar = async (name: string) => {
+    const found = within(await row(name)).queryByRole('progressbar')
+    return found === null ? undefined : (found.getAttribute('aria-valuetext') ?? found.getAttribute('aria-label'))
+  }
   const now = async (patch: Partial<Parts>, tell = true) => {
     parts = { ...parts!, ...patch }
     if (tell) await act(async () => server.tell('setup'))
@@ -471,7 +476,7 @@ describe('what belongs to the locale', () => {
     await pickLocale('Turkish')
     fireEvent.click(button(strings.useLocale))
     await at('/setup/ai')
-    expect((await row('Glossary')).textContent).toContain(words.states.running)
+    expect(await bar('Glossary')).toBe(`Glossary: ${words.states.running}`)
   })
 
   it('is asked for again when the same locale is confirmed, as one that was chosen in the terminal app can lack all of it', async () => {
@@ -485,17 +490,18 @@ describe('what belongs to the locale', () => {
 
   it.each(['ai', 'drafts', 'replies', 'done'])('shows how each part stands on the step %s, with the way to files of one’s own', async (step) => {
     await open(`/setup/${step}`)
-    expect((await row('Glossary')).textContent).toBe(`Glossary${words.states.running}`)
-    expect((await row('Rules')).textContent).toContain(words.states.waiting)
+    expect(await bar('Glossary')).toBe(`Glossary: ${words.states.running}`)
+    expect((await row('Rules')).textContent).toBe(`Rules${words.states.waiting}`)
+    expect(within(main()).getByRole('heading', { name: words.partsOf('Turkish') }).parentElement!.contains(link(words.ownFiles))).toBe(true)
     expect(link(words.ownFiles).getAttribute('href')).toBe('/settings?tab=locale')
   })
 
   it('counts while the memory is read, and says what each came to, on whichever step', async () => {
     await open('/setup/ai')
-    expect((await row('Memory')).textContent).toContain(words.states.running)
+    expect(await bar('Memory')).toBe(`Memory: ${words.states.running}`)
     // Nobody tells of this: the page asks.
     await now({ memory: { state: 'running', done: 5000, total: 69_302 } }, false)
-    await waitFor(async () => expect((await row('Memory')).textContent).toBe('Memory5,000 of 69,302 strings'), { timeout: 3000 })
+    await waitFor(async () => expect(await bar('Memory')).toBe('5,000 of 69,302 strings'), { timeout: 3000 })
     await act(async () => fireEvent.click(link(strings.skip)))
     await at('/setup/drafts')
     await now(HERE)
@@ -525,7 +531,7 @@ describe('what belongs to the locale', () => {
     await open('/setup/ai')
     expect((await row('Memory')).textContent).toContain(words.problems['no-answer'])
     fireEvent.click(within(await row('Memory')).getByRole('button', { name: words.tryAgain }))
-    await waitFor(async () => expect((await row('Memory')).textContent).toBe(`Memory${words.states.running}`))
+    await waitFor(async () => expect(await bar('Memory')).toBe(`Memory: ${words.states.running}`))
     expect(said('POST /api/setup/parts')).toEqual({ part: 'memory' })
     // And the way on is there all the time.
     expect(link(strings.skip).getAttribute('href')).toBe('/setup/drafts')

@@ -19,11 +19,10 @@ export const strings = {
   // --- How each stands ---
   partsOf: (locale: string) => `${locale}: glossary, memory and rules`,
   loadingParts: 'Looking at what there is for your locale',
-  states: { here: 'Done', running: 'In progress', waiting: 'Waiting', none: 'Not available for this locale yet', draft: 'Only a draft yet', declined: 'You do without it', missing: 'Not downloaded yet', failed: 'Not downloaded', incomplete: 'Incomplete' },
+  states: { here: 'Done', running: 'In progress', waiting: 'Waiting for its turn', none: 'Not available for this locale yet', draft: 'Only a draft yet', declined: 'You do without it', missing: 'Not downloaded yet', failed: 'Not downloaded', incomplete: 'Incomplete' },
   terms: (n: number) => count(n, 'term', 'terms'),
   strings: stringCount,
   progress: (done: number, total: number) => `${numberText(done)} of ${stringCount(total)}`,
-  waitsWhat: 'It begins when what goes on before it has ended.',
   incompleteWhat: 'Its download broke off, so only a part of it is here.',
   draftWhat: 'Nobody of the team has checked these rules yet. You can use them in the settings.',
   tryAgain: 'Try again',
