@@ -9,7 +9,7 @@ import { useState } from 'react'
 import {
   Actions, Button, Callout, Checkbox, CheckboxGroup, ComboBox, CopyButton, Dialog, Digits, Embedded, EmptyState, EntryList, ExternalLink, FileDrop, FileRow, Form, Icon,
   aboutText, KeyHint, Loaded, NumberField, numberText, PageHeader, Panel, ProgressBar, RadioGroup, Segments, Select, Stack, StatGrid, StatTile, StatusList, Steps, Switch, Table, Tabs,
-  Tag, TextField, timeText, useToast, type Entry,
+  Tag, TextField, timeText, useToast, WorkItem, WorkList, type Entry,
 } from '../../ui/index.js'
 import { useRouter } from '../router.js'
 import { Runs } from './Runs.js'
@@ -255,6 +255,15 @@ function StatePart() {
           <p>One of several, with its parts close together</p>
           <ProgressBar label="Batch 5 of 14" note={`${aboutText(360_000)} left`} value={5} max={14} />
         </Stack>
+        <WorkList label="One that goes on">
+          <WorkItem title={<a href="/review">WooCommerce</a>} detail={<>Review <Tag>Running</Tag> for 12:30</>} bar={{ label: 'Batch 5 of 14', note: `${aboutText(360_000)} left`, value: 5, max: 14, isWorking: true }} />
+        </WorkList>
+        <WorkList label="Several that go on">
+          <WorkItem isCompact title={<a href="/review">WooCommerce</a>} detail={<>Review <Tag>Running</Tag> for 12:30</>} bar={{ label: 'Batch 5 of 14', note: `${aboutText(360_000)} left`, value: 5, max: 14, isWorking: true }} />
+          <WorkItem isCompact title={<a href="/fetch">Akismet and Jetpack</a>} detail={<>Fetch <Tag>Paused</Tag> after 1:40</>} bar={{ label: 'Batch 2 of 9', value: 2, max: 9, isPaused: true }} />
+          <WorkItem isCompact title={<a href="/fetch">wp-themes/twentytwentysix</a>} detail={<>Fetch <Tag>Running</Tag> for 0:20</>} bar={{ label: '1 file finished' }} />
+          <WorkItem isCompact title="a-file-of-a-terminal-tr.po" detail={<>Review <Tag>In a terminal</Tag></>} />
+        </WorkList>
       </Panel>
       <Tabs
         label="Settings"

@@ -99,15 +99,152 @@ describe('the runs that go on', () => {
     expect(links(now)).toEqual([['Akismet and Jetpack', '/fetch/f']])
   })
 
-  // The events of a long run are many, and each run that is followed asks for
-  // all of its own.
-  it('are all listed, and one of them is followed', async () => {
-    for (const id of ['a', 'b', 'c', 'd']) server.put({ id, title: `${id}.po` }, START.map((e) => ({ ...e, project: undefined })))
+  it('say of how many files, once the fetch has looked up its projects', async () => {
+    const item = (file: string) => ({ item: { input: file, file } })
+    const ready = (slug: string) => ({ type: 'check', input: slug, state: 'checked', results: [{ input: slug, state: 'ready', type: 'wp-themes', slug, count: 5 }] })
+    server.put({ id: 'f', kind: 'fetch', title: 'a and 3 more' }, [
+      { type: 'projects', get: 'waiting', locale: 'tr', parallel: 2, inputs: ['a', 'b', 'c', 'd'] },
+      ready('a'), ready('b'), ready('c'), { type: 'check', input: 'd', state: 'checked', results: [{ input: 'd', state: 'empty', reason: 'nothing' }] },
+      ...['a', 'b', 'c'].map((input) => ({ type: 'download', input, state: 'downloaded', result: { state: 'fetched', file: input } })),
+      { type: 'item-start', ...item('a') }, { type: 'item-end', ...item('a'), outcome: { state: 'done', summary: { reviewed: 5, pending: 0 } } },
+      { type: 'item-start', ...item('b') }, { ...START[0], ...item('b') }, { ...batch('batch-start', 1, T), ...item('b') },
+    ])
     await open()
-    expect(links(await panel('Running now'))).toHaveLength(4)
-    await waitFor(() => expect(server.asked.some(({ path }) => /^\/api\/runs\/\w/.test(path))).toBe(true))
+    const now = await panel('Running now')
+    // The one with no string to work on is no file.
+    await waitFor(() => expect(now.textContent).toContain('1 of 3 files'))
+    const bar = within(now).getByRole('progressbar')
+    expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuemax')]).toEqual(['1', '3'])
+    await act(async () => server.emit('f', { type: 'paused', at: T }))
+    await waitFor(() => expect(now.textContent).toContain('pauses after this batch'))
+    await act(async () => server.emit('f', { ...batch('batch-done', 1, T), ...item('b') }))
+    await waitFor(() => expect(now.textContent).not.toContain('pauses after this batch'))
+  })
+
+  const ofRuns = () => server.asked.filter(({ path }) => /^\/api\/runs\/\w/.test(path))
+  const items = (now: HTMLElement) => within(now).getAllByRole('listitem')
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+  /** Eight, the last of them started first, each in a batch of its own number. */
+  const putEight = (): void => ids.forEach((id, i) => server.put({ id, title: `${id}.po`, startedAt: T - i }, [{ ...START[0], project: undefined }, { ...batch('batch-start', (i % 4) + 1, T), of: 9 }]))
+
+  it('are all followed live, by one stream, in the order they started', async () => {
+    putEight()
+    await open()
+    const now = await panel('Running now')
+    await waitFor(() => expect(items(now).map((item) => /Batch \d of 9/.exec(item.textContent!)?.[0])).toEqual([4, 3, 2, 1, 4, 3, 2, 1].map((n) => `Batch ${n} of 9`)))
+    expect(links(now).map(([, href]) => href)).toEqual([...ids].reverse().map((id) => `/review/${id}`))
+    expect(within(now).getAllByRole('progressbar')).toHaveLength(8)
+    await waitFor(() => expect(server.streams()).toBe(1))
+
+    const before = ofRuns().length
+    await act(async () => {
+      server.emit('a', { ...batch('batch-start', 7, T), of: 9 })
+      server.emit('h', { ...batch('batch-start', 8, T), of: 9 })
+    })
+    await waitFor(() => expect(items(now).at(-1)!.textContent).toContain('Batch 7 of 9'))
+    expect(items(now)[0]!.textContent).toContain('Batch 8 of 9')
+    // The stream has brought it, and no run was asked about.
+    expect(ofRuns()).toHaveLength(before)
+  })
+
+  it('leave the list one by one, into the recent ones, and nothing of the others is loaded anew', async () => {
+    for (const [i, id] of ['a', 'b', 'c'].entries()) server.put({ id, title: `${id}.po`, startedAt: T + i }, [{ ...START[0], project: undefined }, batch('batch-start', 2, T)])
+    await open()
+    const now = await panel('Running now')
+    await waitFor(() => expect(within(now).getAllByRole('progressbar').map((bar) => bar.getAttribute('aria-label'))).toEqual(Array(3).fill('Batch 2 of 4')))
+    const last = items(now)[2]
+    const seen: string[] = []
+    const watching = new MutationObserver(() => {
+      // Each run in one of the two lists, and in one only, at every moment.
+      seen.push(within(main()).getAllByRole('link').map((a) => a.getAttribute('href')!).filter((href) => href.startsWith('/review/')).sort().join(' '))
+      if (text().includes('Looking how far it is') || text().includes('Loading')) seen.push('loads')
+    })
+    watching.observe(main(), { childList: true, subtree: true, characterData: true })
+    await act(async () => server.change('a', { state: 'done', endedAt: T + 50 }))
+    await waitFor(() => expect(links(now).map(([, href]) => href)).toEqual(['/review/b', '/review/c']))
+    expect(links(await panel('Recent runs')).map(([, href]) => href)).toEqual(['/review/a'])
+    // The one that is left has the size of a single run again.
+    await act(async () => server.change('b', { state: 'failed', endedAt: T + 60 }))
+    await waitFor(() => expect(links(now).map(([, href]) => href)).toEqual(['/review/c']))
+    expect(links(await panel('Recent runs')).map(([, href]) => href)).toEqual(['/review/b', '/review/a'])
+    watching.disconnect()
+    expect(items(now)).toEqual([last])
+    expect(now.textContent).toContain('Batch 2 of 4')
+    expect([...new Set(seen)]).toEqual(['/review/a /review/b /review/c'])
+  })
+
+  it('have a new one of another window among them by itself, and keep one that is paused, with its time', async () => {
+    const { startedAt } = { startedAt: Date.now() - 754_000 }
+    server.put({ id: 'a', title: 'a.po', state: 'paused', startedAt }, [{ ...START[0], project: undefined }, { ...batch('batch-start', 1, startedAt), t: startedAt }, { ...batch('batch-done', 1, startedAt + 60_000), t: startedAt + 60_000 }, { type: 'paused', at: startedAt + 60_000, t: startedAt + 60_000 }])
+    await open()
+    const now = await panel('Running now')
+    await waitFor(() => expect(now.textContent).toContain('Paused after 1:00'))
+    server.put({ id: 'b', title: 'b.po', startedAt: startedAt + 1 }, [START[0]!])
+    act(() => server.tell('jobs'))
+    await waitFor(() => expect(items(now)).toHaveLength(2))
+    expect(now.textContent).toContain('Paused after 1:00')
+    await waitFor(() => expect(items(now)[1]!.textContent).toMatch(/Running for 12:3\d/))
+  })
+
+  describe('with the focus on one that ends', () => {
+    const frame = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    const focused = () => document.activeElement!.getAttribute('href')
+    async function focusOn(href: string) {
+      for (const id of ['a', 'b']) server.put({ id, title: `${id}.po` }, START.map((e) => ({ ...e, project: undefined })))
+      await open()
+      const now = await panel('Running now')
+      await waitFor(() => expect(within(now).getAllByRole('progressbar')).toHaveLength(2))
+      act(() => within(now).getAllByRole('link').find((a) => a.getAttribute('href') === href)!.focus())
+    }
+    const end = async (id: string) => {
+      await act(async () => server.change(id, { state: 'done', endedAt: T + 50 }))
+      await waitFor(async () => expect(links(await panel('Recent runs')).map(([, href]) => href)).toContain(`/review/${id}`))
+      await frame()
+    }
+
+    it('has it on the same run in the recent ones, and does not scroll for it', async () => {
+      await focusOn('/review/a')
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+      await end('a')
+      // The table gives it to the row with the link in it.
+      const row = document.activeElement!.closest('tr')!
+      expect(row.querySelector('a')!.getAttribute('href')).toBe('/review/a')
+      expect((await panel('Recent runs')).contains(row)).toBe(true)
+      expect(focus.mock.calls).toContainEqual([{ preventScroll: true }])
+    })
+
+    it('leaves it on the other when that goes on', async () => {
+      await focusOn('/review/b')
+      await end('a')
+      expect((await panel('Running now')).contains(document.activeElement)).toBe(true)
+      expect(focused()).toBe('/review/b')
+    })
+
+    it('takes nothing from a person who has gone elsewhere', async () => {
+      await focusOn('/review/a')
+      act(() => within(main()).getByRole('link', { name: 'Review a file' }).focus())
+      await end('a')
+      expect(focused()).toBe('/review')
+    })
+
+    it('leaves it nowhere for a person who has clicked on nothing', async () => {
+      await focusOn('/review/a')
+      act(() => (document.activeElement as HTMLElement).blur())
+      await frame()
+      await end('a')
+      expect(document.activeElement).toBe(document.body)
+    })
+  })
+
+  // `p` and `x` mean the run of the screen, and here is none that they could mean.
+  it.each([1, 3])('are told nothing by a letter, with %s of them', async (n) => {
+    for (const id of ids.slice(0, n)) server.put({ id, title: `${id}.po` }, START)
+    await open()
+    await waitFor(async () => expect(links(await panel('Running now'))).toHaveLength(n))
+    for (const key of ['p', 'x']) fireEvent.keyDown(document.body, { key })
     await act(async () => {})
-    expect(server.asked.filter(({ path }) => /^\/api\/runs\/\w/.test(path)).map(({ path }) => path.split('?')[0]).filter((path, i, all) => all.indexOf(path) === i)).toHaveLength(1)
+    expect(server.asked.filter(({ method }) => method === 'POST')).toEqual([])
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
   it('have those of a terminal among them, with no way in, and say why', async () => {
@@ -122,28 +259,49 @@ describe('the runs that go on', () => {
   })
 
   // The server has no word of these: it tells of its own jobs only.
-  it('are asked for again while one of a terminal is among them, and when the person comes back', async () => {
+  it('are asked for again now and then, and when the person comes back, so that one of a terminal comes and goes by itself', async () => {
     vi.useFakeTimers()
     const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
     const lists = () => server.to('GET /api/runs').length
-    server.elsewhere = [{ elsewhere: true, runId: 4, kind: 'review', title: 'far.po', startedAt: T }]
     await open()
     await pass(1500)
-    expect(text()).toContain('far.po')
+    expect(text()).toContain('No run yet')
+    server.elsewhere = [{ elsewhere: true, runId: 4, kind: 'review', title: 'far.po', startedAt: T }]
     const before = lists()
     await pass(15_000)
     expect(lists()).toBe(before + 1)
+    expect(text()).toContain('far.po')
+    server.elsewhere = []
     act(() => void window.dispatchEvent(new Event('focus')))
     await pass(0)
     expect(lists()).toBe(before + 2)
-    server.elsewhere = []
-    await pass(15_000)
     expect(text()).not.toContain('far.po')
-    // Nothing is left that the server would not tell of.
+    // Not while nobody can see it.
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     await pass(60_000)
+    expect(lists()).toBe(before + 2)
+  })
+
+  // The notice above the page says that polyglots does not run, and the list is
+  // asked for as soon as it does.
+  it('are not asked for while polyglots is gone, which would put a second word of it here', async () => {
+    vi.useFakeTimers()
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+    server.put({ id: 'a' }, START)
+    await open()
+    await pass(1500)
+    const before = server.to('GET /api/runs').length
+    for (const route of ['GET /api/events', 'GET /api/runs']) server.refuse(route, 500, 'Not now.')
+    server.dropStreams()
+    await pass(40_000)
     act(() => void window.dispatchEvent(new Event('focus')))
     await pass(0)
-    expect(lists()).toBe(before + 3)
+    expect(server.to('GET /api/runs').length).toBe(before)
+    expect(text()).not.toContain('Not now.')
+    server.allow('GET /api/runs')
+    server.allow('GET /api/events')
+    await pass(6000)
+    expect(server.to('GET /api/runs').length).toBeGreaterThan(before)
   })
 
   it('say it when a run stops by itself', async () => {

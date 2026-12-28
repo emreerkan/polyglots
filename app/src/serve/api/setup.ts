@@ -30,7 +30,7 @@ import { changeTuiState, localeNow } from './tui-state.js'
 // setup begun in one goes on in the other.
 
 async function answer(services: Services): Promise<SetupAnswer> {
-  const { config, secrets, locale, glossary = 0, memory = 0, hasRules, setup, problem } = await readSetup(services)
+  const { config, secrets, locale, glossary = 0, memory = 0, hasRules, setup, problem, hasBrokenSettings } = await readSetup(services)
   return {
     setup,
     glossaryTerms: glossary,
@@ -42,6 +42,7 @@ async function answer(services: Services): Promise<SetupAnswer> {
     usageAnswered: config.usageStats !== undefined,
     ...(locale === undefined ? {} : { locale: infoOf(locale) }),
     ...(problem === undefined ? {} : { problem }),
+    ...(hasBrokenSettings === undefined ? {} : { hasBrokenSettings }),
   }
 }
 

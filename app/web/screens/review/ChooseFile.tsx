@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { SystemInfo } from '../../../src/serve/api-types.js'
 import { useRouter } from '../../app/router.js'
+import { SettingsProblem } from '../../broken-settings/index.js'
 import { withQuery } from '../../lib/api.js'
 import { useApi } from '../../lib/use-api.js'
 import { ModelInUse } from '../../models/index.js'
@@ -36,8 +37,9 @@ export function ChooseFile() {
   return (
     <>
       <PageHeader title={strings.title}>{strings.what}</PageHeader>
-      {info?.problem !== undefined && <Callout tone="danger" title={strings.problemTitle}>{info.problem}</Callout>}
-      {info !== undefined && info.locale === undefined && (
+      <SettingsProblem from={info} reload={system.reload} />
+      {/* With a file that cannot be read nobody knows, and the setup could save none. */}
+      {info !== undefined && info.locale === undefined && info.hasBrokenSettings !== true && (
         <Callout tone="warn" title={strings.noLocale} action={<Button href="/setup">{strings.setUp}</Button>}>{strings.noLocaleWhat}</Callout>
       )}
       <Panel>

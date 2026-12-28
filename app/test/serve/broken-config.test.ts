@@ -102,8 +102,9 @@ it.each([
     })().catch(() => {})
     return stream
   }))
-  // The stop is for another process.
-  for (const { method, path } of routes.filter((route) => route.path !== '/api/events' && route.local !== true)) {
+  // The stop is for another process. The reset makes an end of what is looked
+  // at here, and comes last.
+  for (const { method, path } of routes.filter((route) => route.path !== '/api/events' && route.path !== '/api/settings/reset' && route.local !== true)) {
     const param = Object.entries(params).find(([start]) => path.startsWith(start))?.[1] ?? 'x'
     for (const body of bodies[`${method} ${path}`] ?? [{ locale: 'tr', text: 'x' }]) {
       const isUpload = method === 'POST' && path === '/api/files'
@@ -138,4 +139,9 @@ it.each([
   expect((await api.get('/api/system/info')).value.problem).toBe(`The file with your settings has a mistake in it: ${configFile()}`)
   expect((await api.get('/api/setup')).value.problem).toBe(`The file with your settings has a mistake in it: ${configFile()}`)
   expect(readFileSync(configFile(), 'utf8')).toBe(content)
+  const reset = await api.post('/api/settings/reset', {})
+  expect([reset.status, reset.value.state]).toEqual([200, 'reset'])
+  expect(reset.res.body).not.toMatch(/sk-|secret|abcdef/)
+  expect(readFileSync(reset.value.copy, 'utf8')).toBe(content)
+  expect((await api.get('/api/settings')).status).toBe(200)
 })

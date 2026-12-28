@@ -1,0 +1,18 @@
+.ui-works { display: grid; gap: var(--gap-lg); grid-template-columns: minmax(0, 1fr); padding: 0; list-style: none; }
+.ui-work { display: grid; gap: var(--gap-xs); grid-template-columns: minmax(0, 1fr); }
+.ui-work-time { font-variant-numeric: tabular-nums; }
+
+/* Two lines for each: what it is beside how far it is. */
+.ui-work-compact { gap: var(--gap-xs) var(--gap-xl); align-items: start; font-size: 0.9rem; }
+.ui-work-compact + .ui-work-compact { border-block-start: 1px solid var(--rule); padding-block-start: var(--gap-sm); }
+.ui-works:has(.ui-work-compact) { gap: var(--gap-sm); }
+.ui-work-compact .ui-work-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-sm); }
+.ui-work-compact .ui-work-detail { color: var(--muted); font-size: var(--text-sm); }
+.ui-work-compact .ui-work-bar { display: grid; }
+/* As high as the name beside it, so that the lines of both stand level. */
+.ui-work-compact .ui-progress { min-block-size: 1.35rem; }
+.ui-work-words { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+@media (width >= 48rem) {
+  .ui-work-compact { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .ui-work-compact .ui-work-head { display: grid; justify-items: start; }
+}

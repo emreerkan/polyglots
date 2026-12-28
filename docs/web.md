@@ -292,9 +292,17 @@ press **Load it again**.
 
 ## Home
 
-**Home** lists the runs that are going and the last ones with how they ended. Runs
-that you start in a terminal are here too, but you can follow and stop those only
-there.
+**Home** follows every run that is going, the first one you started at the top:
+how far it is, how long it has worked, and how much time is left. For a fetch, it is
+how many files are finished. Click its name to
+open it. To pause or stop a run, open it first: `p` and `x` do nothing on Home.
+Under them are the last runs that ended, and how. A run moves there by itself.
+
+You can start as many runs as you like, each on its own file. They share the limit
+of your AI account, so several together use it up faster.
+
+Runs that you start in a terminal are here too, within 15 seconds, but you can
+follow and stop those only there.
 
 ## Statistics
 
@@ -346,8 +354,30 @@ table.
 The terminal app and the commands use the same settings, except for light and
 dark, which your browser keeps.
 Some things are only there: to edit [locale rules](locale-rules.md), to split a
-file, to export a translation memory, and to choose a
+file, to export a translation memory, and to choose which model is the
 [local model](local-models.md).
+
+**Local model** is among the choices for the review AI and for machine translation as
+soon as polyglots finds that model. It uses the model server that you set up, such as
+Ollama, and has nothing to do with your locale. As a review AI it is an experiment.
+
+### When the settings cannot be read
+
+The settings are in one file, `config.json`. If somebody has edited it and made a
+mistake, polyglots cannot read it, and Home, Setup, Settings, Review, Translate and
+Fetch say which file it is.
+Correct the file and press **Check again**, or press **Reset the settings**.
+
+A reset starts with new settings, and Setup opens so that you can choose your locale,
+your AI and the rest again. It does not touch your API keys, the glossary, the
+translation memory, the locale rules, the reply templates, the history of your runs
+or your files. The old file is kept beside the new one, under a name with the date,
+such as `config-broken-2026-12-29.json`. polyglots shows you that name.
+
+If polyglots starts when you sign in to the computer, it no longer does after a reset.
+The terminal app opens its setup again too.
+
+A reset waits for your runs: while one is going, it changes nothing and says so.
 
 ### Your files
 
@@ -395,5 +425,6 @@ say yes. The web interface does not ask. Nothing else is sent. API keys are kept
 your computer, and each goes only to the service it is for.
 
 With a [local model](local-models.md), or with **Rules only** and **Translation
-memory only**, the text of your files is sent to no AI and no translation
-service.
+memory only**, the text of your files is sent to no AI company and no translation
+service. A local model gets it through the model server that you set up. If that
+server runs somewhere else, or uses a model in its maker's cloud, the text goes there.

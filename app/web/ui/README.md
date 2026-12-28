@@ -115,6 +115,10 @@ the button has no letter, as "Start the review" has none.
 - What a screen says of the model that reviews, from `web/models/`:
   `<ModelInUse info={info} />` before a run is started, with the answer of
   `/api/system/info`, and `<ModelField>` where the model is chosen.
+- What is wrong with the settings, from `web/broken-settings/`:
+  `<SettingsProblem from={info} reload={reload} />`, with the answer of
+  `/api/system/info` or `/api/setup`. It has the button that resets a file that
+  cannot be read, and stands there without a problem too, for what it says after.
 - The glossary, the memory and the rules of a locale, from `web/locale-parts/`:
   `useParts()` and `PartsStatus` for how each stands, `OwnParts` for what a
   person does with them by hand. The server fetches them by itself when a
@@ -234,11 +238,13 @@ for `isPulsing` and `takesFocus` of the button.
 ```tsx
 <ProgressBar label="Batch 2 of 9" time={<Elapsed since={job.startedAt} />} value={1} max={9} isWorking />
 <RunTime job={job} events={events} />
+<p><RunTag run={job} /> <RunLasts job={job} events={events} /></p>
 ```
 
-are the two times of a run that goes on, each a second later every second: that
+are the times of a run that goes on, each a second later every second: that
 of the batch in progress, whose start the reducers have as `openedAt`, and that
-of the whole, without its pauses. `lastSignAt` is for a kind of run that says
+of the whole, without its pauses. In a list, `RunLasts` says the second after
+the `RunTag`: "Running for 12:30". `lastSignAt` is for a kind of run that says
 something inside a batch. `timeNote(batchesDone, batchesTotal, remainingMs)` is
 what to say of the time that is left: nothing is guessed before a batch has
 ended.
@@ -530,6 +536,14 @@ of the words while something is done. One that ends is read out.
   { id: 'glossary', label: 'Glossary', state: '513 terms', tone: 'success' },
   { id: 'memory', label: 'Memory', state: '5,000 of 69,302 strings', isWorking: true, value: 5000, max: 69302 },
   { id: 'rules', label: 'Rules', state: 'Not downloaded', tone: 'warn', detail: 'There was no answer.', action: <Button onPress={reload}>Try again</Button> }]} />
+```
+
+**WorkList**, **WorkItem**: works that go on by themselves, any number of them.
+One alone has the whole bar; with `isCompact` each takes two lines.
+
+```tsx
+<WorkList label="Running now"><WorkItem title={<a href="/review/12">WooCommerce</a>} detail="Review" isCompact
+  bar={{ label: 'Batch 5 of 14', note: 'about 6 minutes left', value: 5, max: 14, isWorking: true }} /></WorkList>
 ```
 
 **EmptyState**: where something will be. `isPage` when it is all there is.

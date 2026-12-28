@@ -18,7 +18,6 @@ export const strings = {
   fresh: 'From the start',
   freshWhat: 'Forgets what an earlier review of this file has judged. Leave it off to go on from there.',
   start: 'Start the review',
-  problemTitle: 'Something is wrong with your settings',
   noLocale: 'No locale yet',
   noLocaleWhat: 'polyglots takes it from the file, where the file names one.',
   setUp: 'Set up',

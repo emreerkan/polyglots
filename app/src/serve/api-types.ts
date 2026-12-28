@@ -44,6 +44,8 @@ export interface SystemInfo {
   setup: SetupInfo
   // What is wrong with the config or the working folder, in words to show.
   problem?: string
+  // It is the config, which POST /api/settings/reset can set right.
+  hasBrokenSettings?: true
 }
 
 /**
@@ -423,12 +425,24 @@ export interface AgentModelsAnswer {
   missing?: 'signed-out' | 'no-answer'
 }
 
+/**
+ * POST /api/settings/reset, with nothing in it: for a config that cannot be
+ * read. It gets another name beside itself, and the defaults take its place.
+ * Refused while a run goes. readable: there was nothing wrong with it, any
+ * more or ever, and nothing was changed.
+ */
+export type ResetAnswer =
+  // copy: the path of the old file. wasLink: it is a symbolic link, to a file
+  // that is as it was.
+  | { state: 'reset'; copy: string; wasLink?: true }
+  | { state: 'readable' }
+
 /** PUT /api/settings/keys/:name, which answers the Settings, as DELETE does. */
 export interface KeyRequest {
   value: string
 }
 
-/** GET /api/settings/local-model: whether the model server on this computer has the model of the config. */
+/** GET /api/settings/local-model: whether the server for local models has the model of the config. */
 export interface LocalModelInfo {
   // none: the config names no model.
   state: 'installed' | 'missing' | 'unreachable' | 'none'
@@ -599,6 +613,8 @@ export interface SetupAnswer {
   usageAnswered: boolean
   // What is wrong with the config, in words to show.
   problem?: string
+  // As in SystemInfo.
+  hasBrokenSettings?: true
 }
 
 /**
