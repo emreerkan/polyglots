@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it } from 'vitest'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tmpdir, uptime } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { openJobsDb } from '../../src/jobs/db.js'
@@ -183,6 +183,16 @@ describe('liveRuns', () => {
     const id = startRun(db, input)
     db.prepare('UPDATE run SET pid = ? WHERE id = ?').run(999_999, id)
     expect(liveRuns(db)).toEqual([])
+  })
+
+  // Its number can belong to another program since then, for as long as that lives.
+  it('ignores a row from before the computer was started', () => {
+    const boot = Date.now() - uptime() * 1000
+    startRun(db, input, () => boot - 5 * 60_000)
+    expect(liveRuns(db)).toEqual([])
+    // The clock and the time since the start drift apart, by less than this.
+    startRun(db, input, () => boot - 30_000)
+    expect(liveRuns(db)).toHaveLength(1)
   })
 
   it('reports enough to name what is running', () => {

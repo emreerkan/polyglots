@@ -174,20 +174,23 @@ describe('POST /api/runs, when it cannot start', () => {
 
 describe('GET /api/runs', () => {
   it('has the jobs and the runs of other processes, the newest first, and no run twice', async () => {
+    // Of now: one from before the computer was started does not go any more.
+    const from = Date.now() - 10_000
+    const at = (n: number): number => from + n
     const db = openJobsDb()
     const run = (file: string, startedAt: number) =>
       startRun(db, { file, command: 'review', locale: 'tr', nplurals: 2, batchSize: 25, engine: 'claude' }, () => startedAt)
-    const other = run('/somewhere/other.po', 3000)
-    const own = run('/somewhere/own.po', 2000)
-    endRun(db, run('/somewhere/ended.po', 5000), 'stopped')
+    const other = run('/somewhere/other.po', at(3000))
+    const own = run('/somewhere/own.po', at(2000))
+    endRun(db, run('/somewhere/ended.po', at(5000)), 'stopped')
     db.close()
-    jobs.put({ id: 'new', startedAt: 4000, runIds: [own], title: 'own.po' })
+    jobs.put({ id: 'new', startedAt: at(4000), runIds: [own], title: 'own.po' })
     // jobs.db can be deleted and count from 1 again.
-    jobs.put({ id: 'old', startedAt: 1000, endedAt: 1500, state: 'done', runIds: [other], pid: process.pid })
+    jobs.put({ id: 'old', startedAt: at(1000), endedAt: at(1500), state: 'done', runIds: [other], pid: process.pid })
     const { value } = await api.get('/api/runs')
     expect(value).toEqual([
       expect.objectContaining({ id: 'new' }),
-      { elsewhere: true, runId: other, kind: 'review', title: 'other.po', startedAt: 3000 },
+      { elsewhere: true, runId: other, kind: 'review', title: 'other.po', startedAt: at(3000) },
       expect.objectContaining({ id: 'old' }),
     ])
   })

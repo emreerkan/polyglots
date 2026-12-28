@@ -349,8 +349,8 @@ describe('locale list and remove', () => {
   function runningRun(): void {
     const jobs = openJobsDb()
     jobs
-      .prepare("INSERT INTO run (file, command, locale, nplurals, batch_size, engine, state, started_at, pid) VALUES ('a.po', 'review', 'de', 2, 100, 'e', 'running', 1, ?)")
-      .run(process.pid)
+      .prepare("INSERT INTO run (file, command, locale, nplurals, batch_size, engine, state, started_at, pid) VALUES ('a.po', 'review', 'de', 2, 100, 'e', 'running', ?, ?)")
+      .run(Date.now(), process.pid)
     jobs.close()
   }
 

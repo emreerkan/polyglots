@@ -2,12 +2,11 @@ import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { uptime } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { batchTimeLimitMs } from '../agent/providers.js'
 import { openJobsDb } from '../jobs/db.js'
-import { stopRunsOf } from '../jobs/runs.js'
+import { isSinceBoot, stopRunsOf } from '../jobs/runs.js'
 import { reasonIn } from '../logs/excerpt.js'
 import { jobsDbFile } from '../paths.js'
 import { killTree } from '../spawn-plan.js'
@@ -112,7 +111,6 @@ const STOP_SLACK_MS = 5 * 60_000
 const KILL_AFTER_MS = 5000
 const UNREADABLE_MS = 7000
 const PRUNE_AFTER_MS = 14 * 24 * 60 * 60_000
-const BOOT_SLACK_MS = 60_000
 
 // What the command line ends with when a run stopped early.
 const EXIT_STOPPED = 3
@@ -774,7 +772,7 @@ function isAlive(pid: number): boolean {
 function isOurs(job: Job): boolean {
   const { pid, id, startedAt } = job.saved
   if (!isAlive(pid)) return false
-  return namesJob(pid, id) ?? startedAt >= Date.now() - uptime() * 1000 - BOOT_SLACK_MS
+  return namesJob(pid, id) ?? isSinceBoot(startedAt)
 }
 
 /** Whether the command line of the process holds the job's id, or undefined when it cannot be read. */

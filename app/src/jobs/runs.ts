@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { uptime } from 'node:os'
 import Database from 'better-sqlite3'
 import { jobsDbFile } from '../paths.js'
 import type { Locale } from '../types.js'
@@ -251,6 +252,15 @@ function alive(pid: number): boolean {
   }
 }
 
+// How far the clock and the time since the start may have drifted apart.
+const BOOT_SLACK_MS = 60_000
+
+/**
+ * Whether something that began then can still go: nothing from before the
+ * computer was started does, whatever process has its number by now.
+ */
+export const isSinceBoot = (startedAt: number): boolean => startedAt >= Date.now() - uptime() * 1000 - BOOT_SLACK_MS
+
 /**
  * Runs that are genuinely in flight right now.
  *
@@ -258,7 +268,8 @@ function alive(pid: number): boolean {
  * behind forever, and treating that as live would block whatever this is
  * guarding for good. The pid is what tells the two apart. A row with no pid
  * predates the column and is treated as not live, because there is nothing to
- * check it against.
+ * check it against. Nor is one from before the computer was started: after a
+ * crash its pid can belong to a program that runs for weeks.
  */
 export function liveRuns(db: Database.Database): LiveRun[] {
   const rows = db
@@ -267,7 +278,7 @@ export function liveRuns(db: Database.Database): LiveRun[] {
     )
     .all()
   return rows
-    .filter((r): r is typeof r & { pid: number } => r.pid !== null && alive(r.pid))
+    .filter((r): r is typeof r & { pid: number } => r.pid !== null && isSinceBoot(r.started_at) && alive(r.pid))
     .map((r) => ({ id: r.id, command: r.command, locale: r.locale, file: r.file, pid: r.pid, startedAt: r.started_at }))
 }
 

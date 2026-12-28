@@ -489,9 +489,9 @@ describe('reviewStats turnaround distribution', () => {
 
 describe('runs still in progress', () => {
   it('are counted per command, without adding to any total', () => {
-    startRun(db, { file: '/tmp/x.po', command: 'review', locale: 'tr', nplurals: 2, batchSize: 25, engine: 'claude' }, () => MONDAY)
-    startRun(db, { file: '/tmp/y.po', command: 'translate', locale: 'tr', nplurals: 2, batchSize: 25, engine: 'deepl' }, () => MONDAY)
-    startRun(db, { file: '/tmp/z.po', command: 'translate', locale: 'tr', nplurals: 2, batchSize: 25, engine: 'deepl' }, () => MONDAY)
+    startRun(db, { file: '/tmp/x.po', command: 'review', locale: 'tr', nplurals: 2, batchSize: 25, engine: 'claude' })
+    startRun(db, { file: '/tmp/y.po', command: 'translate', locale: 'tr', nplurals: 2, batchSize: 25, engine: 'deepl' })
+    startRun(db, { file: '/tmp/z.po', command: 'translate', locale: 'tr', nplurals: 2, batchSize: 25, engine: 'deepl' })
     const s = reviewStats(db)
     expect(s.running).toBe(1)
     expect(s.submissions).toBe(0)
@@ -501,7 +501,7 @@ describe('runs still in progress', () => {
   // A kill -9 leaves the row at running until the reaper runs at the next
   // start. Counting it would say "in progress" about a process that is gone.
   it('leaves out a run whose process is gone', () => {
-    const id = startRun(db, { file: '/tmp/x.po', command: 'review', locale: 'tr', nplurals: 2, batchSize: 25, engine: 'claude' }, () => MONDAY)
+    const id = startRun(db, { file: '/tmp/x.po', command: 'review', locale: 'tr', nplurals: 2, batchSize: 25, engine: 'claude' })
     const dead = spawnSync(process.execPath, ['-e', '']).pid
     db.prepare('UPDATE run SET pid = ? WHERE id = ?').run(dead, id)
     expect(reviewStats(db).running).toBe(0)
