@@ -23,8 +23,11 @@ export const SHARE_HEIGHT = 630
 
 const FONT = `ui-sans-serif, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`
 
+// By code points: a cut through an emoji leaves half of a pair, which no
+// address can hold, and then the download of the image does nothing at all.
 function shorten(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`
+  const all = [...text]
+  return all.length <= max ? text : `${all.slice(0, max - 1).join('').trimEnd()}…`
 }
 
 export function shareCard(p: StatsPayload, lang: StatsLanguage): string {

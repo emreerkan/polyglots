@@ -50,6 +50,13 @@ describe('shareCard', () => {
     expect(shareCard(p, ENGLISH)).toContain('…')
   })
 
+  // An address cannot be made of half a pair, so the image would not come at all.
+  it('does not cut a character in two', () => {
+    const p = structuredClone(demo['30d'])
+    p.review.byProject = [{ project: `${'a'.repeat(28)}🙂 and more`, runs: 1, entries: 9, flagged: 1 }]
+    expect(() => encodeURIComponent(shareCard(p, ENGLISH))).not.toThrow()
+  })
+
   it('follows the page language', () => {
     expect(shareCard(demo.all, TR)).toContain(demo.all.review.entries.toLocaleString('tr'))
     expect(shareCard(demo.all, TR)).toContain('polyglots ile')

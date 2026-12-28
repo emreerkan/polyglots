@@ -22,6 +22,10 @@ Entries say what changed. For why and how, read the commit.
 - The statistics page says “strings” where it said “entries”.
 - The first estimate of the time left goes by half a second a string, not four.
 
+### Fixed
+
+- The stats share image downloads when a long project name is cut at an emoji.
+
 ## [1.15.0] - 2026-12-27
 
 ### Added
