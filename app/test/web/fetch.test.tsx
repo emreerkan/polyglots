@@ -40,7 +40,13 @@ const bodies = (route = 'POST /api/runs') => server.to(route).map(({ body }) => 
 /** The rows of a table, by the words of their cells. */
 const rows = (name: string) =>
   within(screen.getByRole('grid', { name })).getAllByRole('row').slice(1).map((row) => [...row.querySelectorAll('[role=rowheader],[role=gridcell]')].map((cell) => cell.textContent!.replace(/\s+/g, ' ')))
-const chosen = () => rows('Chosen projects').map(([name]) => name)
+/** The projects of the list by their names, without what stands under them. */
+const chosen = () =>
+  within(screen.getByRole('grid', { name: 'Chosen projects' })).getAllByRole('row').slice(1).flatMap((row) => {
+    const name = row.querySelector('[role=rowheader]')?.cloneNode(true) as Element | undefined
+    name?.querySelectorAll('div').forEach((under) => under.remove())
+    return name ? [name.textContent!] : []
+  })
 
 const woo = projectInfo('wp-plugins/woocommerce', { name: 'WooCommerce', installs: 7_000_000 })
 const extra = projectInfo('wp-plugins/woo-extra', { name: 'Woo Extra' })
@@ -213,7 +219,13 @@ describe('starting a fetch', () => {
     fireEvent.click(button('See what there is'))
     await says('1,312 strings, and 4 in dev-readme')
     expect(bodies('POST /api/projects/check')).toEqual([{ projectIds: ['id-of-wp-plugins/woo', 'id-of-quiet', 'id-of-yoast', 'id-of-down'], get: 'waiting', readme: true }])
-    expect(rows('Chosen projects').map((cells) => cells[2])).toEqual(['1,312 strings, and 4 in dev-readme', 'Nothing to do', 'There is no such project', 'It could not be looked up: answered 500'])
+    // Under the name, so that Remove is seen in a narrow window too.
+    expect(rows('Chosen projects')).toEqual([
+      ['wp-plugins/wooPlugin1,312 strings, and 4 in dev-readme', ''],
+      ['quietTheme or pluginNothing to do', ''],
+      ['yoastTheme or pluginThere is no such project', ''],
+      ['downTheme or pluginIt could not be looked up: answered 500', ''],
+    ])
     // The right one takes the place of the wrong one.
     fireEvent.click(button('Take Yoast SEO'))
     expect(chosen()).toEqual(['wp-plugins/woo', 'quiet', 'Yoast SEO wp-plugins/wordpress-seo', 'down'])
@@ -380,6 +392,38 @@ describe('a fetch that is over', () => {
     await open('/fetch/a')
     await says('1 project failed')
     expect(states()).toMatchObject({ 'wp-plugins/woo': 'Failed: bad po syntax' })
+  })
+
+  // A reason has the address that was asked, the beginning of what answered, or
+  // the person's own folder, and this window can be on a screen others see.
+  it('says in fixed words why a project was not looked up or not downloaded', async () => {
+    const failed = (input: string, reason: string) => ({ type: 'download', input, state: 'downloaded', result: { input, state: 'failed', reason } })
+    const reasons = {
+      a: 'GET https://translate.wordpress.org/api/projects/a answered 500: <h1>Oops</h1>',
+      b: 'rate limited by translate.wordpress.org (5 refusals); try again in a few minutes',
+      c: "EACCES: permission denied, open '/Users/jane/polyglots/wp-themes-c-tr.po.part'",
+      d: 'fetch failed for https://translate.wordpress.org/projects/d',
+      e: 'rate limited by translate.wordpress.org (5 refusals); try again in a few minutes',
+    }
+    put([
+      LIST[0]!, { ...LIST[1], inputs: Object.keys(reasons) },
+      ...(['a', 'b'] as const).map((input) => checked(input, { state: 'unreachable', reason: reasons[input] })),
+      ...['c', 'd', 'e'].map((slug) => checked(slug, { state: 'ready', type: 'wp-themes', slug, count: 5 })),
+      ...(['c', 'd', 'e'] as const).map((input) => failed(input, reasons[input])),
+      ...END(),
+    ], { state: 'failed', endedAt: T })
+    await open('/fetch/a')
+    await waitFor(() => expect(screen.getByRole('grid', { name: 'Projects' })).toBeDefined())
+    const slow = 'translate.wordpress.org asks to slow down. Try it again in a few minutes.'
+    const notSaved = 'The file could not be downloaded, or not be saved in your folder. Look whether the folder can be written to, and try it again later.'
+    expect(states()).toEqual({
+      a: 'Not looked up: translate.wordpress.org gave no usable answer. Try it again later.',
+      b: `Not looked up: ${slow}`,
+      c: `Failed: ${notSaved}`,
+      d: `Failed: ${notSaved}`,
+      e: `Failed: ${slow}`,
+    })
+    for (const secret of ['https://', 'Oops', '/Users/jane', 'EACCES']) expect(text()).not.toContain(secret)
   })
 
   it('that found nothing to do says so', async () => {

@@ -154,9 +154,21 @@ export function ChooseProjects() {
           rows={chosen}
           empty={strings.noneChosen}
           columns={[
-            { id: 'name', label: strings.columns.name, render: (project) => <ProjectName project={project} /> },
-            { id: 'kind', label: strings.columns.kind, render: ({ kind }) => strings.kinds[kind] },
-            { id: 'there', label: strings.columns.there, render: ({ id }) => { const one = workOf(id); return one === undefined ? '' : thereIs(one) } },
+            {
+              id: 'name',
+              label: strings.columns.name,
+              // One column for all of it, or Remove is out of a narrow window.
+              render: (project) => {
+                const work = workOf(project.id)
+                return (
+                  <>
+                    <ProjectName project={project} />
+                    <div>{strings.kinds[project.kind]}</div>
+                    {work && <div>{thereIs(work)}</div>}
+                  </>
+                )
+              },
+            },
             { id: 'remove', label: strings.columns.remove, align: 'end', render: (project) => <Button variant="quiet" icon={Trash2} isIconOnly onPress={() => remove(project)}>{strings.removeOne(nameOf(project))}</Button> },
           ]}
         />

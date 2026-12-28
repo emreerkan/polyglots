@@ -14,11 +14,22 @@ export function shareOf({ state, review, translate }: ProjectProgress): number {
   return translate && translate.pending > 0 ? translate.done / translate.pending : 0
 }
 
+/**
+ * Why nothing was got from translate.wordpress.org, in fixed words. The reason
+ * itself can have the address that was asked, the beginning of whatever
+ * answered, or the path of the person's own folder.
+ */
+const notGot = (reason: string, otherwise: string): string => (reason.startsWith('rate limited') ? strings.slowDown : otherwise)
+
 /** What there is to say of a project beside its state. */
 function sayOf({ state, reason, count, review, translate }: ProjectProgress): string {
   if (state === 'not-found') return strings.notThere
   // The state says it already, and its reason says it in other words.
   if (state === 'nothing') return ''
+  if (state === 'unreachable') return notGot(reason ?? '', strings.noAnswer)
+  // One whose own run has failed has that run beside it, and its reason is
+  // what a person can put right.
+  if (state === 'failed' && !review && !translate) return notGot(reason ?? '', strings.notDownloaded)
   if (reason !== undefined) return inWindow(reason)
   if (state === 'working') {
     if (review && review.batchesTotal > 0) return strings.batchOf(Math.min(barDone(review) + (review.inFlight ? 1 : 0), barTotal(review)), barTotal(review))
