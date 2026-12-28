@@ -14,16 +14,24 @@ let caches: Map<string, Map<string, string>>
 let server: ((path: string) => Response) | undefined
 let asked: string[]
 let did: string[]
+/** The windows that are open, by their addresses. */
+let windows: string[]
 
 const pathOf = (request: Request | string) => new URL(typeof request === 'string' ? request : request.url, ORIGIN).pathname
 
-function start(version = 'one'): void {
+function start(version = 'one', { at = '/sw.js', before = undefined as object | undefined } = {}): void {
   listeners = {}
   serveWhenGone({
     addEventListener: (type: string, listener: Listener) => void (listeners[type] = listener),
     skipWaiting: async () => void did.push('skipWaiting'),
-    clients: { claim: async () => void did.push('claim') },
-    location: { origin: ORIGIN },
+    clients: {
+      claim: async () => void did.push('claim'),
+      // A page loads only once its worker is ready, which it is not before all
+      // of this is over: who waits for the load waits for ever.
+      matchAll: async () => windows.map((url) => ({ url, navigate: (to: string) => (did.push(`load ${to}`), new Promise(() => {})) })),
+    },
+    registration: { active: before ?? null },
+    location: { origin: ORIGIN, pathname: at },
     caches: {
       open: async (name: string) => {
         if (!caches.has(name)) caches.set(name, new Map())
@@ -76,6 +84,7 @@ beforeEach(async () => {
   caches = new Map()
   asked = []
   did = []
+  windows = [`${ORIGIN}/review/12`]
   server = (path) => new Response(`now ${path}`)
   start()
   await happens('install')
@@ -128,14 +137,31 @@ describe('the worker', () => {
 
   it('makes way for the next one at once, whose page takes the place of the old', async () => {
     expect(did).toEqual(['skipWaiting', 'claim'])
-    caches.set('somebody-else', new Map())
     server = (path) => new Response(`next ${path}`)
-    start('two')
+    start('two', { before: {} })
     await happens('install')
     await happens('activate')
-    expect([...caches.keys()]).toEqual(['somebody-else', 'polyglots-offline-two'])
+    expect([...caches.keys()]).toEqual(['polyglots-offline-two'])
+    // The windows are left alone: there can be words in a field.
+    expect(did.filter((one) => one.startsWith('load'))).toEqual([])
     server = undefined
     expect(await open('/')).toBe('next /offline.html')
+  })
+
+  // The server gives this script to a browser that has the worker of somebody
+  // else: src/serve/server.ts.
+  it.each([
+    ['from another place', { at: '/evil.js' }, []],
+    ['that kept something', {}, ['evil']],
+    ['at the place of ours, by what it lacks', { before: {} }, []],
+  ])('takes the place of a foreign one %s, clears what it kept, and loads the open windows', async (_, how, foreign) => {
+    caches = new Map(foreign.map((name) => [name, new Map()]))
+    did = []
+    start('one', how)
+    await happens('install')
+    await happens('activate')
+    expect([...caches.keys()]).toEqual(['polyglots-offline-one'])
+    expect(did).toEqual(['skipWaiting', 'claim', `load ${ORIGIN}/review/12`])
   })
 
   it('is not installed with half of the page', async () => {

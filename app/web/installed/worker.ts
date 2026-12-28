@@ -26,7 +26,9 @@ export interface WorkerScope {
   addEventListener(type: 'install' | 'activate', listener: (event: Waiting) => void): void
   addEventListener(type: 'fetch', listener: (event: Asking) => void): void
   skipWaiting(): Promise<void>
-  clients: { claim(): Promise<void> }
+  clients: { claim(): Promise<void>; matchAll(options: { type: 'window' }): Promise<ReadonlyArray<{ url: string; navigate(url: string): Promise<unknown> }>> }
+  registration: { active: unknown }
+  location: { pathname: string }
   caches: CacheStorage
   fetch(request: Request): Promise<Response>
 }
@@ -36,7 +38,17 @@ export function serveWhenGone(worker: WorkerScope, version: string): void {
   const name = PREFIX + version
   const kept = async (path: string): Promise<Response | undefined> => (await worker.caches.open(name)).match(path)
 
+  // The server gives this script also in the place of one that is not its own
+  // (src/serve/server.ts), which can have had the port before it. That one has
+  // another address, or kept something, or was there and kept nothing of ours.
+  // The last is known only before this one keeps its own. A browser that ends
+  // the worker between the two steps forgets it, and then a window is not
+  // loaded again by itself.
+  let hadForeign = worker.location.pathname !== '/sw.js'
+
   async function keep(): Promise<void> {
+    const names = await worker.caches.keys()
+    if (worker.registration.active !== null && !names.some((one) => one.startsWith(PREFIX))) hadForeign = true
     const cache = await worker.caches.open(name)
     // Past the browser's own cache. All of them or none, and with none this
     // worker is not installed and the one before stays.
@@ -47,9 +59,15 @@ export function serveWhenGone(worker: WorkerScope, version: string): void {
   }
 
   async function takeOver(): Promise<void> {
-    const old = (await worker.caches.keys()).filter((one) => one.startsWith(PREFIX) && one !== name)
+    // Whoever made them: nobody but this file keeps anything here.
+    const old = (await worker.caches.keys()).filter((one) => one !== name)
+    if (old.some((one) => !one.startsWith(PREFIX))) hadForeign = true
     await Promise.all(old.map((one) => worker.caches.delete(one)))
     await worker.clients.claim()
+    if (!hadForeign) return
+    // Not waited for: a load waits until this worker is ready, which it is
+    // when this function is over.
+    for (const window of await worker.clients.matchAll({ type: 'window' })) window.navigate(window.url).catch(() => {})
   }
 
   worker.addEventListener('install', (event) => event.waitUntil(keep()))
