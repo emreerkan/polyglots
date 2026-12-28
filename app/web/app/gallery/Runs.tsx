@@ -92,7 +92,7 @@ export function Runs() {
       </Panel>
       <ChosenFile />
       <LatestStrings events={STRINGS} locale="tr" note="4 of 1,359" />
-      <Reply id="sample" title="Reply to the requester" isWhole first={{ templates: ['approved'], template: 'approved', reply: 'Hello @{username},\n\nI have reviewed your translations.', caution: '2 entries are flagged for you. Check the verdict sentence before you post.' }} />
+      <Reply id="sample" title="Reply to the requester" isWhole first={{ templates: ['approved'], template: 'approved', reply: 'Hello @{username},\n\nI have reviewed your translations.', caution: '2 strings are flagged for you. Check the verdict sentence before you post.' }} />
       <RecentRuns kind="review" title="Recent runs of a kind" empty="No review yet." />
       <LastFiles />
     </>
