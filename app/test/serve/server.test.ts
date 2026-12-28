@@ -261,6 +261,14 @@ describe('the API', () => {
     expect([res.status, JSON.parse(res.body)]).toEqual([500, { message: 'disk full' }])
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'disk full' }))
   })
+
+  it('says it without a path or a key, and reports the whole of it', async () => {
+    const onError = vi.fn()
+    const message = "ENOSPC: open '/srv/of jane/a.po' with sk-proj-Ab12Cd34Ef56Gh78Ij90"
+    const port = await start([{ method: 'GET', path: '/api/x', handler: () => Promise.reject(new Error(message)) }], { onError })
+    expect(JSON.parse((await send(port, '/api/x')).body)).toEqual({ message: "ENOSPC: open 'a.po' with [redacted]" })
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message }))
+  })
 })
 
 // N-15: the words of an error can hold a path in the person's home folder.

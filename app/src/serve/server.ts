@@ -4,6 +4,7 @@ import { dirname } from 'node:path'
 import { serveFile } from '../paths.js'
 import { VERSION } from '../version.js'
 import { checkRequest, mediaType } from './fences.js'
+import { textForPage } from './page-text.js'
 import { ApiError, createRouter, isApiPath, type Route } from './router.js'
 import type { Services } from './services.js'
 import { PROOF_HEADER, SESSION_HEADER, sessionRoutes, type Sessions } from './session.js'
@@ -391,7 +392,7 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
       // use on the page than a bare 500. But they can name a path in the home
       // folder, so a caller who may be somebody else does not get them.
       const message = err instanceof Error ? err.message : String(err)
-      sendJson(req, res, 500, { message: known ? message : 'Something went wrong in polyglots.' })
+      sendJson(req, res, 500, { message: known ? textForPage()(message) : 'Something went wrong in polyglots.' })
     }
   }
 
