@@ -185,6 +185,14 @@ describe('a translation that is over', () => {
     await says('100 strings are still empty')
   })
 
+  it('that gave up after failed batches is a failure, and says why', async () => {
+    put('failed', ended({ failed: '3 batches failed in a row: You are out of quota.' }))
+    await open('/translate/a')
+    await says('The translation failed')
+    expect(text()).toContain('3 batches failed in a row: You are out of quota.')
+    expect(text()).not.toContain('It gave no reason')
+  })
+
   it('that stopped by itself says why, and one that the person stopped does not', async () => {
     put('stopped', ended({ stopped: 'DeepL quota exceeded' }))
     await open('/translate/a')

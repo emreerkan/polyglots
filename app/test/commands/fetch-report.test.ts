@@ -65,6 +65,12 @@ describe('endOfJob: a file with a batch given up', () => {
     expect(end).toEqual({ tally: 'stopped', detail: '5 reviewed, 1 flagged, 0 repaired, 3 in failed batches, 5 not reviewed yet' })
   })
 
+  it('counts a run that gave up by itself as failed, with its reason and what is left', () => {
+    const failed = '3 batches failed in a row: Usage limit reached.'
+    expect(endOfJob({ file: 'a.po', state: 'done', summary: reviewed({ reviewed: 5, pending: 5, unreviewed: 0, failed }) }, 'me')).toEqual({ tally: 'failed', detail: `5 reviewed, 1 flagged, 0 repaired, 5 not reviewed yet: ${failed}` })
+    expect(endOfJob({ file: 'a.po', state: 'done', summary: translated({ skipped: 4, failed }) }, 'me')).toEqual({ tally: 'failed', detail: `5 translated, 1 fuzzy, 2 from TM, 4 in failed batches: ${failed}` })
+  })
+
   it('names the failed batches on a stopped translate line', () => {
     const end = endOfJob({ file: 'a.po', state: 'done', summary: translated({ skipped: 4, stopped: 'stopped by the operator' }) }, 'me')
     expect(end).toEqual({ tally: 'stopped', detail: '5 translated, 1 fuzzy, 2 from TM, 4 in failed batches, stopped: stopped by the operator' })

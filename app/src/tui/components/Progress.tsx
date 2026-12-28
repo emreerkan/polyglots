@@ -96,6 +96,12 @@ export function Progress({ events }: { events: TranslateEvent[] }) {
       )}
       {state.summary && (
         <Box flexDirection="column" marginTop={1}>
+          {state.summary.failed !== undefined && (
+            <>
+              <Text color="red">Failed: {state.summary.failed}</Text>
+              <Text color="yellow">Run it again to carry on.</Text>
+            </>
+          )}
           {state.summary.stopped && <Text color="red">Stopped: {state.summary.stopped}</Text>}
           <Text bold>{formatSummary(state.summary)}</Text>
           {state.summary.fixedByRules !== undefined && <Text>fixed by locale rules {state.summary.fixedByRules}</Text>}

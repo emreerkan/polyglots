@@ -109,7 +109,7 @@ Only after a run that had one of these:
 - a batch given up after its retry: entries left unreviewed in a review, or
   skipped in a translate;
 - a run that ended on an error;
-- a run stopped because several batches in a row failed.
+- a run that failed because several batches in a row failed.
 
 Not after a run you stopped yourself, not when the retry rescued a batch, and
 not when antigravity's sign-in or quota check stopped a run before its first

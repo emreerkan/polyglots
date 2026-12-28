@@ -41,8 +41,9 @@ export function Result({ job, state, errors, isNews }: ResultProps) {
 const isWholeOf = (job: JobInfo, { summary }: ProgressState): boolean =>
   summary !== undefined && summary.stopped === undefined && (job.state === 'done' || job.state === 'stopped')
 
-function Ending({ job, state, errors, isNews }: ResultProps) {
+function Ending({ job, state, errors: said, isNews }: ResultProps) {
   const { summary, intent } = state
+  const errors = summary?.failed === undefined ? said : [inWindow(summary.failed), ...said]
   const file = job.files?.[0]
   if (isWholeOf(job, state)) {
     return <Callout tone="success" title={strings.finished} isAnnounced={isNews}>{summary!.pending === 0 ? strings.nothingToDo : strings.inFile}</Callout>

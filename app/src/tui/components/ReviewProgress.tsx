@@ -212,9 +212,10 @@ export function ReviewProgress({ events, wporgUsername = '', templates = [], req
               decided.
             </Text>
           )}
+          {summary.failed !== undefined && <Text color="red">Failed: {summary.failed}</Text>}
           {summary.pending > 0 && (
             <Text color="yellow">
-              Stopped early with {summary.pending} entries not reviewed. Run it again to carry on.
+              {summary.failed === undefined ? 'Stopped early with' : 'It left'} {summary.pending} entries not reviewed. Run it again to carry on.
             </Text>
           )}
           {(summary.skippedRules ?? []).map((label, i) => (

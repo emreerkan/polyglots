@@ -788,6 +788,16 @@ describe('review', () => {
     expect(h.stdout.text).toContain('› Re-run the same command to carry on.')
   })
 
+  it('ends with an error when it gave up by itself, and says why', async () => {
+    const h = harness()
+    const review = fakeReview(summary({ pending: 75, failed: '3 batches failed in a row: Usage limit reached.' }))
+    const code = await h.run(['review', file], { reviewFile: review.fn })
+    expect(code).toBe(1)
+    expect(h.stderr.text).toContain('Failed: 3 batches failed in a row: Usage limit reached.')
+    expect(h.stdout.text).not.toMatch(/stopped/i)
+    expect(h.stdout.text).toContain('› Re-run the same command to carry on.')
+  })
+
   // It used to print both, which reads as a finished review that found nothing.
   it('does not call a stopped submission approvable', async () => {
     const h = harness()

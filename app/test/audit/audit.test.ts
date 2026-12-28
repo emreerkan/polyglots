@@ -724,7 +724,21 @@ describe('auditEntries when the model keeps failing', () => {
 
     // Resume after batch 5, and treat everything from 6 on as still to do,
     // including the three that failed.
-    expect(stopped).toEqual([{ lastGood: 5, pending: 5, reason: 'breaker' }])
+    expect(stopped).toEqual([{ lastGood: 5, pending: 5, reason: 'breaker', failed: 3, error: 'claude exited with exit code 1' }])
+  })
+
+  // The person pressed stop while the third of them ran: it is their stop,
+  // whatever that batch then came to.
+  it('is the stop of the person when they had asked for it before the last failure', async () => {
+    const control = createRunControl()
+    let calls = 0
+    const adjudicate = vi.fn().mockImplementation(async () => {
+      if (++calls === 5) control.stop()
+      throw new Error('claude exited with exit code 1')
+    })
+    const stopped: unknown[] = []
+    await auditEntries({ entries: ten(), ...base({ batchSize: 1 }), adjudicate, control, onStopped: (info: unknown) => stopped.push(info) })
+    expect(stopped).toEqual([{ lastGood: 0, pending: 10, reason: 'operator' }])
   })
 
   it('counts the whole failed streak as still to do, not as reviewed', async () => {
@@ -739,7 +753,7 @@ describe('auditEntries when the model keeps failing', () => {
       },
     })
 
-    expect(stopped).toEqual([{ lastGood: 0, pending: 10, reason: 'breaker' }])
+    expect(stopped).toEqual([{ lastGood: 0, pending: 10, reason: 'breaker', failed: 3, error: 'claude exited with exit code 1' }])
   })
 })
 

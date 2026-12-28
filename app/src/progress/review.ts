@@ -1,4 +1,4 @@
-import type { ReviewEntryOutcome, ReviewEvent, ReviewSummary } from './events.js'
+import { isAsked, type ReviewEntryOutcome, type ReviewEvent, type ReviewSummary } from './events.js'
 import { estimateRemainingMs } from './time.js'
 
 export interface ReviewProgressState {
@@ -101,7 +101,7 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
   }
 
   // The batch this run is in has stopped itself.
-  let isRefused = false
+  let isLeaving = false
 
   for (const e of events) {
     switch (e.type) {
@@ -158,13 +158,14 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
       case 'paused':
         state.intent = 'pause'
         break
-      // A batch that stops itself, since the agent refused, is nobody's intent.
+      // A batch that stops itself, since the agent refused, is nobody's intent,
+      // nor is a run that gives up.
       // A stop the person asked for before that stands, and a pause does not:
       // the run is leaving.
       case 'stopping':
-        if (e.cause !== 'refused') state.intent = 'stop'
+        if (isAsked(e)) state.intent = 'stop'
         else {
-          isRefused = true
+          isLeaving = true
           if (state.intent === 'pause') state.intent = undefined
         }
         break
@@ -185,7 +186,7 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
 
   // An estimate of the hour still to run is noise once the answer is that it
   // is not going to run it.
-  if (state.intent || isRefused) state.remainingMs = undefined
+  if (state.intent || isLeaving) state.remainingMs = undefined
 
   if (state.summary) {
     state.inFlight = false

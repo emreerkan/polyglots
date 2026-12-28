@@ -49,11 +49,8 @@ function runEndReason(startedAt: number, runId: number): unknown {
  * failure breaker stopped. Not a run the person stopped, and not an attempt
  * the retry rescued, which leaves only non-final rows behind.
  *
- * The breaker is read from the run log, not the run row: the row says
- * `stopped` for the breaker and for the person alike, and adding an ending to
- * it would move what `stats` counts as a fault. A run whose log is gone is
- * judged on its row alone, so its breaker stop goes unoffered; it gave up
- * batches on the way there, and those final rows still offer it.
+ * The breaker ends a run as `failed`. Before 1.16.0 its row said `stopped`, as
+ * for the person's own stop, so for an older run the log is asked too.
  */
 export function problemRuns(jobs: Database.Database, runIds: number[]): number[] {
   return runIds.filter((id) => {

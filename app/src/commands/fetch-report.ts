@@ -98,6 +98,7 @@ export function endOfJob(outcome: ProjectOutcome<BatchSummary>, wporgUsername: s
     const counts = `${s.reviewed} reviewed, ${flagged} flagged, ${s.repaired} repaired${unreviewed}`
     // A review stopped part way returns normally with entries still pending.
     // Calling that done would read like a finished review in the table.
+    if (s.failed !== undefined) return { tally: 'failed', detail: `${counts}, ${s.pending} not reviewed yet: ${s.failed}` }
     if (s.pending > 0) return { tally: 'stopped', detail: `${counts}, ${s.pending} not reviewed yet` }
     const message = buildReport(s, wporgUsername)
     const written = s.problemsFile ? `, wrote ${s.problemsFile}` : ''
@@ -113,6 +114,7 @@ export function endOfJob(outcome: ProjectOutcome<BatchSummary>, wporgUsername: s
   // words as a review's above.
   const skipped = s.skipped > 0 ? `, ${s.skipped} in failed batches` : ''
   const counts = `${s.translated} translated, ${fuzzyTotal(s)} fuzzy, ${s.fromTm} from TM${fixed}${skipped}`
+  if (s.failed !== undefined) return { tally: 'failed', detail: `${counts}: ${s.failed}` }
   return s.stopped ? { tally: 'stopped', detail: `${counts}, stopped: ${s.stopped}` } : { tally: 'done', detail: counts }
 }
 

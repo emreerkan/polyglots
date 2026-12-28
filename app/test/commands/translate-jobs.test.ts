@@ -7,6 +7,7 @@ import { openJobsDb } from '../../src/jobs/db.js'
 import { openDb, replaceGlossary } from '../../src/storage/index.js'
 import { translateFile } from '../../src/commands/translate.js'
 import type { DraftEngine, ReviewInput, ReviewResult } from '../../src/types.js'
+import { createRunControl } from '../../src/run-control.js'
 import { DEFAULT_QWEN_MODEL } from '../../src/draft/qwen.js'
 
 let dir: string
@@ -254,5 +255,53 @@ msgstr "Kaydet"
 
   it('leaves a metered engine as its own name', async () => {
     expect(await runWithoutInjectedEngine('deepl')).toBe('deepl')
+  })
+})
+
+describe('a translate that gives up after several failed batches in a row', () => {
+  const words = ['one', 'two', 'three', 'four', 'five', 'six']
+  beforeEach(() => writeFile(join(dir, 'plugin-tr.po'), PO.slice(0, PO.indexOf('msgid "Save"')) + words.map((w) => `msgid "${w}"\nmsgstr ""\n`).join('\n')))
+  const ending = () => jobsDb.prepare<[], { state: string; ended: string | null }>('SELECT state, ended FROM run ORDER BY id DESC LIMIT 1').get()
+  const translate = (reviewDrafts: typeof review, extra: Partial<Parameters<typeof translateFile>[0]> = {}) =>
+    translateFile({ file: join(dir, 'plugin-tr.po'), locale: 'tr', mode: 'pending', draftEngine: 'deepl', engine: engine(), review: reviewDrafts as never, db, jobsDb, mcpConfigPath: '', batchSize: 1, ...extra })
+  const failsAfter = (good: number, onFail: (call: number) => void = () => {}): typeof review => {
+    let batches = 0
+    let failures = 0
+    return async (inputs) => {
+      if (++batches <= good) return review(inputs)
+      onFail(++failures)
+      throw new Error('Usage limit reached.\nat line 4')
+    }
+  }
+
+  it('ends as failed and says why in a line', async () => {
+    const events: Array<{ type: string }> = []
+    const summary = await translate(failsAfter(2), { onProgress: (e) => events.push(e) })
+    const failed = '3 batches failed in a row: Usage limit reached.'
+    expect(summary).toMatchObject({ failed, translated: 2 })
+    expect(summary).not.toHaveProperty('stopped')
+    expect(ending()).toEqual({ state: 'stopped', ended: 'failed' })
+    expect(events.filter((e) => e.type === 'stopping')).toEqual([{ type: 'stopping', cause: 'failed', message: failed, at: expect.any(Number) }])
+  })
+
+  it('goes on from there, and pays for no draft again', async () => {
+    await translate(failsAfter(2))
+    const own = engine()
+    const drafted = vi.fn(own.translate)
+    const again = await translate(review, { engine: { ...own, translate: drafted } })
+    expect(again).toMatchObject({ pending: 4, translated: 4 })
+    // Three were drafted before their review failed.
+    expect(drafted.mock.calls.flatMap(([units]) => units.map((u) => u.msgid))).toEqual(['six'])
+    expect(ending()).toEqual({ state: 'done', ended: null })
+  })
+
+  it('is stopped, and not failed, when the person had asked for that, however many batches had failed', async () => {
+    for (const at of [3, 5]) {
+      const control = createRunControl()
+      const summary = await translate(failsAfter(0, (call) => call === at && control.stop()), { control })
+      expect(summary).not.toHaveProperty('failed')
+      expect(summary.stopped).toMatch(/^stopped before batch/)
+      expect(ending()).toEqual({ state: 'stopped', ended: 'stopped' })
+    }
   })
 })

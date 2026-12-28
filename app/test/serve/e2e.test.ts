@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { readdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { saveConfig } from '../../src/config.js'
+import { openJobsDb } from '../../src/jobs/db.js'
 import { serveJobsDir, visibleDir } from '../../src/paths.js'
 import type { FileInfo, JobEvent, ReplyAnswer, RunDetail, RunInfo } from '../../src/serve/api-types.js'
-import { samplePo } from '../integration/helpers.js'
+import { fakeClaude, samplePo } from '../integration/helpers.js'
 import { EXPORT, follow, heldAgent, isGone, openPage, posix, session, signal, startServer, statusOf, TIMEOUT_MS, useFullServer } from './full-server.js'
 import { own, send } from './helpers.js'
 
@@ -170,5 +171,52 @@ describe.skipIf(!posix)('a server that is stopped while a review goes', () => {
     expect(await again.get<FileInfo[]>(`/api/runs/${id}/files`)).toHaveLength(1)
     await isGone(pid)
     expect([...first.err, ...second.err]).toEqual([])
+  }, TIMEOUT_MS)
+})
+
+// How a run ended is said in three places: by the job, by its row in jobs.db and
+// by the exit code. With the real command line, since none of them asks another.
+describe.skipIf(!posix)('a review whose agent fails again and again', () => {
+  it('is failed everywhere, with its reason, and the next one asks only for what is left', async () => {
+    const dir = join(visibleDir(), '..', 'agent')
+    mkdirSync(dir)
+    // It answers two questions, and after them none until `mended` is there.
+    writeFileSync(join(dir, 'claude'), `#!/bin/sh
+case " $* " in
+*' -p '*)
+echo asked >> '${dir}/asked'
+if [ ! -e '${dir}/mended' ] && [ $(($(wc -l < '${dir}/asked'))) -gt 2 ]; then echo 'Usage limit reached.' >&2; exit 1; fi ;;
+esac
+exec '${process.execPath}' '${fakeClaude}' "$@"
+`, { mode: 0o755 })
+    vi.stubEnv('POLYGLOTS_CLAUDE_BIN', join(dir, 'claude'))
+    // Six batches.
+    saveConfig({ defaultLocale: 'tr', batchSize: 1 })
+    const page = await openPage(await startServer())
+    const file = await page.upload()
+    const review = async () => {
+      const { id, pid } = await page.start({ kind: 'review', fileId: file.id })
+      const stream = follow(page, id)
+      const { code } = (await stream.until('exit')) as { code?: unknown }
+      stream.close()
+      await isGone(pid)
+      const { job } = await page.get<RunDetail>(`/api/runs/${id}`)
+      const db = openJobsDb()
+      const { ended } = db.prepare<[number], { ended: string | null }>('SELECT ended FROM run WHERE id = ?').get(job.runIds[0]!)!
+      db.close()
+      return { state: job.state, reason: job.reason, code, ended, events: stream.events }
+    }
+
+    const first = await review()
+    expect(first).toMatchObject({ state: 'failed', code: 1, ended: 'failed', reason: expect.stringMatching(/^3 batches failed in a row: .*Usage limit reached/) })
+
+    writeFileSync(join(dir, 'mended'), '')
+    const asked = () => readFileSync(join(dir, 'asked'), 'utf8').trim().split('\n').length
+    const before = asked()
+    const second = await review()
+    expect(second).toMatchObject({ state: 'done', reason: undefined, code: 0, ended: null })
+    expect(asked() - before).toBe(4)
+    expect(eventOf(second.events, 'cached')).toMatchObject({ entries: 2 })
+    expect(eventOf(second.events, 'done')).toMatchObject({ summary: { reviewed: 6, pending: 0 } })
   }, TIMEOUT_MS)
 })

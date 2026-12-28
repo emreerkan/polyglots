@@ -1,4 +1,4 @@
-import type { BatchPhase, TranslateEvent } from '../progress/events.js'
+import { isAsked, type BatchPhase, type TranslateEvent } from '../progress/events.js'
 import type { ReviewEvent } from '../types.js'
 import { UNICODE_GLYPHS, type GlyphSet } from '../ui/glyphs.js'
 import { plainPainter, type Painter } from '../ui/paint.js'
@@ -88,7 +88,7 @@ export function applyEvent(state: ProgressState, event: TranslateEvent): Progres
     case 'paused':
       return { ...state, intent: 'pause' }
     case 'stopping':
-      return { ...state, intent: 'stop' }
+      return isAsked(event) ? { ...state, intent: 'stop' } : state
     case 'resumed':
       return { ...state, intent: undefined }
     case 'batch-done':
@@ -157,6 +157,8 @@ export function noticeFor(event: TranslateEvent, state: ProgressState = initialP
     case 'paused':
       return 'Pausing after this batch.'
     case 'stopping':
+      // The summary says why a run gave up by itself.
+      if (!isAsked(event)) return undefined
       return 'Stopping after this batch. Everything already written is kept.'
     case 'resumed':
       return 'Resumed.'
@@ -395,6 +397,7 @@ export function createReviewProgressReporter(stream: ProgressStream, p: Painter 
         notice = 'Pausing after this batch. r to resume, q to stop and keep what is done.'
         break
       case 'stopping':
+        if (!isAsked(event)) break
         intent = 'stop'
         notice = 'Stopping after this batch. Everything already judged is kept.'
         break

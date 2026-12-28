@@ -173,6 +173,40 @@ describe('how a job ended', () => {
     expect(await reasonOf(error('one file'), { type: 'stopping' }, { type: 'exit', code: 3 })).toBeUndefined()
   })
 
+  describe('that gave up by itself after failed batches', () => {
+    const why = '3 batches failed in a row: Usage limit reached.'
+    const gaveUp = { type: 'stopping', at: 1, cause: 'failed', message: why }
+    const review = { type: 'done', summary: { reviewed: 9, pending: 4, failed: why } }
+    const item = { input: 'koji', file: '/koji.po' }
+
+    it.each<[string, Array<Record<string, unknown>>]>([
+      ['a review', [gaveUp, review, { type: 'exit', code: 1 }]],
+      ['a translate', [gaveUp, { type: 'done', summary: { translated: 1, failed: why } }, { type: 'exit', code: 1 }]],
+      ['one project of a fetch, after which the others went on', [
+        { ...gaveUp, item }, { ...review, item }, { type: 'item-end', item, outcome: { state: 'done', summary: review.summary } },
+        { type: 'item-end', item: { input: 'b', file: '/b.po' }, outcome: { state: 'done', summary: { reviewed: 1, pending: 0 } } }, { type: 'batch-end', tally: { failed: 1, stopped: 0 } }, { type: 'exit', code: 1 },
+      ]],
+    ])('is failed with the reason: %s', async (_, events) => {
+      const jobs = manager()
+      const { id } = says(jobs, ...events)
+      await until(() => expect(infoOf(jobs, id).endedAt).toBeDefined())
+      expect(infoOf(jobs, id)).toMatchObject({ state: 'failed', reason: why })
+    })
+
+    it('does not have the whole run stop while the other projects go on', async () => {
+      const jobs = manager()
+      const { id } = jobs.start('fetch', ['idle'], 'two')
+      await seen(jobs, id, 'ready')
+      appendFileSync(eventsFile(id), `${JSON.stringify({ t: 1, ...gaveUp, item })}\n`)
+      await seen(jobs, id, 'stopping')
+      expect(infoOf(jobs, id).state).toBe('running')
+    })
+
+    it('is stopped when the person stopped it then, with work left', async () => {
+      expect(await ends([{ ...gaveUp, item }, { ...review, item }, { type: 'stopping', at: 2 }, { type: 'item-end', item: {}, outcome: { state: 'stopped' } }, { type: 'exit', code: 1 }])).toBe('stopped')
+    })
+  })
+
   it('is stopped when the person had asked for that before the agent refused', async () => {
     expect(await ends([{ type: 'stopping' }, { type: 'item-end', item: {}, outcome: { state: 'stopped', reason: 'signed out' } }, { type: 'error', message: 'signed out' }, { type: 'exit', code: 1 }])).toBe('stopped')
   })

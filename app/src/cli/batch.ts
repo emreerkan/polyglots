@@ -1,7 +1,7 @@
 import { agentBinOverride } from '../agent/providers.js'
 import { hasProviderCheck, type ProviderCheck } from '../agent/agy-check.js'
 import { debugEnabled } from '../logs/debug.js'
-import { MAX_PARALLEL, runFileBatch, type BatchItem, type FileBatchOptions } from '../commands/batch.js'
+import { endStateOf, MAX_PARALLEL, runFileBatch, type BatchItem, type FileBatchOptions } from '../commands/batch.js'
 import { replyUnits, tallyOf, type ProjectEnd, type ReplyUnit } from '../commands/fetch-report.js'
 import type { reviewFile } from '../commands/review.js'
 import type { translateFile } from '../commands/translate.js'
@@ -199,7 +199,7 @@ export async function runBatchJobs(
               cli.err(`Started ${e.item.input}${note}`)
             } else {
               if (refusal !== undefined) cli.err(errorLine(cli.ui.err, refusal))
-              cli.err(`[${finished}/${items.length}] ${e.item.input}: ${tallyCell(cli.ui.err, e.outcome.state)}`)
+              cli.err(`[${finished}/${items.length}] ${e.item.input}: ${tallyCell(cli.ui.err, endStateOf(e.outcome))}`)
             }
           } catch {}
         },

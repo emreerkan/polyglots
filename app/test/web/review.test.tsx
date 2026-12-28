@@ -681,9 +681,14 @@ describe('a review that is over', () => {
   })
 
   it('that gave up by itself says so', async () => {
-    put('stopped', ended({ pending: 700 }))
+    put('failed', ended({ pending: 700, failed: '3 batches failed in a row: You are out of quota. Run codex login.' }))
     await open('/review/a')
-    await says('several batches in a row failed')
+    await says('The review failed')
+    expect(text()).toContain('3 batches failed in a row: You are out of quota.')
+    expect(text()).toContain('700 strings are not reviewed')
+    expect(text()).toContain('What was done is kept')
+    expect(text()).not.toContain('codex login')
+    expect(within(main()).getByRole('link', { name: 'Try it again' }).getAttribute('href')).toBe('/review?file=f1')
   })
 
   it('that was stopped by force has no result, and still what was done', async () => {

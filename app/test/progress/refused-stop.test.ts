@@ -24,6 +24,12 @@ describe.each([
     expect(state.remainingMs).toBeUndefined()
   })
 
+  it('is no wish of the person when it gave up after failed batches', () => {
+    const gaveUp = { type: 'stopping', at: 61_000, cause: 'failed', message: '3 batches failed in a row: no.' }
+    expect(reduce([...START, gaveUp]).intent).toBeUndefined()
+    expect(reduce([...START, { type: 'paused', at: 60_500 }, gaveUp])).toMatchObject({ intent: undefined, remainingMs: undefined })
+  })
+
   it('keeps the stop that the person asked for before', () => {
     expect(reduce([...START, { type: 'stopping', at: 60_500 }, refused]).intent).toBe('stop')
     expect(reduce([...START, { type: 'stopping', at: 60_500, cause: 'asked' }]).intent).toBe('stop')

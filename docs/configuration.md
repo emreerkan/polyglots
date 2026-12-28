@@ -112,6 +112,6 @@ Reviewing needs no key: the agent uses its own sign-in.
 | Code | Meaning |
 |---|---|
 | `0` | Success. |
-| `1` | An error, or the run was aborted. |
+| `1` | An error, the run was aborted, or it gave up after three failed batches in a row. What it finished is kept, and the same command carries on. |
 | `2` | A usage error: a missing argument or an invalid option. |
 | `3` | The run stopped early on an API quota or rate limit. Run it again later to carry on. |

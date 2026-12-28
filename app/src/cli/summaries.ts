@@ -33,7 +33,9 @@ function fuzzyRow(p: Painter, s: TranslateSummary): string[] {
 }
 
 export function translateSummary(p: Painter, s: TranslateSummary, dryRun: boolean): string[] {
-  const title = s.stopped
+  const title = s.failed !== undefined
+    ? `${p.paint('error', p.glyphs.fail)} Failed`
+    : s.stopped
     ? `${p.paint('warn', p.glyphs.warn)} Stopped`
     : dryRun
       ? `${p.paint('accent', p.glyphs.bullet)} Dry run`
@@ -58,7 +60,7 @@ export function translateSummary(p: Painter, s: TranslateSummary, dryRun: boolea
   )
   const next =
     dryRun ? 'Nothing was written.'
-    : s.stopped ? 'Re-run the same command to resume.'
+    : s.stopped || s.failed !== undefined ? 'Re-run the same command to resume.'
     : `Open ${p.paint('path', s.file)} in your .po editor to review.`
   return [...box(p, title, rows), ...skippedRuleLines(p, s.skippedRules), nextLine(p, next)]
 }
@@ -83,7 +85,9 @@ export function reviewSummary(
   // Undecided entries are written beside decided ones, so flagged is both.
   const flagged = s.problems + s.needsReview
   const stopped = s.pending > 0
-  const title = stopped ? `${p.paint('warn', p.glyphs.warn)} Stopped early` : `${p.paint('success', p.glyphs.ok)} Reviewed`
+  const title = s.failed !== undefined ? `${p.paint('error', p.glyphs.fail)} Failed`
+    : stopped ? `${p.paint('warn', p.glyphs.warn)} Stopped early`
+    : `${p.paint('success', p.glyphs.ok)} Reviewed`
   const rows: string[][] = [
     ['reviewed', String(s.reviewed), p.paint('muted', `${s.skipped} not submitted`)],
     ['flagged', flagged > 0 ? p.paint('warn', String(flagged)) : '0', ''],

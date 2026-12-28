@@ -85,9 +85,10 @@ describe('translateFile: the run log', () => {
     const engine = fakeEngine()
     engine.failWith = () => new Error('deepl exploded')
     const summary = await translateFile(base({ engine, batchSize: 1 }))
-    expect(summary.stopped).toMatch(/batches failed in a row/)
+    expect(summary.failed).toBe('3 batches failed in a row: deepl exploded')
+    expect(summary.stopped).toBeUndefined()
     const last = JSON.parse(runLogText().trim().split('\n').at(-1)!)
-    expect(last).toMatchObject({ kind: 'run-end', ended: 'stopped', reason: 'breaker' })
+    expect(last).toMatchObject({ kind: 'run-end', ended: 'failed', reason: 'breaker' })
   })
 
   it('records a run the person stopped without a reason', async () => {

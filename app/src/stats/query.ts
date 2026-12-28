@@ -188,7 +188,8 @@ function bucketOf(ms: number): number {
 // A run the operator stopped is not a fault: stopping part way to look at the
 // output and resuming later is ordinary use, and the work so far is cached, so
 // counting it here would put a warning on the page for a workflow working
-// exactly as intended. Only a throw and a killed process count.
+// exactly as intended. Only a throw, a run that gave up after several failed
+// batches in a row, and a killed process count.
 //
 // A row from before the `ended` column cannot say how it ended, and is not
 // counted: the commonest way a run stopped was the operator stopping it, so

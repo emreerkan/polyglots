@@ -4,7 +4,7 @@ import type { JobInfo } from '../../../src/serve/api-types.js'
 import type { ReviewSummary } from '../../../src/progress/events.js'
 import type { ReviewProgressState } from '../../../src/progress/review.js'
 import { withQuery } from '../../lib/api.js'
-import { Reply, RunFiles, useStartRun } from '../../runs/index.js'
+import { inWindow, Reply, RunFiles, useStartRun } from '../../runs/index.js'
 import { Button, Callout, Panel, StatGrid, StatTile } from '../../ui/index.js'
 import { Counts } from './Counts.js'
 import { strings } from './strings.js'
@@ -64,8 +64,9 @@ interface EndingProps extends ResultProps {
   againButton: ReactNode
 }
 
-function Ending({ job, state, errors, isNews, isWhole, againButton }: EndingProps) {
-  const { summary, intent } = state
+function Ending({ job, state, errors: said, isNews, isWhole, againButton }: EndingProps) {
+  const { summary } = state
+  const errors = summary?.failed === undefined ? said : [inWindow(summary.failed), ...said]
   const file = job.files?.[0]
   if (isWhole) {
     return <Callout tone="success" title={strings.finished} isAnnounced={isNews}>{summary?.problemsFile === undefined ? strings.nothingFlagged : strings.inFile}</Callout>
@@ -86,6 +87,7 @@ function Ending({ job, state, errors, isNews, isWhole, againButton }: EndingProp
     return (
       <Callout tone="danger" title={strings.failed} action={tryAgain} isAnnounced={isNews}>
         {errors.length === 0 ? <p>{strings.noReason}</p> : errors.map((error, i) => <p key={i}>{error}</p>)}
+        {summary !== undefined && summary.pending > 0 && <p>{strings.pending(summary.pending)}</p>}
         {state.started && <p>{strings.kept}</p>}
         {file ? <p>{errors.length === 0 ? strings.tryOnceMore : strings.putRight}</p> : gone}
       </Callout>
@@ -93,10 +95,8 @@ function Ending({ job, state, errors, isNews, isWhole, againButton }: EndingProp
   }
   // One that had to be ended by force left no summary. It was the person who
   // stopped it all the same.
-  const gaveUp = summary !== undefined && intent !== 'stop'
   return (
-    <Callout tone="warn" title={gaveUp ? strings.gaveUp : strings.stopped} action={againButton} isAnnounced={isNews}>
-      {gaveUp && <p>{strings.gaveUpWhy}</p>}
+    <Callout tone="warn" title={strings.stopped} action={againButton} isAnnounced={isNews}>
       {summary !== undefined && <p>{strings.pending(summary.pending)}</p>}
       <p>{strings.kept}</p>
       <p>{file ? strings.goesOn : strings.gone(job.title)}</p>

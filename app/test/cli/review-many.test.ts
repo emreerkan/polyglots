@@ -288,6 +288,15 @@ describe('review with several files', () => {
     expect(r.code).toBe(3)
   })
 
+  it('exits 1 when a file gave up by itself, and names it', async () => {
+    const r = await run(['review', a, b], {
+      reviewFile: async (opts) => reviewSummary(opts.file, opts.file === a ? { pending: 5, failed: '3 batches failed in a row: Usage limit reached.' } : {}),
+    })
+    expect(r.code).toBe(1)
+    expect(r.stdout).toMatch(/failed\s+.*5 not reviewed yet: 3 batches failed in a row: Usage limit reached\./)
+    expect(r.stderr).toMatch(/\[1\/2\] .*: failed/)
+  })
+
   describe('locale', () => {
     // With nothing configured each file is read for its own locale, so a
     // folder holding two languages' exports is one command, not two.

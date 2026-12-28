@@ -162,8 +162,8 @@ What polyglots does about it:
   knows about, from your setting or from what the server reports. It never
   refuses to run.
 - **A reply the server cut off** fails the batch with a message saying so. A
-  failed batch is retried once and then marked unreviewed, and three failures
-  in a row stop the run.
+  failed batch is retried once and then marked unreviewed, and after three
+  failures in a row the run gives up and ends as failed.
 
 ## Local review (experimental)
 

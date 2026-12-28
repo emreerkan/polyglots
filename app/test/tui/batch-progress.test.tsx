@@ -277,6 +277,26 @@ describe('after the batch', () => {
 
 // A refusal stops the batch through the same control as q, but nobody pressed
 // it: the operator's stopping line would read as if they had.
+describe('a batch with a file that gave up by itself', () => {
+  it('has that file failed in the list and in the table, and goes on with the other', async () => {
+    const reviewFile = vi.fn(async (opts: ReviewFileOptions) => ({
+      ...reviewSummaryOf(opts.file),
+      ...(basename(opts.file) === 'a.po' ? { pending: 5, failed: '3 batches failed in a row: Usage limit reached.' } : {}),
+    }))
+    const view = render(
+      <CommandsProvider value={fakeCommands({ reviewFile })}>
+        <Review cwd={cwd} onBack={vi.fn()} />
+      </CommandsProvider>,
+    )
+    await waitForText(view.lastFrame, 'a.po')
+    await press(view, '*', keys.down, keys.enter)
+    await waitForText(view.lastFrame, /Parallel/)
+    await press(view, keys.down, keys.down, keys.down, keys.down, keys.enter)
+    await waitForText(view.lastFrame, /1 done, 1 failed/)
+    expect(frame(view)).toMatch(/a\.po\s+failed/)
+  })
+})
+
 describe('a batch the provider check refused', () => {
   it('names the refusal instead of the stopping line while the other file winds down', async () => {
     let release = () => {}

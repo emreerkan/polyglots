@@ -17,6 +17,9 @@ const INTENTS: Record<string, 'pause' | 'stop' | undefined> = { paused: 'pause',
 /** The run stops itself, because the agent refused to go on. The same event without the cause is the person's own stop. */
 const isRefusal = ({ event }: JobEvent): boolean => event.type === 'stopping' && event.cause === 'refused'
 
+/** One of the words, heard. Not that a run, or one file of it, gave up by itself: nobody told it that, and in a run over several files the others go on. */
+const isWord = ({ event }: JobEvent): boolean => event.type in INTENTS && event.cause !== 'failed'
+
 /**
  * What the person told the run, and it has heard. It obeys between two
  * batches, so it can go on for minutes. The server knows of a stop before the
@@ -25,7 +28,7 @@ const isRefusal = ({ event }: JobEvent): boolean => event.type === 'stopping' &&
 export function intentOf(job: JobInfo, events: ReadonlyArray<JobEvent>): 'pause' | 'stop' | undefined {
   const isRefused = events.some(isRefusal)
   if (job.state === 'stopping' && !isRefused) return 'stop'
-  const said = events.filter((one) => one.event.type in INTENTS && !isRefusal(one)).at(-1)
+  const said = events.filter((one) => isWord(one) && !isRefusal(one)).at(-1)
   const intent = said && INTENTS[said.event.type]
   // It is leaving, whatever a pause from before said.
   return isRefused && intent === 'pause' ? undefined : intent
@@ -64,7 +67,7 @@ export function RunControls({ job, events, stopTitle, children, onControlled }: 
   const [asking, setAsking] = useState<'stop' | 'end'>()
   // The run looks for a word once a second and answers with an event. Until
   // then the button waits, or a second press would send the same word again.
-  const answers = events.filter(({ event }) => event.type in INTENTS).length
+  const answers = events.filter(isWord).length
   const [sent, setSent] = useState<{ word: Word; answers: number }>()
   const [isEnding, setEnding] = useState(false)
   const [lastWord, setLastWord] = useState<Word>()

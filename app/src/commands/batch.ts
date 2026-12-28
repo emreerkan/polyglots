@@ -25,6 +25,10 @@ export type ProjectOutcome<T> =
   // line that says why can be told from the files that simply never started.
   | { file: string; state: 'stopped'; reason?: string }
 
+/** How a file ended, in the word its line has. A run that gave up by itself returns its summary as a finished one does, and is a failure all the same. */
+export const endStateOf = (outcome: ProjectOutcome<BatchSummary>): ProjectOutcome<BatchSummary>['state'] =>
+  outcome.state === 'done' && outcome.summary.failed !== undefined ? 'failed' : outcome.state
+
 export type ProjectEvent<T> =
   | { type: 'project-start'; file: string }
   | { type: 'project-end'; outcome: ProjectOutcome<T> }

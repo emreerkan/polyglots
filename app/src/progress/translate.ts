@@ -1,5 +1,5 @@
 import { fuzzyTotal } from '../commands/translate-counts.js'
-import type { BatchPhase, TranslateEvent, TranslateSummary } from './events.js'
+import { isAsked, type BatchPhase, type TranslateEvent, type TranslateSummary } from './events.js'
 import { estimateRemainingMs } from './time.js'
 
 export interface ProgressState {
@@ -71,7 +71,7 @@ export function reduceProgress(events: TranslateEvent[]): ProgressState {
   }
 
   // The batch this run is in has stopped itself.
-  let isRefused = false
+  let isLeaving = false
 
   for (const e of events) {
     switch (e.type) {
@@ -116,13 +116,14 @@ export function reduceProgress(events: TranslateEvent[]): ProgressState {
       case 'paused':
         state.intent = 'pause'
         break
-      // A batch that stops itself, since the agent refused, is nobody's intent.
+      // A batch that stops itself, since the agent refused, is nobody's intent,
+      // nor is a run that gives up.
       // A stop the person asked for before that stands, and a pause does not:
       // the run is leaving.
       case 'stopping':
-        if (e.cause !== 'refused') state.intent = 'stop'
+        if (isAsked(e)) state.intent = 'stop'
         else {
-          isRefused = true
+          isLeaving = true
           if (state.intent === 'pause') state.intent = undefined
         }
         break
@@ -143,7 +144,7 @@ export function reduceProgress(events: TranslateEvent[]): ProgressState {
   // Parked is the intent having arrived, which it has not while the batch it
   // waits for is still open. A stop never reads as parked: that run is leaving.
   state.paused = state.intent === 'pause' && !state.inFlight
-  if (state.intent || isRefused) state.remainingMs = undefined
+  if (state.intent || isLeaving) state.remainingMs = undefined
 
   if (state.summary) {
     state.phase = undefined

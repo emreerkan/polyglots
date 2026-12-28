@@ -1,3 +1,4 @@
+import { gaveUpReason } from '../logs/excerpt.js'
 import { mkdir, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
@@ -422,10 +423,9 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
   // this call opened, nor leave history claiming the run is still going.
   let runId: number | undefined
   let summary: ReviewSummary
-  // Who stopped a run that ended with work pending, for run-end: a problem
-  // report is offered for a breaker stop and never for one the person asked
-  // for, and the run row says only stopped for both.
-  let stoppedBy: 'operator' | 'breaker' | undefined
+  // Set when the run gave up by itself, which ends it as failed. One the
+  // person stopped has work pending too, and is no failure.
+  let failed: string | undefined
   // Here rather than beside the gate that creates it, so the catch below can
   // settle a quota read a failed batch started: a run that throws after one
   // would otherwise write run-end with the read still out, and its quota line
@@ -642,7 +642,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
         ...(opts.control ? { control: opts.control } : {}),
         onStopped: (info) => {
           pending = info.pending
-          stoppedBy = info.reason
+          if (info.reason === 'breaker') failed = gaveUpReason(info.failed, info.error)
           // Rewind past a failed streak, so the marker written into the file does
           // not claim batches whose verdicts were dropped. Nothing reads `done`
           // back: this is about what a person opening the file is told, not about
@@ -718,6 +718,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
       })
 
       await recheck?.settle()
+      if (failed !== undefined) emit({ type: 'stopping', cause: 'failed', message: failed, at: Date.now() })
 
       const problems = verdicts.filter((v) => v.problem)
       // Set only when the run was stopped part way, by auditEntries, which is the
@@ -749,6 +750,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
         needsReview: needsReview.length,
         approvable: reviewable.length - problems.length - needsReview.length - pending,
         pending,
+        ...(failed === undefined ? {} : { failed }),
         unreviewed: marker.unreviewed,
         repaired: marker.repaired,
         written,
@@ -767,9 +769,10 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
       // Written once, from the same numbers the caller is about to be given, so the
       // history and the report cannot disagree. A run stopped part way is ended
       // rather than marked done: it has no totals worth freezing. It ends as
-      // `stopped`, not as a fault: the operator asked for it, and what it got
-      // through is cached for the run that resumes it.
-      if (pending > 0) endRun(jobs, id, 'stopped')
+      // `stopped`, not as a fault, when the operator asked for it, and as
+      // `failed` when it gave up. What it got through is cached for the run
+      // that resumes it in both cases: nothing of a resume reads the ending.
+      if (pending > 0) endRun(jobs, id, failed === undefined ? 'stopped' : 'failed')
       else {
         finishRun(jobs, id, {
           entries: result.reviewed,
@@ -819,7 +822,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
     runLog?.write(
       'run-end',
       summary.pending > 0
-        ? { ended: 'stopped', ...(stoppedBy === 'breaker' ? { reason: 'breaker' } : {}) }
+        ? summary.failed === undefined ? { ended: 'stopped' } : { ended: 'failed', reason: 'breaker' }
         : { ended: 'done', reviewed: summary.reviewed, problems: summary.problems, unreviewed: summary.unreviewed },
     )
   }

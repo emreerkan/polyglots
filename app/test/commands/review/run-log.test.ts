@@ -111,15 +111,15 @@ describe('reviewFile: the run log', () => {
   })
 
   // A report is offered for a run the breaker stopped and never for one the
-  // person stopped, and both end stopped with work pending: the reason on
-  // run-end is the only record of which it was.
+  // person stopped. The breaker's ends failed, as one that threw does, and the
+  // reason on run-end tells those two apart.
   it('records a run the failure breaker stopped as reason: breaker', async () => {
     const failing = vi.fn(async () => {
       throw new Error('claude exited with exit code 1')
     })
     await run({ adjudicate: failing, batchSize: 1 })
     const last = JSON.parse(runLogText().trim().split('\n').at(-1)!)
-    expect(last).toMatchObject({ kind: 'run-end', ended: 'stopped', reason: 'breaker' })
+    expect(last).toMatchObject({ kind: 'run-end', ended: 'failed', reason: 'breaker' })
   })
 
   it('records a run the person stopped without a reason', async () => {

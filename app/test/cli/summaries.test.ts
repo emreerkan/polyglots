@@ -100,6 +100,17 @@ describe('reviewSummary', () => {
     expect(lines.at(-1)).toBe('› Re-run the same command to carry on.')
   })
 
+  it('titles a run that gave up by itself as failed, says why, and how to go on', () => {
+    const failed = '3 batches failed in a row: Usage limit reached.'
+    const review = reviewSummary(plainPainter, reviewed({ reviewed: 40, pending: 80, problems: 0, needsReview: 0, approvable: 40, failed }, undefined), undefined)
+    expect(review[0]).toContain('✗ Failed')
+    expect(review.join('\n')).toMatch(/not reached\s+80/)
+    expect(review.at(-1)).toBe('› Re-run the same command to carry on.')
+    const translate = translateSummary(plainPainter, { ...base, failed }, false)
+    expect(translate[0]).toContain('✗ Failed')
+    expect(translate.at(-1)).toBe('› Re-run the same command to resume.')
+  })
+
   it('says a clean finished run looks approvable', () => {
     const s = reviewed({ reviewed: 50, pending: 0, problems: 0, needsReview: 0, approvable: 50, repaired: 0, written: 0 }, undefined)
     expect(reviewSummary(plainPainter, s, undefined).at(-1)).toBe('› Nothing flagged; the whole submission looks approvable.')

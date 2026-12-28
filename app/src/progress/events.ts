@@ -29,6 +29,9 @@ export interface ReviewSummary {
   // failed, and excluded from `approvable`: nothing looked at these, so nothing
   // may invite the user to bulk-approve them.
   pending: number
+  // Why the run gave up by itself, in a line. Then `pending` is what it left,
+  // and it ends as failed. Absent for one the person stopped.
+  failed?: string
   // Entries that carry a correction, whether the rules or the model made it. The
   // rest still need a human to write something.
   repaired: number
@@ -129,11 +132,20 @@ export type ReviewEvent =
   // `cause` says whose intent a stop is. `refused`: the batch stops itself,
   // because the agent is signed out or out of quota, which the `error` event
   // before it says. The person has asked for nothing then, and must not be told
-  // that they did. Absent, or `asked`, it is the person's own.
+  // that they did. `failed`: the run gave up after several failed batches in a
+  // row, and `message` says so. It comes from the run itself, right before its
+  // end, and in a batch of files it is about its own file alone. Absent, or
+  // `asked`, it is the person's own.
   | { type: 'paused'; at: number }
   | { type: 'resumed'; at: number }
-  | { type: 'stopping'; at: number; cause?: 'asked' | 'refused' }
+  | Stopping
   | { type: 'done'; summary: ReviewSummary }
+
+/** `message` comes with the cause `failed`. */
+export type Stopping = { type: 'stopping'; at: number; cause?: 'asked' | 'refused' | 'failed'; message?: string }
+
+/** Whether a stop is the person's own, and not what the run or its batch does by itself. */
+export const isAsked = ({ cause }: { cause?: unknown }): boolean => cause === undefined || cause === 'asked'
 
 /** Which of a translate batch's two long calls is running. */
 export type BatchPhase = 'drafting' | 'reviewing'
@@ -182,7 +194,7 @@ export type TranslateEvent =
   // events, which carry the same three for the same reason, and `cause` too.
   | { type: 'paused'; at: number }
   | { type: 'resumed'; at: number }
-  | { type: 'stopping'; at: number; cause?: 'asked' | 'refused' }
+  | Stopping
   | { type: 'done'; summary: TranslateSummary }
 
 export interface TranslateSummary {
@@ -213,5 +225,9 @@ export interface TranslateSummary {
   // Locale rules given up on because a regex ran past the sandbox's budget.
   // Absent when none was.
   skippedRules?: string[]
+  // Why it ended early: the person's stop, or a limit of the draft engine.
   stopped?: string
+  // Why it gave up by itself, in a line, after several failed batches in a row.
+  // It ends as failed then, and has no `stopped`.
+  failed?: string
 }

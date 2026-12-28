@@ -762,10 +762,18 @@ async function runTranslate(cli: Cli, patterns: string[], flags: TranslateFlags)
       report.finish()
       // The done event has the summary, and in it why the run stopped.
       if (cli.events) {
+        if (summary.failed !== undefined) return EXIT_ERROR
         if (summary.stopped) return EXIT_STOPPED
         continue
       }
       for (const line of translateSummary(cli.ui.out, summary, dryRun)) cli.out(line)
+      // The files after it would meet the same trouble, so it ends the command,
+      // as a stop does.
+      if (summary.failed !== undefined) {
+        cli.err(errorLine(cli.ui.err, `Failed: ${summary.failed}`))
+        cli.err(hintLine(cli.ui.err, 'Already-written entries are kept; re-run the same command to resume.'))
+        return EXIT_ERROR
+      }
       if (summary.stopped) {
         cli.err(warnLine(cli.ui.err, `Stopped: ${summary.stopped}`))
         cli.err(hintLine(cli.ui.err, 'Already-written entries are kept; re-run the same command to resume.'))
@@ -1952,6 +1960,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
         unwatchKeys()
         report.finish()
       })
+      if (summary.failed !== undefined) setExitCode(EXIT_ERROR)
       // The done event has the summary. The reply is left out on purpose: it is
       // built from the summary, and whoever reads the events chooses the
       // template and the requester after the run.
@@ -1977,6 +1986,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
         ...(replyText === undefined || replyTemplate === undefined ? {} : { reply: { name: replyTemplate, text: replyText } }),
       }
       for (const line of reviewSummary(cli.ui.out, summary, requesterMessage, summaryOpts)) cli.out(line)
+      if (summary.failed !== undefined) cli.err(errorLine(cli.ui.err, `Failed: ${summary.failed}`))
     })
   withControlFile(withJsonEvents(cli, reviewCommand))
 

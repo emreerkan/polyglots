@@ -4,7 +4,7 @@ import type { TranslateEvent } from '../../src/commands/translate.js'
 import type { ReviewEvent } from '../../src/types.js'
 import { Progress, reduceProgress } from '../../src/tui/components/Progress.js'
 import { barDone, barTotal, ReviewProgress, reduceReviewProgress } from '../../src/tui/components/ReviewProgress.js'
-import { flat, render, tick } from './helpers.js'
+import { flat, render, reviewSummaryOf, tick } from './helpers.js'
 import { openInDefaultApp } from '../../src/tui/open-file.js'
 
 // The real one launches a GUI application. A test run must not open a .po editor on
@@ -132,6 +132,19 @@ describe('Progress', () => {
     expect(frame).toContain('Batch 2 skipped (2 entries): claude exited with code 1')
     expect(frame).toContain('Done. 2 translated, 1 fuzzy, 2 from TM, 2 skipped.')
     expect(frame).toContain(`Open ${FILE} in your .po editor to review.`)
+  })
+
+  it('shows that a run gave up by itself as a failure, with its reason and the way on', async () => {
+    const failed = '3 batches failed in a row: Usage limit reached.'
+    const translate = render(<Progress events={[{ type: 'start', file: FILE, total: 10, pending: 6 }, { type: 'done', summary: { file: FILE, total: 10, pending: 6, fromTm: 0, translated: 0, fuzzy: 0, skipped: 6, failed } }]} />)
+    const review = render(<ReviewProgress events={[{ type: 'start', file: FILE, total: 10, reviewable: 10 }, { type: 'done', summary: { ...reviewSummaryOf(FILE), pending: 6, failed } }]} />)
+    await tick()
+    for (const { lastFrame } of [translate, review]) {
+      const shown = lastFrame()!.replace(/\s+/g, ' ')
+      expect(shown).toContain(`Failed: ${failed}`)
+      expect(shown).toContain('again to carry on')
+      expect(shown).not.toContain('Stopped')
+    }
   })
 
   it('shows the stop reason when the run was halted', async () => {

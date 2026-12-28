@@ -571,6 +571,20 @@ describe('translate --json-events', () => {
     expect(parse(r.stdout).at(-2)).toMatchObject({ type: 'done', summary: { stopped: 'DeepL quota exceeded' } })
   })
 
+  it('ends a run that gave up by itself with exit code 1, and says nothing beside the events', async () => {
+    const failed = '3 batches failed in a row: Usage limit reached.'
+    const translated = await run(['translate', a, '--json-events'], {
+      translate: async () => ({ file: a, total: 1, pending: 1, fromTm: 0, translated: 0, fuzzy: 0, skipped: 0, failed }),
+    })
+    const reviewed = await run(['review', a, '--json-events'], {
+      reviewFile: async () => ({ file: a, locale: 'tr', total: 9, skipped: 0, reviewed: 9, problems: 0, needsReview: 0, approvable: 0, unreviewed: 0, repaired: 0, written: 0, pending: 9, byRule: {}, byGroup: {}, failed }),
+    })
+    for (const r of [translated, reviewed]) {
+      expect([r.code, r.stderr]).toEqual([1, ''])
+      expect(ending(parse(r.stdout))).toEqual({ type: 'exit', code: 1 })
+    }
+  })
+
   // The question would be human text on stderr, and nobody is reading it.
   it('asks nothing before --all, even on a terminal: it needs --yes', async () => {
     const r = await run(['translate', a, '--all', '--json-events'], { translate }, true)

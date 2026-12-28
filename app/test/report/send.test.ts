@@ -78,9 +78,12 @@ describe('problemRuns', () => {
   })
 
   it('counts a run the breaker stopped', () => {
-    const id = seed({ ended: 'stopped', reason: 'breaker' })
-    endRun(db, id, 'stopped')
-    expect(problemRuns(db, [id])).toEqual([id])
+    const id = seed({ ended: 'failed', reason: 'breaker' })
+    endRun(db, id, 'failed')
+    // As it was recorded before 1.16.0.
+    const old = seed({ ended: 'stopped', reason: 'breaker' })
+    endRun(db, old, 'stopped')
+    expect(problemRuns(db, [id, old])).toEqual([id, old])
   })
 
   it('does not count an attempt the retry rescued', () => {

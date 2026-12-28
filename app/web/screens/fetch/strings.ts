@@ -124,7 +124,6 @@ export const strings = {
   putRight: 'Put right what it says, and go on with the list.',
   stopped: 'The fetch was stopped',
   gaveUp: 'The fetch stopped by itself',
-  gaveUpWhat: 'It gave up a project after several failed batches in a row.',
   lost: 'The fetch broke off',
   lostWhy: 'It ended without a last word, as when the computer was turned off.',
   kept: 'What was done is kept. The same list goes on from there.',

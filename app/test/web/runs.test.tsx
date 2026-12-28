@@ -112,6 +112,16 @@ describe('a run that is told something', () => {
     expect(intentOf(going(), said({ type: 'paused', at: 1 }, { type: 'resumed', at: 2 }))).toBeUndefined()
   })
 
+  // One project of a fetch: the others go on, and can still be paused.
+  it('is told nothing by a project that gave up', () => {
+    const gaveUp = { type: 'stopping', at: 1, cause: 'failed', message: '3 batches failed in a row: no.', item: { input: 'koji' } }
+    expect(intentOf(going(), said(gaveUp))).toBeUndefined()
+    expect(intentOf(going(), said({ type: 'paused', at: 1 }, gaveUp))).toBe('pause')
+    show('running', said(gaveUp))
+    expect(document.body.textContent).not.toContain('This run stops by itself')
+    expect([button('Pause').disabled, button('Stop').disabled]).toEqual([false, false])
+  })
+
   it('says why it stops by itself, and takes no pause then', () => {
     expect(refusalOf(said(...REFUSED))).toBe('Claude is not signed in.')
     // An error of one file is no end of the others.

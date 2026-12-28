@@ -96,7 +96,8 @@ const LEFT: Partial<Record<ProjectState, ProjectState>> = {
 function endOf({ state, reason, summary }: Extract<FetchEvent, { type: 'item-end' }>['outcome']): Pick<ProjectProgress, 'state' | 'reason'> {
   if (state === 'failed') return { state: 'failed', ...(reason === undefined ? {} : { reason }) }
   if (state === 'stopped') return reason === undefined ? { state: 'not-started' } : { state: 'refused', reason }
-  const { pending, stopped } = (summary ?? {}) as { pending?: number; stopped?: string }
+  const { pending, stopped, failed } = (summary ?? {}) as { pending?: number; stopped?: string; failed?: string }
+  if (failed !== undefined) return { state: 'failed', reason: failed }
   const isWhole = summary !== undefined && 'reviewed' in summary ? pending === 0 : stopped === undefined
   return { state: isWhole ? 'done' : 'stopped' }
 }

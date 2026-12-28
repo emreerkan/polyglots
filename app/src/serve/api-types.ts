@@ -134,15 +134,18 @@ export interface RevealAnswer {
 export type JobKind = 'review' | 'translate' | 'fetch'
 /**
  * done: everything was gone through, also when a stop came in the last batch
- * and found nothing left to stop. stopped: the person ended it, or the run gave
- * up, and something is left. failed: it could not do its work, as with an agent
+ * and found nothing left to stop. stopped: the person ended it, or a limit of
+ * the draft engine did, and something is left. failed: it could not do its work, as with an agent
  * that is signed out; an `error` event has the reason. lost: its process went
  * away without a word.
  *
  * stopping is not always the person's doing. In a batch, a `stopping` event
  * with `cause: 'refused'` says that the agent refused and the batch stops
  * itself, and that job ends as failed, also when the person does not wait for
- * its end.
+ * its end. With `cause: 'failed'` a run gave up after several failed batches in
+ * a row, which its `message` says. It is failed too, unless the person has
+ * stopped it. In a run over several files that is one file, named by `item`,
+ * and the others go on.
  */
 export type JobState = 'running' | 'paused' | 'stopping' | 'done' | 'stopped' | 'failed' | 'lost'
 

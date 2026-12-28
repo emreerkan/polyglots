@@ -123,9 +123,9 @@ export interface AuditOptions extends Partial<AgentRunOptions> {
   // that must be re-attempted rather than trusted. Reported rather than derived,
   // because a caller must never present an entry it did not look at as
   // approvable. `reason` says who stopped it: the person through the control,
-  // or the breaker after failures in a row. Both leave work pending, and only
-  // the second is a problem worth offering a report for.
-  onStopped?: (info: { pending: number; lastGood: number; reason: 'operator' | 'breaker' }) => void
+  // or the breaker after `failed` batches in a row, the last one with `error`.
+  // Both leave work pending, and only the second is a failure.
+  onStopped?: (info: { pending: number; lastGood: number } & StopReason) => void
   // When present, an entry whose verdict is already known is never sent to the
   // model, and every verdict the model reaches is written back. Absent, this
   // behaves exactly as it did before: every entry is asked about every time.
@@ -147,6 +147,9 @@ export interface AuditOptions extends Partial<AgentRunOptions> {
   // earlier run had flagged.
   onCached?: (verdicts: Verdict[]) => void | Promise<void>
 }
+
+/** Who ended a run early. */
+export type StopReason = { reason: 'operator' } | { reason: 'breaker'; failed: number; error: string }
 
 export const DEFAULT_BATCH_SIZE = 25
 
@@ -431,14 +434,14 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
   // Everything from there on is pending, so its verdicts are dropped rather than
   // returned: an entry counted both as a problem and as still-to-do is counted
   // twice, and the arithmetic that follows goes negative.
-  const stopAfter = (at: number, reason: 'operator' | 'breaker'): void => {
+  const stopAfter = (at: number, why: StopReason): void => {
     for (const batch of batches.slice(at)) {
       for (const candidate of batch) verdicts.delete(candidate.key)
     }
     opts.onStopped?.({
       lastGood: at,
       pending: batches.slice(at).reduce((n, batch) => n + batch.length, 0),
-      reason,
+      ...why,
     })
   }
 
@@ -446,7 +449,7 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
     // Before the batch, never inside it: whatever the previous batch decided has
     // already been persisted by its onBatch, so parking here loses nothing.
     if (opts.control && (await opts.control.gate()) === 'stop') {
-      stopAfter(i, 'operator')
+      stopAfter(i, { reason: 'operator' })
       break
     }
     // Ids are per batch and 1-based: the model never has to echo a gettext key,
@@ -494,7 +497,10 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
       if (consecutiveFailures === 0) streakStart = position.index
       consecutiveFailures += 1
       if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-        stopAfter(streakStart - 1, 'breaker')
+        // A stop the person asked for while this batch ran is theirs, though the
+        // breaker comes to it first. The streak is rewound all the same.
+        const isAsked = opts.control?.state === 'stopping'
+        stopAfter(streakStart - 1, isAsked ? { reason: 'operator' } : { reason: 'breaker', failed: consecutiveFailures, error: outcome.failed })
         break
       }
     } else {

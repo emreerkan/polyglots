@@ -316,6 +316,17 @@ describe('createReviewProgressReporter', () => {
     expect(out.text).toMatch(/stopping after this batch/i)
   })
 
+  it('does not say that a run which gave up by itself is being stopped', () => {
+    const out = sink()
+    for (const report of [createReviewProgressReporter(out), createProgressReporter(out)] as Array<((e: any) => void) & { finish(): void }>) {
+      report({ type: 'start', file: 'a.po', total: 120, reviewable: 116, pending: 116 })
+      report({ type: 'batch-start', index: 1, of: 5, size: 25, at: 1000 })
+      report({ type: 'stopping', at: 2000, cause: 'failed', message: '3 batches failed in a row: no.' })
+      report.finish()
+    }
+    expect(out.text).not.toMatch(/stopp/i)
+  })
+
   it('reports the pause as done once the batch it waited for ends', () => {
     const out = sink()
     const report = createReviewProgressReporter(out)

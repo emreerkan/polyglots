@@ -8,6 +8,8 @@ import { loadPo } from '../../src/po/po-file.js'
 import { openDb, replaceGlossary } from '../../src/storage/index.js'
 import { reviewFile } from '../../src/commands/review.js'
 import type { Adjudicator } from '../../src/audit/audit.js'
+import { createRunControl } from '../../src/run-control.js'
+import { reviewStats } from '../../src/stats/query.js'
 
 let dir: string
 let jobsDb: Database.Database
@@ -345,5 +347,56 @@ describe('review backed by the job store', () => {
       onProgress: (e) => void events.push(e.type),
     })
     expect(events).not.toContain('marker-ignored')
+  })
+})
+
+// It stopped by itself, which is no wish of anybody's. What it had judged is as
+// good as after any other end.
+describe('a review that gives up after several failed batches in a row', () => {
+  const words = ['one', 'two', 'three', 'four', 'five', 'six']
+  beforeEach(() => writeFile(join(dir, 'plugin-tr.po'), PO.slice(0, PO.indexOf('msgid "Save"')) + words.map((w) => `msgid "${w}"\nmsgstr "${w} tr"\n`).join('\n')))
+  const ending = () => jobsDb.prepare<[], { state: string; ended: string | null }>('SELECT state, ended FROM run ORDER BY id DESC LIMIT 1').get()
+  const review = (adjudicate: Adjudicator, extra: Partial<Parameters<typeof reviewFile>[0]> = {}) =>
+    reviewFile({ file: join(dir, 'plugin-tr.po'), locale: 'tr', db, jobsDb, adjudicate, mcpConfigPath: '', batchSize: 1, ...extra })
+  const failsAfter = (good: number, onFail: (call: number) => void = () => {}): Adjudicator => {
+    let batches = 0
+    let failures = 0
+    return async (batch, opts) => {
+      if (++batches <= good) return clean(batch, opts)
+      onFail(++failures)
+      throw new Error('Usage limit reached.\nat line 4')
+    }
+  }
+
+  it('ends as failed, says why in a line, and counts in the statistics as a run that did not finish', async () => {
+    const events: Array<{ type: string }> = []
+    const summary = await review(failsAfter(2), { onProgress: (e) => events.push(e) })
+    const failed = '3 batches failed in a row: Usage limit reached.'
+    expect(summary).toMatchObject({ failed, pending: 4 })
+    expect(ending()).toEqual({ state: 'stopped', ended: 'failed' })
+    expect(events.filter((e) => e.type === 'stopping')).toEqual([{ type: 'stopping', cause: 'failed', message: failed, at: expect.any(Number) }])
+    expect(reviewStats(jobsDb).incomplete).toBe(1)
+  })
+
+  it('goes on from there, and asks only for what was not judged', async () => {
+    await review(failsAfter(2))
+    const asked: string[] = []
+    const again = await review(async (batch, opts) => {
+      asked.push(...batch.map((c) => c.msgid))
+      return clean(batch, opts)
+    })
+    expect(asked).toEqual(words.slice(2))
+    expect(again.pending).toBe(0)
+    expect(again).not.toHaveProperty('failed')
+    expect(ending()).toEqual({ state: 'done', ended: null })
+  })
+
+  it('is stopped, and not failed, when the person had asked for that, however many batches had failed', async () => {
+    for (const at of [3, 5]) {
+      const control = createRunControl()
+      const summary = await review(failsAfter(0, (call) => call === at && control.stop()), { control })
+      expect(summary).not.toHaveProperty('failed')
+      expect(ending()).toEqual({ state: 'stopped', ended: 'stopped' })
+    }
   })
 })

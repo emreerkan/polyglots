@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { batchTimeLimitMs } from '../agent/providers.js'
 import { openJobsDb } from '../jobs/db.js'
 import { stopRunsOf } from '../jobs/runs.js'
-import { excerpt } from '../logs/excerpt.js'
+import { reasonIn } from '../logs/excerpt.js'
 import { jobsDbFile } from '../paths.js'
 import { killTree } from '../spawn-plan.js'
 import type { ControlRequest, JobEvent, JobInfo, JobKind, JobState } from './api-types.js'
@@ -159,10 +159,13 @@ interface Job {
   stopping: boolean
   // The batch stopped itself because the agent refused to work.
   refused: boolean
+  // It gave up by itself after several failed batches in a row, or one of its
+  // files did.
+  gaveUp: boolean
   // Something of the job was gone through to its end.
   hasResult: boolean
-  // Something of it was not: the run was stopped, or gave up by itself, which
-  // only its summary says.
+  // Something of it was not, because the run was stopped: what a run that gave
+  // up has left is not counted here.
   hasRest: boolean
   errored: boolean
   // What the last error said, for when the job ends as failed. Of a batch that
@@ -212,6 +215,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
       paused: false,
       stopping: false,
       refused: false,
+      gaveUp: false,
       hasResult: false,
       hasRest: false,
       errored: false,
@@ -318,6 +322,13 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
         job.paused = false
         return
       case 'stopping':
+        // The run ends in a moment, or it is one file of several and the
+        // others go on: the job is not stopping either way.
+        if (event.cause === 'failed') {
+          job.gaveUp = true
+          if (typeof event.message === 'string' && !job.refused) job.complaint = reasonIn(event.message) ?? job.complaint
+          return
+        }
         job.stopping = true
         if (event.cause === 'refused') job.refused = true
         return
@@ -330,9 +341,10 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
         // Told apart by the summary and not by the kind of the job, since a
         // fetch does either (as in src/commands/fetch-report.ts). `pending` is
         // what a review left, but all that a translate set out to do.
-        const summary = event.summary as { reviewed?: unknown; stopped?: unknown; pending?: unknown } | null | undefined
+        const summary = event.summary as { reviewed?: unknown; stopped?: unknown; pending?: unknown; failed?: unknown } | null | undefined
         if (typeof summary !== 'object' || summary === null) return
         job.hasResult = true
+        if (summary.failed !== undefined) return
         if ('reviewed' in summary ? Number(summary.pending) > 0 : summary.stopped) job.hasRest = true
         return
       }
@@ -353,6 +365,9 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
   function endOf(job: Job, code: unknown): EndState {
     // Nobody asked for that stop, and there is something for the person to do.
     if (job.refused) return 'failed'
+    // A stop of the person's counts for more than what had failed before it,
+    // also one that the run has not heard: it can give up in the same second.
+    if (job.gaveUp) return (job.stopping ? job.hasRest : job.stop !== undefined) ? 'stopped' : 'failed'
     if (job.hasRest) return 'stopped'
     // A stop that came in the last batch has stopped nothing. A translate of
     // several files says only by its code that it left some out.
@@ -657,18 +672,6 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
       changeListeners.clear()
     },
   }
-}
-
-const REASON_LENGTH = 300
-
-/**
- * What a list can say of an error: its first line that has words, cut. The
- * whole message can be all that an agent has printed, with paths in it, and
- * it would go to every page with every list. It is still in the events.
- */
-function reasonIn(message: string): string | undefined {
-  const line = message.split(/\r?\n/).map((one) => one.trim()).find((one) => one !== '')
-  return line === undefined ? undefined : excerpt(line, REASON_LENGTH)
 }
 
 /**

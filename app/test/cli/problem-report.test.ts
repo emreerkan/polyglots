@@ -266,7 +266,7 @@ describe('the problem report offer on the command line', () => {
     expect(r.stderr.indexOf('the terminal went away')).toBeLessThan(r.stderr.indexOf('Sent. Report r1.'))
   })
 
-  it('offers after a translate the breaker stopped, and keeps its exit code', async () => {
+  it('offers after a translate that gave up, which ends with an error', async () => {
     await config({})
     const target = join(home, 'sample.po')
     await copyFile(samplePo, target)
@@ -286,7 +286,9 @@ describe('the problem report offer on the command line', () => {
       if (savedKey === undefined) delete process.env.DEEPL_API_KEY
       else process.env.DEEPL_API_KEY = savedKey
     }
-    expect(r.code).toBe(3)
+    expect(r.code).toBe(1)
+    expect(r.stderr).toContain('Failed: 3 batches failed in a row: deepl exploded')
+    expect(r.stderr).not.toContain('Stopped')
     expect(sendReport).toHaveBeenCalledTimes(1)
   })
 

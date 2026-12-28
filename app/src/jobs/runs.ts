@@ -31,7 +31,8 @@ export type RunRowState = 'running' | 'done' | 'stopped'
  * as a problem.
  *
  * - `stopped`   the operator ended it; the work so far is cached and resumable
- * - `failed`    it threw; the run did not decide how much it got through
+ * - `failed`    it threw, or gave up after several failed batches in a row;
+ *               what it had judged by then is cached all the same
  * - `abandoned` the process died and `reapAbandonedRuns` cleared the row later
  */
 export type RunEnding = 'stopped' | 'failed' | 'abandoned'

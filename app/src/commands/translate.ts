@@ -1,3 +1,4 @@
+import { gaveUpReason } from '../logs/excerpt.js'
 import { homedir } from 'node:os'
 import type Database from 'better-sqlite3'
 import { fuzzyTotal } from './translate-counts.js'
@@ -559,10 +560,6 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
   // could not even produce a draft) must not leak the handle this call
   // opened, nor leave history claiming the run is still going.
   let runId: number | undefined
-  // A flag rather than a match on summary.stopped's wording, which is for the
-  // person to read and free to change: run-end records the breaker so a
-  // problem report is offered for it and not for a stop the person asked for.
-  let stoppedByBreaker = false
   // Here rather than beside the gate that creates it, so the catch below can
   // settle a quota read a failed batch started: a run that throws after one
   // would otherwise write run-end with the read still out, and its quota line
@@ -918,8 +915,13 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
             })
             emit({ type: 'batch-skipped', index, size: batch.length, reason: errorMessage(lastError), at: Date.now() })
             if (++consecutiveSkips >= MAX_CONSECUTIVE_SKIPS) {
-              summary.stopped = `${consecutiveSkips} batches failed in a row: ${errorMessage(lastError)}`
-              stoppedByBreaker = true
+              // As in a review: a stop the person asked for while this batch
+              // ran is theirs, though the breaker comes to it first.
+              if (opts.control?.state === 'stopping') summary.stopped = `stopped before batch ${index + 1}`
+              else {
+                summary.failed = gaveUpReason(consecutiveSkips, errorMessage(lastError))
+                emit({ type: 'stopping', cause: 'failed', message: summary.failed, at: Date.now() })
+              }
               break batchLoop
             }
             continue
@@ -955,10 +957,11 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
       // Written once, from the same numbers the caller is about to be handed, so
       // the history and the report cannot disagree. A run stopped part way is
       // ended rather than marked done: it has no totals worth freezing. It ends
-      // as `stopped`, not as a fault: the operator asked for it, and its drafts
-      // are cached for the run that resumes it.
-      if (summary.stopped !== undefined) {
-        endRun(jobs, id, 'stopped')
+      // as `stopped`, not as a fault, when the operator or a quota ended it, and
+      // as `failed` when it gave up. Its drafts are cached for the run that
+      // resumes it in both cases: nothing of a resume reads the ending.
+      if (summary.stopped !== undefined || summary.failed !== undefined) {
+        endRun(jobs, id, summary.failed === undefined ? 'stopped' : 'failed')
       } else {
         finishRun(jobs, id, {
           // The entries this run worked on, which is what review freezes in the
@@ -1011,8 +1014,8 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
   } finally {
     runLog?.write(
       'run-end',
-      summary.stopped !== undefined
-        ? { ended: 'stopped', ...(stoppedByBreaker ? { reason: 'breaker' } : {}) }
+      summary.failed !== undefined ? { ended: 'failed', reason: 'breaker' }
+        : summary.stopped !== undefined ? { ended: 'stopped' }
         : { ended: 'done', translated: summary.translated, fuzzy: summary.fuzzy, skipped: summary.skipped },
     )
   }

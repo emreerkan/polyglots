@@ -406,6 +406,24 @@ describe('a fetch that is over', () => {
     expect(text()).not.toContain('You stopped')
   })
 
+  it('that had a project give up by itself has it failed, with the reason', async () => {
+    const failed = '3 batches failed in a row: You are out of quota.'
+    put([...GOING, { type: 'stopping', at: T, cause: 'failed', message: failed, item: plugin }, ...doneOf(plugin, { pending: 300, failed }), ...END()], { state: 'failed', endedAt: T })
+    await open('/fetch/a')
+    await says('1 project failed')
+    expect(states()['wp-plugins/woo']).toBe(`Failed: ${failed}`)
+  })
+
+  it('that stopped by itself says what the run said', async () => {
+    const translated = { file: plugin.file, total: 9, pending: 9, translated: 3, fromTm: 0, skipped: 0, fuzzy: 0, stopped: 'DeepL quota exceeded' }
+    const untranslated = DOWNLOADED.map((e) => (e.type === 'projects' ? { ...e, get: 'untranslated' } : e))
+    put([...untranslated, { type: 'item-start', item: plugin, t: T }, { type: 'done', summary: translated, item: plugin }, { type: 'item-end', item: plugin, outcome: { state: 'done', summary: translated }, t: T }, ...END()], { state: 'stopped', endedAt: T })
+    await open('/fetch/a')
+    await says('The fetch stopped by itself')
+    expect(text()).toContain('DeepL quota exceeded')
+    expect(text()).not.toContain('failed batches in a row')
+  })
+
   it('that has one project fail says which, and that the others are done', async () => {
     put([...GOING, { type: 'item-end', item: plugin, outcome: { state: 'failed', reason: 'bad po syntax' }, t: T }, ...END()], { state: 'failed', endedAt: T })
     await open('/fetch/a')

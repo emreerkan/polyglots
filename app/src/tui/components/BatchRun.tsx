@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Box, Text } from 'ink'
 import { agentBinOverride, isReviewProvider, providerSpec } from '../../agent/providers.js'
 import { debugEnabled } from '../../logs/debug.js'
-import { MAX_PARALLEL, runFileBatch, type BatchItem } from '../../commands/batch.js'
+import { endStateOf, MAX_PARALLEL, runFileBatch, type BatchItem } from '../../commands/batch.js'
 import { replyUnits, tallyLine, tallyOf, type ProjectEnd, type ReplyUnit } from '../../commands/fetch-report.js'
 import { resolveFileLocale } from '../../cli/locale.js'
 import { fillBatchReply, listTemplateLocales, listTemplates, loadTemplates, normaliseRequester, replyCaution, type Template } from '../../reply/templates.js'
@@ -401,7 +401,7 @@ export function BatchRun(props: BatchRunProps) {
           onEvent: (e) => {
             try {
               if (e.type === 'start') events.start(e.item.input, Date.now())
-              else events.finish(e.item.input, Date.now(), e.outcome.state)
+              else events.finish(e.item.input, Date.now(), endStateOf(e.outcome))
             } catch {}
             if (e.type === 'end') {
               const reason = e.outcome.state === 'stopped' ? e.outcome.reason : undefined

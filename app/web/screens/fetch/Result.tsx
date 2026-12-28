@@ -2,7 +2,7 @@ import RotateCcw from 'lucide-react/icons/rotate-ccw'
 import type { JobInfo, RepliesAnswer } from '../../../src/serve/api-types.js'
 import type { FetchProgressState } from '../../../src/progress/fetch.js'
 import { useApi } from '../../lib/use-api.js'
-import { Reply, RunFiles } from '../../runs/index.js'
+import { inWindow, Reply, RunFiles } from '../../runs/index.js'
 import { Button, Callout, Loaded, Panel } from '../../ui/index.js'
 import { listAddress } from './list-address.js'
 import { strings as runStrings } from '../../runs/strings.js'
@@ -52,9 +52,11 @@ export function Ending({ job, state: { projects, get }, isStopped, errors, isNew
   if (job.state === 'lost') {
     return <Callout tone="warn" title={strings.lost} action={again} isAnnounced={isNews}><p>{strings.lostWhy}</p><p>{strings.kept}</p></Callout>
   }
+  // Nobody stopped it: the engine that writes the drafts has a limit, and says so.
+  const limits = [...new Set(projects.flatMap(({ translate }) => (translate?.summary?.stopped === undefined ? [] : [inWindow(translate.summary.stopped)])))]
   return (
     <Callout tone="warn" title={isStopped ? strings.stopped : strings.gaveUp} action={again} isAnnounced={isNews}>
-      {!isStopped && <p>{strings.gaveUpWhat}</p>}
+      {!isStopped && limits.map((limit) => <p key={limit}>{limit}</p>)}
       <p>{strings.kept}</p>
     </Callout>
   )

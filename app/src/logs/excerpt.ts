@@ -23,3 +23,19 @@ export function excerpt(text: string, max: number): string {
 }
 
 const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff
+
+const REASON_LENGTH = 300
+
+/**
+ * What a list or a line can say of an error: its first line that has words,
+ * cut. The whole message can be all that an agent has printed, with paths in
+ * it. Undefined when there is no word in it.
+ */
+export function reasonIn(message: string): string | undefined {
+  const line = message.split(/\r?\n/).map((one) => one.trim()).find((one) => one !== '')
+  return line === undefined ? undefined : excerpt(line, REASON_LENGTH)
+}
+
+/** Why a run gave up by itself, for its summary and for whatever shows it: the count of the failed batches, and what the last one came to. */
+export const gaveUpReason = (failed: number, error: string): string =>
+  `${failed} batches failed in a row: ${reasonIn(error) ?? 'no reason was given'}`

@@ -80,8 +80,6 @@ export const strings = {
   gone: (name: string) => `${name} is not in your folder any more. Add it again to review it.`,
 
   stopped: 'The review was stopped',
-  gaveUp: 'The review stopped by itself',
-  gaveUpWhy: 'It stopped because several batches in a row failed. The reasons are below.',
   pending: (n: number) => `${entryCount(n)} ${n === 1 ? 'is' : 'are'} not reviewed.`,
   kept: 'What was done is kept.',
   goesOn: 'Review it again to go on from there.',
