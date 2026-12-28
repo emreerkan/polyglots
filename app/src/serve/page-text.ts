@@ -14,28 +14,9 @@ import type { JobEvent } from './api-types.js'
 // passes through this server to get to the page, and what the page masked would
 // have left already. The stored keys and the home folder are the problem
 // report's to find (src/report/build.ts), which has been through every way they
-// are written and cut. A report keeps the rest of a path, because a maintainer
-// reads it, and knows no key that is not stored. Both are added here.
-
-const REDACTED = '[redacted]'
-
-// Keys that are in a message without being stored, as one that was mistyped and
-// is quoted back. Each needs more than a word has, or `sk-SK` and "bearer
-// authentication" would go too, except before a cut, which can have left only
-// the start of a key.
-const KEYS = new RegExp(
-  [
-    `(?<![\\w-])sk-(?:(?=[\\w*-]*[A-Z\\d*])[\\w*-]{16,}|[\\w*-]+(?=${CUT_MARK}))`,
-    `(?<![\\w-])AIza(?:[\\w-]{20,}|[\\w-]*(?=${CUT_MARK}))`,
-    // DeepL's, of the free plan. One of the paid plan is a bare UUID, as the id
-    // of a request or of a session is, and is known only when it is stored.
-    '(?<![\\w-])(?=[\\w-]{0,99}\\d)[\\w-]{8,99}(?::|%3[Aa])fx\\b',
-    `(?<=\\b(?:[Bb]earer|BEARER|[Bb]asic|BASIC)\\s{1,9})(?:(?=[\\w.~+/=-]{0,99}[\\d=])[\\w.~+/=-]{8,}|[\\w.~+/=-]{24,}|[\\w.~+/=-]+(?=${CUT_MARK}))`,
-    // The name and the password in an address, as a proxy's.
-    '(?<=://)[^\\s/@:]{1,255}:[^\\s/@]{1,255}(?=@)',
-  ].join('|'),
-  'g',
-)
+// are written and cut, and so are the keys that are known by their shape alone
+// (key-shapes.ts beside it). A report keeps the rest of a path, because a
+// maintainer reads it. Only that is cut here.
 
 // The lengths are there for the time it takes: a message can be all that an
 // agent has printed, and a pattern without an end goes over it again and again.
@@ -142,7 +123,7 @@ export function textForPage(files: ReadonlyArray<string> = []): (text: string) =
     const folder = BROKEN_FOLDER.exec(text)?.[1]
     if (folder !== undefined) return textWithPath(folder)(text)
     const out = known === undefined ? text : text.replace(known, (path) => (path.endsWith(sep) ? '' : basename(path)))
-    return cutPaths(redact(out).replace(KEYS, REDACTED))
+    return cutPaths(redact(out))
   }
 }
 

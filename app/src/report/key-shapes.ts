@@ -22,7 +22,7 @@ const KEYS = new RegExp(
     `(?<![\\w-])AIza(?:[\\w-]{20,}|[\\w-]*(?=${CUT_MARK}))`,
     // DeepL's, of the free plan. One of the paid plan is a bare UUID, as the id
     // of a request or of a session is, and is known only when it is stored.
-    '(?<![\\w-])(?=[\\w-]{0,99}\\d)[\\w-]{8,99}:fx\\b',
+    '(?<![\\w-])(?=[\\w-]{0,99}\\d)[\\w-]{8,99}(?::|%3[Aa])fx\\b',
   ].join('|'),
   'g',
 )
