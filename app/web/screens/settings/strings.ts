@@ -154,7 +154,7 @@ export const strings = {
   usagePayload: 'All that is sent',
   loadingUsage: 'Counting',
   reports: 'Offer to report a problem',
-  reportsWhat: 'After a run that failed, polyglots asks whether to send a report. Nothing is sent before you say so.',
+  reportsWhat: 'For the terminal app and the commands: after a run that failed there, polyglots asks whether to send a report. Nothing is sent before you say so. A run that you start in this window is not asked about.',
   debug: 'Keep everything a run says',
   debugWhat: 'Saves what the AI is asked and what it answers, with the texts of your files, on this computer. It helps to find the reason for a problem.',
 
