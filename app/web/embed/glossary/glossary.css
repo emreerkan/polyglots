@@ -43,10 +43,15 @@ body .ge-notice, body .ge-status { padding: 0.55rem 0.9rem; border: 1px solid va
 body .ge-notice { border-inline-start-color: var(--warn); }
 body .ge-status.ge-error { border-color: var(--rule); border-inline-start-color: var(--danger); }
 
-/* As high as what is left, whatever stands above. */
+/* As high as what is left, whatever stands above, which gives none of its own
+   height away. */
+body .ge > * { flex: none; }
+body .ge > .ge-body { flex: 1 1 0; }
 body .ge-body { grid-template-rows: minmax(0, 1fr); border-radius: var(--radius-panel); }
 body .ge-scroll, body .ge-panel { max-block-size: none; }
 body .ge-grid { font-size: var(--text-sm); }
+/* Broken inside a word only where one is wider than its column can be. */
+body .ge-grid td { overflow-wrap: break-word; }
 body .ge-grid th, body .ge-panel h4, body .ge-dialog h3, body .ge-settings legend { font-size: var(--text-xs); letter-spacing: 0; text-transform: none; }
 body .ge-panel h4:first-child { font-size: var(--text-sm); }
 body .ge-grid td.ge-editing input, body .ge-grid td.ge-editing select, body .ge-field select { border-radius: var(--radius-small); }
@@ -61,8 +66,16 @@ body .ge-dialog h2 { font-size: var(--text-lg); }
   body .ge-bar { flex-wrap: nowrap; overflow-x: auto; }
   body .ge-bar > * { flex: none; }
   body .ge-bar .ge-chips, body .ge-bar .ge-group { flex-wrap: nowrap; }
-  body .ge-search { flex: none; inline-size: 11rem; }
+  body .ge-search { inline-size: 11rem; }
+  /* What must not be looked for stays at the end of the line, and the others go
+     by beneath it: nothing of them is seen through it, and one that is
+     scrolled to stops before it. */
+  body .ge-bar { scroll-padding-inline-end: 6rem; }
+  body .ge-bar > .ge-primary { position: sticky; inset-inline-end: 0; box-shadow: 0 0 0 var(--gap-sm) var(--panel); }
+  body .ge-bar > .ge-primary:disabled { border-color: var(--track); background: var(--track); color: var(--muted); opacity: 1; }
   body .ge-body { grid-template-rows: minmax(0, 1fr) auto; }
   body .ge-panel { max-block-size: 8rem; }
   body .ge-legend { display: none; }
+  /* It scrolls to the side rather than be four columns of single letters. */
+  body .ge-grid { min-inline-size: 36rem; }
 }
