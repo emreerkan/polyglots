@@ -63,13 +63,13 @@ const ended = (patch: Partial<TranslateSummary> = {}) => [...GOING, { type: 'don
 describe('choosing a file to translate', () => {
   beforeEach(() => void (server.files = [fileInfo('a.po', 'f1')]))
 
-  it('shows that the file is ready, and that the start comes next', async () => {
+  it('shows the file that was chosen, and that the start comes next', async () => {
     await open()
     await screen.findByRole('combobox', { name: 'File' })
     const input = document.querySelector('input[type="file"]') as HTMLInputElement
     Object.defineProperty(input, 'files', { value: [new File(['x'], 'b.po')], configurable: true })
     fireEvent.change(input)
-    await waitFor(() => expect(document.querySelector('.ui-file')?.textContent).toBe('b.po1,359 stringsReady'))
+    await waitFor(() => expect(document.querySelector('.ui-file')?.textContent).toBe('b.po1,359 stringsChosen'))
     await waitFor(() => expect(document.activeElement).toBe(button('Start the translation')))
     expect(button('Start the translation').className).toContain('ui-button-pulsing')
   })

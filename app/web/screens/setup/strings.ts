@@ -202,7 +202,6 @@ export const strings = {
   saveUser: 'Save the user name',
   userSaved: 'The user name is saved.',
   templateTitle: 'Reply template',
-  loadingTemplate: 'Looking for your template',
   templateWhat: (locale: string) => `The text around the result, which you post to the forum. There is none for ${locale} yet.`,
   makeTemplate: 'Make a reply template from the starter text',
   hasTemplate: (locale: string) => `There is a reply template for ${locale}.`,

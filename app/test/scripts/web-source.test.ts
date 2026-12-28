@@ -236,6 +236,23 @@ describe('the styles', () => {
     expect(Object.values(STYLE_RULES).flatMap((rule) => rule(text, 'ui/X.css'))).toEqual([])
   })
 
+  /** The rules of a sheet, and those that count where less motion is asked for. */
+  const rulesOf = (file: string) => {
+    const text = css(file)
+    const reduced: string[] = []
+    // A block of a media query, with the rules in it.
+    const rest = text.replace(/@media \(prefers-reduced-motion: reduce\) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, (_, inside: string) => (reduced.push(inside), ''))
+    const read = (part: string) => [...part.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, selectors, body]) => selectors!.split(',').map((one) => ({ selector: one.trim(), body: body! })))
+    return { always: read(rest), reduced: read(reduced.join('\n')) }
+  }
+
+  it.each([['ui/Button.css', 'ui-pulse'], ['ui/ProgressBar.css', 'ui-sheen'], ['ui/ProgressBar.css', 'ui-pass']])('switch off what moves where less motion is asked for: %s, %s', (file, name) => {
+    const { always, reduced } = rulesOf(file)
+    const moving = always.filter(({ body }) => new RegExp(`animation:[^;]*\\b${name}\\b`).test(body)).map(({ selector }) => selector)
+    expect(moving).not.toEqual([])
+    expect(moving.filter((selector) => !reduced.some((rule) => rule.selector === selector && /\b(animation|content): none/.test(rule.body)))).toEqual([])
+  })
+
   it('use no token that does not exist', () => {
     const known = new Set([...read('ui/tokens.css').matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]))
     // Not tokens: the tone of a part (tone.ts), the indent each kind of choice

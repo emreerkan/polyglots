@@ -25,28 +25,33 @@ export interface StepNavProps {
   isSkipping?: boolean
   /** The step shows the way on itself, with `Onward`: here is only the way back. */
   hasOnward?: boolean
+  /** Leads to the other step in the place of the link, for one that has something to save first. */
+  onLeave?: ((to: StepId) => void) | undefined
 }
+
+/** To another step: a link, or `onLeave` where that is given. */
+const wayTo = (to: StepId, onLeave: StepNavProps['onLeave']): { href: string } | { onPress: () => void } => (onLeave === undefined ? { href: pathOf(to) } : { onPress: () => onLeave(to) })
 
 /**
  * The way on, in the place where the button for the step's work was: once that
  * is done, this is the main one. The nav under the step is easily missed, below
  * what else the step offers. `isNews`: the work has ended just now.
  */
-export function Onward({ step, isNews }: { step: StepId; isNews: boolean }) {
-  return <Button variant="primary" href={pathOf(beside(step, 1)!)} isPulsing={isNews} takesFocus={isNews}>{strings.next}</Button>
+export function Onward({ step, isNews, onLeave }: { step: StepId; isNews: boolean } & Pick<StepNavProps, 'onLeave'>) {
+  return <Button variant="primary" {...wayTo(beside(step, 1)!, onLeave)} isPulsing={isNews} takesFocus={isNews}>{strings.next}</Button>
 }
 
 /** The way back and on, the same under each step. Every step can be passed: what is missing is said at the end. */
-export function StepNav({ step, isDone, isQuiet = false, onSkip, isSkipping = false, hasOnward = false }: StepNavProps) {
+export function StepNav({ step, isDone, isQuiet = false, onSkip, isSkipping = false, hasOnward = false, onLeave }: StepNavProps) {
   const before = beside(step, -1)
   const after = beside(step, 1)
   return (
     <Actions>
       {after !== undefined && !hasOnward &&
-        (isDone ? <Button variant={isQuiet ? 'secondary' : 'primary'} href={pathOf(after)}>{strings.next}</Button>
+        (isDone ? <Button variant={isQuiet ? 'secondary' : 'primary'} {...wayTo(after, onLeave)}>{strings.next}</Button>
         : onSkip !== undefined ? <Button isPending={isSkipping} onPress={onSkip}>{strings.later}</Button>
-        : <Button href={pathOf(after)}>{strings.skip}</Button>)}
-      {before !== undefined && <Button variant="quiet" href={pathOf(before)}>{strings.back}</Button>}
+        : <Button {...wayTo(after, onLeave)}>{strings.skip}</Button>)}
+      {before !== undefined && <Button variant="quiet" {...wayTo(before, onLeave)}>{strings.back}</Button>}
     </Actions>
   )
 }

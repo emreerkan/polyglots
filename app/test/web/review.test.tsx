@@ -126,22 +126,23 @@ describe('choosing a file', () => {
   const row = () => document.querySelector('.ui-file')?.textContent
   const startsNext = () => [button('Start the review').className.includes('ui-button-pulsing'), document.activeElement === button('Start the review')]
 
-  it('shows that a file that was sent is ready, and that the review comes next', async () => {
+  it('shows that a file that was sent has been taken, and that the review comes next', async () => {
     await open()
     await screen.findByRole('combobox', { name: 'File' })
     expect(row()).toBeUndefined()
+    act(() => button('Choose a file').focus())
     choose(new File(['x'], 'woo-tr.po'))
-    await waitFor(() => expect(row()).toBe('woo-tr.po1,359 stringsReady'))
+    await waitFor(() => expect(row()).toBe('woo-tr.po1,359 stringsChosen'))
     expect(document.querySelector('.ui-file-state svg')).not.toBeNull()
     await waitFor(() => expect(startsNext()).toEqual([true, true]))
-    expect(document.querySelector('.ui-hidden[aria-live]')!.textContent).toContain('woo-tr.po, 1,359 strings, Ready')
+    expect(document.querySelector('.ui-hidden[aria-live]')!.textContent).toContain('woo-tr.po, 1,359 strings, Chosen')
   })
 
   it('shows the same of one that was picked, and leaves the focus in the field', async () => {
     server.files = [fileInfo('a.po')]
     await open()
     await pick('a.po')
-    await waitFor(() => expect(row()).toBe('a.po1,359 stringsReady'))
+    await waitFor(() => expect(row()).toBe('a.po1,359 stringsChosen'))
     await waitFor(() => expect(startsNext()).toEqual([true, false]))
   })
 
@@ -158,11 +159,29 @@ describe('choosing a file', () => {
   it('shows the file of a link, and calls for nothing', async () => {
     server.files = [fileInfo('a.po', 'f1')]
     await open('/review?file=f1')
-    await waitFor(() => expect(row()).toBe('a.po1,359 stringsReady'))
+    await waitFor(() => expect(row()).toBe('a.po1,359 stringsChosen'))
     expect(startsNext()).toEqual([false, false])
   })
 
-  it('says of a file with nothing in it that it is not ready', async () => {
+  // Counted by its lines and not read: one that is broken has them as well, and
+  // the run is what finds that out.
+  it('promises nothing of what is in the file', async () => {
+    server.files = [fileInfo('a.po', 'f1')]
+    await open('/review?file=f1')
+    await waitFor(() => expect(row()).toContain('1,359 strings'))
+    expect(text()).not.toMatch(/ready/i)
+  })
+
+  it('counts anew when a run has ended, which can have written into the file', async () => {
+    server.files = [fileInfo('a.po', 'f1')]
+    await open('/review?file=f1')
+    await waitFor(() => expect(row()).toContain('1,359 strings'))
+    server.strings = () => 7
+    await act(async () => server.tell('jobs'))
+    await waitFor(() => expect(row()).toContain('7 strings'))
+  })
+
+  it('says of a file with nothing in it', async () => {
     server.strings = () => 0
     await open()
     choose(new File(['x'], 'photo.po'))
@@ -404,7 +423,7 @@ describe('a review that goes on', () => {
     expect(text()).toContain('Estimating after the first batch')
     expect(text()).not.toContain('left')
     const bar = within(main()).getByRole('progressbar')
-    expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuetext')]).toEqual(['0', 'Batch 1 of 9'])
+    expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuetext')]).toEqual(['0', 'Batch 1 of 9, Estimating after the first batch'])
     expect(document.querySelector('.ui-progress-working')).not.toBeNull()
     await pass(3000)
     expect(text()).toContain('Batch 1 of 9 · 1:43')

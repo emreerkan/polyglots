@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { SetupAnswer, SetupWorks } from '../../../src/serve/api-types.js'
 import { api } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
@@ -79,10 +79,26 @@ export function DoneStep({ setup }: StepProps) {
  * asked again.
  */
 function Usage() {
-  const [share, setShare] = useState<'yes' | 'no' | null>(null)
-  const answer = useAction(async (next: 'yes' | 'no') => {
-    await api.put('/api/setup/usage', { share: next === 'yes' })
-    setShare(next)
+  const [saved, setSaved] = useState<'yes' | 'no' | null>(null)
+  // What was pressed last, shown at once, and only until it is saved or refused.
+  const [picked, setPicked] = useState<'yes' | 'no'>()
+  const wanted = useRef<'yes' | 'no'>('no')
+  // An answer that comes while another is on its way is saved after it, and not
+  // dropped as a second press is elsewhere: a yes that was taken back would stay.
+  const answer = useAction(async () => {
+    for (;;) {
+      const now = wanted.current
+      try {
+        await api.put('/api/setup/usage', { share: now === 'yes' })
+        setSaved(now)
+      } catch (error) {
+        if (wanted.current === now) {
+          setPicked(undefined)
+          throw error
+        }
+      }
+      if (wanted.current === now) return setPicked(undefined)
+    }
   })
   return (
     <>
@@ -90,10 +106,14 @@ function Usage() {
         label={strings.usage}
         description={<>{strings.usageWhat} <a href="/settings?tab=app">{strings.usageSee}</a></>}
         options={[{ id: 'yes', label: strings.usageYes }, { id: 'no', label: strings.usageNo }]}
-        value={share}
-        onChange={(next) => void answer.run(next)}
+        value={picked ?? saved}
+        onChange={(next) => {
+          wanted.current = next
+          setPicked(next)
+          void answer.run()
+        }}
       />
-      {share !== null && <p>{strings.usageSaved}</p>}
+      {saved !== null && picked === undefined && <p>{strings.usageSaved}</p>}
       <Refused why={answer.problem} />
     </>
   )

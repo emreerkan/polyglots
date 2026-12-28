@@ -77,7 +77,9 @@ export const strings = {
   filePlaceholder: 'Type a part of its name',
   fileWhere: (folder: string | undefined) => (folder === undefined ? 'From your folder.' : `From ${folder}.`),
   noFiles: 'There is no .po file in your folder yet.',
-  ready: 'Ready',
+  // Not "ready": the strings are counted by their lines, and only the run reads
+  // the file. One that is broken has lines as well.
+  taken: 'Chosen',
   noStrings: 'No strings in it',
   strings: (n: number) => count(n, 'string', 'strings'),
   chooseFirst: 'Choose a file first.',

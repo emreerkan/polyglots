@@ -458,6 +458,16 @@ describe('the memory', () => {
     expect(server.to('GET /api/setup/works')).toHaveLength(count)
   })
 
+  it('does not call for the next step when a second download has failed', async () => {
+    setup = { ...setup, memoryStrings: 9, setup: steps({ memory: 'done' }, 'missing') }
+    works = { memory: { startedAt: 1, state: 'running', locale: 'tr', from: 'published' } }
+    await open('/setup/memory')
+    await says(strings.gettingMemory)
+    await ends({ memory: { startedAt: 1, state: 'failed', locale: 'tr', from: 'published', problem: 'no-answer' } })
+    await says(strings.problems['no-answer'])
+    expect(link(strings.next).className).not.toContain('pulsing')
+  })
+
   it('can be passed for good when there is one', async () => {
     await open('/setup/memory')
     fireEvent.click(await screen.findByRole('button', { name: strings.later }))
@@ -565,6 +575,15 @@ describe('the replies', () => {
     expect(field.value).toBe('somebody')
   })
 
+  // Before the next one, whose announcement is still there for some seconds.
+  it('call for nothing when the template was there before', async () => {
+    setup = { ...setup, replies: { user: false, template: true } }
+    await open('/setup/replies')
+    await says(strings.hasTemplate('Turkish'))
+    expect(link(strings.next).className).not.toContain('pulsing')
+    expect(document.querySelector('.ui-hidden[aria-live]')!.textContent).not.toContain(strings.hasTemplate('Turkish'))
+  })
+
   it('make a template from the starter text, and lead to where it is changed', async () => {
     await open('/setup/replies')
     fireEvent.click(await screen.findByRole('button', { name: strings.makeTemplate }))
@@ -572,7 +591,32 @@ describe('the replies', () => {
     expect(said('POST /api/settings/templates/approved')).toEqual({ locale: 'tr' })
     expect(link(strings.changeTemplate).getAttribute('href')).toBe('/settings?tab=replies')
     expect(within(main()).queryByRole('button', { name: strings.makeTemplate })).toBeNull()
-    expect(main().querySelectorAll('.ui-button-primary')).toHaveLength(1)
+    // The button that had the focus is gone.
+    isNextToPress()
+    expect(document.querySelector('.ui-hidden[aria-live]')!.textContent).toContain(strings.hasTemplate('Turkish'))
+  })
+
+  it.each([['skip', '/setup/done'], ['back', '/setup/rules']] as const)('save a user name that was only typed on the way out: %s', async (way, path) => {
+    await open('/setup/replies')
+    fireEvent.change(await screen.findByLabelText(strings.user), { target: { value: 'somebody' } })
+    fireEvent.click(button(strings[way]))
+    await at(path)
+    expect(said('PUT /api/settings')).toEqual({ wporgUsername: 'somebody' })
+  })
+
+  it('stay with one that the server refuses, and say why', async () => {
+    server.refuse('PUT /api/settings', 400, 'A WordPress.org user name has only letters, digits, hyphens and underscores.')
+    setup = { ...setup, replies: { user: false, template: true } }
+    await open('/setup/replies')
+    const field = await screen.findByLabelText<HTMLInputElement>(strings.user)
+    fireEvent.change(field, { target: { value: 'a b' } })
+    fireEvent.click(button(strings.next))
+    await says('A WordPress.org user name has only letters')
+    expect([location.pathname, field.value]).toEqual(['/setup/replies', 'a b'])
+    // Taken back, it is no reason to stay.
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.click(link(strings.next))
+    await at('/setup/done')
   })
 
   it('have the user name asked for without a locale, and a template with one', async () => {
@@ -671,6 +715,39 @@ describe('the end', () => {
     await open('/setup/done')
     await says(strings.isComplete)
     expect(text()).not.toContain(strings.usage)
+  })
+
+  // A yes that stays though the person has taken it back is the worst that this
+  // screen can do.
+  it('saves the last answer, also when it comes while the one before is saved', async () => {
+    setup = { ...setup, locale: TURKISH, setup: steps(), usageAnswered: false }
+    let saved: boolean | undefined
+    server.on('PUT /api/setup/usage', async ({ sent }) => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      saved = (sent as { share: boolean }).share
+      return setup
+    })
+    await open('/setup/done')
+    fireEvent.click(await screen.findByRole('radio', { name: strings.usageYes }))
+    fireEvent.click(screen.getByRole('radio', { name: strings.usageNo }))
+    await says(strings.usageSaved)
+    expect(server.to('PUT /api/setup/usage').map(({ body }) => JSON.parse(String(body)) as unknown)).toEqual([{ share: true }, { share: false }])
+    expect(saved).toBe(false)
+    expect((screen.getByRole('radio', { name: strings.usageNo }) as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('still saves a no when the yes before it could not be saved', async () => {
+    setup = { ...setup, locale: TURKISH, setup: steps(), usageAnswered: false }
+    let asked = 0
+    server.on('PUT /api/setup/usage', async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      return ++asked === 1 ? json({ message: 'Not now.' }, 500) : setup
+    })
+    await open('/setup/done')
+    fireEvent.click(await screen.findByRole('radio', { name: strings.usageYes }))
+    fireEvent.click(screen.getByRole('radio', { name: strings.usageNo }))
+    await says(strings.usageSaved)
+    expect(said('PUT /api/setup/usage')).toEqual({ share: false })
   })
 
   it('shows no answer that was not saved', async () => {

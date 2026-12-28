@@ -11,7 +11,7 @@ export interface FileRowProps {
   name: string
   /** What is known of it: "1,359 strings". */
   detail?: string | undefined
-  /** How it stands, in a word or two: "Ready". Left out while that is found out. */
+  /** How it stands, in a word or two: "Chosen". Left out while that is found out. */
   state?: string | undefined
   /** It cannot be used as it is. The state says why. */
   isWarning?: boolean

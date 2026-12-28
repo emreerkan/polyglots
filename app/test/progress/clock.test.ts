@@ -47,6 +47,18 @@ describe('the time of a run', () => {
     expect(seconds([...held, at('stopping', 11, { ...a, cause: 'failed' }), at('batch-skipped', 30, b)], 50)).toBe(30)
   })
 
+  // A fetch lets them end, which can take minutes, and is held only then.
+  it('goes on while a project is looked up or downloaded, whatever becomes of it', () => {
+    const of = (type: string, input: string, state: string) => ({ type, t: 0, input, state })
+    const when = (seconds: number, e: object) => ({ ...e, t: T + seconds * 1000 }) as ReturnType<typeof at>
+    const looking = [when(1, of('check', 'a', 'checking')), at('paused', 5)]
+    expect(seconds(looking, 90)).toBe(90)
+    expect(seconds([...looking, when(60, of('check', 'a', 'checked'))], 90)).toBe(60)
+    const loading = [when(1, of('download', 'a', 'downloading')), when(2, of('download', 'b', 'downloading')), at('paused', 5), when(20, of('download', 'a', 'downloaded'))]
+    expect(seconds(loading, 90)).toBe(90)
+    expect(seconds([...loading, when(70, of('download', 'b', 'downloaded'))], 90)).toBe(70)
+  })
+
   it('is never less than none, for a clock that was put back', () => {
     expect(seconds([], -5)).toBe(0)
   })

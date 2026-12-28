@@ -11,6 +11,9 @@ export interface TimedEvent {
   t?: number
   at?: unknown
   item?: unknown
+  // Of a lookup or a download of a fetch: which project, and how far it is.
+  input?: unknown
+  state?: unknown
   cause?: unknown
 }
 
@@ -22,10 +25,13 @@ export interface RunClock {
   stoppedAt?: number
 }
 
+// What a fetch does before its first batch. A pause lets what was begun end.
+const BEGINS: Record<string, string> = { check: 'checking', download: 'downloading' }
+
 const CLOSES = new Set(['batch-done', 'batch-failed', 'batch-skipped', 'item-end'])
 
 /**
- * A pause begins when the last open batch has ended, and not when it was asked
+ * A pause begins when the last open batch, lookup or download has ended, and not when it was asked
  * for: until then the work goes on and is paid for, as the reducers have it
  * too. With files side by side that is the last batch of any of them.
  */
@@ -40,7 +46,11 @@ export function clockOf(events: ReadonlyArray<TimedEvent>, startedAt: number): R
     const file = (e.item as { file?: unknown } | undefined)?.file
     if (e.type === 'batch-start') open.add(file)
     else if (CLOSES.has(e.type)) open.delete(file)
-    else if (e.type === 'paused') isHeld = true
+    else if (e.type in BEGINS) {
+      const work = `${e.type}:${String(e.input)}`
+      if (e.state === BEGINS[e.type]) open.add(work)
+      else open.delete(work)
+    } else if (e.type === 'paused') isHeld = true
     // Either word ends a pause. A run that leaves writes its result first. One
     // file that gives up says so with the same word, and holds nothing.
     else if (e.type === 'resumed' || (e.type === 'stopping' && (file === undefined || isAsked(e)))) isHeld = false

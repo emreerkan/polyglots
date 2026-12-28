@@ -28,8 +28,8 @@ interface CommonProps {
   isPulsing?: boolean
   /**
    * Gives it the focus when this becomes true, for the same moment: what was
-   * pressed before is often gone by then. A person who types keeps it, and so
-   * does a dialog.
+   * pressed before is often gone by then. It is taken from nobody: a person who
+   * has gone to another field or button keeps it, and so does a dialog.
    */
   takesFocus?: boolean
 }
@@ -66,13 +66,18 @@ export type ButtonProps = CommonProps &
       }
   )
 
-// What a person can be typing in. A checkbox is an input too, and holds nothing.
-const TYPED_IN = 'textarea, select, [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="file"])'
+// A control that begins what a button takes the focus after, and is still there
+// then: FileDrop, whose button has the focus back from the system's dialog.
+const BEGAN_IT = '.ui-drop'
 
 function useTakenFocus(takesFocus: boolean, element: RefObject<HTMLElement | null>): void {
   useEffect(() => {
-    if (!takesFocus || document.activeElement?.matches(TYPED_IN) === true || document.querySelector(OVER_THE_PAGE)) return
-    element.current?.focus()
+    const button = element.current
+    const now = document.activeElement
+    // The page itself, or a part of it with the button inside, as the app
+    // focuses one when a screen opens: nobody has gone anywhere since.
+    const isFree = now === null || now.contains(button) || now.closest(BEGAN_IT) !== null
+    if (takesFocus && isFree && !document.querySelector(OVER_THE_PAGE)) button?.focus()
   }, [takesFocus, element])
 }
 
@@ -81,9 +86,9 @@ function useTakenFocus(takesFocus: boolean, element: RefObject<HTMLElement | nul
  * Inside a sentence use a plain `<a href>`, which is styled and routed as it is.
  */
 export function Button({ children, variant = 'secondary', icon, isIconOnly = false, isSubmit, href, onPress, shortcut, isDisabled = false, isPending = false, isPulsing = false, takesFocus = false }: ButtonProps) {
-  const button = useRef<HTMLButtonElement>(null)
-  const anchor = useRef<HTMLAnchorElement>(null)
-  useTakenFocus(takesFocus, href === undefined ? button : anchor)
+  // One for both: a button that becomes a link has not come anew.
+  const element = useRef<HTMLButtonElement & HTMLAnchorElement>(null)
+  useTakenFocus(takesFocus, element)
   useKey(shortcut ?? '', () => onPress?.(), { label: children, isDisabled: shortcut === undefined || isDisabled || isPending })
   const className = `ui-button ui-button-${variant}${isIconOnly ? ' ui-button-icon' : ''}${isPulsing ? ' ui-button-pulsing' : ''}`
   const label = isIconOnly ? { 'aria-label': children, title: children } : {}
@@ -99,13 +104,13 @@ export function Button({ children, variant = 'secondary', icon, isIconOnly = fal
   if (href !== undefined) {
     const link = linkOf(href)
     if (link === undefined) return <span>{children}</span>
-    if (link.target === undefined) return <a ref={anchor} className={className} {...link} {...label}>{inside}</a>
+    if (link.target === undefined) return <a ref={element} className={className} {...link} {...label}>{inside}</a>
     const name = `${children} (${strings.newTab})`
-    return <a ref={anchor} className={className} {...link} {...(isIconOnly ? { 'aria-label': name, title: name } : {})}>{inside}{!isIconOnly && <NewTabHint />}</a>
+    return <a ref={element} className={className} {...link} {...(isIconOnly ? { 'aria-label': name, title: name } : {})}>{inside}{!isIconOnly && <NewTabHint />}</a>
   }
   return (
     <AriaButton
-      ref={button}
+      ref={element}
       className={className}
       type={isSubmit === true ? 'submit' : 'button'}
       // For Form, since a pending button has another type.

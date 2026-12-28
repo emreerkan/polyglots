@@ -64,32 +64,61 @@ describe('Button', () => {
   it.each([
     ['a button', <Button key="b" takesFocus onPress={() => {}}>Next</Button>],
     ['a link', <Button key="b" takesFocus href="/setup/memory">Next</Button>],
-  ])('that takes the focus gets it once when it is there: %s', (_what, next) => {
-    const { rerender } = render(<><button>Before</button></>)
-    act(() => screen.getByText('Before').focus())
-    rerender(<><button>Before</button>{next}</>)
+  ])('that takes the focus gets it once, when what had it is gone: %s', (_what, next) => {
+    const { rerender } = render(<main tabIndex={-1}><button>Get it</button></main>)
+    act(() => screen.getByText('Get it').focus())
+    rerender(<main tabIndex={-1}><button key="other">Other</button>{next}</main>)
     expect(document.activeElement).toBe(screen.getByText('Next'))
-    act(() => screen.getByText('Before').focus())
-    rerender(<><button>Before</button>{next}<p>more</p></>)
-    expect(document.activeElement).toBe(screen.getByText('Before'))
+    act(() => screen.getByText('Other').focus())
+    rerender(<main tabIndex={-1}><button key="other">Other</button>{next}<p>more</p></main>)
+    expect(document.activeElement).toBe(screen.getByText('Other'))
+  })
+
+  // The app puts the focus there when a screen is opened.
+  it('that takes the focus gets it from the page around it', () => {
+    const page = (takesFocus: boolean) => <main tabIndex={-1}><Button takesFocus={takesFocus} onPress={() => {}}>Next</Button></main>
+    const { rerender } = render(page(false))
+    act(() => screen.getByRole('main').focus())
+    rerender(page(true))
+    expect(document.activeElement).toBe(screen.getByText('Next'))
+  })
+
+  it('that takes the focus gets it from the button that chose a file', () => {
+    const page = (takesFocus: boolean) => <><FileDrop label="Drop it" buttonLabel="Choose a file" accept={['.po']} onFile={() => {}} /><Button takesFocus={takesFocus} onPress={() => {}}>Next</Button></>
+    const { rerender } = render(page(false))
+    act(() => screen.getByRole('button', { name: 'Choose a file' }).focus())
+    rerender(page(true))
+    expect(document.activeElement).toBe(screen.getByText('Next'))
   })
 
   it.each([
     ['a field', <TextField key="f" label="Name" value="a" onChange={() => {}} />, 'textbox'],
     ['a box of lines', <TextField key="f" label="Name" rows={3} value="a" onChange={() => {}} />, 'textbox'],
-  ])('that takes the focus leaves it to a person who types into %s', (_what, field, role) => {
+    ['a checkbox', <Checkbox key="f" label="Rules only" isSelected={false} onChange={() => {}} />, 'checkbox'],
+    ['a radio button', <RadioGroup key="f" label="Engine" options={[{ id: 'a', label: 'A' }]} value="a" onChange={() => {}} />, 'radio'],
+    ['another button', <a key="f" href="/x">Elsewhere</a>, 'link'],
+  ])('that takes the focus leaves it to a person who has gone to %s', (_what, field, role) => {
     const { rerender } = render(<>{field}<Button onPress={() => {}}>Next</Button></>)
-    act(() => screen.getByRole(role).focus())
+    const there = screen.getByRole(role)
+    act(() => there.focus())
+    expect(document.activeElement).toBe(there)
     rerender(<>{field}<Button takesFocus onPress={() => {}}>Next</Button></>)
-    expect(document.activeElement).toBe(screen.getByRole(role))
+    expect(document.activeElement).toBe(there)
   })
 
+  // A press on the text of a dialog leaves the focus on the page itself, where
+  // it would be free to take.
   it('that takes the focus leaves it to a dialog', () => {
-    const dialog = <Dialog title="Sure?" isOpen onClose={() => {}} actions={<Button onPress={() => {}}>No</Button>}>…</Dialog>
-    const { rerender } = render(<>{dialog}<Button onPress={() => {}}>Next</Button></>)
-    const before = document.activeElement
-    rerender(<>{dialog}<Button takesFocus onPress={() => {}}>Next</Button></>)
-    expect(document.activeElement).toBe(before)
+    const over = document.body.appendChild(document.createElement('div'))
+    over.setAttribute('data-modal', '')
+    try {
+      const { rerender } = render(<Button onPress={() => {}}>Next</Button>)
+      expect(document.activeElement).toBe(document.body)
+      rerender(<Button takesFocus onPress={() => {}}>Next</Button>)
+      expect(document.activeElement).toBe(document.body)
+    } finally {
+      over.remove()
+    }
   })
 
   it('that is only an icon keeps its words for those who cannot see it', () => {
@@ -526,8 +555,12 @@ describe('what shows a state', () => {
     const { rerender } = render(<ProgressBar label="Batch 1 of 9" value={0} max={9} />)
     const bar = screen.getByRole('progressbar')
     expect(fill()).toBe('3%')
-    expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuetext')]).toEqual(['0', 'Batch 1 of 9'])
+    expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuetext')]).toEqual(['0', '0%'])
+    // The name is read out with it, so what stands beside that is what is new.
+    rerender(<ProgressBar label="Getting the memory" note="5,000 of 69,302 strings" value={5000} max={69_302} />)
+    expect(bar.getAttribute('aria-valuetext')).toBe('Getting the memory, 5,000 of 69,302 strings')
     rerender(<ProgressBar label="Batch 5 of 10" value={4} max={10} />)
+    expect(bar.getAttribute('aria-valuetext')).toBe('40%')
     expect(fill()).toBe('40%')
     rerender(<ProgressBar label="10 of 10 batches" value={10} max={10} />)
     expect([fill(), bar.getAttribute('aria-valuenow')]).toEqual(['100%', '10'])

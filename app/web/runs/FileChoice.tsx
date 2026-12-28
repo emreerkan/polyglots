@@ -15,7 +15,7 @@ export interface FileChoice {
   take: () => FileInfo | undefined
   /** A file is on its way to the server. */
   isAdding: boolean
-  /** The person has chosen one here and it is in order, so the start comes next: for the button's `isPulsing`. */
+  /** The person has chosen one here and it has strings, so the start comes next: for the button's `isPulsing`. */
   isNext: boolean
   /** It was sent, by a button that is of no use any more: with `isNext`, for `takesFocus`. */
   isSent: boolean
@@ -135,7 +135,7 @@ export function FileField({ choice: { files, offered, file, pick, error, counted
               key={file.id}
               name={file.name}
               detail={n === undefined || n === 0 ? undefined : strings.strings(n)}
-              state={n === undefined ? undefined : n === 0 ? strings.noStrings : strings.ready}
+              state={n === undefined ? undefined : n === 0 ? strings.noStrings : strings.taken}
               isWarning={n === 0}
               isAnnounced={isNext || n === 0}
             />

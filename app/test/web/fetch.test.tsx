@@ -321,6 +321,15 @@ describe('a fetch that goes on', () => {
     expect(document.querySelector('.ui-progress-working')).not.toBeNull()
   })
 
+  it('is not paused while a download that was begun goes on', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(T + 60_000)
+    server.put({ id: 'a', kind: 'fetch', title: 'koji and 2 more', startedAt: T }, [...CHECKED.map((e) => ({ ...e, t: T })), { type: 'download', input: 'koji', state: 'downloading', t: T + 1000 }, { type: 'paused', at: T + 5000 }])
+    await open('/fetch/a')
+    await says('Downloading 1 of 2')
+    expect(text()).toContain('Running for 1:00')
+    expect(text()).not.toContain('of work')
+  })
+
   it('makes no guess before a batch has ended', async () => {
     put([...DOWNLOADED, { type: 'item-start', item: koji, t: T }, { type: 'start', file: 'k', total: 50, reviewable: 50, item: koji }, { type: 'batch-start', index: 1, of: 2, size: 25, at: T, item: koji }])
     await open('/fetch/a')

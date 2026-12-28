@@ -299,7 +299,7 @@ function Components() {
       <Embedded name="sample" title="The same, filling the window" isFilling />
       <FileDrop label="Drop a .po file here" note={taken ?? 'up to 50 MB'} buttonLabel="Choose a file" accept={['.po']} maxBytes={50 * 1024 * 1024} onFile={(file) => setTaken(file.name)} />
       <Panel title="A file that was chosen">
-        <FileRow name="wp-plugins-woocommerce-dev-tr.po" detail="1,359 strings" state="Ready" />
+        <FileRow name="wp-plugins-woocommerce-dev-tr.po" detail="1,359 strings" state="Chosen" />
         <FileRow name="photo.po" state="No strings in it" isWarning />
         <FileRow name="wp-themes-twentytwentysix-tr.po" />
       </Panel>

@@ -29,8 +29,10 @@ export function ProgressBar({ label, time, note, value, max = 100, isPaused = fa
   const isUnknown = value === undefined || max <= 0
   // One without a known end moves by itself.
   const isLit = isWorking && !isPaused && !isUnknown
+  // Words in the place of the percentage only when they say more than it does:
+  // the label alone is the bar's name, and would be read out twice.
   return (
-    <AriaProgressBar className={`ui-progress${isPaused ? ' ui-progress-paused' : ''}`} {...(isUnknown ? { isIndeterminate: true } : { value, maxValue: max, valueLabel: label })}>
+    <AriaProgressBar className={`ui-progress${isPaused ? ' ui-progress-paused' : ''}`} {...(isUnknown ? { isIndeterminate: true } : { value, maxValue: max, ...(note === undefined ? {} : { valueLabel: `${label}, ${note}` }) })}>
       {({ percentage: reached = 0 }) => {
         const percentage = Math.max(BEGUN, reached)
         return <>

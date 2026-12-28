@@ -217,7 +217,8 @@ const { start } = useStartRun()
 
 are the file a run works on, sent or taken from the folder, and the last runs of
 a kind. `take()` has the field ask for a file when there is none. Under the
-field stands the chosen file with its number of strings, and that it is ready.
+field stands the chosen file with its number of strings. That is a count of
+lines, so it does not say that the file is in order.
 `choice.isNext` says that the start is what comes next, and `choice.isSent` that
 the file was sent and not picked in the field, where the focus stays: they are
 for `isPulsing` and `takesFocus` of the button.
@@ -304,7 +305,8 @@ const runs = useApi<RunInfo[]>('/api/runs', { on: ['jobs'] })
 
 `isPulsing` and `takesFocus` are for the moment when something has ended and
 the button is what comes next: a soft ring goes out from it a few times, and
-the focus goes there, unless the person types or a dialog is open. Both only
+the focus goes there, unless the person has gone to another control or a dialog
+is open. Both only
 for news. On a page that is opened with the work long done, neither.
 
 ```tsx
@@ -397,7 +399,7 @@ or the id.
 **FileRow**: the one file that is about to be worked on, and how it stands.
 
 ```tsx
-<FileRow name="woo-tr.po" detail="1,359 strings" state="Ready" isAnnounced />
+<FileRow name="woo-tr.po" detail="1,359 strings" state="Chosen" isAnnounced />
 <FileRow name="photo.po" state="No strings in it" isWarning />
 ```
 

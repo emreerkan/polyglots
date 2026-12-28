@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ANTIGRAVITY_MIN_BATCH } from '../../../src/agent/providers.js'
@@ -233,11 +233,34 @@ describe('the API keys', () => {
     const reading = (async () => {
       for await (const chunk of stream.body!) heard.push(Buffer.from(chunk).toString())
     })().catch(() => {})
+    // Whatever is written down of a request, for the one who reads the log.
+    const logged: string[] = []
+    const keep = (...args: unknown[]): boolean => (logged.push(args.map(String).join(' ')), true)
+    for (const name of ['log', 'info', 'warn', 'error', 'debug'] as const) vi.spyOn(console, name).mockImplementation(keep)
+    vi.spyOn(process.stdout, 'write').mockImplementation(keep)
+    vi.spyOn(process.stderr, 'write').mockImplementation(keep)
     const said: string[] = []
-    const hear = async (method: string, path: string, body?: unknown) => void said.push((await ask(method, path, body)).text)
+    // The settings themselves, and what a change of one or of a key answers.
+    const HAS_KEYS = /^\/api\/settings(\/keys\/[^/]+)?$/
+    const hear = async (method: string, path: string, body?: unknown) => {
+      const { text } = await ask(method, path, body)
+      said.push(HAS_KEYS.test(path) ? withoutHints(text) : text)
+    }
+    const hints: unknown[] = []
+    /** An answer without the hints in the one place where they may be. */
+    const withoutHints = (text: string): string => {
+      const value = JSON.parse(text) as { keys?: Record<string, { hint?: string }> }
+      for (const state of Object.values(value.keys ?? {})) {
+        if (state.hint !== undefined) hints.push(state.hint)
+        delete state.hint
+      }
+      return JSON.stringify(value)
+    }
     for (const path of ['', '/local-model', '/usage', '/folder', '/folders', '/templates', '/about', '/nope']) await hear('GET', `/api/settings${path}`)
     await hear('GET', '/api/system/info')
     await hear('GET', '/api/locales')
+    // The setup knows that there is a key and gets no hint of its own.
+    await hear('GET', '/api/setup')
     await hear('PUT', '/api/locale', { locale: `${KEY} ` })
     await hear('PUT', '/api/settings/keys/DEEPL_API_KEY', { value: KEY })
     await hear('PUT', '/api/settings/keys/DEEPL_API_KEY', { value: `${KEY}\n${KEY}` })
@@ -258,18 +281,11 @@ describe('the API keys', () => {
     await vi.waitFor(() => expect(heard.join('')).toContain('settings'))
     stop.abort()
     await reading
-    expect(said).toHaveLength(33)
-    const hints: unknown[] = []
-    /** An answer without the hints in the one place where they may be. */
-    const withoutHints = (text: string): string => {
-      const value = JSON.parse(text) as { keys?: Record<string, { hint?: string }> }
-      for (const state of Object.values(value.keys ?? {})) {
-        if (state.hint !== undefined) hints.push(state.hint)
-        delete state.hint
-      }
-      return JSON.stringify(value)
-    }
-    for (const text of [...said.map(withoutHints), ...heard, ...errors]) {
+    expect(said).toHaveLength(34)
+    vi.restoreAllMocks()
+    // The files too: the run logs and the rest of what polyglots keeps.
+    const kept = existsSync(dataDir()) ? readdirSync(dataDir(), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => readFileSync(join(f.parentPath, f.name), 'latin1')) : []
+    for (const text of [...said, ...heard, ...errors, ...logged, ...kept]) {
       expect(text).not.toContain(KEY)
       expect(text).not.toContain(other)
       expect(text).not.toContain('pw-4f9a')
