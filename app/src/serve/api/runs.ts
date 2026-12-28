@@ -15,6 +15,7 @@ import { JobsClosedError, type JobManager } from '../jobs.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
+import { takeUpload } from './files.js'
 import { runKinds } from './run-kinds/index.js'
 
 /** How many events are read at a time. A long run has many thousands, and reading them all at once holds up every other request. */
@@ -71,6 +72,8 @@ function start({ body, services }: RequestContext): JobInfo {
   for (const file of [...files, ...writes]) {
     if (services.jobs.holderOf(file)) throw new ApiError(409, `A run already works on ${basename(file)}. Wait for it to end, or stop it.`)
   }
+  // The person has it for more than the setup now.
+  for (const file of files) takeUpload(services, file)
   try {
     return told(services.jobs.start(kind as keyof typeof runKinds, args, title, { files, writes, cwd: services.workingFolder() }), services)
   } catch (err) {

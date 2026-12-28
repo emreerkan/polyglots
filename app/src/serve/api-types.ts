@@ -20,6 +20,10 @@ export interface SetupInfo {
   steps: Record<SetupStepName, 'done' | 'missing' | 'unknown'>
   done: number
   total: number
+  // The person has gone through the setup to its end once, here or in the
+  // terminal app. What is still missing they have seen, so it is no reason to
+  // lead them there again: many locales have no rules to fetch at all.
+  finished?: true
 }
 
 /** GET /api/system/info */
@@ -107,7 +111,8 @@ export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
  *
  * GET /api/files answers a list of them. POST /api/files?name=<name> takes the
  * bytes as application/octet-stream and answers the one it saved, whose name
- * can differ from the one that was sent. GET /api/files/:id gives the bytes.
+ * can differ from the one that was sent. With &for=setup the server removes the
+ * copy again when the setup refuses it. GET /api/files/:id gives the bytes.
  */
 export interface FileInfo {
   id: string
@@ -408,6 +413,141 @@ export interface AboutInfo {
 /** POST /api/settings/reveal, which answers a RevealAnswer. */
 export interface RevealRequest {
   folder: 'settings' | 'data' | 'files'
+}
+
+// --- Setup ---
+
+/** One of the locales of translate.wordpress.org. */
+export interface LocaleInfo {
+  // As every other answer names it: "tr", "pt-br", "nl/formal".
+  id: string
+  // WordPress's own code: "tr_TR", "nl_NL_formal".
+  wp: string
+  // In English: "Turkish", "Dutch (formal)".
+  name: string
+}
+
+/** GET /api/locales. PUT /api/locale, with { locale: <id> }, makes one the person's own and answers the same. */
+export interface LocalesAnswer {
+  locales: LocaleInfo[]
+  // Absent until the person has chosen one.
+  current?: string
+  // The ids last chosen, the newest first, the current one included.
+  recent: string[]
+}
+
+
+/** GET /api/setup, and the answer of every change below that is done at once. */
+export interface SetupAnswer {
+  // The same as in SystemInfo.
+  setup: SetupInfo
+  locale?: LocaleInfo
+  // How many of each there are for the locale. glossaryTerms counts what the
+  // person changed beside what was fetched, so it is good for "some or none".
+  glossaryTerms: number
+  memoryStrings: number
+  hasRules: boolean
+  draftEngine: DraftEngine
+  // Whether there is a key. A key itself is never sent.
+  keys: { deepl: boolean; openai: boolean }
+  // Whether the person has said yes or no to sharing totals.
+  usageAnswered: boolean
+  // What is wrong with the config, in words to show.
+  problem?: string
+}
+
+/**
+ * What is left to do for an AI. not-installed: polyglots can install it.
+ * not-found: the person told polyglots where it is, and it is not there.
+ * broken: it is there and does not start.
+ */
+export type ReviewerState = 'ready' | 'not-installed' | 'not-found' | 'broken' | 'signed-out' | 'not-connected'
+
+/**
+ * GET /api/setup/reviewers, which can take some seconds the first time.
+ * POST /api/setup/reviewers/check looks again and asks each about its account.
+ * PUT /api/setup/reviewer, with { reviewer }, chooses one that is ready.
+ */
+export interface ReviewersAnswer {
+  // What the settings name, which is no choice of the person's at first.
+  chosen: SystemInfo['reviewer']
+  // Those that can be used on this computer or be made ready, the ready first.
+  choices: Array<{ id: SystemInfo['reviewer']; state: ReviewerState }>
+}
+
+/** GET /api/setup/published: what polyglots-data has for the locale. Asked over the network. */
+export type PublishedAnswer =
+  | { answered: false }
+  | {
+      answered: true
+      // Absent when there is none.
+      memory?: { strings: number; projects: number; bytes: number; builtAt: string }
+      rules: 'maintained' | 'draft' | 'none'
+      // WordPress.org user names.
+      maintainers: string[]
+    }
+
+/**
+ * Why something was not done. The engine's own messages are for a terminal,
+ * and name commands to run there, so they stay in the server.
+ *
+ * no-answer: the network, or the site. nothing-there: the site has none for
+ * the locale. too-new: it needs a newer polyglots. unreadable: the file is not
+ * what it should be. other-locale: it is for another language. no-locale: it
+ * does not say for which. empty: nothing in it for the locale. disk: it could
+ * not be written. run-going: a run has started since, and nothing was changed
+ * under it. The last four are of an AI, by what went wrong: not-found is one
+ * that was installed and still is nowhere to be seen.
+ */
+export type SetupProblem =
+  | 'no-answer' | 'nothing-there' | 'too-new' | 'unreadable' | 'other-locale' | 'no-locale' | 'empty' | 'disk' | 'run-going' | 'unknown'
+  | 'install' | 'not-found' | 'sign-in' | 'connect'
+
+type Work<About, Going, Result> = About & { startedAt: number } & (
+  | ({ state: 'running' } & Going)
+  | ({ state: 'done' } & Result)
+  | { state: 'failed'; problem: SetupProblem }
+)
+
+/**
+ * Work that goes on in the server, one of each kind at a time, and how the last
+ * one ended. It is kept until the server stops, so a page that is loaded again
+ * finds it.
+ *
+ * GET /api/setup/works. `changed: 'setup'` tells when one starts or ends; how
+ * far it is, a page asks for.
+ *
+ * POST /api/setup/cancel, with { work }, ends the setup of an AI, or the reading
+ * of a file, of which nothing is added then. What is downloaded goes on.
+ */
+export interface SetupWorks {
+  // POST /api/setup/glossary, with { from: 'wporg' }, or { from: 'file', fileId } for a .csv.
+  glossary?: Work<
+    { locale: string; from: 'wporg' | 'file' },
+    object,
+    // removed: what the person had changed and translate.wordpress.org has
+    // changed since. Texts of the glossary.
+    { terms: number; removed: Array<{ term: string; mine?: string; theirs: string[] }> }
+  >
+  // POST /api/setup/memory, with { from: 'published' }, or { from: 'file', fileId } for a .tmx or a .po.
+  memory?: Work<
+    { locale: string; from: 'published' | 'file' },
+    // Without numbers while it is on its way or being read.
+    { done?: number; total?: number },
+    // added: those the memory did not have. Not known for a file.
+    { strings: number; added?: number }
+  >
+  // POST /api/setup/rules. It never replaces rules that are there.
+  rules?: Work<{ locale: string }, object, object>
+  // POST /api/setup/reviewers/connect, with { reviewer, install }: install is
+  // the person's yes to a download, without which nothing is installed.
+  // An AI that is ready is chosen.
+  reviewer?: Work<
+    { reviewer: 'claude' | 'antigravity' | 'codex'; installs: boolean },
+    // signInUrl: the page that was opened, for a browser that did not come up.
+    { stage: 'install' | 'sign-in' | 'connect'; signInUrl?: string },
+    object
+  >
 }
 
 // --- The event stream ---

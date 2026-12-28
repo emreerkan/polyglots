@@ -24,7 +24,8 @@ it.each([
   writeFileSync(join(visibleDir(), 'a.po'), 'msgid ""\n')
   const jobs = fakeJobs()
   const errors: string[] = []
-  api = await startApi(defaultServices({ jobs, sessions: createSessions(Buffer.alloc(32, 3)) }), (err) => errors.push(`${err.stack} ${String(err.cause)}`))
+  const onError = (err: Error): void => void errors.push(`${err.stack} ${String(err.cause)}`)
+  api = await startApi(defaultServices({ jobs, sessions: createSessions(Buffer.alloc(32, 3)), onError }), onError)
   const [file] = (await api.get('/api/files')).value as FileInfo[]
   const summary = { ...reviewSummaryOf(join(visibleDir(), 'a.po')), locale: 'tr' }
   jobs.put({ id: 'r', state: 'done', endedAt: 2 }, [{ type: 'done', summary }], [join(visibleDir(), 'a.po')])

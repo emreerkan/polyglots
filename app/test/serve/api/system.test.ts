@@ -7,9 +7,10 @@ import { routes } from '../../../src/serve/api/index.js'
 import type { Services } from '../../../src/serve/services.js'
 import { sessionRoutes } from '../../../src/serve/session.js'
 import { RELEASES_URL } from '../../../src/docs-links.js'
+import { askManifest } from '../../../src/serve/api/setup-published.js'
 import { DEFAULT_TUI_STATE } from '../../../src/tui/state.js'
 import { WHATS_NEW } from '../../../src/tui/whats-new.js'
-import { agentStatus } from '../../tui/helpers.js'
+import { agentStatus, manifestWith, memoryTuiState, tmEntry } from '../../tui/helpers.js'
 import { send } from '../helpers.js'
 import { fakeServices, startApi, type Api } from '../services.js'
 
@@ -33,7 +34,7 @@ describe('GET /api/system/info', () => {
       workingFolder: visibleDir(),
       locale: 'tr',
       reviewer: 'claude',
-      setup: { steps: { locale: 'done', provider: 'done', keys: 'done', glossary: 'done', memory: 'done', rules: 'done' }, done: 6, total: 6 },
+      setup: { steps: { locale: 'done', provider: 'done', keys: 'done', glossary: 'done', memory: 'done', rules: 'done' }, done: 6, total: 6, finished: true },
     })
   })
 
@@ -46,6 +47,23 @@ describe('GET /api/system/info', () => {
   it('leaves the memory unknown, as only the network can say whether there is one to fetch', async () => {
     saveConfig({ defaultLocale: 'tr' })
     expect((await info(fakeServices())).setup.steps.memory).toBe('unknown')
+  })
+
+  it('knows of the memory once somebody has asked what is published', async () => {
+    saveConfig({ defaultLocale: 'tr' })
+    const services = fakeServices({ dataClient: { ...fakeServices().dataClient, manifest: async () => manifestWith({ tm: [tmEntry()] }) } })
+    await askManifest(services)
+    expect((await info(services)).setup.steps.memory).toBe('missing')
+    // It has none for this one, so there is nothing left to do.
+    saveConfig({ defaultLocale: 'de' })
+    expect((await info(services)).setup.steps.memory).toBe('done')
+  })
+
+  it('says whether the person has gone through the setup, wherever they did', async () => {
+    const services = fakeServices(memoryTuiState(DEFAULT_TUI_STATE))
+    expect((await info(services)).setup).not.toHaveProperty('finished')
+    services.saveTuiState({ ...DEFAULT_TUI_STATE, wizard: { ...DEFAULT_TUI_STATE.wizard, dismissed: true } })
+    expect((await info(services)).setup.finished).toBe(true)
   })
 
   it('does not wait long for the agents, and tells the pages when they are known', async () => {

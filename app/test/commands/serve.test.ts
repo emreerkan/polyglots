@@ -1,15 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { trackAgent } from '../../src/agent/children.js'
 import { main, type CliDeps } from '../../src/cli.js'
 import { findServer, probeServer, serve, type Probed, type RunningServer, type ServeDeps, type ServeFlags } from '../../src/commands/serve.js'
 import { saveConfig } from '../../src/config.js'
 import { configDir, dbFile, serveDir, serveFile, serveJobsDir, signInDir } from '../../src/paths.js'
 import { createTemplate } from '../../src/reply/templates.js'
+import { startWork } from '../../src/serve/api/setup-works.js'
 import { createJobManager, type JobManager } from '../../src/serve/jobs.js'
 import { ApiError } from '../../src/serve/router.js'
+import type { Services } from '../../src/serve/services.js'
 import { SERVE_PORT, startServe, type ServeHandle, type ServeOptions } from '../../src/serve/server.js'
 import { createSessions, loadSecret, WrongServerError, type Sessions } from '../../src/serve/session.js'
 import { openSignInPage, sweepSignInPages } from '../../src/serve/sign-in.js'
@@ -334,6 +339,31 @@ describe('serve, for real', () => {
     expect(await probeServer(port)).toBe('free')
     expect(readdirSync(signInDir())).toEqual([])
     for (const code of [...first.opened, ...second.opened].map((file) => basename(file))) expect(code).toMatch(/^sign-in-\d+-\w+\.html$/)
+  })
+
+  it('ends with itself what it does in processes of its own, one that hangs too', async () => {
+    let services!: Services
+    const start: ServeDeps['start'] = async (opts) => {
+      services = opts.services
+      return startServe(opts)
+    }
+    const { h, ended } = await onAnyPort({}, { start })
+    const hung = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); console.log('up'); setInterval(() => {}, 1000)"], { stdio: ['ignore', 'pipe', 'ignore'] })
+    try {
+      await once(hung.stdout, 'data')
+      trackAgent(hung)
+      const wasStopped = vi.fn()
+      startWork(services, 'memory', { locale: 'tr', from: 'file' }, (_say, signal) => new Promise((_done, fail) => signal.addEventListener('abort', () => (wasStopped(), fail(new Error('ended'))))))
+      const gone = once(hung, 'exit')
+      h.stop()
+      expect(await ended).toBe(0)
+      expect((await gone)[1]).toBe('SIGKILL')
+      expect(wasStopped).toHaveBeenCalledTimes(1)
+      // It was no failure.
+      expect(h.said.err).toEqual([])
+    } finally {
+      hung.kill('SIGKILL')
+    }
   })
 
   it('has the loser of two started at once use the server of the winner', async () => {

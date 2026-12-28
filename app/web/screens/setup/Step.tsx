@@ -1,0 +1,79 @@
+import type { ReactNode } from 'react'
+import type { LocaleInfo, SetupAnswer, SetupProblem } from '../../../src/serve/api-types.js'
+import { api } from '../../lib/api.js'
+import { localeName } from '../../lib/locale.js'
+import { useAction } from '../../lib/use-action.js'
+import { Actions, Button, Callout } from '../../ui/index.js'
+import { beside, pathOf, type StepId } from './steps.js'
+import { strings } from './strings.js'
+
+/** What each step is given. */
+export interface StepProps {
+  setup: SetupAnswer
+}
+
+/** The locale in a sentence of this English page. */
+export const nameOf = (locale: LocaleInfo): string => locale.name
+
+/** The locale as its own speakers call it. */
+export const ownNameOf = (locale: LocaleInfo): string => localeName(locale.id) ?? locale.name
+
+export interface StepNavProps {
+  step: StepId
+  /** Leads on with "Next". Otherwise with words that say something is left. */
+  isDone: boolean
+  /** The step has a button of its own that is the one to press. */
+  isQuiet?: boolean
+  /** What to do before going on, for a step that counts as done when it is skipped. */
+  onSkip?: () => void
+  isSkipping?: boolean
+}
+
+/** The way back and on, the same under each step. Every step can be passed: what is missing is said at the end. */
+export function StepNav({ step, isDone, isQuiet = false, onSkip, isSkipping = false }: StepNavProps) {
+  const before = beside(step, -1)
+  const after = beside(step, 1)
+  return (
+    <Actions>
+      {after !== undefined &&
+        (isDone ? <Button variant={isQuiet ? 'secondary' : 'primary'} href={pathOf(after)}>{strings.next}</Button>
+        : onSkip !== undefined ? <Button isPending={isSkipping} onPress={onSkip}>{strings.later}</Button>
+        : <Button href={pathOf(after)}>{strings.skip}</Button>)}
+      {before !== undefined && <Button variant="quiet" href={pathOf(before)}>{strings.back}</Button>}
+    </Actions>
+  )
+}
+
+/** For a step that belongs to a locale: it is given one, or the way to choose it stands there. */
+export function WithLocale({ setup, children }: StepProps & { children: (locale: LocaleInfo) => ReactNode }) {
+  if (setup.locale !== undefined) return children(setup.locale)
+  return (
+    <Callout tone="warn" title={strings.needsLocale} action={<Button href={pathOf('locale')}>{strings.chooseLocale}</Button>}>
+      {strings.needsLocaleWhy}
+    </Callout>
+  )
+}
+
+/** Why a button did nothing: the server's own words. */
+export function Refused({ why }: { why: string | undefined }) {
+  return why === undefined ? null : <Callout tone="danger" isAnnounced>{why}</Callout>
+}
+
+/** Ends work in the server. What else can be done meanwhile stands before it. */
+export function Stop({ work, children }: { work: 'reviewer' | 'glossary' | 'memory'; children?: ReactNode }) {
+  const cancel = useAction(() => api.post('/api/setup/cancel', { work }))
+  return (
+    <>
+      <Refused why={cancel.problem} />
+      <Actions>
+        {children}
+        <Button isPending={cancel.isPending} onPress={() => void cancel.run()}>{strings.stop}</Button>
+      </Actions>
+    </>
+  )
+}
+
+/** How work in the server failed. */
+export function Failed({ title, problem, children, isNews }: { title: string; problem: SetupProblem; children?: ReactNode; isNews: boolean }) {
+  return <Callout tone="danger" title={title} isAnnounced={isNews}>{children ?? strings.problems[problem]}</Callout>
+}

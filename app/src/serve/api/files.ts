@@ -7,6 +7,7 @@ import { MAX_UPLOAD_BYTES, type FileInfo, type RevealAnswer } from '../api-types
 import { mediaType } from '../fences.js'
 import { reveal } from '../reveal.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
+import type { Services } from '../services.js'
 import { checkUploadName, moveToFreeName, partialUpload, removeOldPartials } from '../working-folder.js'
 
 const tooLarge = () => new ApiError(413, `The file is larger than ${MAX_UPLOAD_BYTES / 1024 / 1024} MiB.`)
@@ -36,6 +37,20 @@ async function receive(req: IncomingMessage, path: string): Promise<void> {
   }
 }
 
+// The files that were sent for the setup and not used yet, by their paths.
+// Whatever else is in the folder the person still needs, a file that was sent
+// for a review included.
+const forSetup = new WeakMap<Services, Set<string>>()
+
+/**
+ * Takes a file that was sent for the setup, once: gives what removes it, for
+ * when it is refused, or the next try would be `name (2)`. That does nothing
+ * for any other file, nor for one that was taken before, here or by a run.
+ */
+export function takeUpload(services: Services, path: string): () => void {
+  return forSetup.get(services)?.delete(path) === true ? () => rmSync(path, { force: true }) : () => {}
+}
+
 async function upload({ req, query, services }: RequestContext): Promise<FileInfo> {
   if (mediaType(req) !== 'application/octet-stream') throw new ApiError(415, 'Send the file as application/octet-stream.')
   const name = query.get('name') ?? ''
@@ -48,7 +63,9 @@ async function upload({ req, query, services }: RequestContext): Promise<FileInf
   const partial = partialUpload(dir)
   try {
     await receive(req, partial)
-    return services.files.issue(moveToFreeName(partial, dir, name))
+    const path = moveToFreeName(partial, dir, name)
+    if (query.get('for') === 'setup') forSetup.set(services, (forSetup.get(services) ?? new Set()).add(path))
+    return services.files.issue(path)
   } finally {
     rmSync(partial, { force: true })
   }
