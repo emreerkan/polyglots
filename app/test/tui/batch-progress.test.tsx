@@ -149,9 +149,9 @@ describe('the running batch screen', () => {
 
   // Claude's agent gives a batch 300 s, so 4 m 30 s open is within the last minute.
   it('marks a batch open past its agent timeout less a minute', async () => {
-    const view = mount({ openFor: 270_000 })
+    const view = mount({ openFor: 870_000 })
     await startBatch(view)
-    expect(frame(view)).toMatch(/a\.po running · batch 2\/2 · 4m 3\ds in this batch · near the time limit/)
+    expect(frame(view)).toMatch(/a\.po running · batch 2\/2 · 14m 3\ds in this batch · near the time limit/)
     view.held.release()
     await waitForText(view.lastFrame, /2 done, 0 failed/)
   })

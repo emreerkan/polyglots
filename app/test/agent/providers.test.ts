@@ -6,6 +6,7 @@ import {
   agentModel,
   agentEngineLabel,
   agentSpawnModel,
+  batchTimeLimitMs,
   AgentError,
   codexEngineLabel,
   configuredModel,
@@ -21,6 +22,7 @@ import { buildAgentArgs, readAgentOutput } from '../../src/agent/run.js'
 import { CODEX_DISABLED_FEATURES, codexMcpArgs, codexProbeArgs, strictSchema } from '../../src/agent/codex.js'
 import { auditBatchJsonSchema } from '../../src/audit/schema.js'
 import { DEFAULT_CONFIG } from '../../src/config.js'
+import { batchSizeChoices } from '../../src/tui/batch-size.js'
 
 const SCHEMA = { type: 'object', properties: { ok: { type: 'boolean' } } }
 const base = { mcpConfigPath: '/tmp/mcp.json' }
@@ -379,6 +381,17 @@ describe('codex sign-in', () => {
   it('says unknown for anything else, a timeout included', async () => {
     expect((await check(ctx({ code: 2, stdout: 'error: unrecognized subcommand' }).ctx)).state).toBe('unknown')
     expect((await check(ctx({ code: null, stdout: '', timedOut: true }).ctx)).state).toBe('unknown')
+  })
+})
+
+describe('how long a batch may take', () => {
+  // Never split and asked whole twice: a limit under the pace of the agent
+  // fails every batch, and the run after three. Four seconds for a string is
+  // the pace that the estimate of the time left goes by.
+  it('is enough for claude with the largest batch that is offered', () => {
+    const largest = Math.max(...batchSizeChoices(DEFAULT_CONFIG.batchSize))
+    expect(providerSpec('claude').defaultTimeoutMs).toBeGreaterThan(largest * 4000)
+    expect(batchTimeLimitMs('claude')).toBe(30 * 60_000)
   })
 })
 
