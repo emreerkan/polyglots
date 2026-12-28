@@ -321,6 +321,19 @@ describe('a fetch that goes on', () => {
     expect(states().koji).not.toContain('lookups')
   })
 
+  it('keeps the line of the lookups between two batches, so that no row moves', async () => {
+    const { item } = GOING.find((e) => 'item' in e && (e.item as { input: string }).input === 'wp-plugins/woo') as { item: object }
+    const lines = () => main().querySelectorAll('td p, [role="rowheader"] p, [role="gridcell"] p').length
+    put(GOING)
+    await open('/fetch/a')
+    await says('1 of 2 projects done')
+    const before = lines()
+    expect(before).toBe(1)
+    await act(async () => server.emit('a', { type: 'batch-done', index: 2, problems: 0, at: T + 150_000, item }))
+    await waitFor(() => expect(states()['wp-plugins/woo']).not.toContain(' · '))
+    expect(lines()).toBe(before)
+  })
+
   it('has the time of each batch, and of the whole', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(T + 160_000)
     server.put({ id: 'a', kind: 'fetch', title: 'koji and 2 more', startedAt: T - 40_000 }, GOING)

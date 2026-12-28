@@ -8,7 +8,9 @@ export const strings = {
 
   model: 'Model',
   what: {
-    claude: 'Each name stands for the newest model of its kind, so the model changes when Claude gets a new one.',
+    // The engine id has the name, since nothing says before a run which model
+    // is behind it. So a name that moves on keeps the verdicts.
+    claude: 'Each name stands for the newest model of its kind. When a newer one takes the name over, what was judged before is kept. “From the start” on the Review page judges it again.',
     antigravity: 'A model with a low effort takes a small part of the time that one with a high effort does.',
     codex: 'Your plan may not have all of these. A run finds that out before its first batch.',
   } satisfies Record<Agent, string>,
@@ -27,5 +29,6 @@ export const strings = {
   judgedAgain: 'After a change of the model, the next review judges again what an earlier model has judged.',
 
   reviewsWith: (agent: string, model: string | undefined) => `${agent} reviews with ${model ?? 'its own default model'}.`,
+  slow: 'That one is slow, and a batch can take many minutes.',
   change: 'Change the model',
 }

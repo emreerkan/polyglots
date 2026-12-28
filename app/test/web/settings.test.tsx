@@ -232,7 +232,7 @@ describe('the AI', () => {
   it('says that the name of a Claude model stands for the newest', async () => {
     server.on('GET /api/settings/models/:reviewer', () => ({ models: [{ id: 'opus', name: 'Opus' }] }))
     await open('ai')
-    await says('Each name stands for the newest model of its kind')
+    await says('Each name stands for the newest model of its kind. When a newer one takes the name over, what was judged before is kept. “From the start” on the Review page judges it again.')
     fireEvent.click(await screen.findByRole('button', { name: /Model/ }))
     fireEvent.click(await screen.findByRole('option', { name: 'Opus' }))
     await waitFor(() => expect(sent('PUT /api/settings')).toEqual([{ claudeModel: 'opus' }]))

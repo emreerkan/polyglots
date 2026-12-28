@@ -61,10 +61,11 @@ function BatchTime({ project: { state, review, translate } }: { project: Project
   return state === 'working' && run?.inFlight === true && run.openedAt !== undefined ? <> · <Elapsed since={run.openedAt} /></> : null
 }
 
-/** Under it, what its agent does. */
+/** Under it, what its agent does. Between two batches as well, or the rows below would move up and down again. */
 function BatchLookups({ project: { state, review, translate } }: { project: ProjectProgress }) {
   const run = review ?? translate
-  return state === 'working' && run?.inFlight === true ? <Lookups count={run.lookups} /> : null
+  const hasBatches = (review?.batchesTotal ?? 0) > 0 || translate?.batch !== undefined
+  return state === 'working' && run !== undefined && hasBatches ? <Lookups count={run.lookups} /> : null
 }
 
 /** Every project of the list, with what became of it so far. */

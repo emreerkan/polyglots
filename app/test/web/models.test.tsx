@@ -51,6 +51,13 @@ it('says that the AI chooses by itself when nobody knows which it takes', async 
   await waitFor(() => expect(text()).toContain('Claude reviews with its own default model.'))
 })
 
+it('says in a sentence that the default is slow, where the server says so', async () => {
+  const { model: _none, ...info } = server.info
+  server.info = { ...info, isSlow: true }
+  await open('/review')
+  await waitFor(() => expect(text()).toContain('Google reviews with its own default model. That one is slow, and a batch can take many minutes. Change the model'))
+})
+
 it.each(['local', 'none'] as const)('says nothing of a model for the reviewer %s', async (reviewer) => {
   server.info = { ...server.info, reviewer }
   await open('/review')

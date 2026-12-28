@@ -9,5 +9,5 @@ import { strings } from './strings.js'
  */
 export function ModelInUse({ info }: { info: SystemInfo | undefined }) {
   if (info === undefined || !isAgent(info.reviewer)) return null
-  return <p>{strings.reviewsWith(strings.names[info.reviewer], info.model)} <a href="/settings?tab=ai">{strings.change}</a></p>
+  return <p>{strings.reviewsWith(strings.names[info.reviewer], info.model)} {info.isSlow === true && `${strings.slow} `}<a href="/settings?tab=ai">{strings.change}</a></p>
 }
