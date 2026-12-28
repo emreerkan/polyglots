@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Builds the web interface's page (web/) into dist/web/, where
 // src/serve/assets.ts reads it: app.js, app.css and index.html, the same for
-// each document of web/embed/, and the licences of the packages in them.
+// each document of web/embed/, what makes the page an app that can be installed
+// (web/installed/), and the licences of the packages in them.
 //
 // Unlike the bundles of the stats page and the glossary editor, the output is
 // not committed. Those two are inlined into source files, so they have to be
@@ -15,7 +16,8 @@
 // A server holds the files it started with, so one that runs has to be
 // started again to serve a new build.
 
-import { existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build, context } from 'esbuild'
@@ -75,6 +77,43 @@ const thirdPartyNotices = (outDir) => ({
   },
 })
 
+// What makes the page an app: its manifest and icons, the service worker, and
+// the page that this one keeps for a server that does not run. The icons are
+// the website's mark (website/public/favicon.svg) in its light colours; the
+// maskable one has it smaller, on a ground to the edge, for a system that cuts
+// a shape of its own out of it.
+const INSTALLED = [
+  { in: 'web/installed/manifest.webmanifest', out: 'manifest' },
+  { in: 'web/installed/sw.ts', out: 'sw' },
+  { in: 'web/installed/offline.ts', out: 'offline' },
+  { in: 'web/installed/offline.html', out: 'offline' },
+  { in: 'web/installed/icons/mark.svg', out: 'icons/mark' },
+  ...['192', '512', 'maskable-512'].map((name) => ({ in: `web/installed/icons/${name}.png`, out: `icons/${name}` })),
+]
+
+/** What tells one content of the page that the worker keeps from another. The files by their names. */
+export function offlineVersion(files) {
+  const hash = createHash('sha256')
+  for (const name of Object.keys(files).sort()) hash.update(JSON.stringify([name, files[name]]))
+  return hash.digest('hex').slice(0, 16)
+}
+
+// After the build, since the hash is of what was built: see web/installed/sw.ts.
+const offlineVersionInWorker = (outDir) => ({
+  name: 'offline-version',
+  setup(build) {
+    build.onEnd(({ errors }) => {
+      if (errors.length > 0) return undefined
+      const files = ['offline.html', 'offline.js', 'offline.css'].map((name) => [name, readFileSync(join(outDir, name), 'utf8')])
+      const worker = join(outDir, 'sw.js')
+      const text = readFileSync(worker, 'utf8')
+      if (!text.includes('__OFFLINE_VERSION__')) return { errors: [{ text: 'web/installed/sw.ts has no place for the version of the page that it keeps.' }] }
+      writeFileSync(worker, text.replace('__OFFLINE_VERSION__', offlineVersion(Object.fromEntries(files))))
+      return undefined
+    })
+  },
+})
+
 function options(outDir) {
   return {
     absWorkingDir: ROOT,
@@ -86,8 +125,9 @@ function options(outDir) {
       { in: 'web/index.html', out: 'index' },
       // A document that is added while --watch runs is there with its next start.
       ...embedEntries(join(ROOT, 'web')),
+      ...INSTALLED,
     ],
-    loader: { '.html': 'copy' },
+    loader: { '.html': 'copy', '.webmanifest': 'copy', '.png': 'copy', '.svg': 'copy' },
     outdir: outDir,
     bundle: true,
     format: 'esm',
@@ -96,7 +136,7 @@ function options(outDir) {
     // with Safari 16.6. esbuild writes newer syntax so that these read it. A
     // function or a CSS value they lack it cannot replace.
     target: ['es2022', 'safari16.4', 'chrome111', 'firefox114'],
-    plugins: [englishOnly, thirdPartyNotices(outDir)],
+    plugins: [englishOnly, thirdPartyNotices(outDir), offlineVersionInWorker(outDir)],
     metafile: true,
     tsconfig: join(ROOT, 'tsconfig.web.json'),
     // Which of its two builds React loads.
