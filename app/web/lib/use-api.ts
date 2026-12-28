@@ -28,14 +28,17 @@ export interface Loaded<T> {
  * what a button does is `api.post`.
  *
  *   const { data, error } = useApi<RunInfo[]>('/api/runs', { on: ['jobs'] })
+ *
+ * Without a path it asks nothing: for what is known already.
  */
-export function useApi<T>(path: string, { on = [] }: UseApiOptions = {}): Loaded<T> {
-  const [state, setState] = useState<{ path: string; data?: T | undefined; error?: ApiError }>({ path })
+export function useApi<T>(path: string | undefined, { on = [] }: UseApiOptions = {}): Loaded<T> {
+  const [state, setState] = useState<{ path: string | undefined; data?: T | undefined; error?: ApiError }>({ path })
   const ask = useRef(() => {})
   // By its words and not as a list, which is a new one at each render.
   const kinds = on.join(' ')
 
   useEffect(() => {
+    if (path === undefined) return
     let asking: AbortController | undefined
     let waiting: ReturnType<typeof setTimeout> | undefined
     ask.current = () => {

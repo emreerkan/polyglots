@@ -1,12 +1,16 @@
 import type { JobInfo } from '../../../src/serve/api-types.js'
-import { RunLink, runRow, RunTag, type RunRow } from '../../runs/index.js'
+import { inWindow, RunLink, runRow, RunTag, type RunRow } from '../../runs/index.js'
 import { Panel, Table, timeText } from '../../ui/index.js'
 import { strings } from './strings.js'
 
 const SHOWN = 20
 
 /** What the run itself said, of which the first line is the reason and the rest, if any, is for whoever looks for the cause. The screen of the run has it all. */
-const reasonOf = ({ run }: RunRow): string | undefined => ('elsewhere' in run ? undefined : run.reason?.split('\n')[0])
+// Through inWindow, as on the screen of a run: the reason is the engine's own, and names commands of a terminal.
+const reasonOf = ({ run }: RunRow): string | undefined => {
+  const line = 'elsewhere' in run ? undefined : run.reason?.split('\n')[0]
+  return line === undefined ? undefined : inWindow(line)
+}
 
 /** The runs that are over, the last to end first, and how each ended. */
 export function RecentRuns({ runs }: { runs: JobInfo[] }) {

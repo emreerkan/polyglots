@@ -76,7 +76,7 @@ describe('translateFile: selection', () => {
       fuzzy: 0,
       skipped: 0,
     })
-    expect(events[0]).toEqual({ type: 'start', file: ws.file, total: 12, pending: 7 })
+    expect(events[0]).toEqual({ type: 'start', file: ws.file, total: 12, pending: 7, locale: 'tr', project: expect.stringMatching(/./) })
     expect(events.at(-1)).toEqual({ type: 'done', summary })
     // batch-phase twice: drafting, then reviewing, so the bar has something to say
     // during the two long calls a batch makes.

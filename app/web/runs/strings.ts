@@ -1,7 +1,14 @@
 import type { JobInfo, JobKind } from '../../src/serve/api-types.js'
+import { aboutText, numberText } from '../ui/index.js'
 
 const KINDS: Record<JobKind, string> = { review: 'Review', translate: 'Translation', fetch: 'Fetch' }
 const ENDED: Partial<Record<JobInfo['state'], string>> = { stopped: 'stopped', failed: 'failed', lost: 'broke off' }
+
+/** "1 string", "1,359 strings". */
+export const count = (n: number, one: string, many: string): string => `${numberText(n)} ${n === 1 ? one : many}`
+
+/** "about 6 minutes left". */
+export const timeLeft = (ms: number): string => `${aboutText(ms)} left`
 
 /** The words that belong to every run, whatever it does. */
 export const strings = {
@@ -20,6 +27,12 @@ export const strings = {
   stopsItself: 'This run stops by itself',
   stopsItselfWhat: 'It ends after the batch in progress. What was finished is kept.',
   noReason: 'It gave no reason.',
+  // By the names of their programs, as a message has them.
+  signIn: {
+    claude: 'Sign in to Claude in its own app or terminal, then try again.',
+    codex: 'Sign in to ChatGPT in its own app or terminal, then try again.',
+    agy: 'Sign in to Google Antigravity in its own app or terminal, then try again.',
+  },
 
   notify: 'Notify me when it ends',
   willNotify: 'You get a notification when a run ends and polyglots is not in front.',
@@ -34,4 +47,42 @@ export const strings = {
   download: 'Download',
   reveal: 'Show in folder',
   notRevealed: 'The folder could not be opened on this computer.',
+
+  loadingFiles: 'Looking into your folder',
+  drop: 'Drop a .po file here',
+  dropNote: 'It is copied to your folder.',
+  choose: 'Choose a file',
+  adding: (name: string) => `Adding ${name}`,
+  file: 'File',
+  filePlaceholder: 'Type a part of its name',
+  fileWhere: (folder: string | undefined) => (folder === undefined ? 'From your folder.' : `From ${folder}.`),
+  noFiles: 'There is no .po file in your folder yet.',
+  chooseFirst: 'Choose a file first.',
+  linkGone: 'The file of this link is not in your folder any more. Choose another, or add it again.',
+  isReviewOutput: (name: string) => `${name} was written by a review. Choose the file that was reviewed.`,
+
+  loadingRecent: 'Loading your runs',
+  columns: { file: 'File', state: 'State', started: 'Started' },
+  elsewhereWhat: 'What runs in a terminal runs outside this window, so it can only be followed and stopped there.',
+
+  latest: 'Latest strings',
+  noneYet: 'No string is decided yet.',
+  outcomes: { approved: 'Approved', repaired: 'Repaired', flagged: 'Needs you', unreviewed: 'Not reviewed', memory: 'From memory', drafted: 'Translated', fuzzy: 'Fuzzy', skipped: 'Not translated' },
+  // The rules by their names, as the rules file of the locale has them.
+  rulesOf: (rules: readonly string[]) => rules.join(', '),
+
+  // --- The reply ---
+  reply: 'Reply',
+  replyTitle: 'Reply to the requester',
+  loadingReply: 'Writing the reply',
+  template: 'Template',
+  requester: 'Requester',
+  requesterWhat: 'Their WordPress.org user name, for the greeting. You can leave it empty.',
+  message: 'Message for the requester',
+  replyWhat: 'The source of a post for the WordPress.org forum.',
+  copyReply: 'Copy the reply',
+  copyMessage: 'Copy the message',
+  noTemplate: 'No reply template for this locale yet.',
+  otherLocale: 'Choose this locale in the settings to make one.',
+  makeTemplate: 'Make a template',
 }

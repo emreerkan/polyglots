@@ -67,7 +67,7 @@ import {
 import { createProgressReporter, createReviewProgressReporter } from './cli/progress.js'
 import { loadPo } from './po/po-file.js'
 import { headerLocaleNotice, localeDefaultHelp, requireLocale, resolveFileLocale } from './cli/locale.js'
-import { eventReporter, eventsOfItem, messagePainter, openJsonEvents, runEvent, type JsonEvents } from './cli/json-events.js'
+import { eventReporter, eventsOfItem, messagePainter, openJsonEvents, reviewAgent, runEvent, translateAgent, type JsonEvents } from './cli/json-events.js'
 import { batchExitCode, parseParallel, printBatchEnd, runBatchJobs, startProviderCheck, type BatchCli } from './cli/batch.js'
 import { buildReport } from './review/message.js'
 import { addInstallDirs } from './agent/install-dirs.js'
@@ -738,9 +738,9 @@ async function runTranslate(cli: Cli, patterns: string[], flags: TranslateFlags)
           // No agent is spawned when nothing is drafted, so none is named.
           bin: draftEngine === 'none' ? undefined : agentBinOverride(config.reviewProvider, process.env),
           debug,
-          onWarn: (line) => cli.err(warnLine(cli.ui.err, line)),
+          onWarn: (line) => (events ? events.write({ type: 'warning', message: line.trim() }) : cli.err(warnLine(cli.ui.err, line))),
           ...(preflight === undefined ? {} : { preflight }),
-          onRunStarted: noteRunOf(cli, file, events),
+          onRunStarted: noteRunOf(cli, file, events, translateAgent(draftEngine)),
           onProgress: report,
         })
       } catch (error) {
@@ -1943,7 +1943,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
         debug: debugEnabled({ ...(flags.debug === undefined ? {} : { flag: flags.debug }), config, env: cli.env }),
         onWarn: (line) => cli.err(warnLine(cli.ui.err, line)),
         ...(preflight === undefined ? {} : { preflight }),
-        onRunStarted: noteRunOf(cli, target!, cli.events, config.reviewProvider),
+        onRunStarted: noteRunOf(cli, target!, cli.events, reviewAgent(config.reviewProvider, rulesOnly)),
         onProgress: report,
       }).finally(() => {
         unwatchFile()

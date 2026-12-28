@@ -4,13 +4,15 @@ import { setImmediate as nextTurn } from 'node:timers/promises'
 import { GLOB_MAGIC } from '../../cli/args.js'
 import { configuredLocale } from '../../config.js'
 import { renderReply } from '../../cli/templates.js'
+import { endOfJob, replyUnits, type BatchSummary, type ProjectEnd, type ReplyUnit } from '../../commands/fetch-report.js'
+import type { ProjectOutcome } from '../../commands/batch.js'
 import { liveRuns } from '../../jobs/runs.js'
 import { jobsDbFile } from '../../paths.js'
-import { chooseTemplate, listTemplates, normaliseRequester, replyCaution } from '../../reply/templates.js'
+import { chooseTemplate, fillBatchReply, listTemplates, normaliseRequester, replyCaution, templateFile } from '../../reply/templates.js'
 import { buildReport } from '../../review/message.js'
 import { readOnly } from '../../storage/read-only.js'
 import type { ReviewSummary } from '../../types.js'
-import type { ControlRequest, ElsewhereRun, FileInfo, JobInfo, ReplyAnswer, RunDetail, RunInfo } from '../api-types.js'
+import type { ControlRequest, ElsewhereRun, FileInfo, JobInfo, RepliesAnswer, ReplyAnswer, RunDetail, RunInfo } from '../api-types.js'
 import { JobsClosedError, type JobManager } from '../jobs.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
@@ -70,7 +72,9 @@ function start({ body, services }: RequestContext): JobInfo {
   }
   // Both would write the same file, or one read what the other is writing.
   for (const file of [...files, ...writes]) {
-    if (services.jobs.holderOf(file)) throw new ApiError(409, `A run already works on ${basename(file)}. Wait for it to end, or stop it.`)
+    const holder = services.jobs.holderOf(file)
+    // A name with a `*` in it is no name to a reader.
+    if (holder) throw new ApiError(409, `A run already works on ${basename(file).includes('*') ? holder.title : basename(file)}. Wait for it to end, or stop it.`)
   }
   // The person has it for more than the setup now.
   for (const file of files) takeUpload(services, file)
@@ -95,23 +99,34 @@ function elsewhere(jobs: JobInfo[]): ElsewhereRun[] {
     .map((run) => ({ elsewhere: true, runId: run.id, kind: run.command, title: basename(run.file), startedAt: run.startedAt }))
 }
 
+interface Results {
+  summaries: Array<Record<string, unknown>>
+  /** Each file its events name, in the order they began, with how it ended. */
+  items: Map<unknown, { input: string; outcome?: ProjectOutcome<BatchSummary> }>
+}
+
 /**
- * The summaries a run has so far, one for each file that it finished, and how
- * many files its events name. A run over one file names none, but a fetch is
+ * The summaries a run has so far, one for each file that it finished, and the
+ * files its events name. A run over one file names none, but a fetch is
  * always a batch, and one of a single project names one.
  */
-async function resultsOf(jobs: JobManager, id: string): Promise<{ summaries: Array<Record<string, unknown>>; items: number }> {
-  const summaries: Array<Record<string, unknown>> = []
-  const items = new Set<unknown>()
+async function resultsOf(jobs: JobManager, id: string): Promise<Results> {
+  const summaries: Results['summaries'] = []
+  const items: Results['items'] = new Map()
   let after = -1
   for (;;) {
     const page = jobs.events(id, after, EVENTS_PAGE)
     for (const { seq, event } of page) {
       after = seq
       if (event.type === 'done') summaries.push(fieldsOf(event.summary))
-      if ('item' in event) items.add(fieldsOf(event.item).file)
+      if ('item' in event) {
+        const { file, input } = fieldsOf(event.item)
+        const known = items.get(file) ?? { input: String(input) }
+        items.set(file, known)
+        if (event.type === 'item-end') known.outcome = event.outcome as ProjectOutcome<BatchSummary>
+      }
     }
-    if (page.length < EVENTS_PAGE) return { summaries, items: items.size }
+    if (page.length < EVENTS_PAGE) return { summaries, items }
     await nextTurn()
   }
 }
@@ -136,29 +151,70 @@ async function filesOf({ params, services }: RequestContext): Promise<FileInfo[]
   return files
 }
 
+/** What a run over several files has to post back, as the terminal app and the command line put it together. */
+async function unitsOf(id: string | undefined, services: Services): Promise<ReplyUnit[]> {
+  const job = jobOf(services.jobs, id)
+  // A readme that is still to come makes one unit with its plugin.
+  if (job.endedAt === undefined) throw new ApiError(409, 'The run has no result yet.')
+  const { items } = await resultsOf(services.jobs, job.id)
+  const { wporgUsername } = readConfig(services)
+  // From the ends of the files and not from the last event of the run, which
+  // has the same: one that was ended by force has reviews that are done, too.
+  const rows = [...items.values()].flatMap(({ input, outcome }): Array<{ input: string; end: ProjectEnd }> => (outcome ? [{ input, end: endOfJob(outcome, wporgUsername) }] : []))
+  return replyUnits(rows, wporgUsername)
+}
+
 /** The reply to the requester, from the same functions as the terminal app's and the command line's. */
 async function replyOf({ params, query, services }: RequestContext): Promise<ReplyAnswer> {
+  const wanted = query.get('unit')
+  if (wanted !== null) {
+    const unit = (await unitsOf(params.id, services)).find(({ inputs }) => inputs[0] === wanted)
+    if (unit?.review === undefined) throw new ApiError(404, 'There is no reply for this project.')
+    return buildUnitReply(unit, unit.review, query, services)
+  }
   const job = jobOf(services.jobs, params.id)
   const { summaries, items } = await resultsOf(services.jobs, job.id)
-  if (items > 1 || summaries.length > 1) throw new ApiError(409, 'This run is over several files. Their replies are not in the web interface yet.')
+  if (items.size > 1 || summaries.length > 1) throw new ApiError(409, 'This run is over several files, and each has a reply of its own.')
   const [found] = summaries
   // The files of a batch are named as they start, so until it ends another can
   // follow, and the reply for the first would be taken for the one of the run.
-  if (found === undefined || (items > 0 && job.endedAt === undefined)) {
+  if (found === undefined || (items.size > 0 && job.endedAt === undefined)) {
     throw new ApiError(409, job.endedAt === undefined ? 'The run has no result yet.' : 'The run ended without a result, so there is no reply.')
   }
   if (!('reviewed' in found)) throw new ApiError(409, 'Only a review has a reply.')
   return buildReply(found as unknown as ReviewSummary, query, services)
 }
 
-function buildReply(summary: ReviewSummary, query: URLSearchParams, services: Services): ReplyAnswer {
-  const config = readConfig(services)
-  const { wporgUsername } = config
-  const templates = listTemplates(summary.locale)
+/** The templates of a locale, and the one that is asked for, or stands in when none is. */
+function templateOf(locale: string, query: URLSearchParams): { templates: string[]; template: string | undefined } {
+  const templates = listTemplates(locale)
   // Empty is none: a page can send a field nobody filled in.
   const wanted = query.get('template') || undefined
   const template = chooseTemplate(templates, wanted)
   if (template === undefined && wanted !== undefined) throw new ApiError(404, 'There is no such reply template.')
+  return { templates, template }
+}
+
+function buildUnitReply({ message }: ReplyUnit, review: NonNullable<ReplyUnit['review']>, query: URLSearchParams, services: Services): ReplyAnswer {
+  const { templates, template } = templateOf(review.locale, query)
+  // As in buildReply: the page offers to make a template only where the settings can.
+  const canMake = templates.length === 0 && configuredLocale(readConfig(services)) === review.locale
+  const answer = { templates, ...(canMake ? { canMakeTemplate: true as const } : {}), ...(message === undefined ? {} : { message }) }
+  if (template === undefined) return answer
+  const text = readFileSync(templateFile(review.locale, template), 'utf8')
+  const caution = replyCaution({ needsReview: review.flagged, unreviewed: 0 })
+  return {
+    ...answer,
+    template,
+    reply: fillBatchReply(text, { review, ...(message === undefined ? {} : { message }) }, normaliseRequester(query.get('requester') ?? undefined)),
+    ...(caution === undefined ? {} : { caution }),
+  }
+}
+
+function buildReply(summary: ReviewSummary, query: URLSearchParams, services: Services): ReplyAnswer {
+  const config = readConfig(services)
+  const { wporgUsername } = config
+  const { templates, template } = templateOf(summary.locale, query)
   const message = buildReport(summary, wporgUsername)
   const reply =
     template === undefined
@@ -200,6 +256,13 @@ export const routes: Route[] = [
   },
   { method: 'GET', path: '/api/runs/:id/files', handler: filesOf },
   { method: 'GET', path: '/api/runs/:id/reply', handler: replyOf },
+  {
+    method: 'GET',
+    path: '/api/runs/:id/replies',
+    handler: async ({ params, services }): Promise<RepliesAnswer> => ({
+      replies: (await unitsOf(params.id, services)).flatMap((unit) => (unit.review === undefined ? [] : [{ unit: unit.inputs[0]!, inputs: unit.inputs, answer: buildUnitReply(unit, unit.review, new URLSearchParams(), services) }])),
+    }),
+  },
   {
     method: 'POST',
     path: '/api/runs/:id/control',

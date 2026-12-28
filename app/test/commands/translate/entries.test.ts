@@ -41,8 +41,10 @@ describe('translateFile: per-entry events', () => {
       key: 'Save Changes',
       msgid: 'Save Changes',
       outcome: 'drafted',
+      // For the web interface, as in a review.
+      text: expect.stringContaining('Save Changes'),
     })
-    expect(landed[0]!.entries.find((e) => e.key === 'Form entries')).toMatchObject({ outcome: 'fuzzy', from: 'engine' })
+    expect(landed[0]!.entries.find((e) => e.key === 'Form entries')).toMatchObject({ outcome: 'fuzzy', from: 'engine', text: expect.any(String), reason: expect.stringMatching(/./) })
     // The msgid alone, never the context glued onto the key.
     expect(landed[0]!.entries.find((e) => e.key === PENDING_KEYS[2])).toMatchObject({ msgid: 'Form' })
 
@@ -62,9 +64,9 @@ describe('translateFile: per-entry events', () => {
 
     const memory = ofType(events, 'entries')[0]!
     expect(memory.entries).toEqual([
-      { key: 'Save Changes', msgid: 'Save Changes', outcome: 'memory' },
+      { key: 'Save Changes', msgid: 'Save Changes', outcome: 'memory', text: 'Değişiklikleri Kaydet' },
       // Two approved wordings, so the entry is written fuzzy for a human to pick.
-      { key: 'Thank you for installing %s.', msgid: 'Thank you for installing %s.', outcome: 'fuzzy', from: 'memory' },
+      { key: 'Thank you for installing %s.', msgid: 'Thank you for installing %s.', outcome: 'fuzzy', from: 'memory', text: expect.stringContaining('%s'), reason: expect.stringMatching(/./) },
     ])
     const types = events.map((e) => e.type)
     expect(types.indexOf('entries')).toBe(types.indexOf('tm-hit') + 1)
@@ -80,6 +82,7 @@ describe('translateFile: per-entry events', () => {
     const landed = ofType(events, 'entries').flatMap((e) => e.entries)
     expect(landed).toHaveLength(PENDING_KEYS.length)
     expect(new Set(landed.map((e) => e.outcome))).toEqual(new Set(['skipped']))
+    expect(landed.every((e) => e.text === undefined)).toBe(true)
   })
 
   it('shortens a long msgid for display', async () => {

@@ -218,9 +218,10 @@ export interface FileBatchOptions {
   control?: RunControl
   wporgUsername: string
   // Debug mode for every file, already decided from the flag, the variable and
-  // config (debugEnabled), and where each run's notices and log warnings go.
+  // config (debugEnabled), and where each run's notices and log warnings go,
+  // with the file they are about.
   debug?: boolean
-  onWarn?: (line: string) => void
+  onWarn?: (line: string, file: string) => void
   // One antigravity check for the whole batch, handed to every file: the
   // files share one provider and one account, and a check per file would
   // spend seconds on the same answer. See ReviewOptions.preflight.
@@ -267,7 +268,7 @@ export async function runFileBatch(items: BatchItem[], jobs: FileBatchJobs, opts
                 ...(opts.noAi ? { noAi: true } : {}),
                 ...(opts.fresh ? { fresh: true } : {}),
                 ...(opts.debug ? { debug: true } : {}),
-                ...(opts.onWarn === undefined ? {} : { onWarn: opts.onWarn }),
+                ...(opts.onWarn === undefined ? {} : { onWarn: (line: string) => opts.onWarn?.(line, file) }),
                 ...(opts.preflight === undefined ? {} : { preflight: opts.preflight }),
                 ...(opts.onRunStarted === undefined ? {} : { onRunStarted: (id: number) => opts.onRunStarted?.(id, file) }),
                 ...(onProgress === undefined ? {} : { onProgress }),
@@ -285,7 +286,7 @@ export async function runFileBatch(items: BatchItem[], jobs: FileBatchJobs, opts
                 ...(opts.fresh ? { fresh: true } : {}),
                 ...(opts.secrets === undefined ? {} : { secrets: opts.secrets }),
                 ...(opts.debug ? { debug: true } : {}),
-                ...(opts.onWarn === undefined ? {} : { onWarn: opts.onWarn }),
+                ...(opts.onWarn === undefined ? {} : { onWarn: (line: string) => opts.onWarn?.(line, file) }),
                 ...(opts.preflight === undefined ? {} : { preflight: opts.preflight }),
                 ...(opts.onRunStarted === undefined ? {} : { onRunStarted: (id: number) => opts.onRunStarted?.(id, file) }),
                 ...(onProgress === undefined ? {} : { onProgress }),

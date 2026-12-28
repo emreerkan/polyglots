@@ -193,6 +193,14 @@ describe('createProjectSearch', () => {
     expect(loadList).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the last 200 texts and no more', async () => {
+    const http = vi.fn(async (url: string) => ({ status: 200, body: JSON.stringify(url.includes('/plugins/') ? { plugins: [] } : { themes: [] }) }))
+    const search = createProjectSearch({ http, loadList: async () => [] })
+    const { signal } = new AbortController()
+    for (let i = 0; i <= 200; i++) await search.search(`text ${i}`, signal)
+    expect([search.kept('text 0'), search.kept('text 1'), search.kept('text 200')]).toEqual([undefined, expect.anything(), expect.anything()])
+  })
+
   it('rejects a cancelled search and keeps nothing of it', async () => {
     const controller = new AbortController()
     const { search } = setup({
@@ -293,6 +301,19 @@ describe('suggestProjects', () => {
   it('gives at most three for a project', async () => {
     const found = await suggestProjects([missing('forum')], answering({ plugins: Array.from({ length: 5 }, (_, i) => plugin(`forum-${i}`)) }))
     expect(found.get('forum')).toHaveLength(3)
+  })
+
+  // The sources can take 25 seconds for five names, and one that waits for the
+  // list of core projects does not listen to a signal.
+  it('ends at once when it is cancelled, also while a source goes on', async () => {
+    const leaving = new AbortController()
+    const search = { kept: () => undefined, search: vi.fn(() => new Promise<ProjectResults>(() => {})) }
+    const asked = suggestProjects([missing('yoast'), missing('forum')], search, leaving.signal)
+    leaving.abort(new Error('left'))
+    await expect(asked).rejects.toThrow('left')
+    expect(search.search).toHaveBeenCalledTimes(1)
+    await expect(suggestProjects([missing('yoast')], search, leaving.signal)).rejects.toThrow('left')
+    expect(search.search).toHaveBeenCalledTimes(1)
   })
 
   // A pasted list of the wrong thing must not become a hundred requests, nor

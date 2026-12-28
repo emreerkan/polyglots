@@ -69,12 +69,6 @@ describe('POST /api/runs', () => {
     expect(jobs.started).toEqual([])
   })
 
-  // For the "Fetch, and Translate" workstream to replace: when a kind is filled,
-  // it goes from here, and its own cases take its place.
-  it.each(['translate', 'fetch'])('answers 501 to a %s, which is not there yet', async (kind) => {
-    expect((await api.post('/api/runs', { kind })).status).toBe(501)
-  })
-
   it('reviews only a .po file', async () => {
     const { value } = await send(api.port, '/api/files?name=a.csv', {
       method: 'POST',
@@ -396,5 +390,75 @@ describe('GET /api/runs/:id/reply', () => {
     // The next file of a batch is named only when it starts.
     jobs.put({ id: 'first' }, half.slice(0, 2))
     expect(await message('first')).toContain('no result yet')
+  })
+})
+
+describe('the replies of a run over several files', () => {
+  const file = (name: string) => `/f/${name}`
+  const reviewed = (name: string, patch: Partial<ReviewSummary> = {}) => reviewSummaryOf(file(name), { locale: 'tr', repaired: 4, needsReview: 0, unreviewed: 0, pending: 0, byGroup: { glossary: 4 }, ...patch })
+  const item = (input: string, name: string) => ({ input, file: file(name) })
+  const code = item('wp-plugins/woo', 'wp-plugins-woo-dev-tr.po')
+  const readme = item('wp-plugins/woo/dev-readme', 'wp-plugins-woo-dev-readme-tr.po')
+  const theme = item('koji', 'wp-themes-koji-tr.po')
+  const half = item('astra', 'wp-themes-astra-tr.po')
+  const ends = (of: { file: string }, summary: ReviewSummary) => ({ type: 'item-end', item: of, outcome: { file: of.file, state: 'done', summary } })
+  const events = () => [
+    ...[code, theme, half, readme].map((of) => ({ type: 'item-start', item: of })),
+    // They go side by side, so they do not end in their order.
+    ends(readme, reviewed('wp-plugins-woo-dev-readme-tr.po', { repaired: 1, needsReview: 2, byGroup: { style: 1 } })),
+    ends(theme, reviewed('wp-themes-koji-tr.po')),
+    ends(half, reviewed('wp-themes-astra-tr.po', { pending: 3 })),
+    ends(code, reviewed('wp-plugins-woo-dev-tr.po')),
+  ]
+  beforeEach(() => {
+    createTemplate('tr', 'approved')
+    createTemplate('tr', 'declined')
+    jobs.put({ id: 'f', kind: 'fetch', state: 'done', endedAt: 2 }, events())
+  })
+  const reply = async (unit: string, more = '') => (await api.get(`/api/runs/f/reply?unit=${encodeURIComponent(unit)}${more}`)).value
+
+  it('are one for each project, with one for a plugin and its readme, and none for a review that stopped', async () => {
+    const reads = jobs.limits.length
+    const { value } = await api.get('/api/runs/f/replies')
+    // Read once, and not again for each project: a long run has thousands of events.
+    expect(jobs.limits.length - reads).toBe(1)
+    expect(value).toEqual({
+      replies: [
+        { unit: code.input, inputs: [code.input, readme.input], answer: await reply(code.input) },
+        { unit: theme.input, inputs: [theme.input], answer: await reply(theme.input) },
+      ],
+    })
+  })
+
+  it('are what the terminal app writes, each with a template and a requester of its own', async () => {
+    const both = await reply(code.input)
+    expect(both).toMatchObject({ template: 'approved', templates: ['approved', 'declined'], caution: replyCaution({ needsReview: 2, unreviewed: 0 }) })
+    // One message for both, naming each page.
+    expect(both.message).toContain('/projects/wp-plugins/woo/dev/tr/default/')
+    expect(both.message).toContain('/projects/wp-plugins/woo/dev-readme/tr/default/')
+    expect(both.reply).toContain(both.message)
+    const other = await reply(theme.input, '&template=declined&requester=%40jane')
+    expect(other.message).toBe(buildReport(reviewed('wp-themes-koji-tr.po'), 'reviewer'))
+    expect(other.reply).toBe(fillTemplate(loadTemplates('tr').find((t) => t.name === 'declined')!.text, { username: 'jane', repaired: 4, flagged: 0, results: other.message }))
+    expect(other).not.toHaveProperty('caution')
+  })
+
+  it('have the message alone without a template', async () => {
+    jobs.put({ id: 'f', kind: 'fetch', state: 'done', endedAt: 2 }, [ends(theme, reviewed('wp-themes-koji-tr.po', { locale: 'nl' }))])
+    expect(await reply(theme.input)).toEqual({ templates: [], message: expect.any(String) })
+  })
+
+  it('are not there for a unit there is none of, nor while the run goes on', async () => {
+    for (const path of ['reply?unit=astra', 'reply?unit=nope', `reply?unit=${encodeURIComponent(theme.input)}&template=nope`]) expect((await api.get(`/api/runs/f/${path}`)).status).toBe(404)
+    // Its readme may still follow, and be one with it.
+    jobs.put({ id: 'going', kind: 'fetch' }, events())
+    for (const path of ['replies', 'reply?unit=koji']) expect((await api.get(`/api/runs/going/${path}`)).status).toBe(409)
+    expect((await api.get('/api/runs/nope/replies')).status).toBe(404)
+  })
+
+  it('are none after a translate, or a run that ended with nothing', async () => {
+    jobs.put({ id: 't', kind: 'fetch', state: 'done', endedAt: 2 }, [{ type: 'item-end', item: theme, outcome: { state: 'done', summary: summaryOf(theme.file) } }])
+    jobs.put({ id: 'n', kind: 'fetch', state: 'failed', endedAt: 2 }, [{ type: 'item-end', item: theme, outcome: { state: 'failed', reason: 'bad' } }, { type: 'item-end', item: null, outcome: null }])
+    for (const id of ['t', 'n']) expect((await api.get(`/api/runs/${id}/replies`)).value).toEqual({ replies: [] })
   })
 })

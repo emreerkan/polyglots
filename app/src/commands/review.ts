@@ -257,6 +257,9 @@ export function shortMsgid(msgid: string): string {
 // be longer than a msgid. A readme's page of prose is still cut.
 const TEXT_DISPLAY_MAX = 300
 
+/** A text of the catalogue as an event has it, for a page to show. */
+export const shownText = (text: string): string => displayLine(text, TEXT_DISPLAY_MAX)
+
 function displayLine(text: string, max: number): string {
   const flat = text.replace(/\s+/g, ' ').trim()
   const parts = Array.from(graphemes.segment(flat), (g) => g.segment)

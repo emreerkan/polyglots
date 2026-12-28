@@ -154,10 +154,15 @@ export interface TranslateEntry {
   msgid: string
   outcome: TranslateEntryOutcome
   from?: 'memory' | 'engine'
+  // For the web interface, as in a ReviewEntry: the translation that was
+  // written, and why one is fuzzy. Absent for a skipped entry.
+  text?: string
+  reason?: string
 }
 
 export type TranslateEvent =
-  | { type: 'start'; file: string; total: number; pending: number }
+  // `project` and `locale` as in a review's start.
+  | { type: 'start'; file: string; total: number; pending: number; project?: string; locale?: string }
   | { type: 'tm-hit'; count: number }
   // What the memory filled (right after tm-hit, without `index`) or what one
   // batch drafted or skipped (just before its batch-done or batch-skipped).

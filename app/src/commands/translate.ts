@@ -4,7 +4,7 @@ import { fuzzyTotal } from './translate-counts.js'
 import { controlSpec } from '../audit/control.js'
 import { createDraftChecker, type DraftChecker } from '../translate/checks.js'
 import { glossaryKey, type GlossaryMatch } from '../audit/rules/index.js'
-import { configuredProperNouns, shortMsgid } from './review.js'
+import { configuredProperNouns, shortMsgid, shownText } from './review.js'
 import { intlTag } from '../wporg/locales.js'
 import { chunk } from '../batch.js'
 import type { RunControl } from '../run-control.js'
@@ -495,6 +495,12 @@ async function reviewDrafts(
   return [...cached, ...fresh].filter((r) => allowed.has(r.key))
 }
 
+/** What the web interface shows of a string that was written: the first form of it, and why it is fuzzy. */
+function shownOf({ text, fuzzy, reason }: { text: readonly string[]; fuzzy: boolean; reason?: string | undefined }): Pick<TranslateEntry, 'text' | 'reason'> {
+  const [first = ''] = text
+  return { ...(first === '' ? {} : { text: shownText(first) }), ...(fuzzy && reason ? { reason: shownText(reason) } : {}) }
+}
+
 export async function translateFile(opts: TranslateOptions): Promise<TranslateSummary> {
   // Logged before the caller's handler, as in review, and nothing before the
   // run row exists, since a run log is named by its run.
@@ -525,7 +531,8 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
     fuzzy: 0,
     skipped: 0,
   }
-  emit({ type: 'start', file: opts.file, total: summary.total, pending: summary.pending })
+  const project = shownText(po.headers['Project-Id-Version'] ?? '')
+  emit({ type: 'start', file: opts.file, total: summary.total, pending: summary.pending, locale, ...(project === '' ? {} : { project }) })
 
   const ownsDb = opts.db === undefined
   const db = opts.db ?? openDb()
@@ -725,6 +732,7 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
               key: h.key,
               msgid: shortMsgid(sourceOf.get(h.key) ?? h.key),
               ...(h.fuzzy ? { outcome: 'fuzzy', from: 'memory' } : { outcome: 'memory' }),
+              ...shownOf(h),
             }),
           ),
         })
@@ -934,6 +942,7 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
                 key: r.key,
                 msgid: shortMsgid(unitOf.get(r.key)?.msgid ?? r.key),
                 ...(r.fuzzy ? { outcome: 'fuzzy', from: 'engine' } : { outcome: 'drafted' }),
+                ...shownOf(r),
               }),
             ),
           })

@@ -167,10 +167,8 @@ it. These are expected:
 
 - `src/serve/api-types.ts`: every workstream with a route adds its types in a
   section of its own, so a conflict there is no more than two sections to keep.
-- `src/progress/`: a new reducer, which Fetch needs, also goes into the list in
+- `src/progress/`: a new reducer also goes into the list in
   `test/scripts/web-typecheck.test.ts` before the page can import it.
-- `test/serve/api/runs.test.ts`: it holds the 501 for translate and for fetch.
-  Whoever fills one replaces its part.
 - `test/serve/api/system.test.ts`: the closed list of routes that answer without
   the session. A new line there is a decision for the maintainer.
 - `web/app/notices.ts`: a line for each notice of the whole page. The installed
@@ -202,8 +200,18 @@ whose install page is made from `docs/install.md`. The two install scripts in
 in one list, and files can go side by side. `item-start` and `item-end` frame
 each file, and every event of a run between them carries its `item` (`input`,
 what the person chose, and `file`). Sort them by `item.file` before they reach a
-reducer: the reducers know one run, and would add all of them up. There is no
-helper for it yet. Fetch writes it, in `src/progress/`.
+reducer: the reducers know one run, and would add all of them up. `sortByItem` in
+`src/progress/items.ts` does it, and `reduceFetch` in `fetch.ts` beside it puts
+a whole fetch together.
+
+**Words of a run on the page** go through `inWindow` or `messagesOf` in
+`web/runs/`: the command line writes its warnings for a terminal, with the
+command to type, and the page names none.
+
+**A run in a test that needs the network** is a process of its own, where no fake
+can be handed in: `test/serve/fake-network.ts` answers in the place of its
+`fetch`, and in that of nothing else. A request by `node:http` gets past it, as
+those of the DeepL client do: no such test chooses that engine.
 
 **Two things have two halves.** "Start polyglots when I sign in": the switch is
 Settings', the login item that it writes is the installed app's. Notifications:

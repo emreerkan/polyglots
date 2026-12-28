@@ -100,6 +100,43 @@ describe.each(kinds)('a job manager: %s', (_, make) => {
     expect(jobs.running()).toBe(0)
   })
 
+  // On the usual disk of a Mac or of Windows these are one file (N-64).
+  it('holds a file under every spelling of its name', async () => {
+    const { jobs, start } = make()
+    const id = await start({ files: ['/Çeviri.po'], writes: ['/Çeviri-repaired.po'] })
+    for (const file of ['/çeviri.po', '/ÇEVIRI-Repaired.po', '/Çeviri.po'.normalize('NFD')]) expect(jobs.holderOf(file)?.id).toBe(id)
+  })
+
+  // What a fetch learns only on the way: the parts of a release.
+  it('holds every file that a name with a * stands for, and asks for them the same way', async () => {
+    const { jobs, start } = make()
+    const id = await start({ writes: ['/f/wp-dev-*-tr.po'] })
+    for (const file of ['/f/wp-dev-admin-tr.po', '/f/WP-dev-admin-network-tr.po', '/f/wp-dev-*-tr.po']) expect(jobs.holderOf(file)?.id).toBe(id)
+    for (const file of ['/f/wp-dev-tr.po', '/f/wp-dev-admin-de.po', '/f/x/wp-dev-admin-tr.po', '/f/wp-dev-a/b-tr.po']) expect([file, jobs.holderOf(file)]).toEqual([file, undefined])
+    const other = await start({ files: ['/g/wp-dev-cc-tr.po'] })
+    expect(jobs.holderOf('/g/wp-dev-*-tr.po')?.id).toBe(other)
+  })
+
+  // A folder can have any name, and only that of a file is ever a pattern.
+  it('takes a * in the name of a folder for what it is', async () => {
+    const { jobs, start } = make()
+    const id = await start({ files: ['/my * work/a.po'], writes: ['/my * work/wp-dev-*-tr.po'] })
+    for (const file of ['/my * work/a.po', '/My * work/wp-dev-admin-tr.po', '/my * work/wp-dev-*-tr.po']) expect([file, jobs.holderOf(file)?.id]).toEqual([file, id])
+    for (const file of ['/my own work/a.po', '/my own work/wp-dev-admin-tr.po']) expect([file, jobs.holderOf(file)]).toEqual([file, undefined])
+  })
+
+  // Two fetches of a hundred names each: every name is up to fifteen files.
+  it('answers for a long list at once', async () => {
+    const { jobs, start } = make()
+    const names = (from: string) => Array.from({ length: 1500 }, (_, i) => `/a/folder/of/some/length/wp-plugins-${from}-${i}-tr.po`)
+    const id = await start({ writes: [...names('one'), '/a/folder/of/some/length/wp-dev-*-tr.po'] })
+    const others = names('two')
+    const from = performance.now()
+    for (const file of others) expect(jobs.holderOf(file)).toBeUndefined()
+    expect(performance.now() - from).toBeLessThan(300)
+    expect(jobs.holderOf(names('one')[1499]!)?.id).toBe(id)
+  })
+
   it('is stopping from the word on, tells it once, and takes no other word but the end', async () => {
     const { jobs, start } = make()
     const id = await start()

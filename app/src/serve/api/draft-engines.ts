@@ -1,0 +1,57 @@
+import { secretForEngine } from '../../cli/args.js'
+import { resolveLocalTarget } from '../../draft/local-chat.js'
+import type { Secrets } from '../../types.js'
+import type { DraftEngineId, DraftEngines } from '../api-types.js'
+import { ApiError, type Route } from '../router.js'
+import type { Services } from '../services.js'
+
+// Which engine writes the drafts, for the two kinds of run that translate.
+
+const ENGINES: readonly DraftEngineId[] = ['deepl', 'openai', 'local', 'none']
+const NAMES = { deepl: 'DeepL', openai: 'OpenAI', local: 'The local model', none: 'The memory' } satisfies Record<DraftEngineId, string>
+
+function secretsOf(services: Services): Secrets {
+  try {
+    return services.loadSecrets()
+  } catch {
+    // Its own words have the path of the file (N-35).
+    throw new ApiError(409, 'The file with your API keys cannot be read.')
+  }
+}
+
+/** What an engine still needs, in the way the command line asks for it before it starts. */
+function engineOf(id: DraftEngineId, services: Services, secrets: Secrets): DraftEngines['engines'][number] {
+  const secret = secretForEngine(id)
+  if (secret !== undefined) return { id, ...(secrets[secret]?.trim() ? {} : { needs: 'key' as const }) }
+  if (id !== 'local') return { id }
+  try {
+    return { id, model: resolveLocalTarget(services.loadConfig()).model }
+  } catch {
+    return { id, needs: 'model' }
+  }
+}
+
+/**
+ * The engine a request names, checked, as the flag for it. None when it was
+ * left out: the run then reads the settings. Refuses one that is not set up,
+ * the one of the settings included, or the run would start only to say so.
+ */
+export function engineFlag(value: unknown, services: Services): string[] {
+  const id = (value ?? services.loadConfig().defaultDraftEngine) as DraftEngineId
+  if (!ENGINES.includes(id)) throw new ApiError(400, 'There is no such draft engine.')
+  const { needs } = engineOf(id, services, id === 'deepl' || id === 'openai' ? secretsOf(services) : {})
+  if (needs === 'key') throw new ApiError(409, `${NAMES[id]} needs an API key. Add it in the settings, or choose another engine for the drafts.`)
+  if (needs === 'model') throw new ApiError(409, 'No local model is chosen. Choose one in the settings, or another engine for the drafts.')
+  return value === undefined ? [] : ['--draft-engine', id]
+}
+
+export const draftEngineRoutes: Route[] = [
+  {
+    method: 'GET',
+    path: '/api/draft-engines',
+    handler: ({ services }): DraftEngines => {
+      const secrets = secretsOf(services)
+      return { chosen: services.loadConfig().defaultDraftEngine, engines: ENGINES.map((id) => engineOf(id, services, secrets)) }
+    },
+  },
+]

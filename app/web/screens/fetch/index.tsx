@@ -1,9 +1,11 @@
-import ArrowDownToLine from 'lucide-react/icons/arrow-down-to-line'
-import { EmptyState } from '../../ui/index.js'
-import { strings } from './strings.js'
+import { useRouter } from '../../app/router.js'
+import { ChooseProjects } from './ChooseProjects.js'
+import { Run } from './Run.js'
 
 // Owner: Fetch, and Translate.
 
+/** /fetch chooses projects, and /fetch/<id> is one fetch, whatever has become of it. */
 export default function FetchScreen() {
-  return <EmptyState icon={ArrowDownToLine} title={strings.title} isPage>{strings.soon}</EmptyState>
+  const [, id] = useRouter().segments
+  return id === undefined ? <ChooseProjects /> : <Run key={id} id={id} />
 }

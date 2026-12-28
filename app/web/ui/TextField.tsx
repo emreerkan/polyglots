@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { Input, Label, TextArea, TextField as AriaTextField } from 'react-aria-components/TextField'
 import { Help, type FieldProps } from './field.js'
 
@@ -14,6 +15,8 @@ export interface TextFieldProps extends FieldProps {
   /** Can be selected and copied, not changed. */
   isReadOnly?: boolean
   isDisabled?: boolean
+  /** For the focus, when what had it goes away. Only of a field of one line. */
+  inputRef?: Ref<HTMLInputElement>
   /** Text of a catalogue: it is shown in its own direction. */
   isCatalogueText?: boolean
 }
@@ -22,7 +25,7 @@ export interface TextFieldProps extends FieldProps {
  * Text that a person types, or HTML source and other text to copy with `rows`
  * and `isReadOnly`. Not for one of a few values (Select, RadioGroup).
  */
-export function TextField({ label, description, error, value, onChange, type = 'text', placeholder, rows, isMono = false, isReadOnly = false, isDisabled = false, isCatalogueText = false }: TextFieldProps) {
+export function TextField({ label, description, error, value, onChange, type = 'text', placeholder, rows, isMono = false, isReadOnly = false, isDisabled = false, isCatalogueText = false, inputRef }: TextFieldProps) {
   const box = {
     className: `ui-box${isMono ? ' ui-box-mono' : ''}`,
     ...(placeholder === undefined ? {} : { placeholder }),
@@ -43,7 +46,7 @@ export function TextField({ label, description, error, value, onChange, type = '
       spellCheck={isMono || type !== 'text' ? 'false' : 'true'}
     >
       <Label className="ui-label">{label}</Label>
-      {rows === undefined ? <Input {...box} /> : <TextArea {...box} rows={rows} />}
+      {rows === undefined ? <Input {...box} {...(inputRef === undefined ? {} : { ref: inputRef })} /> : <TextArea {...box} rows={rows} />}
       <Help description={description} error={error} />
     </AriaTextField>
   )

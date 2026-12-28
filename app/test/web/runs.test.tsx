@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JobEvent, JobInfo } from '../../src/serve/api-types.js'
 import { Router } from '../../web/app/router.js'
 import { session, TOKEN_KEY } from '../../web/lib/session.js'
-import { intentOf, refusalOf, RunControls, RunFiles, RunLink, runRow, RunTag, useStartRun } from '../../web/runs/index.js'
+import { inWindow, intentOf, messagesOf, refusalOf, RunControls, RunFiles, RunLink, runRow, RunTag, useStartRun } from '../../web/runs/index.js'
 import { ToastProvider } from '../../web/ui/index.js'
 import { fakeRuns, fileInfo, type FakeRuns } from './fake-runs.js'
 
@@ -32,8 +32,7 @@ const job = (patch: Partial<JobInfo> = {}): JobInfo => ({ id: 'a', kind: 'transl
 it('a run opens under the section of its kind once it has started', async () => {
   function Start() {
     const { start } = useStartRun()
-    // Its request comes with the Translate screen.
-    return <button onClick={() => void start({ kind: 'translate', fileId: 'f1' })}>Start</button>
+    return <button onClick={() => void start({ kind: 'translate', fileId: 'f1', mode: 'pending' })}>Start</button>
   }
   server.on('POST /api/runs', ({ sent }) => ({ ...job(), id: 'started-1', kind: (sent as { kind: string }).kind }))
   render(<Router><Start /></Router>)
@@ -152,4 +151,39 @@ describe('a run that is told something', () => {
     await waitFor(() => expect(document.querySelector('.ui-callout')?.textContent).toBe('It did not work.'))
     expect(button('Pause').getAttribute('aria-disabled')).toBeNull()
   })
+})
+
+// The words of a run are written for the command line too.
+it.each([
+  ["No locale rules for tr; only the universal checks run. Fetch your locale team's file with: polyglots rules fetch tr, or start one with: polyglots rules edit tr", 'No locale rules for tr; only the universal checks run.'],
+  ['the server sent nothing for 180s, so the reply was abandoned (polyglots config set localIdleTimeout <seconds> if the model is only slow)', 'the server sent nothing for 180s, so the reply was abandoned'],
+  ['Ollama is not reachable at http://localhost:11434. Start it with: ollama serve', 'Ollama is not reachable at http://localhost:11434.'],
+  ['codex is signed out. Run codex login, then start again.', 'codex is signed out. Sign in to ChatGPT in its own app or terminal, then try again.'],
+  ['antigravity is signed out. Run agy login to sign in, then start again.', 'antigravity is signed out. Sign in to Google Antigravity in its own app or terminal, then try again.'],
+  ['not logged in (run: claude auth login)', 'not logged in. Sign in to Claude in its own app or terminal, then try again.'],
+  ['The tools are not there. Run agy mcp list to see them.', 'The tools are not there.'],
+  ['codex cannot use x: no. Choose one your plan has: polyglots config set codex.model <name>', 'codex cannot use x: no.'],
+  ['The files declare de, not one locale polyglots can use.', 'The files declare de, not one locale polyglots can use.'],
+  // About a command, and none to type.
+  ['codex login status exited 3', 'codex login status exited 3'],
+  ['agy models are not there. Look at your account.', 'agy models are not there. Look at your account.'],
+  ['The list is old. Run agy models to see it.', 'The list is old.'],
+  ['The claude login page is slow.', 'The claude login page is slow.'],
+  ['not logged in (run: codex login).', 'not logged in. Sign in to ChatGPT in its own app or terminal, then try again.'],
+  // Better with a command in it than without a word.
+  ['Set it up with: polyglots setup', 'Set it up with: polyglots setup'],
+])('a message of a run is shown without its commands: %s', (said, shown) => {
+  expect(inWindow(said)).toBe(shown)
+  const events = [{ type: 'warning', message: said }, { type: 'error', message: said }, { type: 'stopping', cause: 'refused' }].map((event, seq) => ({ seq, event: { t: seq, ...event } })) as JobEvent[]
+  expect([messagesOf(events, 'warning'), refusalOf(events)]).toEqual([[shown], shown])
+})
+
+// An agent's own words can be in it, of any length.
+it.each([' ', '(', 'polyglots config ', '(polyglots config '])('a very long message is cut, and takes no time: %j', (piece) => {
+  const said = `It failed.${piece.repeat(200_000 / piece.length)}`
+  const from = performance.now()
+  const shown = inWindow(said)
+  expect(performance.now() - from).toBeLessThan(200)
+  expect(shown.startsWith('It failed.')).toBe(true)
+  expect(shown.length).toBeLessThanOrEqual(2001)
 })

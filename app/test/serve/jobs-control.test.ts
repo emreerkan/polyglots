@@ -116,6 +116,40 @@ describe('how long a stop waits', () => {
     await state(jobs, id, 'stopped')
   })
 
+  // N-64: with no agent there is no answer to wait for.
+  it('is only the time for the rest when no agent is asked', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const jobs = manager()
+    const { id } = jobs.start('review', ['idle'], 'a.po')
+    await seen(jobs, id, 'ready')
+    appendFileSync(eventsFile(id), '{"t":1,"type":"run","id":7,"file":"a.po","provider":"rules"}\n')
+    jobs.control(id, 'stop')
+    vi.advanceTimersByTime(4 * 60_000)
+    await wait(200)
+    expect(isThere(infoOf(jobs, id).pid)).toBe(true)
+    vi.advanceTimersByTime(2 * 60_000)
+    await state(jobs, id, 'stopped')
+  })
+
+  // N-64: a batch of a translate is drafted, and then reviewed up to twice.
+  it('begins again with each long call of a translate batch', async () => {
+    const longest = 2 * Math.max(...PROVIDERS.map((name) => providerSpec(name).defaultTimeoutMs))
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const jobs = manager()
+    const { id } = jobs.start('translate', ['idle'], 'a.po')
+    await seen(jobs, id, 'ready')
+    jobs.control(id, 'stop')
+    for (const phase of ['drafting', 'reviewing', 'drafting', 'reviewing']) {
+      vi.advanceTimersByTime(longest)
+      appendFileSync(eventsFile(id), `{"t":1,"type":"batch-phase","index":1,"phase":"${phase}","at":1}\n`)
+      vi.advanceTimersByTime(1000)
+    }
+    await wait(200)
+    expect(isThere(infoOf(jobs, id).pid)).toBe(true)
+    vi.advanceTimersByTime(longest + 6 * 60_000)
+    await state(jobs, id, 'stopped')
+  })
+
   // Node's clocks go on in a computer that sleeps, and the agent does not.
   it('does not count the time that the computer sleeps', async () => {
     const jobs = manager()
