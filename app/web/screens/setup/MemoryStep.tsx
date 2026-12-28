@@ -5,7 +5,7 @@ import { useAction } from '../../lib/use-action.js'
 import { useApi } from '../../lib/use-api.js'
 import { Actions, Button, Callout, Loaded, Panel, ProgressBar } from '../../ui/index.js'
 import { FromFile } from './FromFile.js'
-import { Failed, nameOf, Refused, StepNav, Stop, WithLocale, type StepProps } from './Step.js'
+import { Failed, nameOf, Onward, Refused, StepNav, Stop, WithLocale, type StepProps } from './Step.js'
 import { pathOf } from './steps.js'
 import { strings } from './strings.js'
 import { useWasGoing, useWorks } from './use-works.js'
@@ -17,21 +17,24 @@ export function MemoryStep({ setup }: StepProps) {
     navigate(pathOf('rules'))
   })
   const state = setup.setup.steps.memory
+  // Passed counts as done too, and there is nothing here then.
+  const isHere = setup.memoryStrings > 0 && state === 'done'
   return (
     <>
-      <WithLocale setup={setup}>{(locale) => <Memory locale={locale} count={setup.memoryStrings} />}</WithLocale>
+      <WithLocale setup={setup}>{(locale) => <Memory locale={locale} count={setup.memoryStrings} isHere={isHere} />}</WithLocale>
       <Refused why={skip.problem} />
       {/* Skipped for good only when there is one to skip: while nobody has answered, it is offered again the next time. */}
       <StepNav
         step="memory"
         isDone={state === 'done'}
+        hasOnward={setup.locale !== undefined && isHere}
         {...(state === 'missing' && setup.locale !== undefined ? { onSkip: () => void skip.run(), isSkipping: skip.isPending } : {})}
       />
     </>
   )
 }
 
-function Memory({ locale, count }: { locale: LocaleInfo; count: number }) {
+function Memory({ locale, count, isHere }: { locale: LocaleInfo; count: number; isHere: boolean }) {
   const works = useWorks()
   const work = works.data?.memory?.locale === locale.id ? works.data.memory : undefined
   const going = works.data?.memory?.state === 'running' ? works.data.memory : undefined
@@ -42,6 +45,7 @@ function Memory({ locale, count }: { locale: LocaleInfo; count: number }) {
       {work?.state === 'failed' && <Failed title={strings.failed.memory} problem={work.problem} isNews={isNews} />}
       <Panel title={strings.published}>
         {count > 0 && <p>{strings.hasMemory(count, nameOf(locale))}</p>}
+        {isHere && <Actions><Onward step="memory" isNews={isNews && work?.state === 'done'} /></Actions>}
         {going === undefined ? (
           <Published locale={locale} isHere={count > 0} onStarted={works.reload} />
         ) : (

@@ -84,6 +84,14 @@ const says = async (words: string) => {
 }
 const button = (name: string | RegExp) => within(main()).getByRole('button', { name })
 const link = (name: string | RegExp) => within(main()).getByRole('link', { name })
+/** After the work of a step: the one main button leads on, asks to be pressed, and has the focus. */
+function isNextToPress(): void {
+  const next = link(strings.next)
+  expect(main().querySelectorAll('.ui-button-primary')).toHaveLength(1)
+  expect(next.className).toContain('ui-button-primary')
+  expect(next.className).toContain('ui-button-pulsing')
+  expect(document.activeElement).toBe(next)
+}
 const at = (path: string) => waitFor(() => expect(location.pathname).toBe(path))
 function choose(file: File): void {
   const input = document.querySelector('input[type="file"]') as HTMLInputElement
@@ -328,6 +336,17 @@ describe('the glossary', () => {
     // A term is a text that other people wrote.
     expect(text()).toContain('<b>cart</b>')
     expect(link(strings.next).getAttribute('href')).toBe('/setup/memory')
+    isNextToPress()
+  })
+
+  it('has the way on beside it for who comes back, and does not call for it', async () => {
+    setup = { ...setup, glossaryTerms: 5, setup: steps({ glossary: 'done' }, 'missing') }
+    works = { glossary: { startedAt: 1, state: 'done', locale: 'tr', from: 'wporg', terms: 5, removed: [] } }
+    await open('/setup/glossary')
+    await says(strings.hasGlossary('Turkish'))
+    expect(link(strings.next).className).toContain('ui-button-primary')
+    expect(link(strings.next).className).not.toContain('pulsing')
+    expect(document.activeElement).not.toBe(link(strings.next))
   })
 
   it('has a way on for a locale that has none', async () => {
@@ -386,6 +405,7 @@ describe('the memory', () => {
     await waitFor(() => expect(text()).toContain('5,000 of 69,302 strings'), { timeout: 3000 })
     await ends({ memory: { startedAt: 1, state: 'done', locale: 'tr', from: 'published', strings: 69_302, added: 69_000 } }, { memoryStrings: 69_000, setup: steps({ memory: 'done' }, 'missing') })
     await says('69,000 strings added.')
+    isNextToPress()
     const count = server.to('GET /api/setup/works').length
     await act(async () => new Promise((resolve) => setTimeout(resolve, 1200)))
     expect(server.to('GET /api/setup/works')).toHaveLength(count)
@@ -448,6 +468,9 @@ describe('the rules', () => {
     await says(strings.gettingRules)
     await ends({ rules: { startedAt: 1, state: 'done', locale: 'tr' } }, { hasRules: true })
     await says(strings.hasRules('Turkish'))
+    isNextToPress()
+    // Nothing that had the words before is left to say them.
+    expect(document.querySelector('.ui-hidden[aria-live]')!.textContent).toContain(strings.hasRules('Turkish'))
   })
 
   it('that are too new say so', async () => {

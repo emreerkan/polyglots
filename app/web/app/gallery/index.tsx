@@ -183,6 +183,7 @@ function StatePart() {
           <CopyButton text="Hello">Copy the reply</CopyButton>
           <CopyButton text="" isDisabled>Not yet to copy</CopyButton>
         </Actions>
+        <Actions><Button isPulsing onPress={() => {}}>What comes next</Button></Actions>
         <p>In a sentence: <a href="/settings">a place in polyglots</a>, or <ExternalLink href="https://make.wordpress.org/polyglots/">a page of another site</ExternalLink>.</p>
         <p><Icon of={FileText} /> An icon with words beside it.</p>
       </Panel>

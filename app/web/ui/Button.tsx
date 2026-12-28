@@ -1,7 +1,7 @@
 import LoaderCircle from 'lucide-react/icons/loader-circle'
-import type { ComponentProps, ReactNode } from 'react'
+import { useEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import { Button as AriaButton } from 'react-aria-components/Button'
-import { useKey } from '../lib/keys.js'
+import { OVER_THE_PAGE, useKey } from '../lib/keys.js'
 import { linkOf, NewTabHint } from './ExternalLink.js'
 import { Icon, type IconType } from './Icon.js'
 import { KeyHint } from './KeyHint.js'
@@ -20,6 +20,18 @@ interface CommonProps {
   icon?: IconType
   /** Shows the icon alone. The words stay for a screen reader. */
   isIconOnly?: boolean
+  /**
+   * A soft ring goes out from it a few times, until it is pointed at: something
+   * has just ended, and this is what comes next. One in a screen, and never on
+   * a button that was there to be pressed from the start.
+   */
+  isPulsing?: boolean
+  /**
+   * Gives it the focus when this becomes true, for the same moment: what was
+   * pressed before is often gone by then. A person who types keeps it, and so
+   * does a dialog.
+   */
+  takesFocus?: boolean
 }
 
 export type ButtonProps = CommonProps &
@@ -54,13 +66,26 @@ export type ButtonProps = CommonProps &
       }
   )
 
+// What a person can be typing in. A checkbox is an input too, and holds nothing.
+const TYPED_IN = 'textarea, select, [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="file"])'
+
+function useTakenFocus(takesFocus: boolean, element: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    if (!takesFocus || document.activeElement?.matches(TYPED_IN) === true || document.querySelector(OVER_THE_PAGE)) return
+    element.current?.focus()
+  }, [takesFocus, element])
+}
+
 /**
  * Does something when it is pressed, or leads to another screen with `href`.
  * Inside a sentence use a plain `<a href>`, which is styled and routed as it is.
  */
-export function Button({ children, variant = 'secondary', icon, isIconOnly = false, isSubmit, href, onPress, shortcut, isDisabled = false, isPending = false }: ButtonProps) {
+export function Button({ children, variant = 'secondary', icon, isIconOnly = false, isSubmit, href, onPress, shortcut, isDisabled = false, isPending = false, isPulsing = false, takesFocus = false }: ButtonProps) {
+  const button = useRef<HTMLButtonElement>(null)
+  const anchor = useRef<HTMLAnchorElement>(null)
+  useTakenFocus(takesFocus, href === undefined ? button : anchor)
   useKey(shortcut ?? '', () => onPress?.(), { label: children, isDisabled: shortcut === undefined || isDisabled || isPending })
-  const className = `ui-button ui-button-${variant}${isIconOnly ? ' ui-button-icon' : ''}`
+  const className = `ui-button ui-button-${variant}${isIconOnly ? ' ui-button-icon' : ''}${isPulsing ? ' ui-button-pulsing' : ''}`
   const label = isIconOnly ? { 'aria-label': children, title: children } : {}
   const inside = (
     <>
@@ -74,12 +99,13 @@ export function Button({ children, variant = 'secondary', icon, isIconOnly = fal
   if (href !== undefined) {
     const link = linkOf(href)
     if (link === undefined) return <span>{children}</span>
-    if (link.target === undefined) return <a className={className} {...link} {...label}>{inside}</a>
+    if (link.target === undefined) return <a ref={anchor} className={className} {...link} {...label}>{inside}</a>
     const name = `${children} (${strings.newTab})`
-    return <a className={className} {...link} {...(isIconOnly ? { 'aria-label': name, title: name } : {})}>{inside}{!isIconOnly && <NewTabHint />}</a>
+    return <a ref={anchor} className={className} {...link} {...(isIconOnly ? { 'aria-label': name, title: name } : {})}>{inside}{!isIconOnly && <NewTabHint />}</a>
   }
   return (
     <AriaButton
+      ref={button}
       className={className}
       type={isSubmit === true ? 'submit' : 'button'}
       // For Form, since a pending button has another type.

@@ -52,6 +52,46 @@ describe('Button', () => {
     expect(onPress).not.toHaveBeenCalled()
   })
 
+  it('that is the next one to press can pulse, in its own place', () => {
+    const { rerender } = render(<Button onPress={() => {}}>Next</Button>)
+    expect(screen.getByRole('button').classList.contains('ui-button-pulsing')).toBe(false)
+    rerender(<Button isPulsing onPress={() => {}}>Next</Button>)
+    expect(screen.getByRole('button').classList.contains('ui-button-pulsing')).toBe(true)
+    rerender(<Button isPulsing href="/setup/memory">Next</Button>)
+    expect(screen.getByRole('link').classList.contains('ui-button-pulsing')).toBe(true)
+  })
+
+  it.each([
+    ['a button', <Button key="b" takesFocus onPress={() => {}}>Next</Button>],
+    ['a link', <Button key="b" takesFocus href="/setup/memory">Next</Button>],
+  ])('that takes the focus gets it once when it is there: %s', (_what, next) => {
+    const { rerender } = render(<><button>Before</button></>)
+    act(() => screen.getByText('Before').focus())
+    rerender(<><button>Before</button>{next}</>)
+    expect(document.activeElement).toBe(screen.getByText('Next'))
+    act(() => screen.getByText('Before').focus())
+    rerender(<><button>Before</button>{next}<p>more</p></>)
+    expect(document.activeElement).toBe(screen.getByText('Before'))
+  })
+
+  it.each([
+    ['a field', <TextField key="f" label="Name" value="a" onChange={() => {}} />, 'textbox'],
+    ['a box of lines', <TextField key="f" label="Name" rows={3} value="a" onChange={() => {}} />, 'textbox'],
+  ])('that takes the focus leaves it to a person who types into %s', (_what, field, role) => {
+    const { rerender } = render(<>{field}<Button onPress={() => {}}>Next</Button></>)
+    act(() => screen.getByRole(role).focus())
+    rerender(<>{field}<Button takesFocus onPress={() => {}}>Next</Button></>)
+    expect(document.activeElement).toBe(screen.getByRole(role))
+  })
+
+  it('that takes the focus leaves it to a dialog', () => {
+    const dialog = <Dialog title="Sure?" isOpen onClose={() => {}} actions={<Button onPress={() => {}}>No</Button>}>…</Dialog>
+    const { rerender } = render(<>{dialog}<Button onPress={() => {}}>Next</Button></>)
+    const before = document.activeElement
+    rerender(<>{dialog}<Button takesFocus onPress={() => {}}>Next</Button></>)
+    expect(document.activeElement).toBe(before)
+  })
+
   it('that is only an icon keeps its words for those who cannot see it', () => {
     render(<Button icon={House} isIconOnly onPress={() => {}}>Go home</Button>)
     const button = screen.getByRole('button', { name: 'Go home' })

@@ -53,7 +53,7 @@ function register(binding: Binding): () => void {
 
 // web/ui/Dialog.tsx has this on what lies over the page. The focus alone does
 // not say that a dialog is open: a press on its text takes it away.
-const OVER_THE_PAGE = '[data-modal]'
+export const OVER_THE_PAGE = '[data-modal]'
 
 /** Does what the key is for, and says whether it is for anything now. Pressed in a frame of the page, it comes here from web/ui/Embedded.tsx. */
 export function pressKey(key: string): boolean {

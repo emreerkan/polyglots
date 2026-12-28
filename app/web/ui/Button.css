@@ -29,4 +29,16 @@
 .ui-button[data-pending] .ui-icon { animation: ui-turn 1s linear infinite; }
 @keyframes ui-turn { to { rotate: 1turn; } }
 
+/* Outside of the button and never its size, or what stands beside it would
+   move. Ended by the pointer and by a focus that can be seen, which has a ring
+   of its own. The focus that a script gives after a click has none, so whoever
+   uses a mouse still sees this one. */
+.ui-button-pulsing { animation: ui-pulse 2s ease-out 5; }
+.ui-button-pulsing:hover, .ui-button-pulsing:focus-visible, .ui-button-pulsing[data-disabled], .ui-button-pulsing[data-pending] { animation: none; }
+@keyframes ui-pulse {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 50%, transparent); }
+  70%, to { box-shadow: 0 0 0 0.6rem transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .ui-button-pulsing { animation: none; } }
+
 .ui-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-sm); }

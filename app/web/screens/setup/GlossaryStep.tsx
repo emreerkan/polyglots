@@ -3,7 +3,7 @@ import { api } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
 import { Actions, Button, Callout, Panel, ProgressBar, Table } from '../../ui/index.js'
 import { FromFile } from './FromFile.js'
-import { Failed, nameOf, Refused, StepNav, Stop, WithLocale, type StepProps } from './Step.js'
+import { Failed, nameOf, Onward, Refused, StepNav, Stop, WithLocale, type StepProps } from './Step.js'
 import { strings } from './strings.js'
 import { useWasGoing, useWorks } from './use-works.js'
 
@@ -11,7 +11,7 @@ export function GlossaryStep({ setup }: StepProps) {
   return (
     <>
       <WithLocale setup={setup}>{(locale) => <Glossary locale={locale} isHere={setup.glossaryTerms > 0} />}</WithLocale>
-      <StepNav step="glossary" isDone={setup.glossaryTerms > 0} />
+      <StepNav step="glossary" isDone={setup.glossaryTerms > 0} hasOnward={setup.locale !== undefined && setup.glossaryTerms > 0} />
     </>
   )
 }
@@ -51,6 +51,7 @@ function Glossary({ locale, isHere }: { locale: LocaleInfo; isHere: boolean }) {
       )}
       <Panel title={strings.glossaryFrom}>
         <p>{isHere ? strings.hasGlossary(nameOf(locale)) : strings.noGlossary(nameOf(locale))}</p>
+        {isHere && <Actions><Onward step="glossary" isNews={isNews && work?.state === 'done'} /></Actions>}
         {isGoing ? (
           <>
             <ProgressBar label={works.data?.glossary?.from === 'file' ? strings.readingGlossary : strings.gettingGlossary} />

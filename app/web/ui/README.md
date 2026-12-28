@@ -284,6 +284,15 @@ const runs = useApi<RunInfo[]>('/api/runs', { on: ['jobs'] })
   <Button icon={RotateCcw} isIconOnly onPress={reload}>Load again</Button></Actions>
 ```
 
+`isPulsing` and `takesFocus` are for the moment when something has ended and
+the button is what comes next: a soft ring goes out from it a few times, and
+the focus goes there, unless the person types or a dialog is open. Both only
+for news. On a page that is opened with the work long done, neither.
+
+```tsx
+<Button variant="primary" href="/setup/memory" isPulsing={isAdding} takesFocus={isAdding}>Next</Button>
+```
+
 **CopyButton**: copies a text and says so.
 
 ```tsx
