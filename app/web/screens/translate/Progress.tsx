@@ -1,6 +1,6 @@
 import type { JobEvent, JobInfo } from '../../../src/serve/api-types.js'
 import type { ProgressState } from '../../../src/progress/translate.js'
-import { intentOf, RunControls } from '../../runs/index.js'
+import { Elapsed, intentOf, RunControls, RunTime, timeNote } from '../../runs/index.js'
 import { Panel, ProgressBar, StatGrid, StatTile, type ProgressBarProps } from '../../ui/index.js'
 import { strings } from './strings.js'
 
@@ -20,7 +20,13 @@ export function Counts({ state }: { state: ProgressState }) {
 function barOf(state: ProgressState, intent: 'pause' | 'stop' | undefined): ProgressBarProps {
   if (!state.started) return { label: strings.starting }
   const isPaused = state.paused && intent === 'pause'
-  const at = { value: state.done, max: state.pending, isPaused }
+  const at = {
+    value: state.done,
+    max: state.pending,
+    isPaused,
+    isWorking: state.inFlight,
+    ...(state.inFlight && state.openedAt !== undefined ? { time: <Elapsed since={state.openedAt} /> } : {}),
+  }
   if (state.batch === undefined) {
     if (isPaused) return { ...at, label: strings.pausedFirst }
     return { label: strings.fromMemoryFirst, ...(intent === undefined ? {} : { note: intent === 'stop' ? strings.stopping : strings.willPause }) }
@@ -30,7 +36,7 @@ function barOf(state: ProgressState, intent: 'pause' | 'stop' | undefined): Prog
   const note =
     intent === 'stop' ? (state.inFlight ? strings.willStop : strings.stopping)
     : intent === 'pause' ? strings.willPause
-    : [state.phase && strings.phases[state.phase.name], state.remainingMs === undefined ? undefined : strings.left(state.remainingMs)].filter((part) => part !== undefined).join(' · ')
+    : [state.phase && strings.phases[state.phase.name], timeNote(state.batchesDone, of, state.remainingMs)].filter((part) => part !== undefined).join(' · ')
   return { ...at, label: state.inFlight ? strings.batchOf(index, of) : strings.batchesDone(state.batchesDone, of), ...(note === '' ? {} : { note }) }
 }
 
@@ -45,6 +51,7 @@ export function Progress({ job, state, events, onControlled }: ProgressProps) {
   return (
     <Panel>
       <ProgressBar {...barOf(state, intentOf(job, events))} />
+      <RunTime job={job} events={events} lastSignAt={state.phase?.since} />
       <Counts state={state} />
       <RunControls job={job} events={events} stopTitle={strings.stopTitle} onControlled={onControlled}>{strings.stopWhat}</RunControls>
     </Panel>

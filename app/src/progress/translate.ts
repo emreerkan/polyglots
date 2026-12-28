@@ -24,6 +24,8 @@ export interface ProgressState {
   // is set by the event between the batch's two long calls, so it is undefined
   // for the whole first call of every batch.
   inFlight: boolean
+  // When it opened, by its event's own stamp, as in the review's state.
+  openedAt?: number
   remainingMs?: number
   /**
    * What the operator has asked for and the run has not reached yet.
@@ -155,6 +157,7 @@ export function reduceProgress(events: TranslateEvent[]): ProgressState {
     state.skipped = state.summary.skipped
   }
   state.done = state.fromTm + state.translated + state.skipped
+  if (state.inFlight && openedAt !== undefined) state.openedAt = openedAt
   return state
 }
 

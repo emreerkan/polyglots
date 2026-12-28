@@ -386,7 +386,66 @@ describe('a review that goes on', () => {
     expect(text()).toContain('Batch 4 failed (25 strings): Claude did not answer. Sign in to Claude')
   })
 
+  /** The first batch of nine, a hundred seconds in it, and twenty before it. */
+  const FIRST = [...START, { type: 'batch-start', index: 1, of: 9, size: 25, at: T + 20_000 }]
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  /** Opened a little before, so that the last tick falls into the second that begins then. */
+  async function openAt(now: number) {
+    vi.useFakeTimers({ now: now + 999 - 2500 })
+    await open('/review/a')
+    await pass(2500)
+  }
+
+  it('shows in its first batch that it works: the bar has begun, two times go on, and no time left is guessed', async () => {
+    server.put({ id: 'a', startedAt: T }, FIRST)
+    await openAt(T + 120_000)
+    expect(text()).toContain('Batch 1 of 9 · 1:40')
+    expect(text()).toContain('Running for 2:00')
+    expect(text()).toContain('Estimating after the first batch')
+    expect(text()).not.toContain('left')
+    const bar = within(main()).getByRole('progressbar')
+    expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuetext')]).toEqual(['0', 'Batch 1 of 9'])
+    expect(document.querySelector('.ui-progress-working')).not.toBeNull()
+    await pass(3000)
+    expect(text()).toContain('Batch 1 of 9 · 1:43')
+    expect(text()).toContain('Running for 2:03')
+  })
+
+  it('has the time that is left once a batch has ended, and the time of the next one', async () => {
+    server.put({ id: 'a', startedAt: T }, [...FIRST, { type: 'batch-done', index: 1, problems: 0, at: T + 140_000 }, { type: 'batch-start', index: 2, of: 9, size: 25, at: T + 140_000 }])
+    await openAt(T + 150_000)
+    expect(text()).toContain('Batch 2 of 9 · 0:10')
+    expect(text()).toContain('about 16 minutes left')
+    expect(text()).not.toContain('Estimating')
+  })
+
+  it('promises no estimate for a review of one batch', async () => {
+    server.put({ id: 'a', startedAt: T }, [...START, { type: 'batch-start', index: 1, of: 1, size: 25, at: T }])
+    await openAt(T + 10_000)
+    expect(text()).toContain('Batch 1 of 1 · 0:10')
+    expect(text()).not.toMatch(/Estimating|left/)
+  })
+
+  it('stands still while it is paused, also after a reload', async () => {
+    const parked = [...FIRST, { type: 'paused', at: T + 30_000 }, { type: 'batch-done', index: 1, problems: 0, at: T + 80_000 }]
+    server.put({ id: 'a', startedAt: T, state: 'paused' }, parked)
+    await openAt(T + 500_000)
+    expect(text()).toContain('Paused after batch 1 of 9')
+    expect(text()).toContain('Paused after 1:20 of work')
+    expect(document.querySelector('.ui-progress-working')).toBeNull()
+    await pass(5000)
+    expect(text()).toContain('Paused after 1:20 of work')
+    await act(async () => server.emit('a', { type: 'resumed', at: T + 506_000 }))
+    await act(async () => server.emit('a', { type: 'batch-start', index: 2, of: 9, size: 25, at: T + 506_000 }))
+    vi.setSystemTime(T + 515_999)
+    await pass(1000)
+    expect(text()).toContain('Running for 1:30, without the pauses')
+    expect(text()).toContain('Batch 2 of 9 · 0:10')
+  })
+
   it('shows the same after a reload in the middle, and when it was watched from the start', async () => {
+    // Its times go on, and the reload takes one.
+    vi.spyOn(Date, 'now').mockReturnValue(T + 300_000)
     server.put({ id: 'a' })
     await open('/review/a')
     await says('Starting')

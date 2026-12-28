@@ -151,6 +151,23 @@ describe('a translation that goes on', () => {
     expect(text()).toContain('Batch 2 failed (25 strings): Claude did not answer. Sign in to Claude')
   })
 
+  it('says when the last sign came from inside the batch, and how long that lasts', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(T + 310_000)
+    server.put({ id: 'a', kind: 'translate', startedAt: T - 5000 }, GOING)
+    await open('/translate/a')
+    await says('Batch 3 of 4 · 1:10')
+    expect(text()).toContain('Running for 5:15')
+    expect(text()).toContain('Last sign of life: 1:00 ago')
+  })
+
+  it('makes no guess in its first batch', async () => {
+    server.put({ id: 'a', kind: 'translate' }, [...START, { type: 'batch-start', index: 1, of: 4, size: 25, at: T }])
+    await open('/translate/a')
+    await says('Batch 1 of 4')
+    expect(text()).toContain('Estimating after the first batch')
+    expect(text()).not.toMatch(/left|sign of life/)
+  })
+
   it('shows the latest strings with their translations, in their language', async () => {
     server.put({ id: 'a', kind: 'translate' }, GOING)
     await open('/translate/a')

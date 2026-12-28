@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registeredKeys } from '../../../web/lib/keys.js'
 import {
   Actions, AppShell, Button, Callout, Checkbox, CheckboxGroup, ComboBox, CopyButton, Dialog, EmptyState, EntryList, ExternalLink, FileDrop, Form, KeyHint, LiveRegion, Loaded, NavItem,
-  aboutText, NumberField, PageHeader, Panel, ProgressBar, RadioGroup, Select, StatGrid, StatTile, Steps, Switch, Table, Tabs, Tag, TextField, timeText, ToastProvider, useToast,
+  aboutText, clockText, NumberField, PageHeader, Panel, ProgressBar, RadioGroup, Select, StatGrid, StatTile, Steps, Switch, Table, Tabs, Tag, TextField, timeText, ToastProvider, useToast,
 } from '../../../web/ui/index.js'
 
 afterEach(() => {
@@ -519,6 +519,33 @@ describe('what shows a state', () => {
     const bar = screen.getByRole('progressbar', { name: 'Batch 5 of 14' })
     expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuemax')]).toEqual(['5', '14'])
     expect(bar.textContent).toContain('about 6 minutes left')
+  })
+
+  it('ProgressBar has begun as soon as it is there, and tells nobody that something is done', () => {
+    const fill = () => (document.querySelector('.ui-progress-fill') as HTMLElement).style.inlineSize
+    const { rerender } = render(<ProgressBar label="Batch 1 of 9" value={0} max={9} />)
+    const bar = screen.getByRole('progressbar')
+    expect(fill()).toBe('3%')
+    expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuetext')]).toEqual(['0', 'Batch 1 of 9'])
+    rerender(<ProgressBar label="Batch 5 of 10" value={4} max={10} />)
+    expect(fill()).toBe('40%')
+    rerender(<ProgressBar label="10 of 10 batches" value={10} max={10} />)
+    expect([fill(), bar.getAttribute('aria-valuenow')]).toEqual(['100%', '10'])
+  })
+
+  it('ProgressBar shows that work goes on where nothing moves, and not while it is paused', () => {
+    const { container, rerender } = render(<ProgressBar label="Batch 1 of 9" value={0} max={9} isWorking time="1:40" />)
+    // The time is beside the name and no part of it, or it would be another each second.
+    expect(screen.getByRole('progressbar', { name: 'Batch 1 of 9' }).textContent).toContain('Batch 1 of 9 · 1:40')
+    expect(container.querySelector('.ui-progress-working')).not.toBeNull()
+    // For who has asked for less motion.
+    expect(container.querySelector('.ui-progress-mark')!.textContent).toBe('Working')
+    rerender(<ProgressBar label="Paused" value={0} max={9} isWorking isPaused />)
+    expect(container.querySelector('.ui-progress-working, .ui-progress-mark')).toBeNull()
+  })
+
+  it.each([[0, '0:00'], [999, '0:00'], [100_000, '1:40'], [59 * 60_000 + 59_000, '59:59'], [3_600_000, '1:00:00'], [2 * 3_600_000 + 5 * 60_000 + 9000, '2:05:09'], [-5, '0:00']])('clockText of %i is %s', (ms, words) => {
+    expect(clockText(ms)).toBe(words)
   })
 
   it.each([undefined, 0])('ProgressBar with no known end (value %s of 0) has no number', (value) => {

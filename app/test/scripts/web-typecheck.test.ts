@@ -33,6 +33,7 @@ describe('the typecheck of the page', () => {
     expect(program.filter((file) => file.startsWith('src/')).sort()).toEqual([
       'src/commands/translate-counts.ts',
       'src/progress/batch.ts',
+      'src/progress/clock.ts',
       'src/progress/events.ts',
       'src/progress/fetch.ts',
       'src/progress/items.ts',

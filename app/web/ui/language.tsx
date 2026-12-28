@@ -22,6 +22,14 @@ export const timeText = (at: number): string => new Date(at).toLocaleString(LANG
 
 const counted = (n: number, one: string, many: string): string => `${numberText(n)} ${n === 1 ? one : many}`
 
+/** How long something has gone on, to be watched: "1:40", "1:02:09". */
+export function clockText(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  const two = (n: number): string => String(n).padStart(2, '0')
+  const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60]
+  return `${hours > 0 ? `${hours}:${two(minutes)}` : minutes}:${two(seconds % 60)}`
+}
+
 /** How long something takes, as it is guessed: "about 6 minutes", "about 1 hour and 5 minutes". */
 export function aboutText(ms: number): string {
   const minutes = Math.round(ms / 60_000)

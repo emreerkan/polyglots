@@ -16,10 +16,24 @@ export const batchesDone = (n: number, of: number): string => `${numberText(n)} 
 /** "about 6 minutes left". */
 export const timeLeft = (ms: number): string => `${aboutText(ms)} left`
 
+/**
+ * What to say of the time that is left. The reducers have a guess for the first
+ * batch too, from what a string takes on average, and it is far off for a slow
+ * agent. A run of one batch is over when there is something to go by.
+ */
+export const timeNote = (batchesDone: number, batchesTotal: number, remainingMs: number | undefined): string | undefined =>
+  batchesDone === 0 ? (batchesTotal > 1 ? strings.estimating : undefined) : remainingMs === undefined ? undefined : timeLeft(remainingMs)
+
 /** The words that belong to every run, whatever it does. */
 export const strings = {
   states: { running: 'Running', paused: 'Paused', stopping: 'Stopping', done: 'Finished', stopped: 'Stopped', failed: 'Failed', lost: 'Broke off' },
   elsewhere: 'In a terminal',
+
+  estimating: 'Estimating after the first batch',
+  runningFor: (time: string) => `Running for ${time}`,
+  runningWithoutPauses: (time: string) => `Running for ${time}, without the pauses`,
+  pausedAfter: (time: string) => `Paused after ${time} of work`,
+  lastSign: (time: string) => `Last sign of life: ${time} ago`,
 
   pause: 'Pause',
   resume: 'Resume',

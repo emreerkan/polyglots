@@ -1,10 +1,14 @@
+import type { ReactNode } from 'react'
 import { ProgressBar as AriaProgressBar } from 'react-aria-components/ProgressBar'
 import { Label } from 'react-aria-components/Label'
+import { strings } from './strings.js'
 import './ProgressBar.css'
 
 export interface ProgressBarProps {
   /** Where it is, in words: "Batch 5 of 14". */
   label: string
+  /** How long that has gone on, beside the label: "1:40". It can be another each second, which the label cannot, since a screen reader has that as the bar's name. */
+  time?: ReactNode
   /** What else is known of it: "about 6 minutes left". */
   note?: string
   value?: number | undefined
@@ -12,24 +16,33 @@ export interface ProgressBarProps {
   max?: number
   /** It stands still because the person said so. */
   isPaused?: boolean
+  /** Something is done right now, though the value can stay for minutes: a light goes over the bar. */
+  isWorking?: boolean
 }
 
+// An empty bar reads as one that has not begun, and one that is here has. Only
+// what is drawn: the value that a screen reader is told stays as it is.
+const BEGUN = 3
+
 /** How far something with an end is. For a number without an end, use StatTile. */
-export function ProgressBar({ label, note, value, max = 100, isPaused = false }: ProgressBarProps) {
+export function ProgressBar({ label, time, note, value, max = 100, isPaused = false, isWorking = false }: ProgressBarProps) {
   const isUnknown = value === undefined || max <= 0
+  // One without a known end moves by itself.
+  const isLit = isWorking && !isPaused && !isUnknown
   return (
-    <AriaProgressBar className={`ui-progress${isPaused ? ' ui-progress-paused' : ''}`} {...(isUnknown ? { isIndeterminate: true } : { value, maxValue: max })}>
-      {({ percentage }) => (
-        <>
+    <AriaProgressBar className={`ui-progress${isPaused ? ' ui-progress-paused' : ''}`} {...(isUnknown ? { isIndeterminate: true } : { value, maxValue: max, valueLabel: label })}>
+      {({ percentage: reached = 0 }) => {
+        const percentage = Math.max(BEGUN, reached)
+        return <>
           <div className="ui-progress-head">
-            <Label>{label}</Label>
-            {note !== undefined && <span className="ui-progress-note">{note}</span>}
+            <span className="ui-progress-now"><Label>{label}</Label>{time !== undefined && <span className="ui-progress-time"> · {time}</span>}</span>
+            {(note !== undefined || isLit) && <span className="ui-progress-note">{note}{isLit && <span className="ui-progress-mark">{strings.working}</span>}</span>}
           </div>
-          <div className="ui-progress-track">
+          <div className={`ui-progress-track${isLit ? ' ui-progress-working' : ''}`}>
             {isUnknown ? <div className="ui-progress-fill ui-progress-fill-unknown" /> : <div className="ui-progress-fill" style={{ inlineSize: `${percentage}%` }} />}
           </div>
         </>
-      )}
+      }}
     </AriaProgressBar>
   )
 }

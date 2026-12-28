@@ -303,13 +303,29 @@ describe('a fetch that goes on', () => {
     put(GOING)
     await open('/fetch/a')
     await says('1 of 2 projects done')
-    expect(states()).toMatchObject({ koji: 'Finished: 45 can be approved, 3 repaired, 2 need you', 'wp-plugins/woo': 'Working: Batch 2 of 6' })
+    expect(states()).toMatchObject({ koji: 'Finished: 45 can be approved, 3 repaired, 2 need you', 'wp-plugins/woo': expect.stringMatching(/^Working: Batch 2 of 6 · /) })
     // A minute for each batch, and five are left.
     expect(text()).toContain('about 5 minutes left')
     const bar = within(main()).getByRole('progressbar')
     expect(Number(bar.getAttribute('aria-valuenow'))).toBeCloseTo(1 + 1 / 6)
     expect(text()).toContain('CartSepet')
     expect(text()).toContain('wp-plugins/woo: the run log could not be opened')
+  })
+
+  it('has the time of each batch, and of the whole', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(T + 160_000)
+    server.put({ id: 'a', kind: 'fetch', title: 'koji and 2 more', startedAt: T - 40_000 }, GOING)
+    await open('/fetch/a')
+    await says('Running for 3:20')
+    expect(states()['wp-plugins/woo']).toMatch(/^Working: Batch 2 of 6 · \d+:\d\d$/)
+    expect(document.querySelector('.ui-progress-working')).not.toBeNull()
+  })
+
+  it('makes no guess before a batch has ended', async () => {
+    put([...DOWNLOADED, { type: 'item-start', item: koji, t: T }, { type: 'start', file: 'k', total: 50, reviewable: 50, item: koji }, { type: 'batch-start', index: 1, of: 2, size: 25, at: T, item: koji }])
+    await open('/fetch/a')
+    await says('Estimating after the first batch')
+    expect(text()).not.toContain('left')
   })
 
   // Two rows with one name stopped the screen, and Pause and Stop with it.

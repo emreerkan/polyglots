@@ -16,6 +16,7 @@ export const strings = {
   newTab: 'opens in a new tab',
   tryAgain: 'Try again',
   nothingFits: 'Nothing fits.',
+  working: 'Working',
   was: 'was',
   showAll: 'Show all',
   showLess: 'Show less',

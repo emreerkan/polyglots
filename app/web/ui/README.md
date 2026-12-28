@@ -109,6 +109,8 @@ the button has no letter, as "Start the review" has none.
   `/api/locales`.
 - `useSettled(value, ms)` from `web/lib/use-settled.ts`: what was typed, once
   the typing has paused, for a question to the server.
+- `useNow(isGoing)` from `web/lib/use-now.ts`: the time, once a second. Only in
+  the small component that shows it.
 - What every run needs, from `web/runs/`: see below.
 - `useRouter()` from `web/app/router.tsx`: `segments` for what follows the
   section in the address, `query` for what follows the question mark,
@@ -219,6 +221,18 @@ field stands the chosen file with its number of strings, and that it is ready.
 `choice.isNext` says that the start is what comes next, and `choice.isSent` that
 the file was sent and not picked in the field, where the focus stays: they are
 for `isPulsing` and `takesFocus` of the button.
+
+```tsx
+<ProgressBar label="Batch 2 of 9" time={<Elapsed since={job.startedAt} />} value={1} max={9} isWorking />
+<RunTime job={job} events={events} />
+```
+
+are the two times of a run that goes on, each a second later every second: that
+of the batch in progress, whose start the reducers have as `openedAt`, and that
+of the whole, without its pauses. `lastSignAt` is for a kind of run that says
+something inside a batch. `timeNote(batchesDone, batchesTotal, remainingMs)` is
+what to say of the time that is left: nothing is guessed before a batch has
+ended.
 
 ```tsx
 <LatestStrings events={events} locale={summary.locale} note="490 of 1,359" />
@@ -416,9 +430,14 @@ const toast = useToast(); toast('Saved.', { tone: 'success' })
 **ProgressBar**: work with an end; without a `value` the end is not known.
 
 ```tsx
-<ProgressBar label="Batch 5 of 14" note="about 6 minutes left" value={5} max={14} />
+<ProgressBar label="Batch 5 of 14" time="1:40" note="about 6 minutes left" value={5} max={14} isWorking />
 <ProgressBar label="Reading the file" />
 ```
+
+`isWorking` is for a value that stays for minutes while something is done: a
+light goes over the bar, or a word stands there where nothing is to move. `time`
+is how long that has gone on. It is not a part of the label, which a screen
+reader has as the name of the bar. `clockText(ms)` writes one, "1:40".
 
 **StatGrid**, **StatTile**: numbers at a glance. In a sentence or a cell, write a
 number with `numberText(1359)`, a time with `timeText(run.startedAt)` and how

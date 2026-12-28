@@ -1,7 +1,7 @@
 import type { JobEvent, JobInfo, RunInfo } from '../../../src/serve/api-types.js'
 import { useApi } from '../../lib/use-api.js'
-import { FileField, FileUpload, LatestStrings, RecentRuns, Reply, RunControls, RunFiles, RunLink, runRow, RunTag, useFileChoice } from '../../runs/index.js'
-import { Button, Loaded, PageHeader, Panel, Stack, Table, timeText } from '../../ui/index.js'
+import { Elapsed, FileField, FileUpload, LatestStrings, RecentRuns, Reply, RunControls, RunFiles, RunLink, runRow, RunTag, RunTime, useFileChoice } from '../../runs/index.js'
+import { Button, Loaded, PageHeader, Panel, ProgressBar, Stack, Table, timeText } from '../../ui/index.js'
 
 // What web/runs/ has, at /_ui/runs. By itself, since `p` and `x` can be on a
 // page once. The runs are made up, so the server knows none of them, and a
@@ -11,6 +11,9 @@ const run = (patch: Partial<JobInfo> = {}): JobInfo => ({
   id: 'sample', kind: 'review', title: 'wp-plugins-woocommerce-dev-tr.po', state: 'running', startedAt: 1_798_000_000_000, pid: 1, runIds: [], files: [], ...patch,
 })
 const said = (...events: Array<Record<string, unknown>>): JobEvent[] => events.map((event, seq) => ({ seq, event: { t: seq, ...event } as JobEvent['event'] }))
+
+// The page itself, which is as good as any run to show a time that goes on.
+const OPENED = Date.now()
 
 const REFUSED = said(
   { type: 'error', message: 'Claude is not signed in. Run claude in a terminal and sign in.' },
@@ -68,6 +71,10 @@ export function Runs() {
   return (
     <>
       <PageHeader title="What a run has" actions={<Button href="/_ui">All components</Button>} />
+      <Panel title="How long it goes on">
+        <ProgressBar label="Batch 1 of 9" time={<Elapsed since={OPENED} />} note="Estimating after the first batch" value={0} max={9} isWorking />
+        <RunTime job={{ startedAt: OPENED - 65_000 }} events={[]} />
+      </Panel>
       <Controls title="A run that goes on" job={run()} />
       <Controls title="One that the person has stopped" job={run({ state: 'stopping' })} />
       <Controls title="One that stops itself" job={run({ state: 'stopping' })} events={REFUSED} />

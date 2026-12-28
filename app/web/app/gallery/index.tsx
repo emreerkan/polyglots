@@ -58,7 +58,7 @@ function RunPart() {
         <code>wp-plugins-woocommerce-dev-tr.po</code> · 1,359 strings · claude:sonnet
       </PageHeader>
       <Panel>
-        <ProgressBar label="Batch 5 of 14" note={isPaused ? 'paused' : 'about 6 minutes left'} value={5} max={14} isPaused={isPaused} />
+        <ProgressBar label="Batch 5 of 14" time="1:40" note={isPaused ? 'paused' : 'about 6 minutes left'} value={5} max={14} isWorking isPaused={isPaused} />
         <StatGrid>
           <StatTile value={312} label="approved" />
           <StatTile value={141} label="repaired" />
@@ -233,6 +233,7 @@ function StatePart() {
         />
         <Digits value="482913" />
         <ProgressBar label="Reading the file" />
+        <ProgressBar label="Batch 1 of 14" time="0:12" note="Estimating after the first batch" value={0} max={14} isWorking />
         <Stack isTight>
           <p>One of several, with its parts close together</p>
           <ProgressBar label="Batch 5 of 14" note={`${aboutText(360_000)} left`} value={5} max={14} />

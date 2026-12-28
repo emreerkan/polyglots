@@ -1,13 +1,28 @@
 .ui-progress { display: grid; gap: 0.6rem; }
 .ui-progress-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--gap-lg); }
-.ui-progress-head .react-aria-Label { font-size: var(--text-lg); font-weight: 700; }
+.ui-progress-now { font-size: var(--text-lg); font-weight: 700; }
+/* As wide with each second, or what stands after it would tremble. */
+.ui-progress-time { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .ui-progress-note { color: var(--muted); font-size: var(--text-sm); }
-.ui-progress-track { block-size: 10px; border-radius: var(--radius-pill); background: var(--track); overflow: hidden; }
+.ui-progress-track { position: relative; block-size: 10px; border-radius: var(--radius-pill); background: var(--track); overflow: hidden; }
 .ui-progress-fill { block-size: 100%; border-radius: var(--radius-pill); background: var(--accent); transition: inline-size 400ms ease-out; }
+/* A light that goes over the whole track, since the part that is filled is
+   next to nothing in the first batch, and over the fill once more in a tone
+   that can be seen on it. */
+.ui-progress-fill { position: relative; overflow: hidden; }
+.ui-progress-working::before, .ui-progress-working .ui-progress-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--sheen), transparent); animation: ui-sheen 2s ease-in-out infinite; }
+.ui-progress-working { --sheen: color-mix(in srgb, var(--accent) 45%, transparent); }
+.ui-progress-working .ui-progress-fill { --sheen: color-mix(in srgb, var(--on-accent) 45%, transparent); }
+@keyframes ui-sheen { from { translate: -100%; } to { translate: 100%; } }
+/* In the place of the light where nothing is to move. */
+.ui-progress-mark { display: none; }
 .ui-progress-paused .ui-progress-fill { background: var(--muted); }
 .ui-progress-fill-unknown { inline-size: 35%; animation: ui-pass 1.6s ease-in-out infinite alternate; }
 @keyframes ui-pass { to { margin-inline-start: 65%; } }
 /* Standing still, a part of the track would say "a third is done". */
 @media (prefers-reduced-motion: reduce) {
+  .ui-progress-working::before, .ui-progress-working .ui-progress-fill::after { content: none; }
+  .ui-progress-mark { display: inline; color: var(--accent); font-weight: 600; }
+  .ui-progress-mark:not(:first-child) { margin-inline-start: var(--gap-sm); }
   .ui-progress-fill-unknown { inline-size: 100%; animation: none; background: repeating-linear-gradient(-45deg, var(--muted) 0 6px, transparent 6px 12px); opacity: 0.5; }
 }

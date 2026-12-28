@@ -1,5 +1,5 @@
 import type { DraftEngineId } from '../../../src/serve/api-types.js'
-import { batchesDone, batchOf, count, timeLeft } from '../../runs/index.js'
+import { batchesDone, batchOf, count } from '../../runs/index.js'
 import { numberText } from '../../ui/index.js'
 
 const stringCount = (n: number): string => count(n, 'string', 'strings')
@@ -57,7 +57,6 @@ export const strings = {
   pausedAfter: (n: number, of: number) => `Paused after batch ${numberText(n)} of ${numberText(of)}`,
   pausedFirst: 'Paused before the first batch',
   phases: { drafting: 'writes the drafts', reviewing: 'reviews the drafts' },
-  left: timeLeft,
   willPause: 'pauses after this batch',
   willStop: 'stops after this batch',
   stopping: 'stops now',

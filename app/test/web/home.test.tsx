@@ -73,6 +73,14 @@ describe('the runs that go on', () => {
     expect(links(await panel('Recent runs')).map(([, href]) => href)).toEqual(['/review/a%20b', '/review/old'])
   })
 
+  it('make no guess of the time before a batch has ended', async () => {
+    server.put({ id: 'a' }, [...START, batch('batch-start', 1, T)])
+    await open()
+    const now = await panel('Running now')
+    await waitFor(() => expect(now.textContent).toContain('Batch 1 of 4Estimating after the first batch'))
+    expect(now.querySelector('.ui-progress-working')).not.toBeNull()
+  })
+
   it('say how far a translate is', async () => {
     server.put({ id: 't', kind: 'translate', title: 't.po' }, [{ type: 'start', file: 't.po', total: 9, pending: 9 }, batch('batch-start', 1, T), batch('batch-done', 1, T), batch('batch-start', 2, T)])
     await open()
