@@ -10,6 +10,7 @@ import {
   AgentError,
   providerSpec,
   schemaArgument,
+  usableModel,
   type AgentRunOptions,
   type ProviderSpec,
 } from './providers.js'
@@ -136,6 +137,7 @@ function makeWorkDir(): string {
 
 export function buildAgentArgs(jsonSchema: unknown, opts: AgentRunOptions): string[] {
   const spec = providerSpec(opts.provider)
+  if (opts.model) usableModel(spec.name, opts.model)
   return spec.buildArgs(schemaArgument(spec, jsonSchema), opts)
 }
 

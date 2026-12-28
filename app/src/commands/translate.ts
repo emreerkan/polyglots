@@ -624,7 +624,7 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
     // for codex the resolved model and effort, both of which name its engine.
     const reviewAgent = provider === 'local' || provider === 'none' ? undefined : provider
     const reviewResolved: AgentModel = reviewAgent ? agentModel(reviewAgent, settings, opts.model) : {}
-    const reviewSpawn = reviewAgent ? agentSpawnModel(reviewAgent, reviewResolved) : {}
+    const reviewSpawn = reviewAgent && !memoryOnly ? agentSpawnModel(reviewAgent, reviewResolved) : {}
     const reviewModel = reviewAgent ? agentEngineLabel(reviewAgent, reviewResolved) : undefined
     const reviewEngine = localReview ? engineId(localModelId(localReview), 'local') : engineId(reviewModel, provider)
     const { draftCache, reviewCache } = buildCaches(jobs, {

@@ -5,7 +5,8 @@ import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { antigravitySettingsFile } from '../../../src/agent/providers.js'
 import { reviewFile } from '../../../src/commands/review.js'
-import { saveConfig } from '../../../src/config.js'
+import { loadConfig, saveConfig } from '../../../src/config.js'
+import { configFile } from '../../../src/paths.js'
 import { openJobsDb } from '../../../src/jobs/db.js'
 import { openDb, replaceGlossary } from '../../../src/storage/index.js'
 import type { ReviewProvider } from '../../../src/types.js'
@@ -89,6 +90,16 @@ describe('a review with the model that was chosen in polyglots', () => {
     saveConfig({ antigravity: { model: 'gemini-4-hydrogen-low' } })
     await review('antigravity')
     expect(modelsAsked()).toHaveLength(1)
+  })
+
+  it('is refused as a whole, with the reason, when the file names what is no model', async () => {
+    mkdirSync(dirname(configFile()), { recursive: true })
+    writeFileSync(configFile(), JSON.stringify({ codex: { model: '--help' } }))
+    await expect(review('codex')).rejects.toThrow('The model "--help" cannot be used')
+    expect(modelsAsked()).toEqual([])
+    expect(jobsDb.prepare('SELECT count(*) AS n FROM run').get()).toEqual({ n: 0 })
+    // The rest of the settings goes on working.
+    expect(loadConfig().codex?.model).toBe('--help')
   })
 
   it('never answers with the verdicts of another model', async () => {

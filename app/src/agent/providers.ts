@@ -5,7 +5,7 @@ import { isAbsolute, join } from 'node:path'
 import { docsUrl } from '../docs-links.js'
 import type { Locale, PolyglotsConfig, ReviewChoice, ReviewProvider } from '../types.js'
 import { excerpt } from '../logs/excerpt.js'
-import { agyModelLabel } from './model-names.js'
+import { agyModelLabel, isModelId } from './model-names.js'
 import {
   CODEX_DISABLED_FEATURES,
   CODEX_NO_PROJECT_DOC,
@@ -963,6 +963,9 @@ export function agentEngineLabel(provider: ReviewProvider, resolved: AgentModel)
  * antigravity's own settings is agy's to read again, and stands there by a
  * name that --model does not take.
  *
+ * Refuses what is no id of a model. This is called before a run has begun, so
+ * the person reads the reason once, and not three batches that failed.
+ *
  * It takes what agentModel gave and nothing beside it. When it was handed the
  * flag as well, a choice added to one of the two alone would have had the
  * engine id name one model while another ran.
@@ -970,11 +973,27 @@ export function agentEngineLabel(provider: ReviewProvider, resolved: AgentModel)
 export function agentSpawnModel(provider: ReviewProvider, resolved: AgentModel): Pick<AgentRunOptions, 'model' | 'effort'> {
   if (provider === 'codex') {
     return {
-      ...(resolved.model === undefined ? {} : { model: resolved.model }),
+      ...(resolved.model === undefined ? {} : { model: usableModel('codex', resolved.model) }),
       ...(resolved.effort === undefined ? {} : { effort: resolved.effort }),
     }
   }
-  return resolved.model === undefined || resolved.modelFrom === 'agent settings' ? {} : { model: resolved.model }
+  return resolved.model === undefined || resolved.modelFrom === 'agent settings' ? {} : { model: usableModel(provider, resolved.model) }
+}
+
+// A name as agy shows it, which --model has always been let through with.
+const AGY_NAME = /^[A-Za-z0-9][A-Za-z0-9. ]* \([A-Za-z]+\)$/
+
+/**
+ * The model as it goes on the command line. The settings of the app and
+ * `config set` refuse what is no id, but config.json and codex's config.toml
+ * are files that a person edits, and `--help` in one of them would be read as a
+ * flag. Said here and not when the config is read: a mistake in one agent's
+ * model would take every other command with it, the one that puts it right
+ * included.
+ */
+export function usableModel(provider: ReviewProvider, model: string): string {
+  if (isModelId(model) || (provider === 'antigravity' && AGY_NAME.test(model))) return model
+  throw new AgentError(`The model ${JSON.stringify(model)} cannot be used for ${provider}, because it is not the id of a model. Choose another with: polyglots config set ${provider}.model <id>`)
 }
 
 export function providerSpec(name: ReviewProvider = DEFAULT_PROVIDER): ProviderSpec {

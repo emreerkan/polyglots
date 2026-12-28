@@ -278,7 +278,7 @@ describe('reviewFile: the provider check', () => {
 
   it('never asks a provider other than antigravity, nor a rules-only run', async () => {
     const out = Promise.resolve<ProviderCheck>({ signIn: { state: 'signed-out', ms: 3 }, at: Date.now() })
-    await expect(run({ provider: 'claude', preflight: out })).resolves.toMatchObject({ reviewed: 2 })
+    await expect(run({ provider: 'claude', model: 'opus', preflight: out })).resolves.toMatchObject({ reviewed: 2 })
     await expect(run({ noAi: true, preflight: out })).resolves.toMatchObject({ reviewed: 2 })
     expect(logLines().some((l) => l.kind === 'provider-check')).toBe(false)
   })

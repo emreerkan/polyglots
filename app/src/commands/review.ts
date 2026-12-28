@@ -365,6 +365,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
   // every row written before this did. codex records its model and its effort
   // both, since the same model at another effort reaches other verdicts.
   const resolved = agent ? resolveAgentModel(agent, loadConfig(), opts.model) : {}
+  const spawnModel = agent && !noAi ? agentSpawnModel(agent, resolved) : {}
   const agentModel = agent ? agentEngineLabel(agent, resolved) : undefined
   const engine = local ? engineId(localModelId(local), 'local') : engineId(agentModel, provider)
   const adjudicate = local ? (opts.adjudicate ?? createLocalAdjudicator(opts.localChat ?? createLocalChat(local, { idleTimeoutMs: localIdleTimeoutMs(localSettings!) }), engine)) : opts.adjudicate
@@ -658,7 +659,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
         // Every field the spawn needs is named here: auditEntries builds its own
         // agent options field by field, so a field left out is dropped without a
         // word. For codex that is the resolved model and the effort.
-        ...(agent ? agentSpawnModel(agent, resolved) : {}),
+        ...spawnModel,
         onRules: (r) =>
           emit({
             type: 'rules-done',

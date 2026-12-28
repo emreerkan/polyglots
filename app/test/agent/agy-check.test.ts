@@ -214,6 +214,14 @@ describe('a chosen model that agy no longer has', () => {
     expect(judge(check, 'my-own')).toEqual({})
   })
 
+  it('is not asked about when it is no id of a model', async () => {
+    const calls: string[][] = []
+    const exec: ProbeExec = async (_cmd, args) => (calls.push(args), { code: 0, stdout: 'Logged in using ChatGPT', stderr: '', timedOut: false })
+    const check = await checkCodex(exec, { bin: 'codex', model: '--help' })
+    expect(calls).toEqual([['login', 'status']])
+    expect(judge(check, '--help')).toEqual({})
+  })
+
   it('stays unknown when no model can be read from the list', async () => {
     const odd = { ...MODELS_OK, stdout: '{"models":[]}\n' }
     const check = await checkFor('antigravity', fakeExec({ models: odd }), { ...chosen('gone-low'), home: home() })

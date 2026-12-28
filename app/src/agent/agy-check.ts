@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { parseAgyModels, type NamedModel } from './model-names.js'
+import { isModelId, parseAgyModels, type NamedModel } from './model-names.js'
 import type { ProbeExec, ProbeResult } from './providers.js'
 import { agentModel, antigravitySettingsFile, CODEX_DEFAULT_EFFORT, CODEX_DEFAULT_MODEL, resolveAgentBin } from './providers.js'
 import { childEnv } from './run.js'
@@ -307,7 +307,7 @@ function defaultCodexBin(): string {
   return resolveAgentBin('codex', process.env).bin
 }
 
-async function codexSignIn(exec: ProbeExec, bin: string, timeoutMs: number, env?: NodeJS.ProcessEnv): Promise<SignIn> {
+export async function codexSignIn(exec: ProbeExec, bin: string, timeoutMs: number, env?: NodeJS.ProcessEnv): Promise<SignIn> {
   const started = Date.now()
   const result = await run(exec, bin, ['login', 'status'], timeoutMs, env === undefined ? {} : { env })
   const ms = Date.now() - started
@@ -366,7 +366,8 @@ export async function checkCodex(
   }
   const signIn = await codexSignIn(exec, bin, opts.timeoutMs ?? STEP_TIMEOUT_MS, opts.env)
   const model =
-    signIn.state === 'signed-in'
+    // One that is no id is refused by the run itself, before it starts.
+    signIn.state === 'signed-in' && (opts.model === undefined || isModelId(opts.model))
       ? await codexModel(exec, bin, {
           ...asked,
           timeoutMs: opts.timeoutMs ?? CODEX_MODEL_TIMEOUT_MS,

@@ -395,6 +395,21 @@ describe('how long a batch may take', () => {
   })
 })
 
+describe('a model that is no id of one', () => {
+  // Written into a file by hand, and next on a command line.
+  it.each(['claude', 'antigravity', 'codex'] as const)('is refused for %s before anything is started', (provider) => {
+    for (const model of ['--help', '-m', 'a;b', '$(x)', 'x\ny']) {
+      expect(() => agentSpawnModel(provider, { model, modelFrom: 'polyglots config' })).toThrow(/cannot be used/)
+      expect(() => buildAgentArgs({}, { provider, model, mcpConfigPath: '/none' })).toThrow(/cannot be used/)
+    }
+  })
+  it('is not one that agy shows by its name, nor one out of its own settings', () => {
+    expect(agentSpawnModel('antigravity', { model: 'Gemini 4 Argon (Low)', modelFrom: 'flag' })).toEqual({ model: 'Gemini 4 Argon (Low)' })
+    expect(agentSpawnModel('antigravity', { model: '--odd', modelFrom: 'agent settings' })).toEqual({})
+    expect(() => agentSpawnModel('claude', { model: 'Opus 5 (Low)', modelFrom: 'flag' })).toThrow(/cannot be used/)
+  })
+})
+
 describe('the model and effort codex will run', () => {
   const codexHome = mkdtempSync(join(tmpdir(), 'polyglots-codex-home-'))
   const env = { CODEX_HOME: codexHome }
