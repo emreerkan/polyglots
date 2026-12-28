@@ -4,6 +4,7 @@ import { rulesPublished, tmListed } from '../../tui/setup.js'
 import { recordStep, type SetupStep } from '../../tui/state.js'
 import type { Locale } from '../../types.js'
 import type { DraftEngine, PublishedAnswer, SetupAnswer, SetupWorks } from '../api-types.js'
+import { pastedKey } from '../api-key.js'
 import { importFile } from '../import-file.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
@@ -246,14 +247,10 @@ function rules({ services }: RequestContext): SetupWorks {
 
 const ENGINES: readonly DraftEngine[] = ['deepl', 'openai', 'local', 'none']
 const KEYS = { deepl: 'DEEPL_API_KEY', openai: 'OPENAI_API_KEY' } as const
-// No key is near it, and a whole file that was pasted is.
-const LONGEST_KEY = 1000
 
 function saveKey(services: Services, body: Record<string, unknown>): void {
   const engine = oneOf(body.engine, ['deepl', 'openai'] as const, 'engine')
-  const key = typeof body.key === 'string' ? body.key.trim() : ''
-  if (key === '') throw new ApiError(400, 'Paste the key first.')
-  if (key.length > LONGEST_KEY || /\s/.test(key)) throw new ApiError(400, 'This is not a key. Copy only the key itself, and paste it again.')
+  const key = pastedKey(body.key)
   try {
     services.saveSecret(KEYS[engine], key)
   } catch {

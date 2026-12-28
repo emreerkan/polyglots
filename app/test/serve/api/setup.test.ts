@@ -248,10 +248,12 @@ describe('the drafts', () => {
     expect(said).not.toContain('sk-very-secret')
   })
 
-  it.each([[''], ['  '], [undefined], [5], ['two words'], ['a\nB=c'], ['k'.repeat(1001)]])('refuses %j for a key without a word of it', async (key) => {
+  it.each([[''], ['  '], [undefined], [5], ['two words'], ['a\nB=c'], ['k'.repeat(257)], ['sk-"quoted"'], ['sk-\u0007bell']])('refuses %j for a key without a word of it, as the settings do', async (key) => {
     const { status, value } = await ask('PUT', '/api/setup/key', { engine: 'deepl', key })
     expect(status).toBe(400)
     if (typeof key === 'string' && key.trim() !== '') expect(value.message).not.toContain(key)
+    const inSettings = await ask('PUT', '/api/settings/keys/DEEPL_API_KEY', { value: key })
+    expect([status, value]).toEqual([inSettings.status, inSettings.value])
     expect(existsSync(secretsFile())).toBe(false)
   })
 
