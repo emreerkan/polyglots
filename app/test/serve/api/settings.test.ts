@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ANTIGRAVITY_MIN_BATCH } from '../../../src/agent/providers.js'
 import { loadConfig, loadSecrets, saveConfig, saveSecret } from '../../../src/config.js'
 import { configDir, configFile, dataDir, secretsFile, visibleDir } from '../../../src/paths.js'
 import { starterTemplate, templateFile } from '../../../src/reply/templates.js'
@@ -82,6 +83,26 @@ describe('PUT /api/settings', () => {
     const { codexEffort, ...rest } = values
     expect(loadConfig()).toMatchObject({ ...rest, codex: { effort: codexEffort } })
     expect(told).toEqual(['settings'])
+  })
+
+  // Whoever has chosen no size has the default, which is the advised one, so
+  // the choice has nothing to change. The day one of the two numbers moves this
+  // fails, and then the choice of Google has to bring the advised size along.
+  // Whether the config file names a size says nothing: every save writes the
+  // defaults into it, and the choice of the locale is one.
+  it('has the advised batch size for Google where the person has chosen none', async () => {
+    await start()
+    await ask('PUT', '/api/locale', { locale: 'tr' })
+    expect(JSON.parse(readFileSync(configFile(), 'utf8'))).toHaveProperty('batchSize')
+    const { value } = await put({ reviewProvider: 'antigravity' })
+    expect(value.batchSize).toBe(ANTIGRAVITY_MIN_BATCH)
+    expect(value).not.toHaveProperty('batchAdvised')
+  })
+
+  it.each([10, 100])('keeps the batch size of %i that the person has chosen, whichever reviewer comes', async (batchSize) => {
+    await start()
+    await put({ batchSize })
+    for (const reviewProvider of ['antigravity', 'codex', 'claude', 'none']) expect((await put({ reviewProvider })).value.batchSize).toBe(batchSize)
   })
 
   it('leaves the effort to the agent again, and keeps the model beside it', async () => {
