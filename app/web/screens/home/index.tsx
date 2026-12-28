@@ -2,6 +2,7 @@ import History from 'lucide-react/icons/history'
 import SlidersHorizontal from 'lucide-react/icons/sliders-horizontal'
 import { useEffect } from 'react'
 import type { JobInfo, RunInfo, SetupInfo, SetupStepName, SystemInfo } from '../../../src/serve/api-types.js'
+import { events } from '../../lib/events.js'
 import { useApi } from '../../lib/use-api.js'
 import { Actions, Button, Callout, EmptyState, Loaded, PageHeader } from '../../ui/index.js'
 import { RecentRuns } from './RecentRuns.js'
@@ -21,27 +22,32 @@ const isOver = (run: RunInfo): run is JobInfo => !('elsewhere' in run) && run.en
 const ASK_AGAIN_MS = 15_000
 
 /**
- * Asks again now and then while a run of a terminal is in the list, and when
- * the person comes back to the window. The server tells of its own jobs only,
- * so without this such a run would go on here for ever.
+ * Asks again now and then while the window can be seen, and when the person
+ * comes back to it. The server tells of its own jobs only, so without this a
+ * run of a terminal would never appear here, and one that did would go on for
+ * ever. Not while there is no server to ask, which the notice above the page
+ * says: the list is asked for as soon as one is there.
  */
-function useElsewhere(runs: RunInfo[] | undefined, reload: () => void): void {
-  const hasElsewhere = runs?.some((run) => 'elsewhere' in run) === true
+function useElsewhere(reload: () => void): void {
   useEffect(() => {
-    if (!hasElsewhere) return
-    const timer = setInterval(reload, ASK_AGAIN_MS)
-    window.addEventListener('focus', reload)
+    const ask = (): void => {
+      if (events.isListening()) reload()
+    }
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') ask()
+    }, ASK_AGAIN_MS)
+    window.addEventListener('focus', ask)
     return () => {
       clearInterval(timer)
-      window.removeEventListener('focus', reload)
+      window.removeEventListener('focus', ask)
     }
-  }, [hasElsewhere, reload])
+  }, [reload])
 }
 
 /** What runs, what has ended and how, and what to do next. */
 export default function HomeScreen() {
   const runs = useApi<RunInfo[]>('/api/runs', { on: ['jobs'] })
-  useElsewhere(runs.data, runs.reload)
+  useElsewhere(runs.reload)
   const system = useApi<SystemInfo>('/api/system/info', { on: ['setup', 'settings'] })
   const missing = system.data === undefined ? [] : missingOf(system.data.setup)
   const coming = system.data?.setup.coming ?? []

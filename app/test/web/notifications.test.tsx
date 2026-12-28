@@ -122,6 +122,16 @@ describe('the notification', () => {
     expect(shown[0]!.options.tag).toContain('a')
   })
 
+  it('comes once for each of several that end together while Home follows them all', async () => {
+    const ids = ['b', 'c', 'd', 'e']
+    for (const id of ids) server.put({ id, title: `${id}.po` })
+    await openAllowed('/')
+    await act(async () => ids.forEach((id) => server.change(id, { state: 'done', endedAt: 5 })))
+    await later()
+    await later()
+    expect(texts().map(([, body]) => body).sort()).toEqual(ids.map((id) => `${id}.po`))
+  })
+
   it('comes for a run that began and ended between two looks', async () => {
     await openAllowed()
     server.put({ id: 'quick', title: 'quick.po', state: 'done', endedAt: 5 })

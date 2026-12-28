@@ -287,9 +287,16 @@ press **Load it again**.
 
 ## Home
 
-**Home** lists the runs that are going and the last ones with how they ended. Runs
-that you start in a terminal are here too, but you can follow and stop those only
-there.
+**Home** follows every run that is going, the first one you started at the top:
+how far it is, how long it has worked, and how much time is left. Click its name to
+open it. To pause or stop a run, open it first: `p` and `x` do nothing on Home.
+Under them are the last runs that ended, and how. A run moves there by itself.
+
+You can start as many runs as you like, each on its own file. They share the limit
+of your AI account, so several together use it up faster.
+
+Runs that you start in a terminal are here too, within 15 seconds, but you can
+follow and stop those only there.
 
 ## Statistics
 

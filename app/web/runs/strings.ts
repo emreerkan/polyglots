@@ -40,6 +40,9 @@ export const strings = {
   runningFor: (time: string) => `Running for ${time}`,
   runningWithoutPauses: (time: string) => `Running for ${time}, without the pauses`,
   pausedAfter: (time: string) => `Paused after ${time} of work`,
+  // After the state of the run in a list.
+  lasts: (time: string) => `for ${time}`,
+  lasted: (time: string) => `after ${time}`,
   lastSign: (time: string) => `Last sign of life: ${time} ago`,
 
   lookups: (n: number) => `${count(n, 'lookup', 'lookups')} in the memory and glossary`,
