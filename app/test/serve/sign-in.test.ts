@@ -2,7 +2,7 @@ import fs, { chmodSync, existsSync, mkdirSync, readdirSync, statSync, symlinkSyn
 import { syncBuiltinESMExports } from 'node:module'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { serveDir, visibleDir } from '../../src/paths.js'
+import { serveDir, signInDir, visibleDir } from '../../src/paths.js'
 import { pathToFileURL } from 'node:url'
 import { openSignInPage, sweepSignInPages } from '../../src/serve/sign-in.js'
 
@@ -148,6 +148,6 @@ describe.skipIf(!posix)('the sign-in page, on a disk that keeps no modes (N-22)'
     let opened = false
     await expect(openSignInPage('http://127.0.0.1:29118/auth?code=x', async () => (opened = true))).rejects.toThrow('Other users can read')
     expect(opened).toBe(false)
-    expect(pagesIn(join(serveDir(), 'sign-in'))).toEqual([])
+    expect(pagesIn(signInDir())).toEqual([])
   })
 })

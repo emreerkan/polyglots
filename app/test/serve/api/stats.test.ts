@@ -50,7 +50,8 @@ describe('GET /api/stats', () => {
     ran({ command: 'translate', entries: 20 })
     ran({ command: 'translate', entries: 900, locale: 'de', project: 'Beta' })
     ran({ locale: 'de', ends: 'failed' })
-    ran({ locale: 'de', ends: 'going' })
+    // Now, since a run from before the computer was started is not going.
+    ran({ locale: 'de', ends: 'going', daysAgo: 0 })
     const tr = await stats()
     expect(tr).toMatchObject({
       range: 'all',
