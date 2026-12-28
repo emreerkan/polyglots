@@ -3,7 +3,7 @@ import type { DraftEngineId, SystemInfo, TranslateRequest } from '../../../src/s
 import { useApi } from '../../lib/use-api.js'
 import { FileField, FileUpload, RecentRuns, useFileChoice, useStartRun } from '../../runs/index.js'
 import { Actions, Button, Callout, Checkbox, Form, PageHeader, Panel, RadioGroup } from '../../ui/index.js'
-import { EngineChoice } from './EngineChoice.js'
+import { EngineChoice, useEngine } from './EngineChoice.js'
 import { strings } from './strings.js'
 
 export function ChooseFile() {
@@ -12,6 +12,7 @@ export function ChooseFile() {
   const { start, isStarting, problem } = useStartRun()
   const [mode, setMode] = useState<TranslateRequest['mode']>('pending')
   const [engine, setEngine] = useState<DraftEngineId>()
+  const writes = useEngine(engine)
   const [fresh, setFresh] = useState(false)
 
   async function translate(): Promise<void> {
@@ -22,6 +23,10 @@ export function ChooseFile() {
     if (!isStarted) choice.reload()
   }
 
+  const [overwrites, overwritesWhat] =
+    writes === 'none' ? [strings.overwritesFromMemory, strings.overwritesFromMemoryWhat]
+    : mode === 'all' ? [strings.overwritesAll, strings.overwritesAllWhat]
+    : [strings.overwritesFuzzy, strings.overwritesFuzzyWhat]
   return (
     <>
       <PageHeader title={strings.title}>{strings.what}</PageHeader>
@@ -44,8 +49,8 @@ export function ChooseFile() {
           />
           {/* There before the start and not asked after it: it is the one way
               in which a translation loses what a person has written. */}
-          <Callout tone="warn" title={mode === 'all' ? strings.overwritesAll : strings.overwritesFuzzy}>
-            <p>{mode === 'all' ? strings.overwritesAllWhat : strings.overwritesFuzzyWhat}</p>
+          <Callout tone="warn" title={overwrites}>
+            <p>{overwritesWhat}</p>
             <p>{strings.isCopy}</p>
           </Callout>
           <EngineChoice value={engine} onChange={setEngine} info={info} />

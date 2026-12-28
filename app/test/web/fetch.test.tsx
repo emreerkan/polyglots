@@ -191,7 +191,10 @@ describe('starting a fetch', () => {
     await says('An older download of the same project is replaced')
     fireEvent.click(radio(/^What is untranslated/))
     await says('it is kept, and the work goes on in it')
-    expect(text()).toContain('fuzzy string in it is written over')
+    expect(text()).toContain('Every fuzzy string in it is written over')
+    fireEvent.click(await screen.findByRole('radio', { name: /^Translation memory only/ }))
+    await says('Only the fuzzy strings that the memory has are written over')
+    expect(text()).not.toContain('Every fuzzy string')
   })
 
   it('asks for a project first, and for a locale', async () => {

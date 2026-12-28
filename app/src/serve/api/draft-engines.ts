@@ -23,8 +23,7 @@ function secretsOf(services: Services): Secrets {
 const LOCAL_REFUSALS = {
   none: 'No local model is chosen. Choose another service for machine translation.',
   missing: 'The program for local models does not have the model. Add it there, or choose another service for machine translation.',
-  unreachable: 'The program for local models does not answer. Start it, or choose another service for machine translation.',
-} satisfies Record<Exclude<LocalModelInfo['state'], 'installed'>, string>
+} satisfies Partial<Record<LocalModelInfo['state'], string>>
 
 /** What an engine still needs, in the way the command line asks for it before it starts. Nothing for one that is not offered. */
 async function engineOf(id: DraftEngineId, services: Services, config: PolyglotsConfig, secrets: Secrets): Promise<DraftEngines['engines'][number] | undefined> {
@@ -46,9 +45,12 @@ export async function engineFlag(value: unknown, services: Services): Promise<st
   const id = (value ?? config.defaultDraftEngine) as DraftEngineId
   if (!DRAFT_ENGINES.includes(id)) throw new ApiError(400, 'There is no such service for machine translation.')
   if (id === 'local') {
-    // Asked here too: a page can still show one that has gone since.
     const { state } = await localModelOf(services, config)
-    if (state !== 'installed') throw new ApiError(409, LOCAL_REFUSALS[state])
+    // Not one whose program is silent. The memory and the drafts of before can
+    // be all that the run needs, and a slow answer looks the same from here.
+    // The page has said it beside the choice, and the run says it when it
+    // needs the model in vain.
+    if (state === 'none' || state === 'missing') throw new ApiError(409, LOCAL_REFUSALS[state])
   } else if ((await engineOf(id, services, config, id === 'none' ? {} : secretsOf(services)))?.needs === 'key') throw new ApiError(409, `${NAMES[id]} needs an API key. Add it in the settings, or choose another service for machine translation.`)
   return value === undefined ? [] : ['--draft-engine', id]
 }

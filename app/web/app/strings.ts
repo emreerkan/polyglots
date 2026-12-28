@@ -15,7 +15,7 @@ export const strings = {
 
   noLocale: 'No locale yet',
   theme: 'Theme',
-  themes: { light: 'Light', dark: 'Dark', auto: 'As your computer has it' },
+  themes: { light: 'Light', dark: 'Dark', auto: 'Automatic' },
 
   changeLocale: 'Change locale',
   closeNotice: 'Close',

@@ -141,7 +141,7 @@ export const strings = {
   updatesWhat: 'Asks once a day whether there is one. Nothing is installed by itself.',
   lookTitle: 'Look',
   theme: 'Theme',
-  themes: { light: 'Light', dark: 'Dark', auto: 'As your computer has it' },
+  themes: { light: 'Light', dark: 'Dark', auto: 'Automatic' },
   glossaryTitle: 'Glossary',
   autoSync: 'Update a changed glossary by itself',
   autoSyncWhat: 'For the terminal app: when WordPress.org has a newer glossary, it is taken over at the start, unless a run is going or a change of yours would be lost.',

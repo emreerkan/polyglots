@@ -211,8 +211,8 @@ describe('the end of the sidebar', () => {
     await open()
     const themes = within(screen.getByRole('radiogroup', { name: 'Theme' })).getAllByRole('radio')
     // Only an icon is seen.
-    expect(themes.map((b) => b.getAttribute('title'))).toEqual(['Light', 'Dark', 'As your computer has it'])
-    expect(themes.map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-checked')])).toEqual([['Light', 'false'], ['Dark', 'false'], ['As your computer has it', 'true']])
+    expect(themes.map((b) => b.getAttribute('title'))).toEqual(['Light', 'Dark', 'Automatic'])
+    expect(themes.map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-checked')])).toEqual([['Light', 'false'], ['Dark', 'false'], ['Automatic', 'true']])
     fireEvent.click(themes[1]!)
     expect([document.documentElement.dataset.theme, localStorage.getItem(THEME_KEY)]).toEqual(['dark', 'dark'])
     // Pressed again it stays: there is always one.

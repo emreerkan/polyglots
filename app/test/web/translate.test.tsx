@@ -85,6 +85,22 @@ describe('choosing a file to translate', () => {
     expect(text()).not.toContain('Fuzzy strings are written over')
   })
 
+  // With the memory alone nothing else is touched, whichever strings are chosen.
+  it.each(['chosen here', 'of the settings'])('says before the start what the memory alone writes over: %s', async (how) => {
+    if (how === 'of the settings') server.engines = { ...server.engines, chosen: 'none' }
+    await open('/translate?file=f1')
+    await waitFor(() => radio(/^Translation memory only/))
+    if (how === 'chosen here') fireEvent.click(radio(/^Translation memory only/))
+    for (const mode of [/^Everything/, /^What is missing/]) {
+      fireEvent.click(radio(mode))
+      await says('Only strings that the memory has are written over')
+      expect(text()).toContain('The others stay as they are.')
+      expect(text()).not.toContain('Fuzzy strings are written over')
+      expect(text()).not.toContain('Every translation in the file is written over')
+    }
+    expect(text()).toContain('What the memory does not have stays as it is. No AI is asked.')
+  })
+
   it('starts with the engine of the settings when none is chosen, and once', async () => {
     await open('/translate?file=f1')
     await waitFor(() => expect(radio(/^DeepL/).checked).toBe(true))
@@ -123,7 +139,7 @@ describe('choosing a file to translate', () => {
   it('says when nothing runs the local model that is chosen', async () => {
     server.engines = { chosen: 'local', engines: [{ id: 'local', model: 'qwen3:8b', needs: 'program' }, { id: 'none' }] }
     await open('/translate?file=f1')
-    await says('A model on this computer: The program for local models does not answer. Start it, or choose another.')
+    await says('A model on this computer: The program for local models does not answer. Start it, or choose another service.')
   })
 
   it('says that drafts are not reviewed when no reviewer is set up', async () => {
@@ -222,7 +238,7 @@ describe('a translation that is over', () => {
   it('says how many the memory left empty, when nothing else was asked', async () => {
     put('done', [...START, { type: 'done', summary: { ...SUMMARY, translated: 0, fuzzy: 0, skipped: 0, untranslated: 100 } }])
     await open('/translate/a')
-    await says('100 strings are still empty')
+    await says('100 strings are not translated, as the memory has nothing for them')
     expect(text()).toContain('The translations are in the file below')
   })
 

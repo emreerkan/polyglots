@@ -12,6 +12,14 @@ const helpOf = ({ id, needs, model }: Engine): string | undefined => {
   return model === undefined ? undefined : strings.localModel(model)
 }
 
+const useEngines = () => useApi<DraftEngines>('/api/draft-engines', { on: ['settings', 'setup'] })
+
+/** The engine that a run would have: the one that is chosen, or the one of the settings. Undefined until that is known. */
+export function useEngine(value: DraftEngineId | undefined): DraftEngineId | undefined {
+  const chosen = useEngines().data?.chosen
+  return value ?? chosen
+}
+
 export interface EngineChoiceProps {
   /** undefined: the one of the settings, until the person chooses. */
   value: DraftEngineId | undefined
@@ -23,7 +31,7 @@ export interface EngineChoiceProps {
 /** Who translates, and who reviews them. For Translate, and for a fetch of what is untranslated. */
 export function EngineChoice({ value, onChange, info }: EngineChoiceProps) {
   const reviewer = info?.reviewer
-  const engines = useApi<DraftEngines>('/api/draft-engines', { on: ['settings', 'setup'] })
+  const engines = useEngines()
   return (
     <Loaded from={engines} label={strings.loadingEngines}>
       {({ chosen, engines }) => {
