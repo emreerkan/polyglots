@@ -1,20 +1,18 @@
-import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { headerLanguageOtherThan } from '../../cli/locale.js'
-import { importGlossaryCsv } from '../../commands/glossary-import.js'
 import { findRulesEntry, findTmEntry, type Manifest } from '../../data/manifest.js'
-import { GlossaryCsvError, readGlossaryCsv } from '../../glossary/csv.js'
 import { rulesPublished, tmListed } from '../../tui/setup.js'
 import { recordStep, type SetupStep } from '../../tui/state.js'
 import type { Locale } from '../../types.js'
-import { resolveLocale, splitLocale } from '../../wporg/locales.js'
 import type { DraftEngine, PublishedAnswer, SetupAnswer, SetupWorks } from '../api-types.js'
+import { importFile } from '../import-file.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import type { Services } from '../services.js'
+import { dropUpload } from './files.js'
 import { changeTuiState, infoOf } from './locales.js'
+import { checkCatalogue, checkCsv } from './setup-files.js'
 import { askManifest, clientWith } from './setup-published.js'
-import { cancelReviewer, checkReviewers, chooseReviewer, connectReviewer, reviewersOf } from './setup-reviewers.js'
-import { SetupFailure, startWork, worksOf } from './setup-works.js'
+import { checkReviewers, chooseReviewer, connectReviewer, reviewersOf } from './setup-reviewers.js'
+import { cancelWork, SetupFailure, startWork, worksOf } from './setup-works.js'
 import { readSetup } from './system.js'
 
 // Owner: Setup.
@@ -74,15 +72,8 @@ const record = (services: Services, locale: Locale | undefined, kind: 'confirmed
  * is why the terminal app syncs nothing by itself while one goes.
  */
 function refuseDuringRun(services: Services): void {
-  if (services.jobs.running() === 0 && services.liveRunCount() === 0) return
+  if (!isRunGoing(services)) return
   throw new ApiError(409, 'A run is going, and this would change what it works with. Wait for it to end, or stop it.')
-}
-
-/** The path of a file that was added, when it has one of these endings. */
-function pathOf(services: Services, body: Record<string, unknown>, endings: readonly string[]): string {
-  const path = services.files.pathOf(body.fileId)
-  if (!endings.includes(extname(path).toLowerCase())) throw new ApiError(400, `Choose a file that ends in ${endings.join(' or ')}.`)
-  return path
 }
 
 // --- What is published ---
@@ -121,15 +112,52 @@ async function published({ services }: RequestContext): Promise<PublishedAnswer>
 
 // --- The long work ---
 
+/** Whether any run goes, here or in a terminal. One that cannot be told counts as one. */
+const isRunGoing = (services: Services): boolean => services.jobs.running() > 0 || services.liveRunCount() !== 0
+
+/** The same after a download, since a run can have started meanwhile. */
+function failDuringRun(services: Services): void {
+  if (isRunGoing(services)) throw new SetupFailure('run-going')
+}
+
+// The files that are read now.
+const reading = new Set<string>()
+
+/**
+ * Starts work with a file that was added. A file that is not taken, for
+ * whatever reason, is removed again when it is only the copy that was sent.
+ */
+function withFile(services: Services, body: Record<string, unknown>, endings: readonly string[], begin: (file: string, orDrop: <T>(work: Promise<T>) => Promise<T>) => SetupWorks): SetupWorks {
+  const file = services.files.pathOf(body.fileId)
+  // Asked for twice. The refusal of the second must not remove what the first
+  // one reads.
+  if (reading.has(file)) throw new ApiError(409, 'This file is being read already.')
+  const drop = (err: unknown): never => {
+    dropUpload(services, file)
+    throw err
+  }
+  try {
+    if (!endings.includes(extname(file).toLowerCase())) throw new ApiError(400, `Choose a file that ends in ${endings.join(' or ')}.`)
+    return begin(file, (work) => {
+      reading.add(file)
+      return work.catch(drop).finally(() => reading.delete(file))
+    })
+  } catch (err) {
+    return drop(err)
+  }
+}
+
 function glossary({ services, body }: RequestContext): SetupWorks {
   const locale = localeOf(services)
   const given = asked(body)
   const from = oneOf(given.from, ['wporg', 'file'] as const, 'from')
-  refuseDuringRun(services)
   const about = { locale, from }
   if (from === 'wporg') {
+    refuseDuringRun(services)
     return startWork(services, 'glossary', about, async () => {
-      const { entries, removed } = await services.syncGlossary({ locale })
+      const preview = await services.previewGlossarySync({ locale })
+      failDuringRun(services)
+      const { entries, removed } = services.applyGlossarySync(preview)
       record(services, locale, 'confirmed', 'glossary')
       return {
         ...about,
@@ -138,37 +166,23 @@ function glossary({ services, body }: RequestContext): SetupWorks {
       }
     })
   }
-  const file = pathOf(services, given, ['.csv'])
-  return startWork(services, 'glossary', about, async () => {
-    const result = await importCsv(file, locale)
-    record(services, locale, 'confirmed', 'glossary')
-    return { ...about, terms: result, removed: [] }
+  return withFile(services, given, ['.csv'], (file, orDrop) => {
+    refuseDuringRun(services)
+    return startWork(services, 'glossary', about, (_say, signal) =>
+      orDrop(
+        (async () => {
+          await checkCsv(file, locale)
+          const terms = await importFile('glossary', file, locale, signal).catch((err: Error) => {
+            // Every row that cannot be used is in the message, with its text.
+            throw / has problems, so nothing was imported/.test(err.message) ? new SetupFailure('unreadable', 'rows that cannot be used') : err
+          })
+          if (terms === 0) throw new SetupFailure('empty')
+          record(services, locale, 'confirmed', 'glossary')
+          return { ...about, terms, removed: [] }
+        })(),
+      ),
+    )
   })
-}
-
-/**
- * Adds the terms of a file. The command goes on when the file names another
- * language and says so afterwards, to a person who gave the locale by hand.
- * Here nobody did, and a German glossary among the Turkish terms would be in
- * every prompt, so it is refused before anything is written.
- */
-async function importCsv(file: string, locale: Locale): Promise<number> {
-  let header: string
-  try {
-    header = readGlossaryCsv(await readFile(file, 'utf8')).headerLocale
-  } catch (err) {
-    throw err instanceof GlossaryCsvError ? new SetupFailure('unreadable') : err
-  }
-  const named = resolveLocale(header)
-  if (named !== undefined && named.slug !== splitLocale(locale).slug) throw new SetupFailure('other-locale')
-  try {
-    const { replaced, added } = await importGlossaryCsv({ file, locale })
-    if (replaced + added === 0) throw new SetupFailure('empty')
-    return replaced + added
-  } catch (err) {
-    // Every row that cannot be used is in the message, with its text.
-    throw err instanceof Error && / has problems, so nothing was imported/.test(err.message) ? new SetupFailure('unreadable') : err
-  }
 }
 
 /** Lets the server answer whoever waits. An import has the only thread there is. */
@@ -193,17 +207,19 @@ function memory({ services, body }: RequestContext): SetupWorks {
       return { ...about, strings: units, added }
     })
   }
-  const file = pathOf(services, given, ['.tmx', '.po'])
-  return startWork(services, 'memory', about, async () => {
-    // A .tmx names the language of each string, and only the locale's are
-    // taken. A .po names one for all of them, which the import does not look at.
-    if (extname(file).toLowerCase() === '.po' && (await headerLanguageOtherThan(file, locale)) !== undefined) throw new SetupFailure('other-locale')
-    await letOthers()
-    const { entries } = await services.importTmx([file], { locale })
-    if (entries === 0) throw new SetupFailure('empty')
-    record(services, locale, 'confirmed', 'memory')
-    return { ...about, strings: entries }
-  })
+  return withFile(services, given, ['.tmx', '.po'], (file, orDrop) =>
+    startWork(services, 'memory', about, (_say, signal) =>
+      orDrop(
+        (async () => {
+          await checkCatalogue(file, locale)
+          const strings = await importFile('memory', file, locale, signal)
+          if (strings === 0) throw new SetupFailure('empty')
+          record(services, locale, 'confirmed', 'memory')
+          return { ...about, strings }
+        })(),
+      ),
+    ),
+  )
 }
 
 function rules({ services }: RequestContext): SetupWorks {
@@ -212,7 +228,10 @@ function rules({ services }: RequestContext): SetupWorks {
   return startWork(services, 'rules', { locale }, async () => {
     const plan = await services.planRulesFetch(locale, clientWith(services, await askManifest(services)))
     // Anything but new is a file of the person's own, which only they replace.
-    if (plan.state === 'new') await services.writeRulesFetch(plan)
+    if (plan.state === 'new') {
+      failDuringRun(services)
+      await services.writeRulesFetch(plan)
+    }
     record(services, locale, 'confirmed', 'rules')
     return { locale }
   })
@@ -257,14 +276,6 @@ export const routes: Route[] = [
     },
   },
   {
-    method: 'POST',
-    path: '/api/setup/reviewers/cancel',
-    handler: ({ services }) => {
-      cancelReviewer(services)
-      return worksOf(services)
-    },
-  },
-  {
     method: 'PUT',
     path: '/api/setup/reviewer',
     handler: change('settings', async (services, { reviewer }) => {
@@ -286,6 +297,14 @@ export const routes: Route[] = [
   { method: 'POST', path: '/api/setup/glossary', handler: glossary },
   { method: 'POST', path: '/api/setup/memory', handler: memory },
   { method: 'POST', path: '/api/setup/rules', handler: rules },
+  {
+    method: 'POST',
+    path: '/api/setup/cancel',
+    handler: ({ services, body }) => {
+      cancelWork(services, oneOf(asked(body).work, ['reviewer', 'glossary', 'memory'] as const, 'work'))
+      return worksOf(services)
+    },
+  },
 
   {
     // The two that count as done when the person does not want them.

@@ -25,8 +25,9 @@ export function worksOf(services: Services): SetupWorks {
 
 /** A failure that is known by its name already. */
 export class SetupFailure extends Error {
-  constructor(readonly problem: SetupProblem) {
-    super(problem)
+  /** reason: what the server is told of it, when there is more to say. */
+  constructor(readonly problem: SetupProblem, reason: string = problem) {
+    super(reason)
   }
 }
 
@@ -43,7 +44,7 @@ export function problemOf(err: unknown): SetupProblem {
   const { message = '', code } = (err ?? {}) as { message?: string; code?: unknown }
   if (/Update polyglots/.test(message)) return 'too-new'
   if (/^No (glossary entries found|polyglots-data entry)/.test(message)) return 'nothing-there'
-  if (/^GET \S+ (failed: 404\b)/.test(message)) return 'nothing-there'
+  if (/^GET \S+ failed: 404\b/.test(message)) return 'nothing-there'
   if (/^GET \S+ (failed|timed out|stalled|answered with no body)|^fetch failed/.test(message)) return 'no-answer'
   // A file system's, or the database's: full, locked, or not to be written.
   if (typeof code === 'string' && /^(E[A-Z]+|SQLITE_\w+)$/.test(code)) return 'disk'
@@ -53,23 +54,39 @@ export function problemOf(err: unknown): SetupProblem {
 
 /**
  * Starts work of a kind, unless there is some going, and does not wait for it.
- * `say` replaces what is known of it while it goes.
+ * `say` replaces what is known of it while it goes, and does nothing after:
+ * a program that was ended can still have a line on its way. Work that heeds
+ * the signal can be ended by the person.
  */
-export function startWork<K extends Kind>(services: Services, kind: K, first: Said<K>, work: (say: (now: Said<K>) => void) => Promise<Ended<K>>): SetupWorks {
+export function startWork<K extends Kind>(services: Services, kind: K, first: Said<K>, work: (say: (now: Said<K>) => void, signal: AbortSignal) => Promise<Ended<K>>): SetupWorks {
   const all = worksOf(services)
   if (all[kind]?.state === 'running') throw new ApiError(409, 'This is under way already. Wait for it to end.')
   const startedAt = Date.now()
   const put = (entry: object): void => void Object.assign(all, { [kind]: { ...entry, startedAt } })
-  const say = (now: Said<K>): void => put({ ...now, state: 'running' })
+  let isOver = false
+  const say = (now: Said<K>): void => {
+    if (!isOver) put({ ...now, state: 'running' })
+  }
+  const stop = new AbortController()
+  stops.set(services, { ...stops.get(services), [kind]: stop })
   say(first)
   services.changes.tell('setup')
   void services.busy
-    .while(() => work(say))
+    .while(() => work(say, stop.signal))
     .then(
-      (result) => put({ ...result, state: 'done' }),
+      (result) => {
+        isOver = true
+        put({ ...result, state: 'done' })
+      },
       (err: unknown) => {
-        if (err instanceof SetupCancelled) delete all[kind]
-        else put({ ...aboutOf(first), state: 'failed', problem: problemOf(err) })
+        isOver = true
+        if (stop.signal.aborted || err instanceof SetupCancelled) {
+          delete all[kind]
+          return
+        }
+        const problem = problemOf(err)
+        put({ ...aboutOf(first), state: 'failed', problem })
+        services.onError(new Error(`Setup, ${kind}, ${problem}: ${shortly(err instanceof Error ? err.message : String(err))}`))
       },
     )
     // After the work has ended for `busy` too, so a page that asks at once is
@@ -77,6 +94,20 @@ export function startWork<K extends Kind>(services: Services, kind: K, first: Sa
     .then(() => services.changes.tell('setup'))
   return all
 }
+
+// What ends the work of each kind.
+const stops = new WeakMap<Services, Partial<Record<Kind, AbortController>>>()
+
+export const cancelWork = (services: Services, kind: Kind): void => stops.get(services)?.[kind]?.abort()
+
+const LONGEST_REASON = 300
+
+/** A reason as one line for a terminal. The first line only: those that follow quote the file. */
+const shortly = (reason: string): string =>
+  reason
+    .split(/[\r\n]/)[0]!
+    .replace(/\x1b\[[0-9;?]*[A-Za-z]|\p{Cc}/gu, '')
+    .slice(0, LONGEST_REASON)
 
 /** What stays true of work when it fails. */
 function aboutOf(entry: object): object {

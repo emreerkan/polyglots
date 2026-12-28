@@ -58,7 +58,7 @@ beforeEach(() => {
   server.on('GET /api/locales', () => ({ locales: LOCALES, recent: [] }))
   for (const route of ['PUT /api/setup/reviewer', 'PUT /api/setup/drafts', 'PUT /api/setup/key', 'PUT /api/setup/usage', 'POST /api/setup/skip', 'POST /api/setup/finish']) server.on(route, () => setup)
   server.on('POST /api/setup/reviewers/check', () => reviewers)
-  server.on('POST /api/setup/reviewers/cancel', () => works)
+  server.on('POST /api/setup/cancel', () => works)
 })
 afterEach(() => {
   shown += document.body.textContent
@@ -241,7 +241,8 @@ describe('the AI', () => {
     await open('/setup/ai')
     await says('Setting up Antigravity')
     fireEvent.click(button(strings.stop))
-    await waitFor(() => expect(server.to('POST /api/setup/reviewers/cancel')).toHaveLength(1))
+    await waitFor(() => expect(server.to('POST /api/setup/cancel')).toHaveLength(1))
+    expect(said('POST /api/setup/cancel')).toEqual({ work: 'reviewer' })
     works = {}
     await act(async () => server.tell('setup'))
     await says(strings.whichReviewer)
@@ -418,6 +419,26 @@ describe('the memory', () => {
     await open('/setup/memory')
     await says(strings.noMemory('Turkish'))
   })
+})
+
+it.each(['glossary', 'memory'] as const)('can stop the reading of a file, and not a download: %s', async (kind) => {
+  setup = { ...setup, locale: TURKISH }
+  works = { [kind]: { startedAt: 1, state: 'running', locale: 'tr', from: 'file' } }
+  await open(`/setup/${kind}`)
+  await says(strings[kind === 'memory' ? 'readingMemory' : 'readingGlossary'])
+  fireEvent.click(button(strings.stop))
+  await waitFor(() => expect(server.to('POST /api/setup/cancel')).toHaveLength(1))
+  expect(said('POST /api/setup/cancel')).toEqual({ work: kind })
+  works = { [kind]: { startedAt: 1, state: 'running', locale: 'tr', from: kind === 'memory' ? 'published' : 'wporg' } }
+  await act(async () => server.tell('setup'))
+  await waitFor(() => expect(within(main()).queryByRole('button', { name: strings.stop })).toBeNull())
+})
+
+it('says of a broken config only where it is', async () => {
+  setup = { ...setup, problem: 'Invalid config in /home/me/config.json: batchSize: expected number' }
+  await open('/setup/locale')
+  await says('The file with your settings has a mistake in it: /home/me/config.json')
+  expect(text()).not.toContain('batchSize')
 })
 
 describe('the rules', () => {

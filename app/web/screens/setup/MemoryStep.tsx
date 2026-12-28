@@ -5,7 +5,7 @@ import { useAction } from '../../lib/use-action.js'
 import { useApi } from '../../lib/use-api.js'
 import { Actions, Button, Callout, Loaded, Panel, ProgressBar } from '../../ui/index.js'
 import { FromFile } from './FromFile.js'
-import { Failed, nameOf, Refused, StepNav, WithLocale, type StepProps } from './Step.js'
+import { Failed, nameOf, Refused, StepNav, Stop, WithLocale, type StepProps } from './Step.js'
 import { pathOf } from './steps.js'
 import { strings } from './strings.js'
 import { useWasGoing, useWorks } from './use-works.js'
@@ -52,6 +52,7 @@ function Memory({ locale, count }: { locale: LocaleInfo; count: number }) {
               {...(going.total === undefined ? {} : { max: going.total, note: strings.importing(going.done ?? 0, going.total) })}
             />
             <p>{strings.goesOn}</p>
+            {going.from === 'file' && <Stop work="memory" />}
           </>
         )}
       </Panel>

@@ -313,13 +313,14 @@ export type PublishedAnswer =
  *
  * no-answer: the network, or the site. nothing-there: the site has none for
  * the locale. too-new: it needs a newer polyglots. unreadable: the file is not
- * what it should be. other-locale: it is for another language. empty: nothing
- * in it for the locale. disk: it could not be written. The last four are of an
- * AI, by what went wrong: not-found is one that was installed and still is
- * nowhere to be seen.
+ * what it should be. other-locale: it is for another language. no-locale: it
+ * does not say for which. empty: nothing in it for the locale. disk: it could
+ * not be written. run-going: a run has started since, and nothing was changed
+ * under it. The last four are of an AI, by what went wrong: not-found is one
+ * that was installed and still is nowhere to be seen.
  */
 export type SetupProblem =
-  | 'no-answer' | 'nothing-there' | 'too-new' | 'unreadable' | 'other-locale' | 'empty' | 'disk' | 'unknown'
+  | 'no-answer' | 'nothing-there' | 'too-new' | 'unreadable' | 'other-locale' | 'no-locale' | 'empty' | 'disk' | 'run-going' | 'unknown'
   | 'install' | 'not-found' | 'sign-in' | 'connect'
 
 type Work<About, Going, Result> = About & { startedAt: number } & (
@@ -335,6 +336,9 @@ type Work<About, Going, Result> = About & { startedAt: number } & (
  *
  * GET /api/setup/works. `changed: 'setup'` tells when one starts or ends; how
  * far it is, a page asks for.
+ *
+ * POST /api/setup/cancel, with { work }, ends the setup of an AI, or the reading
+ * of a file, of which nothing is added then. What is downloaded goes on.
  */
 export interface SetupWorks {
   // POST /api/setup/glossary, with { from: 'wporg' }, or { from: 'file', fileId } for a .csv.
@@ -357,7 +361,7 @@ export interface SetupWorks {
   rules?: Work<{ locale: string }, object, object>
   // POST /api/setup/reviewers/connect, with { reviewer, install }: install is
   // the person's yes to a download, without which nothing is installed.
-  // POST /api/setup/reviewers/cancel ends it. An AI that is ready is chosen.
+  // An AI that is ready is chosen.
   reviewer?: Work<
     { reviewer: 'claude' | 'antigravity' | 'codex'; installs: boolean },
     // signInUrl: the page that was opened, for a browser that did not come up.

@@ -1,10 +1,10 @@
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { syncGlossary } from '../../../src/commands/glossary-sync.js'
 import { planRulesFetch } from '../../../src/commands/rules-fetch.js'
 import { planTmFetch } from '../../../src/commands/tm-fetch.js'
-import { importTmx } from '../../../src/commands/tm-import.js'
+import { liveAgents } from '../../../src/agent/children.js'
 import type { ConnectOptions, ConnectResult } from '../../../src/agent/connect.js'
 import { loadConfig, loadSecrets, saveConfig } from '../../../src/config.js'
 import { dataClient } from '../../../src/data/download.js'
@@ -28,16 +28,19 @@ let told: string[]
 let site: TestServer | undefined
 // Every answer, for what must be in none.
 let said: string
+// What the server was told of, for whoever looks after it.
+let errors: string[]
 
 async function start(patch: Partial<Services> = {}): Promise<void> {
   await api?.server.close()
-  services = fakeServices({ ...memoryTuiState(DEFAULT_TUI_STATE), localeConfigured: () => loadConfig().defaultLocale !== undefined, ...patch })
+  services = fakeServices({ ...memoryTuiState(DEFAULT_TUI_STATE), localeConfigured: () => loadConfig().defaultLocale !== undefined, onError: (err) => void errors.push(err.message), ...patch })
   told = []
   services.changes.subscribe((what) => told.push(what))
   api = await startApi(services)
 }
 beforeEach(async () => {
   said = ''
+  errors = []
   saveConfig({ defaultLocale: 'tr' })
   await start()
 })
@@ -67,6 +70,13 @@ function added(name: string, text: string): string {
   writeFileSync(path, text)
   return services.files.issue(path).id
 }
+/** The same, sent by the page. */
+async function uploaded(name: string, text: string): Promise<string> {
+  const headers = { ...own(api.port), ...api.headers, 'content-type': 'application/octet-stream' }
+  const res = await send(api.port, `/api/files?name=${name}`, { method: 'POST', headers, body: text })
+  return (JSON.parse(res.body) as { id: string }).id
+}
+const inFolder = () => readdirSync(services.workingFolder())
 const wizard = () => services.loadTuiState().wizard
 function held<T>() {
   let end!: (value: T) => void
@@ -160,10 +170,44 @@ describe('the AI', () => {
     expect((await works()).reviewer).toMatchObject({ state: 'running', stage: 'sign-in', signInUrl: 'https://accounts.example/a', installs: false })
     expect((await ask('POST', '/api/setup/reviewers/connect', { reviewer: 'antigravity' })).status).toBe(409)
     expect(connectAgent).toHaveBeenCalledTimes(1)
-    await ask('POST', '/api/setup/reviewers/cancel', {})
+    await ask('POST', '/api/setup/cancel', { work: 'reviewer' })
+    // The program that was ended can still have a line on its way.
+    opts.onUpdate({ stage: 'sign-in', url: 'https://accounts.example/late' })
     await vi.waitFor(async () => expect((await works()).reviewer).toBeUndefined())
+    opts.onUpdate({ stage: 'connect' })
+    expect((await works()).reviewer).toBeUndefined()
     expect(services.busy.count()).toBe(0)
     expect(loadConfig().reviewProvider).toBe('claude')
+    expect((await ask('POST', '/api/setup/reviewers/connect', { reviewer: 'antigravity' })).status).toBe(200)
+  })
+
+  it('does not choose one that got ready after Stop', async () => {
+    const connected = held<ConnectResult>()
+    await start({ discoverAgents: async () => agents, connectAgent: () => connected.promise })
+    await ask('POST', '/api/setup/reviewers/connect', { reviewer: 'antigravity' })
+    await ask('POST', '/api/setup/cancel', { work: 'reviewer' })
+    // Connecting does not listen for it, and ends well.
+    connected.end({ state: 'ready' })
+    await vi.waitFor(async () => expect((await works()).reviewer).toBeUndefined())
+    expect(loadConfig().reviewProvider).toBe('claude')
+    expect(wizard().confirmed).toEqual([])
+  })
+
+  it('tells the server why, on one short line, with no address and no code', async () => {
+    const detail = `open https://accounts.example/a?state=s3cr3t or type WDJB-MJHT or 4/0AbCdEf123456 \u001b[31mnow\n${'x'.repeat(2000)}`
+    await start({ discoverAgents: async () => agents, connectAgent: async () => ({ state: 'failed', stage: 'sign-in', detail }) })
+    await through('reviewer', '/api/setup/reviewers/connect', { reviewer: 'codex', install: true })
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toMatch(/^Setup, reviewer, sign-in: open \[address\] or type/)
+    expect(errors[0]).not.toMatch(/s3cr3t|WDJB|AbCdEf|\u001b|\n/)
+    expect(errors[0]!.length).toBeLessThan(400)
+    expect(said).not.toContain('accounts.example')
+  })
+
+  it('tells the server why when the setup of one throws', async () => {
+    await start({ discoverAgents: async () => agents, connectAgent: async () => { throw new Error('spawn EMFILE') } })
+    expect(await through('reviewer', '/api/setup/reviewers/connect', { reviewer: 'codex', install: true })).toMatchObject({ problem: 'install' })
+    expect(errors).toEqual(['Setup, reviewer, install: spawn EMFILE'])
   })
 
   it.each<[Extract<ConnectResult, { state: 'failed' }>, string]>([
@@ -212,7 +256,7 @@ describe('the drafts', () => {
 describe('the glossary', () => {
   it('comes from translate.wordpress.org, with what was removed for it', async () => {
     const removed = [{ term: 'cart', pos: 'noun', local: { translation: 'araba' }, wporg: [{ translation: 'sepet' }] }, { term: 'old', pos: '', wporg: [] }]
-    await start({ syncGlossary: (async () => ({ entries: 42, kept: 0, removed })) as unknown as Services['syncGlossary'] })
+    await start({ applyGlossarySync: (() => ({ entries: 42, kept: 0, removed })) as unknown as Services['applyGlossarySync'] })
     expect(await through('glossary', '/api/setup/glossary', { from: 'wporg' })).toMatchObject({
       state: 'done', locale: 'tr', terms: 42, removed: [{ term: 'cart', mine: 'araba', theirs: ['sepet'] }, { term: 'old', theirs: [] }],
     })
@@ -221,15 +265,15 @@ describe('the glossary', () => {
   })
 
   it('cannot be fetched twice at once, and is found by a page that is loaded again', async () => {
-    const sync = held<{ entries: number; kept: number; removed: [] }>()
+    const sync = held<{ locale: string; entries: []; wouldRemove: [] }>()
     const syncing = vi.fn(() => sync.promise)
-    await start({ syncGlossary: syncing })
+    await start({ previewGlossarySync: syncing })
     await ask('POST', '/api/setup/glossary', { from: 'wporg' })
     expect((await ask('POST', '/api/setup/glossary', { from: 'wporg' })).status).toBe(409)
     expect(syncing).toHaveBeenCalledTimes(1)
     expect(services.busy.count()).toBe(1)
     expect((await works()).glossary).toMatchObject({ state: 'running', from: 'wporg' })
-    sync.end({ entries: 1, kept: 0, removed: [] })
+    sync.end({ locale: 'tr', entries: [], wouldRemove: [] })
     await vi.waitFor(() => expect(services.busy.count()).toBe(0))
   })
 
@@ -238,7 +282,14 @@ describe('the glossary', () => {
     expect((await ask('POST', '/api/setup/glossary', { from: 'wporg' })).status).toBe(409)
     await start({ liveRunCount: () => 'unknown' })
     expect((await ask('POST', '/api/setup/rules', {})).status).toBe(409)
-    expect(services.syncGlossary).not.toHaveBeenCalled()
+    expect(services.previewGlossarySync).not.toHaveBeenCalled()
+  })
+
+  it('is not written when a run has started during the download', async () => {
+    let runs = 0
+    await start({ liveRunCount: () => runs, previewGlossarySync: async ({ locale }) => ((runs = 1), { locale, entries: [], wouldRemove: [] }) })
+    expect(await through('glossary', '/api/setup/glossary', { from: 'wporg' })).toMatchObject({ state: 'failed', problem: 'run-going' })
+    expect(services.applyGlossarySync).not.toHaveBeenCalled()
   })
 
   it('comes from a file, in the real database', async () => {
@@ -348,7 +399,7 @@ describe('the memory', () => {
   const PO = (lang: string) => `msgid ""\nmsgstr ""\n"Language: ${lang}\\n"\n"Content-Type: text/plain; charset=UTF-8\\n"\n\nmsgid "Save"\nmsgstr "Kaydet"\n`
 
   it.each([['m.tmx', TMX('tr')], ['m.po', PO('tr')]])('comes from a file of the person: %s', async (name, text) => {
-    await start({ importTmx, memoryCount })
+    await start({ memoryCount })
     expect(await through('memory', '/api/setup/memory', { from: 'file', fileId: added(name, text) })).toMatchObject({ state: 'done', strings: 1 })
     expect((await ask<SetupAnswer>('GET', '/api/setup')).value.memoryStrings).toBe(1)
   })
@@ -356,13 +407,85 @@ describe('the memory', () => {
   it.each([
     ['empty', 'm.tmx', TMX('de')],
     ['other-locale', 'm.po', PO('de')],
+    // The import goes by what is in it, and so does this.
+    ['other-locale', 'm.tmx', PO('de')],
+    ['no-locale', 'm.po', PO('')],
+    ['no-locale', 'm.po', PO('klingon')],
+    ['no-locale', 'm.po', 'msgid "Save"\nmsgstr "Speichern"\n'],
     ['unreadable', 'm.tmx', 'not one'],
     ['unreadable', 'm.tmx', '<tmx><header>'],
   ])('takes nothing of a file that is %s: %s', async (problem, name, text) => {
-    await start({ importTmx, memoryCount })
-    expect(await through('memory', '/api/setup/memory', { from: 'file', fileId: added(name, text) })).toMatchObject({ state: 'failed', problem })
+    await start({ memoryCount })
+    expect(await through('memory', '/api/setup/memory', { from: 'file', fileId: await uploaded(name, text) })).toMatchObject({ state: 'failed', problem })
+    // Or the next try would be a second file of the same name.
+    expect(inFolder()).toEqual([])
+    expect(errors[0]).toMatch(new RegExp(`^Setup, memory, ${problem}`))
     expect(memoryCount('tr') ?? 0).toBe(0)
     expect(said).not.toContain(visibleDir())
+  })
+
+  const LARGE = () => `<?xml version="1.0"?><tmx version="1.4"><header srclang="en"/><body>${Array.from({ length: 60_000 }, (_, i) => `<tu><tuv xml:lang="en"><seg>Save ${i}</seg></tuv><tuv xml:lang="tr"><seg>Kaydet ${i}</seg></tuv></tu>`).join('')}</body></tmx>`
+
+  it('reads a large file beside the server, which goes on answering', async () => {
+    await start({ memoryCount })
+    const fileId = added('large.tmx', LARGE())
+    await ask('POST', '/api/setup/memory', { from: 'file', fileId })
+    expect(services.busy.count()).toBe(1)
+    let slowest = 0
+    for (;;) {
+      const asked = performance.now()
+      const { memory } = await works()
+      slowest = Math.max(slowest, performance.now() - asked)
+      if (memory?.state !== 'running') break
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    expect((await works()).memory).toMatchObject({ state: 'done', strings: 60_000 })
+    expect(services.busy.count()).toBe(0)
+    expect(slowest).toBeLessThan(400)
+  })
+
+  it('can be stopped while it reads a file, and adds nothing then', async () => {
+    await start({ memoryCount })
+    await ask('POST', '/api/setup/memory', { from: 'file', fileId: added('large.tmx', LARGE()) })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(liveAgents()).toBe(1)
+    await ask('POST', '/api/setup/cancel', { work: 'memory' })
+    await vi.waitFor(async () => expect((await works()).memory).toBeUndefined())
+    await vi.waitFor(() => expect(liveAgents()).toBe(0))
+    expect(services.busy.count()).toBe(0)
+    expect(memoryCount('tr') ?? 0).toBe(0)
+    expect(errors).toEqual([])
+  })
+
+  it('takes a file of the right kind only, and keeps one that was there before', async () => {
+    expect((await ask('POST', '/api/setup/memory', { from: 'file', fileId: await uploaded('a.csv', 'x') })).status).toBe(400)
+    expect(inFolder()).toEqual([])
+    await through('memory', '/api/setup/memory', { from: 'file', fileId: added('mine.po', PO('de')) })
+    expect(inFolder()).toEqual(['mine.po'])
+  })
+
+  it('does not remove the file it reads when it is asked for the same one again', async () => {
+    const fileId = await uploaded('large.tmx', LARGE())
+    await ask('POST', '/api/setup/memory', { from: 'file', fileId })
+    expect((await ask('POST', '/api/setup/memory', { from: 'file', fileId })).status).toBe(409)
+    expect(inFolder()).toEqual(['large.tmx'])
+    await vi.waitFor(async () => expect((await works()).memory).toMatchObject({ state: 'done', strings: 60_000 }), { timeout: 15_000 })
+  })
+
+  it('says so when it fails part of the way, and can be started again', async () => {
+    let fails = true
+    await withMemory({
+      runTmFetch: async (_plan, _client, { onProgress } = {}) => {
+        await onProgress?.({ phase: 'importing', done: 5000, total: 8000 })
+        if (fails) throw Object.assign(new Error('database or disk is full'), { code: 'SQLITE_FULL' })
+        return { units: 8000, added: 3000, present: 5000, projects: 3, ms: 1 }
+      },
+    })
+    expect(await through('memory', '/api/setup/memory', { from: 'published' })).toEqual({ locale: 'tr', from: 'published', startedAt: expect.any(Number), state: 'failed', problem: 'disk' })
+    expect(errors).toEqual(['Setup, memory, disk: database or disk is full'])
+    expect(wizard().locales.tr?.confirmed ?? []).toEqual([])
+    fails = false
+    expect(await through('memory', '/api/setup/memory', { from: 'published' })).toMatchObject({ state: 'done', added: 3000 })
   })
 
   it('is done for a person who does not want it', async () => {

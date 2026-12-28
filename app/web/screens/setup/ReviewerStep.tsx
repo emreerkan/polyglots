@@ -5,7 +5,7 @@ import { api } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
 import { useApi } from '../../lib/use-api.js'
 import { Actions, Button, Callout, Dialog, Form, Loaded, Panel, ProgressBar, RadioGroup, Table } from '../../ui/index.js'
-import { Failed, Refused, StepNav, type StepProps } from './Step.js'
+import { Failed, Refused, StepNav, Stop, type StepProps } from './Step.js'
 import { pathOf } from './steps.js'
 import { strings } from './strings.js'
 import { useWasGoing, useWorks } from './use-works.js'
@@ -141,17 +141,14 @@ function SetUp({ row: { id, state }, isPending, onPress }: { row: Row; isPending
 
 /** An AI that is being set up. */
 function Connecting({ work }: { work: Extract<NonNullable<SetupWorks['reviewer']>, { state: 'running' }> }) {
-  const cancel = useAction(() => api.post('/api/setup/reviewers/cancel'))
   return (
     <Panel title={strings.settingUp(work.reviewer)}>
       <ProgressBar label={strings.stages[work.stage](work.installs)} />
       {work.stage === 'sign-in' && <p>{strings.signInHow}</p>}
       {work.stage === 'connect' && <p>{strings.connectWhat}</p>}
-      <Refused why={cancel.problem} />
-      <Actions>
+      <Stop work="reviewer">
         {work.signInUrl !== undefined && work.stage === 'sign-in' && <Button href={work.signInUrl}>{strings.openSignIn}</Button>}
-        <Button isPending={cancel.isPending} onPress={() => void cancel.run()}>{strings.stop}</Button>
-      </Actions>
+      </Stop>
     </Panel>
   )
 }

@@ -19,6 +19,10 @@ export const strings = {
   title: 'Set up polyglots',
   section: 'Setup',
   loading: 'Looking at what is set up',
+  configMistake: (path: string) => `The file with your settings has a mistake in it: ${path}`,
+  configUnreadable: 'The file with your settings cannot be read.',
+  // As the server says it.
+  keysUnreadable: 'The file with your API keys cannot be read.',
   problemTitle: 'Something is wrong with your settings',
 
   // --- The steps ---
@@ -212,6 +216,8 @@ export const strings = {
     'too-new': 'It needs a newer version of polyglots. Update polyglots, then try again.',
     unreadable: 'It is not in a form that polyglots can read. Nothing was added.',
     'other-locale': 'The file is for another language. Nothing was added.',
+    'no-locale': 'The file does not say which language it is for, so nothing was added. Export it again from translate.wordpress.org, which writes the language into it.',
+    'run-going': 'A run has started since, and this would change what it works with. Try again when the run has ended.',
     empty: 'There is nothing in it for your locale.',
     disk: 'It could not be saved. Check that the disk has room and that no other polyglots is working, then try again.',
     unknown: 'Something went wrong. Try again.',

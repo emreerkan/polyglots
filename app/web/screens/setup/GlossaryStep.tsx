@@ -3,7 +3,7 @@ import { api } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
 import { Actions, Button, Callout, Panel, ProgressBar, Table } from '../../ui/index.js'
 import { FromFile } from './FromFile.js'
-import { Failed, nameOf, Refused, StepNav, WithLocale, type StepProps } from './Step.js'
+import { Failed, nameOf, Refused, StepNav, Stop, WithLocale, type StepProps } from './Step.js'
 import { strings } from './strings.js'
 import { useWasGoing, useWorks } from './use-works.js'
 
@@ -55,6 +55,7 @@ function Glossary({ locale, isHere }: { locale: LocaleInfo; isHere: boolean }) {
           <>
             <ProgressBar label={works.data?.glossary?.from === 'file' ? strings.readingGlossary : strings.gettingGlossary} />
             <p>{strings.goesOn}</p>
+            {works.data?.glossary?.from === 'file' && <Stop work="glossary" />}
           </>
         ) : (
           <>

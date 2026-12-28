@@ -54,8 +54,15 @@ export async function chooseReviewer(services: Services, wanted: unknown): Promi
   services.saveConfig({ reviewProvider: found.id })
 }
 
-// The one that is being set up, to end it.
-const attempts = new WeakMap<Services, AbortController>()
+/**
+ * What an AI's own program has said, without what could sign somebody in: an
+ * address, a code to type, or anything that looks like a token.
+ */
+const withoutCodes = (detail: string): string =>
+  detail
+    .replace(/\b[a-z][\w+.-]*:\/\/\S+/gi, '[address]')
+    .replace(/\b[A-Z0-9]{3,}-[A-Z0-9]{3,}\b/g, '[code]')
+    .replace(/\S*(?=\S*\d)(?=\S*[a-z])[\w./+=-]{10,}\S*/gi, '[code]')
 
 const AGENTS: readonly ReviewProvider[] = ['claude', 'antigravity', 'codex']
 
@@ -72,28 +79,28 @@ export async function connectReviewer(services: Services, { reviewer, install }:
   const isHere = (await agentsOf(services)).some((agent) => agent.provider === provider && agent.path !== undefined)
   if (!isHere && install !== true) throw new ApiError(409, 'This AI is not installed. Look again, and choose to install it.')
   const about = { reviewer: provider, installs: !isHere }
-  const attempt = new AbortController()
-  startWork(services, 'reviewer', { ...about, stage: 'install' }, async (say) => {
-    attempts.set(services, attempt)
+  startWork(services, 'reviewer', { ...about, stage: 'install' }, async (say, signal) => {
     const result = await services
       .connectAgent(provider, {
-        signal: attempt.signal,
+        signal,
         onUpdate: ({ stage, url }) => say({ ...about, stage, ...(url === undefined ? {} : { signInUrl: url }) }),
       })
-      .catch(() => ({ state: 'failed', stage: 'install' }) as const)
+      .catch((err: unknown) => ({ state: 'failed', stage: 'install', detail: err instanceof Error ? err.message : String(err) }) as const)
     // In every case, since a part of it can be done.
     const again = lookAgain(services).catch(() => undefined)
-    if (result.state === 'cancelled') {
+    // Connecting does not listen for a stop, and can end well after one.
+    if (result.state === 'cancelled' || signal.aborted) {
       // Without a wait: the person has pressed stop, and it has stopped.
       void again.then(() => services.changes.tell('setup'))
       throw new SetupCancelled()
     }
     await again
-    if (result.state === 'failed') throw new SetupFailure('notFound' in result ? 'not-found' : result.stage)
+    if (signal.aborted) throw new SetupCancelled()
+    if (result.state === 'failed') {
+      throw new SetupFailure('notFound' in result ? 'not-found' : result.stage, result.detail === undefined ? 'no reason was given' : withoutCodes(result.detail))
+    }
     services.saveConfig({ reviewProvider: provider })
     onReady()
     return about
   })
 }
-
-export const cancelReviewer = (services: Services): void => attempts.get(services)?.abort()
