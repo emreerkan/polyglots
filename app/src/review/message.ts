@@ -21,6 +21,7 @@
  */
 import { basename } from 'node:path'
 import { localeFileTag, splitLocale } from '../wporg/locales.js'
+import { isProjectPath } from '../wporg/projects.js'
 
 export interface ReportGroup {
   key: string
@@ -128,7 +129,8 @@ const OWN_SUFFIX = /(?:-repaired|-(?:part-)?\d+)+$/
  * being wrong is a contributor sent to a 404 by a message signed in the
  * reviewer's name.
  */
-const CORE_PROJECTS: Record<string, string> = {
+// A Map, since `constructor` is a name that every object has.
+const CORE_PROJECTS: ReadonlyMap<string, string> = new Map(Object.entries({
   'patterns-core': 'patterns/core',
   // Checked 2026-12-23.
   'wp-dev': 'wp/dev',
@@ -154,7 +156,7 @@ const CORE_PROJECTS: Record<string, string> = {
   'meta-wordcamp': 'meta/wordcamp',
   'meta-wordpress-org': 'meta/wordpress-org',
   'meta-wp20': 'meta/wp20',
-}
+}))
 
 // A plugin export's name after the locale: the slug, then the sub-project.
 const PLUGIN_EXPORT = /^wp-plugins-(.+)-(dev-readme|stable-readme|dev|stable)$/
@@ -198,15 +200,17 @@ export function pluginPart(file: string, locale: string, projectPath?: string): 
  * Core projects take none of that and are looked up by name instead. Anything
  * in neither camp is undefined, which is the honest answer for a name this has
  * never been shown the page for.
+ *
+ * Anybody can name a file, and the path goes into the HTML of a post, so a name
+ * with more in it than a path has is not understood either.
  */
 function projectPathOf(file: string, locale: string): string | undefined {
   const body = projectBody(file, locale)
   if (body === undefined) return undefined
   const plugin = PLUGIN_EXPORT.exec(body)
-  if (plugin) return `wp-plugins/${plugin[1]!}/${plugin[2]!}`
   const theme = /^wp-themes-(.+)$/.exec(body)
-  if (theme) return `wp-themes/${theme[1]!}`
-  return CORE_PROJECTS[body]
+  const path = plugin ? `wp-plugins/${plugin[1]!}/${plugin[2]!}` : theme ? `wp-themes/${theme[1]!}` : CORE_PROJECTS.get(body)
+  return path !== undefined && isProjectPath(path) ? path : undefined
 }
 
 /**

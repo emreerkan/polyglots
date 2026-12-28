@@ -31,6 +31,7 @@ Entries say what changed. For why and how, read the commit.
 
 ### Fixed
 
+- The link in the message for the requester takes nothing from a file's name but the path of a project, so no markup in a name gets into the message.
 - While a review runs, the app counts an entry that a rule flagged once, not twice, so the count ends on the number of the summary.
 - The stats share image downloads when a long project name is cut at an emoji.
 

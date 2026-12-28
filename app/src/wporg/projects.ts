@@ -235,8 +235,11 @@ export const PROJECT_HEADER = 'X-Polyglots-Project'
  */
 export function readProjectPath(headers: Record<string, string>): string | undefined {
   const path = headers[PROJECT_HEADER]?.trim() ?? ''
-  return PROJECT_PATH.test(path) ? path : undefined
+  return isProjectPath(path) ? path : undefined
 }
+
+/** Whether it has the shape of a project's path, and nothing that could end an address or an attribute. */
+export const isProjectPath = (path: string): boolean => PROJECT_PATH.test(path)
 
 export function exportUrl(
   type: ProjectType,

@@ -199,6 +199,10 @@ describe('translationsUrl', () => {
     // from the shape of patterns-core is exactly the guess this must not make.
     expect(translationsUrl('meta-new-one-tr.po', 'tr', 'emre')).toBeUndefined()
     expect(translationsUrl('some-export.po', 'tr', 'emre')).toBeUndefined()
+    // The link goes into the HTML of a post, and anybody can name a file.
+    expect(translationsUrl('wp-plugins-a"><img src=x onerror=alert(1)>-dev-tr.po', 'tr', 'emre')).toBeUndefined()
+    expect(translationsUrl('wp-themes-a"b-tr.po', 'tr', 'emre')).toBeUndefined()
+    for (const name of ['constructor', 'toString', '__proto__']) expect(translationsUrl(`${name}-tr.po`, 'tr', 'emre')).toBeUndefined()
     // The locale the run used has to be the one the file names, or the name
     // has not been understood and neither has the slug.
     expect(translationsUrl('wp-plugins-netro-ads-dev-tr.po', 'de', 'emre')).toBeUndefined()
