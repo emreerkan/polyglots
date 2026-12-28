@@ -44,7 +44,7 @@ export const EDITOR_CSS = `
 .ge-tip[hidden] { display: none; }
 .ge-tip kbd { margin-left: 6px; font: inherit; opacity: .75; }
 .ge-search {
-  flex: 1 1 220px; min-width: 0; padding: 5px 8px; font: inherit; color: var(--ge-text);
+  flex: 1 1 120px; min-width: 0; padding: 5px 8px; font: inherit; color: var(--ge-text);
   background: var(--ge-surface); border: 1px solid var(--ge-border); border-radius: 4px;
 }
 .ge-pos-filter {
@@ -81,9 +81,14 @@ export const EDITOR_CSS = `
   background: var(--ge-surface); border: 1px solid var(--ge-border); border-radius: 6px; overflow: hidden;
 }
 .ge-body.ge-no-panel { grid-template-columns: minmax(0, 1fr); }
-.ge-scroll { overflow: auto; max-height: calc(100vh - 190px); }
+/* A cell that gets the focus stops below the head of the table, which stays in place over it. */
+.ge-scroll { overflow: auto; max-height: calc(100vh - 190px); scroll-padding-top: 36px; }
 .ge-no-panel .ge-scroll { max-height: calc(100vh - 230px); }
-.ge-grid { width: 100%; border-collapse: collapse; font-size: 13px; }
+/* Fixed shares, so that no long value moves the columns while the table is
+   filtered. What is left goes to the comment, which has the most to say. */
+.ge-grid { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+.ge-grid th.ge-term { width: 22%; }
+.ge-grid th.ge-translation { width: 25%; }
 .ge-grid th {
   text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: var(--ge-muted);
   padding: 7px 8px; border-bottom: 1px solid var(--ge-line); background: var(--ge-surface);
@@ -117,8 +122,6 @@ th[aria-sort="descending"] .ge-sort::after { border-top-color: currentColor; mar
 th[aria-sort] { color: var(--ge-text); }
 .ge-compact .ge-grid td { padding: 2px 6px; }
 .ge-compact .ge-grid td.ge-editing { padding: 0 2px; }
-/* Cut at the cell's edge: a fixed layout, or the longest comment sets the column. */
-.ge-nowrap .ge-grid { table-layout: fixed; }
 .ge-nowrap .ge-grid td.ge-cell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
 .ge-hide-pos .ge-grid .ge-pos, .ge-hide-notes .ge-grid .ge-notes { display: none; }
 .ge-settings fieldset { border: 0; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
@@ -183,5 +186,19 @@ th[aria-sort] { color: var(--ge-text); }
   .ge { padding: 8px; }
   .ge-body { grid-template-columns: minmax(0, 1fr); }
   .ge-panel { border-left: 0; border-top: 1px solid var(--ge-line); max-height: 40vh; }
+  .ge-filters { flex-basis: 100%; }
+  .ge-search { flex-basis: 100%; }
+  /* Four columns have no room: a row is a block of its cells, in the order of
+     the arrow keys, and nothing is to be looked for at the side. */
+  .ge-grid, .ge-grid thead, .ge-grid tbody { display: block; }
+  .ge-grid thead { position: sticky; top: 0; z-index: 1; }
+  .ge-grid thead tr { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 0 8px; background: var(--ge-surface); border-bottom: 1px solid var(--ge-line); }
+  .ge-grid thead th, .ge-grid thead th.ge-term, .ge-grid thead th.ge-pos, .ge-grid thead th.ge-translation { width: auto; position: static; border: 0; padding: 7px 0; }
+  .ge-grid thead th.ge-acts { display: none; }
+  .ge-grid tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 9rem); border-bottom: 1px solid var(--ge-line); }
+  .ge-grid tbody td, .ge-grid tbody td.ge-pos, .ge-grid tbody td.ge-acts { width: auto; min-height: 2em; border: 0; padding-block: 4px; }
+  .ge-grid tbody td.ge-pos { text-align: right; }
+  .ge-grid tbody td.ge-notes { grid-row: 3; grid-column: 1 / -1; color: var(--ge-muted); }
+  .ge-hide-pos .ge-grid tbody td.ge-term { grid-column: 1 / -1; }
 }
 `

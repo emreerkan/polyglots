@@ -49,7 +49,7 @@ body .ge-status.ge-error { border-color: var(--rule); border-inline-start-color:
 body .ge > * { flex: none; }
 body .ge > .ge-body { flex: 1 1 0; }
 body .ge-body { grid-template-rows: minmax(0, 1fr); border-radius: var(--radius-panel); }
-body .ge-scroll, body .ge-panel { max-block-size: none; }
+body .ge-scroll, body .ge-no-panel .ge-scroll, body .ge-panel { max-block-size: none; }
 body .ge-line { border-radius: var(--radius); font-size: var(--text-sm); }
 body .ge-grid { font-size: var(--text-sm); }
 /* Broken inside a word only where one is wider than its column can be. */
@@ -63,21 +63,7 @@ body .ge-dialog { border: 1px solid var(--rule); border-radius: var(--radius-pan
 body .ge-dialog h2 { font-size: var(--text-lg); }
 
 @media (width < 48rem) {
-  /* The table is what the person came for, and the buttons would take the
-     whole window: they stand in one line that scrolls. */
-  body .ge-bar { flex-wrap: nowrap; overflow-x: auto; }
-  body .ge-bar > * { flex: none; }
-  body .ge-bar .ge-chips, body .ge-bar .ge-group { flex-wrap: nowrap; }
-  body .ge-search { inline-size: 11rem; }
-  /* What must not be looked for stays at the end of the line, and the others go
-     by beneath it: nothing of them is seen through it, and one that is
-     scrolled to stops before it. */
-  body .ge-bar { scroll-padding-inline-end: 6rem; }
-  body .ge-bar > .ge-primary { position: sticky; inset-inline-end: 0; box-shadow: 0 0 0 var(--gap-sm) var(--panel); }
-  body .ge-bar > .ge-primary:disabled { border-color: var(--track); background: var(--track); color: var(--muted); opacity: 1; }
   body .ge-body { grid-template-rows: minmax(0, 1fr) auto; }
   body .ge-panel { max-block-size: 8rem; }
   body .ge-legend { display: none; }
-  /* It scrolls to the side rather than be four columns of single letters. */
-  body .ge-grid { min-inline-size: 36rem; }
 }
