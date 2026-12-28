@@ -308,9 +308,11 @@ choose another locale.
 ![The Glossary page for Turkish: a table with the term, part of speech, translation and comment, icons above it, and a line about the chosen row below it.](images/web-glossary.webp)
 
 **Glossary** shows the terms of your locale as a table. Add a term with **Add row**,
-click a cell to change it, and press **Save**. The arrow keys go from cell to cell.
+click a cell to change it, and press **Save**. The arrow keys go from cell to cell,
+`Ctrl+Enter` adds a row and `Ctrl+D` duplicates one. `Ctrl+Backspace` deletes the
+row when no cell is open, so press `Escape` first.
 Reviews and translations use your changes from the next run. Point at an icon to
-see its name. **Export CSV** downloads the table as a file, which **Import CSV**
+see its name; on a touch screen the name stands under it. **Export CSV** downloads the table as a file, which **Import CSV**
 reads. The [glossary editor](glossary-editor.md) page explains the rest of the
 table.
 

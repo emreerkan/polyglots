@@ -21,7 +21,7 @@ Add, change and delete rows in the table, then press **Save**. Save writes your
 changes to `polyglots.db`. Review and translate use them from the next run.
 
 The buttons above the table are icons. Point at one, or go to it with Tab, to see
-its name and its key.
+its name and its key. On a touch screen the name stands under each icon.
 
 While a run is going, **Save** and **Discard all local edits** are refused,
 because the run works with the glossary as it was when it began. Your changes
@@ -47,7 +47,11 @@ it:
   example to have it reviewed. **Import CSV** and `polyglots glossary import` read
   the file. It has the changes you have not saved too, and the page says so when
   there are any. Every cell is written as it is: a spreadsheet can take one that
-  begins with `=`, `+`, `-` or `@` for a formula.
+  begins with `=`, `+`, `-` or `@` for a formula. The file is UTF-8 with no byte
+  order mark, so in Excel use its import from a text file and choose UTF-8 there,
+  or letters such as `ş` can come out wrong. For a variant such as `nl/formal` the
+  header says `nl`, as in the files of wp.org, so give the locale to the command:
+  `polyglots glossary import <file> --locale nl/formal`.
 
 The line below the table says where the row you are in comes from, what wp.org has
 when the row is a local edit, and what is wrong with it. **Show all** opens a line
@@ -96,6 +100,11 @@ key or by a click.
 | Tab, Shift+Tab | The next cell, or the one before. |
 | Enter | Closes the cell and moves down. |
 | Escape | Closes the cell and drops what you typed in it. |
+| Ctrl+Enter | Keeps what you typed and adds a row below. |
+| Ctrl+D | Keeps what you typed and duplicates the row. |
+| Ctrl+Backspace | Deletes a word of the text. Press Escape first to delete the row, or to restore a deleted one. |
+
+On a Mac, Cmd does the same as Ctrl.
 
 In a part of speech, Space or Alt+Down opens the list, and a letter chooses in it.
 The arrow keys leave the cell there too, and never change it.
