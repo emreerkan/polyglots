@@ -68,6 +68,7 @@ beforeEach(() => {
     server.tell('settings')
     return templates
   })
+  server.on('GET /api/settings/models/:reviewer', () => ({ models: [], missing: 'no-answer' }))
   server.on('GET /api/setup', () => setup)
   server.on('GET /api/setup/works', () => works)
   server.on('GET /api/setup/reviewers', () => reviewers)
@@ -206,6 +207,81 @@ describe('the AI', () => {
     fireEvent.click(button(strings.useReviewer))
     await at('/setup/drafts')
     expect(said('PUT /api/setup/reviewer')).toEqual({ reviewer: 'none' })
+  })
+
+  const HYDROGEN = { id: 'gemini-4-hydrogen-low', name: 'Gemini 4 Hydrogen (Low)' }
+  const NEON = { id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }
+  const google = (answer: object): void => {
+    reviewers = { chosen: 'claude', choices: [{ id: 'claude', state: 'ready' }, { id: 'antigravity', state: 'ready' }, { id: 'none', state: 'ready' }] }
+    server.on('GET /api/settings/models/:reviewer', ({ params }) => (params.reviewer === 'antigravity' ? answer : { models: [{ id: 'opus', name: 'Opus' }] }))
+  }
+  const model = () => screen.findByRole<HTMLInputElement>('combobox', { name: 'Model' })
+  const chooseGoogle = async () => {
+    await open('/setup/ai')
+    fireEvent.click(await screen.findByRole('radio', { name: strings.reviewers.antigravity }))
+  }
+
+  it('has the recommended model chosen for a new installation, and saves it with the AI', async () => {
+    google({ models: [NEON, HYDROGEN], recommended: HYDROGEN.id })
+    await chooseGoogle()
+    await waitFor(async () => expect((await model()).value).toBe(HYDROGEN.name))
+    expect(text()).toContain('Recommended for reviews')
+    fireEvent.click(button(strings.useReviewer))
+    await at('/setup/drafts')
+    expect(said('PUT /api/setup/reviewer')).toEqual({ reviewer: 'antigravity', model: HYDROGEN.id })
+  })
+
+  // Who presses the button before the agent has answered would get the slow
+  // one that this is there to spare them.
+  it('waits for the list when the button is pressed before it is there', async () => {
+    let answer!: (value: Response) => void
+    google({})
+    server.on('GET /api/settings/models/:reviewer', () => new Promise<Response>((resolve) => (answer = resolve)))
+    await chooseGoogle()
+    await says('Looking for the models')
+    fireEvent.click(button(strings.useReviewer))
+    await act(async () => {})
+    expect(server.to('PUT /api/setup/reviewer')).toEqual([])
+    server.on('GET /api/settings/models/:reviewer', () => ({ models: [HYDROGEN], recommended: HYDROGEN.id }))
+    await act(async () => answer(json({ models: [HYDROGEN], recommended: HYDROGEN.id })))
+    await at('/setup/drafts')
+    expect(said('PUT /api/setup/reviewer')).toEqual({ reviewer: 'antigravity', model: HYDROGEN.id })
+  })
+
+  it.each([
+    ['it was chosen in polyglots', { chosen: NEON }, NEON.name],
+    ['it was chosen in the agent', { own: NEON.name }, 'The agent’s own default'],
+  ])('replaces no model that the person has: %s', async (_name, has, shows) => {
+    google({ models: [NEON, HYDROGEN], recommended: HYDROGEN.id, ...has })
+    await chooseGoogle()
+    await waitFor(async () => expect((await model()).value).toBe(shows))
+    await waitFor(() => expect(text()).not.toContain('Looking for the models'))
+    fireEvent.click(button(strings.useReviewer))
+    await at('/setup/drafts')
+    expect(said('PUT /api/setup/reviewer')).toEqual({ reviewer: 'antigravity' })
+  })
+
+  it('replaces none for a person who has been through the setup, and takes what they choose', async () => {
+    setup = { ...setup, setup: { ...setup.setup, finished: true } }
+    google({ models: [NEON, HYDROGEN], recommended: HYDROGEN.id })
+    await chooseGoogle()
+    await waitFor(() => expect(text()).not.toContain('Looking for the models'))
+    const field = await model()
+    expect(field.value).toBe('The agent’s own default')
+    fireEvent.click(within(field.closest('.ui-combo')! as HTMLElement).getByRole('button'))
+    fireEvent.click(await screen.findByRole('option', { name: /Neon/ }))
+    fireEvent.click(button(strings.useReviewer))
+    await at('/setup/drafts')
+    expect(said('PUT /api/setup/reviewer')).toEqual({ reviewer: 'antigravity', model: NEON.id })
+  })
+
+  it('goes on without a list, and says why there is none', async () => {
+    google({ models: [], missing: 'signed-out' })
+    await chooseGoogle()
+    await says('because you are not signed in to Google')
+    fireEvent.click(button(strings.useReviewer))
+    await at('/setup/drafts')
+    expect(said('PUT /api/setup/reviewer')).toEqual({ reviewer: 'antigravity' })
   })
 
   it('has none chosen when the one of the settings is not ready', async () => {

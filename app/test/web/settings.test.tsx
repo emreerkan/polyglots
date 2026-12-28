@@ -180,10 +180,75 @@ describe('the AI', () => {
     await waitFor(() => expect(screen.getAllByRole('radio', { name: 'A model on this computer' })).toHaveLength(2))
   })
 
+  const HYDROGEN = { id: 'gemini-4-hydrogen-low', name: 'Gemini 4 Hydrogen (Low)' }
+  const NEON = { id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }
+  const modelField = () => screen.findByRole<HTMLInputElement>('combobox', { name: 'Model' })
+  const openList = async () => {
+    const field = await modelField()
+    fireEvent.click(within(field.closest('.ui-combo')!).getByRole('button'))
+    await screen.findAllByRole('option')
+  }
+  const optionTexts = () => screen.getAllByRole('option').map((option) => option.textContent)
+
+  it('has the models of the reviewer that is chosen, the recommended one first, and saves one by its id', async () => {
+    settings = { ...settings, reviewProvider: 'antigravity' }
+    server.on('GET /api/settings/models/:reviewer', ({ params }) => (params.reviewer === 'antigravity' ? { models: [NEON, HYDROGEN], recommended: HYDROGEN.id, own: NEON.name } : json({ message: 'no' }, 404)))
+    await open('ai')
+    await waitFor(async () => expect((await modelField()).value).toBe('The agent’s own default'))
+    await waitFor(() => expect(text()).not.toContain('Looking for the models'))
+    await openList()
+    expect(optionTexts()).toEqual(['The agent’s own defaultNow Gemini 4 Neon (High), by its own settings', 'Gemini 4 Hydrogen (Low)Recommended for reviews', 'Gemini 4 Neon (High)'])
+    fireEvent.click(screen.getAllByRole('option')[1]!)
+    await waitFor(() => expect(sent('PUT /api/settings')).toEqual([{ antigravityModel: HYDROGEN.id }]))
+    await waitFor(async () => expect((await modelField()).value).toBe(HYDROGEN.name))
+    await openList()
+    fireEvent.click(screen.getAllByRole('option')[0]!)
+    await waitFor(() => expect(sent('PUT /api/settings')).toEqual([{ antigravityModel: HYDROGEN.id }, { antigravityModel: '' }]))
+  })
+
+  it.each([['signed-out', 'because you are not signed in to Google'], ['no-answer', 'because Google did not answer']])('keeps the saved model and the own one when there is no list: %s', async (missing, why) => {
+    settings = { ...settings, reviewProvider: 'antigravity', antigravityModel: HYDROGEN.id }
+    server.on('GET /api/settings/models/:reviewer', () => ({ models: [], missing, chosen: HYDROGEN }))
+    await open('ai')
+    await says(why)
+    expect((await modelField()).value).toBe(HYDROGEN.name)
+    await openList()
+    expect(optionTexts()).toEqual(['The agent’s own default', HYDROGEN.name])
+    fireEvent.keyDown(await modelField(), { key: 'Escape' })
+    server.on('GET /api/settings/models/:reviewer', () => ({ models: [HYDROGEN], chosen: HYDROGEN }))
+    await press('Look again')
+    await waitFor(() => expect(text()).not.toContain(why))
+  })
+
+  it('says of a saved model that it is gone', async () => {
+    settings = { ...settings, reviewProvider: 'antigravity', antigravityModel: 'gemini-4-gone-low' }
+    server.on('GET /api/settings/models/:reviewer', () => ({ models: [HYDROGEN], chosen: { id: 'gemini-4-gone-low', name: 'Gemini 4 Gone (Low)' } }))
+    await open('ai')
+    await waitFor(async () => expect((await modelField()).value).toBe('Gemini 4 Gone (Low)'))
+    await openList()
+    await waitFor(() => expect(optionTexts()).toContain('Gemini 4 Gone (Low)Not offered any more'))
+  })
+
+  it('says that the name of a Claude model stands for the newest', async () => {
+    server.on('GET /api/settings/models/:reviewer', () => ({ models: [{ id: 'opus', name: 'Opus' }] }))
+    await open('ai')
+    await says('Each name stands for the newest model of its kind')
+    fireEvent.click(await screen.findByRole('button', { name: /Model/ }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Opus' }))
+    await waitFor(() => expect(sent('PUT /api/settings')).toEqual([{ claudeModel: 'opus' }]))
+  })
+
+  it('has no model to choose for a reviewer that has none', async () => {
+    settings = { ...settings, reviewProvider: 'none' }
+    await open('ai')
+    await says('Batch size')
+    expect(screen.queryByLabelText('Model')).toBeNull()
+    expect(server.asked.filter(({ path }) => path.includes('/models/'))).toEqual([])
+  })
+
   it('has the effort only for ChatGPT, with a way back to its own', async () => {
     settings = { ...settings, reviewProvider: 'codex', codexEffort: 'high', codexModel: 'gpt-5' }
     await open('ai')
-    await says('ChatGPT is asked for the model gpt-5.')
     fireEvent.click(await screen.findByRole('button', { name: /Effort/ }))
     fireEvent.click(await screen.findByRole('option', { name: 'As set in ChatGPT itself' }))
     await waitFor(() => expect(sent('PUT /api/settings')).toEqual([{ codexEffort: '' }]))
@@ -215,7 +280,7 @@ describe('the AI', () => {
 
 it('says that another reviewer begins anew', async () => {
   await open('ai')
-  await says('Strings that were judged already are judged again while another reviewer or effort is chosen.')
+  await says('After a change of the reviewer, the model or the effort, the next review judges again what was judged before.')
 })
 
 describe('the API keys', () => {

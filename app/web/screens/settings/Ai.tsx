@@ -1,5 +1,6 @@
 import type { DraftEngineId, KeyName, LocalModelInfo, SystemInfo } from '../../../src/serve/api-types.js'
 import { useApi } from '../../lib/use-api.js'
+import { isAgent, ModelField, useModels, type Agent } from '../../models/index.js'
 import { Button, Callout, Panel, RadioGroup, Select } from '../../ui/index.js'
 import { ApiKey } from './ApiKey.js'
 import { SettingNumber } from './SettingNumber.js'
@@ -39,20 +40,18 @@ export function Ai(props: SettingsProps) {
             {strings.reviewerNotReadyWhat}
           </Callout>
         )}
+        {isAgent(reviewer.value) && <Model key={reviewer.value} {...props} agent={reviewer.value} />}
         {reviewer.value === 'codex' && (
-          <>
-            <Select
-              label={strings.effort}
-              description={strings.effortWhat}
-              // A value that is no id of a list item cannot be '', so the way
-              // back to the agent's own has a name here.
-              options={[{ id: OWN_EFFORT, label: strings.effortDefault }, ...settings.efforts.map((id) => ({ id, label: strings.efforts[id] ?? id }))]}
-              value={effort.value === '' ? OWN_EFFORT : effort.value}
-              onChange={(id) => void effort.change(id === OWN_EFFORT ? '' : id)}
-              error={effort.problem}
-            />
-            {settings.codexModel !== '' && <p>{strings.codexModel(settings.codexModel)}</p>}
-          </>
+          <Select
+            label={strings.effort}
+            description={strings.effortWhat}
+            // A value that is no id of a list item cannot be '', so the way
+            // back to the agent's own has a name here.
+            options={[{ id: OWN_EFFORT, label: strings.effortDefault }, ...settings.efforts.map((id) => ({ id, label: strings.efforts[id] ?? id }))]}
+            value={effort.value === '' ? OWN_EFFORT : effort.value}
+            onChange={(id) => void effort.change(id === OWN_EFFORT ? '' : id)}
+            error={effort.problem}
+          />
         )}
         <p>{strings.judgedAgain}</p>
         {usesLocal && model !== undefined && <LocalModel model={model} />}
@@ -85,6 +84,13 @@ export function Ai(props: SettingsProps) {
 }
 
 const OWN_EFFORT = 'as-it-is'
+const MODEL_SETTING = { claude: 'claudeModel', antigravity: 'antigravityModel', codex: 'codexModel' } as const satisfies Record<Agent, string>
+
+/** The model of the reviewer that is chosen. */
+function Model({ agent, ...props }: SettingsProps & { agent: Agent }) {
+  const model = useSetting(MODEL_SETTING[agent], props)
+  return <ModelField agent={agent} from={useModels(agent)} value={model.value} onChange={(id) => void model.change(id)} error={model.problem} />
+}
 
 function LocalModel({ model: { state, model = '' } }: { model: LocalModelInfo }) {
   if (state === 'installed') return <p>{strings.localModel.installed(model)}</p>

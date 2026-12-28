@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import type { ReviewersAnswer, ReviewerState, SetupWorks } from '../../../src/serve/api-types.js'
+import type { AgentModelsAnswer, ReviewersAnswer, ReviewerState, SetupWorks } from '../../../src/serve/api-types.js'
 import { useRouter } from '../../app/router.js'
 import { api } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
 import { useApi } from '../../lib/use-api.js'
+import { isAgent, ModelField, modelsPath, modelStrings, useModels } from '../../models/index.js'
 import { Actions, Button, Callout, Dialog, Form, Loaded, Panel, ProgressBar, RadioGroup, Table } from '../../ui/index.js'
 import { Failed, Refused, StepNav, Stop, type StepProps } from './Step.js'
 import { pathOf } from './steps.js'
@@ -13,8 +14,6 @@ import { useWasGoing, useWorks } from './use-works.js'
 type Id = ReviewersAnswer['chosen']
 type Agent = NonNullable<SetupWorks['reviewer']>['reviewer']
 type Row = { id: Agent; state: ReviewerState }
-
-const isAgent = (id: Id): id is Agent => id === 'claude' || id === 'antigravity' || id === 'codex'
 
 // What is done for these opens the agent's own page to sign in. Each of the
 // three signs in by a program for the terminal, so each page can end that way.
@@ -80,7 +79,7 @@ export function ReviewerStep({ setup }: StepProps) {
               {/* The others come first while there is no AI to choose: the only button would be the one for none. */}
               {!ready.some(isAnAi) && othersPanel}
               {/* Anew when the choice was made elsewhere, as by an AI that has just been set up. */}
-              <Ready key={chosen} chosen={ready.includes(chosen) ? chosen : null} ready={ready} />
+              <Ready key={chosen} chosen={ready.includes(chosen) ? chosen : null} ready={ready} isNew={setup.setup.finished !== true} />
               {ready.some(isAnAi) && othersPanel}
             </>
           )
@@ -108,14 +107,34 @@ export function ReviewerStep({ setup }: StepProps) {
   )
 }
 
+/**
+ * The model that is chosen for a person who has none yet, neither in polyglots
+ * nor in the AI's own settings. Not after the setup was gone through once: who
+ * comes back has reviewed with the AI's default, and another model would judge
+ * all of it again without having been asked for.
+ */
+const firstModel = (answer: AgentModelsAnswer | undefined, isNew: boolean): string | undefined =>
+  isNew && answer !== undefined && answer.chosen === undefined && answer.own === undefined ? answer.recommended : undefined
+
 /** Those that can check at once. */
-function Ready({ chosen, ready }: { chosen: Id | null; ready: Id[] }) {
+function Ready({ chosen, ready, isNew }: { chosen: Id | null; ready: Id[]; isNew: boolean }) {
   const { navigate } = useRouter()
   const [picked, setPicked] = useState<Id | null>(null)
   const [isMissing, setMissing] = useState(false)
   const value = picked ?? chosen
+  const agent = isAgent(value) ? value : undefined
+  const models = useModels(agent)
+  // With the AI that it was picked for: the next one has other models.
+  const [model, setModel] = useState<{ of: Agent; id: string }>()
+  const pickedModel = model !== undefined && model.of === agent ? model.id : undefined
   const save = useAction(async () => {
-    await api.put('/api/setup/reviewer', { reviewer: value })
+    // Pressed before the AI has said what it has, it waits for that, which is
+    // seconds: the first review would run with the slow default otherwise. No
+    // answer is no reason to stay here.
+    const isWanted = agent !== undefined && isNew && pickedModel === undefined
+    const answer = !isWanted ? undefined : (models.data ?? (await api.get<AgentModelsAnswer>(modelsPath(agent)).catch(() => undefined)))
+    const id = pickedModel ?? firstModel(answer, isNew)
+    await api.put('/api/setup/reviewer', { reviewer: value, ...(id === undefined ? {} : { model: id }) })
     navigate(pathOf('drafts'))
   })
   return (
@@ -131,6 +150,18 @@ function Ready({ chosen, ready }: { chosen: Id | null; ready: Id[] }) {
           }}
           error={isMissing ? strings.reviewerMissing : undefined}
         />
+        {agent !== undefined && (
+          <>
+            <ModelField
+              key={agent}
+              agent={agent}
+              from={models}
+              value={pickedModel ?? models.data?.chosen?.id ?? firstModel(models.data, isNew) ?? ''}
+              onChange={(id) => setModel({ of: agent, id })}
+            />
+            <p>{modelStrings.judgedAgain}</p>
+          </>
+        )}
         <Refused why={save.problem} />
         <Actions><Button isSubmit variant="primary" isPending={save.isPending}>{strings.useReviewer}</Button></Actions>
       </Form>
