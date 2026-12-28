@@ -36,7 +36,7 @@ export function ProgressBar({ label, time, note, value, max = 100, isPaused = fa
         return <>
           <div className="ui-progress-head">
             <span className="ui-progress-now"><Label>{label}</Label>{time !== undefined && <span className="ui-progress-time"> · {time}</span>}</span>
-            {(note !== undefined || isLit) && <span className="ui-progress-note">{note}{isLit && <span className="ui-progress-mark">{strings.working}</span>}</span>}
+            {(note !== undefined || isLit) && <span className="ui-progress-note">{note} {isLit && <span className="ui-progress-mark">{strings.working}</span>}</span>}
           </div>
           <div className={`ui-progress-track${isLit ? ' ui-progress-working' : ''}`}>
             {isUnknown ? <div className="ui-progress-fill ui-progress-fill-unknown" /> : <div className="ui-progress-fill" style={{ inlineSize: `${percentage}%` }} />}

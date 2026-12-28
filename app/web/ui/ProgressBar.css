@@ -22,7 +22,6 @@
 /* Standing still, a part of the track would say "a third is done". */
 @media (prefers-reduced-motion: reduce) {
   .ui-progress-working::before, .ui-progress-working .ui-progress-fill::after { content: none; }
-  .ui-progress-mark { display: inline; color: var(--accent); font-weight: 600; }
-  .ui-progress-mark:not(:first-child) { margin-inline-start: var(--gap-sm); }
+  .ui-progress-mark { display: inline; margin-inline-start: var(--gap-xs); color: var(--accent); font-weight: 600; }
   .ui-progress-fill-unknown { inline-size: 100%; animation: none; background: repeating-linear-gradient(-45deg, var(--muted) 0 6px, transparent 6px 12px); opacity: 0.5; }
 }

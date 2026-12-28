@@ -638,6 +638,14 @@ describe('the end', () => {
     expect(server.to('PUT /api/setup/usage')).toEqual([])
   })
 
+  it('asks above the steps too, when something is missing', async () => {
+    setup = { ...setup, locale: TURKISH, setup: steps({ glossary: 'missing' }), usageAnswered: false }
+    await open('/setup/done')
+    await says(strings.isNotComplete)
+    const yes = screen.getByRole('radio', { name: strings.usageYes })
+    expect(yes.compareDocumentPosition(screen.getByRole('grid', { name: strings.summary })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('says all that is sent of the totals', () => {
     // Each part of UsagePayload, src/usage/payload.ts.
     for (const part of ['reviewed', 'translated', 'repaired', 'projects', 'mistake', 'version', 'random id']) expect(strings.usageWhat).toContain(part)

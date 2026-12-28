@@ -40,7 +40,7 @@ export const strings = {
     glossary: 'A review checks that each term is translated as your team has agreed. It cannot start without.',
     memory: 'What was translated before, so that the same words are used again. Reviews work without it too.',
     rules: 'What your team has agreed beyond the glossary: how to address the reader, dates, common mistakes.',
-    replies: 'After a review, polyglots writes the reply to the person who asked for it. Reviews work without both of these.',
+    replies: 'After a review, polyglots writes the reply to the person who asked for it. You can leave out either, or both.',
     done: 'What is set up. You can come back here at any time.',
   },
   back: 'Back',

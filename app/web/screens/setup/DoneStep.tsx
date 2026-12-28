@@ -58,6 +58,7 @@ export function DoneStep({ setup }: StepProps) {
           </Actions>
         </Panel>
       )}
+      {missing.length > 0 && isAsking && <Panel><Usage /></Panel>}
       <Panel title={strings.summary}>
         <Table
           label={strings.summary}
@@ -68,7 +69,6 @@ export function DoneStep({ setup }: StepProps) {
           ]}
         />
       </Panel>
-      {missing.length > 0 && isAsking && <Panel><Usage /></Panel>}
     </>
   )
 }
