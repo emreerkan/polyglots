@@ -301,3 +301,63 @@ describe('onChanged', () => {
     stops.forEach((stop) => stop())
   })
 })
+
+describe('whether there is a server', () => {
+  it('is said when it stops, when nobody answers, and when it is back', async () => {
+    const seen: string[] = []
+    const stops = [events.onChanged('jobs', () => {}), events.onConnection(() => seen.push(events.connection()))]
+    // Not known yet, which is no reason to alarm anybody.
+    expect(events.connection()).toBe('open')
+    await settle()
+    streams[0]!.send({ stopping: true })
+    await settle()
+    expect(seen).toEqual(['stopping'])
+    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch') })
+    streams[0]!.fail()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(seen).toEqual(['stopping', 'gone'])
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(seen).toEqual(['stopping', 'gone'])
+    serve(stream)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(seen).toEqual(['stopping', 'gone', 'open'])
+    stops.forEach((stop) => stop())
+  })
+
+  // A computer that slept, or a page that was cut off for not reading.
+  it('is not doubted for a connection that is lost and there again', async () => {
+    const seen: string[] = []
+    const stops = [events.onChanged('jobs', () => {}), events.onConnection(() => seen.push(events.connection()))]
+    await settle()
+    streams[0]!.fail()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(streams).toHaveLength(2)
+    expect(seen).toEqual([])
+    stops.forEach((stop) => stop())
+  })
+
+  it('is there when it refuses, as one that has started anew does', async () => {
+    const stops = [events.onChanged('jobs', () => {})]
+    await settle()
+    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch') })
+    streams[0]!.end()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(events.connection()).toBe('gone')
+    serve(({ path }) => (path.startsWith('/api/events') ? json({ message: 'Who is this?' }, 401) : json({}, 404)))
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(events.connection()).toBe('open')
+    stops.forEach((stop) => stop())
+  })
+
+  // Windows that share the stream of one of them hear of it from that one.
+  it('can be heard from another window', () => {
+    const seen: string[] = []
+    const stop = events.onConnection(() => seen.push(events.connection()))
+    events.hearStopping()
+    events.hearConnection('gone')
+    events.hearConnection('gone')
+    events.hearConnection('open')
+    expect(seen).toEqual(['stopping', 'gone', 'open'])
+    stop()
+  })
+})

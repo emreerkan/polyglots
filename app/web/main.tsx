@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 // Its styles come first in app.css.
 import './ui/index.js'
 import { App } from './app/App.js'
+import { registerWorker } from './installed/register.js'
 import { session } from './lib/session.js'
 import { applyStoredTheme } from './lib/theme.js'
 
@@ -17,4 +18,5 @@ if (location.hostname === 'localhost') {
   // shows what it is doing.
   void session.start()
   createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+  registerWorker()
 }

@@ -1,14 +1,16 @@
 import { createAgentModels, type AgentModels } from '../agent/models.js'
 import { hasRunWith } from '../jobs/runs.js'
-import type { ReviewProvider } from '../types.js'
+import type { PolyglotsConfig, ReviewProvider } from '../types.js'
 import { defaultCommands, type TuiCommands } from '../tui/command-list.js'
 import { glossaryRows } from '../tui/setup.js'
 import type { Locale } from '../types.js'
+import { checkForUpdate, updateCheckEnabled } from '../update/index.js'
 import { VERSION } from '../version.js'
 import { createBusy, type Busy } from './busy.js'
 import { createChanges, type Changes } from './changes.js'
 import { fetchMemoryApart } from './fetch-memory.js'
 import type { JobManager } from './jobs.js'
+import { createLoginItem } from './login-item.js'
 import { showInFolder } from './reveal.js'
 import { readConfig } from './safe-config.js'
 import type { Sessions } from './session.js'
@@ -34,22 +36,32 @@ export type Services = TuiCommands & {
   showInFolder(folder: string, file?: string): Promise<boolean>
   /**
    * Has the web interface start when the person signs in to the computer, or
-   * not. Called before the setting is saved, so one that throws leaves the
-   * switch as it was. It does nothing yet: the login item belongs to the
-   * installed-app workstream of #110, and this is where it goes. That one also
-   * has to look at the setting when the server starts: a yes that was saved
-   * before there was a login item has none, and nothing else would write it.
+   * not: src/serve/login-item.ts. Called before the setting is saved, so one
+   * that throws leaves the switch as it was.
    */
   setStartAtSignIn(isOn: boolean): Promise<void>
   // Which models each agent has. Of the server alone: the terminal app has no such list.
   agentModels: AgentModels
+  /** A newer version that npm has, asked for once a day. Undefined when there is none or the person does not want to know. */
+  newerVersion(): Promise<string | undefined>
   /** Whether this installation has reviewed with an agent before. */
   hasRunWith(provider: ReviewProvider): boolean | 'unknown'
   version: string
 }
 
+/** As at the end of a command, by the same setting and the same variables. */
+export async function newerVersion(config: () => Pick<PolyglotsConfig, 'updateCheck'>, env: NodeJS.ProcessEnv = process.env, ask: () => Promise<string | undefined> = checkForUpdate): Promise<string | undefined> {
+  let isWanted = false
+  try {
+    isWanted = updateCheckEnabled(config(), env)
+  } catch {
+    // A file that cannot be read may say no.
+  }
+  return isWanted ? ask() : undefined
+}
+
 export function defaultServices(own: Pick<Services, 'jobs' | 'sessions' | 'onError'>): Services {
   // Asked each time, since the settings can change while the server runs.
   const folder = (): string => workingFolder(readConfig(defaultCommands))
-  return { ...defaultCommands, ...own, runTmFetch: fetchMemoryApart, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, showInFolder: (path, file) => showInFolder(path, file), setStartAtSignIn: async () => {}, termCount: (locale) => glossaryRows(locale).length, agentModels: createAgentModels(), hasRunWith: (provider) => hasRunWith(provider), version: VERSION }
+  return { ...defaultCommands, ...own, runTmFetch: fetchMemoryApart, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, showInFolder: (path, file) => showInFolder(path, file), setStartAtSignIn: (isOn) => createLoginItem().set(isOn), newerVersion: () => newerVersion(defaultCommands.loadConfig), termCount: (locale) => glossaryRows(locale).length, agentModels: createAgentModels(), hasRunWith: (provider) => hasRunWith(provider), version: VERSION }
 }

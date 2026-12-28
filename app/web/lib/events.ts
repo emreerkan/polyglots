@@ -30,6 +30,9 @@ export interface WatchOptions {
   onRefused?: (error: ApiError) => void
 }
 
+/** open: as it should be, or not known yet. stopping: the server says that it ends. gone: nobody answers. */
+export type Connection = 'open' | 'stopping' | 'gone'
+
 export interface Events {
   /** Gives every event of a run once and in order, over any number of broken connections. Returns the way to stop. */
   watchJob(id: string, onEvent: (event: JobEvent) => void, options?: WatchOptions): () => void
@@ -39,6 +42,12 @@ export interface Events {
    * lost. So ask the server again each time. Returns the way to stop.
    */
   onChanged(kind: Changed, listener: () => void): () => void
+  /** Whether there is a server, as far as the streams know. The same until something changes, as React's useSyncExternalStore needs. */
+  connection(): Connection
+  onConnection(listener: () => void): () => void
+  /** For a window with no stream of its own, which hears of both from the one that has it. */
+  hearStopping(): void
+  hearConnection(connection: Connection): void
   /** Whether a change would be heard now. When not, every listener is told as soon as it would. */
   isListening(): boolean
 }
@@ -123,8 +132,8 @@ interface StreamHandlers {
   // Asked at each connection, since the number to go on from moves.
   path: () => string
   onOpen: () => void
-  /** The connection ended, and is tried again. */
-  onBreak: () => void
+  /** The connection ended, and is tried again. status: of the refusal, 0 when nobody answered, undefined for one that was open until now. */
+  onBreak: (status: number | undefined) => void
   onMessage: (message: StreamMessage) => void
   /** Ends it at a refusal. Without this it is tried again as after a break: the general stream has nothing else to offer. */
   onRefused?: (error: ApiError) => void
@@ -170,9 +179,10 @@ export function createEvents(session: Session): Events {
           error = err
         }
         if (signal.aborted) return
-        onBreak()
+        const refused = error instanceof ApiError ? error.status : undefined
+        onBreak(refused)
         if (signal.aborted) return
-        const status = error instanceof ApiError ? error.status : 0
+        const status = refused ?? 0
         // The session is asking for another token already.
         if (status === 401) continue
         if (status >= 400 && status < 500 && onRefused) {
@@ -197,6 +207,14 @@ export function createEvents(session: Session): Events {
   const streams = new Set<Stream>()
   let general: Stream | undefined
   const isListening = (): boolean => [...streams].some((s) => s.isOpen)
+
+  let connection: Connection = 'open'
+  const connectionListeners = new Set<() => void>()
+  function become(next: Connection): void {
+    if (connection === next) return
+    connection = next
+    ;[...connectionListeners].forEach(call)
+  }
 
   function drop(stream: Stream): void {
     streams.delete(stream)
@@ -223,15 +241,19 @@ export function createEvents(session: Session): Events {
       onOpen: () => {
         const wasListening = isListening()
         stream.isOpen = true
+        become('open')
         if (!wasListening) tellAll()
         relieve()
       },
-      onBreak: () => {
+      onBreak: (status) => {
         stream.isOpen = false
+        // Not for a stream that has just ended: the next try says more.
+        if (status !== undefined && !isListening()) become(status === 0 ? 'gone' : 'open')
         if (stream.isRetiring) drop(stream)
       },
       onMessage: (message) => {
-        if ('changed' in message) {
+        if ('stopping' in message) become('stopping')
+        else if ('changed' in message) {
           // Of several runs that are watched only the first tells. An old
           // stream tells too: whether the new one was in time for the same
           // notice is not known, and twice is better than never.
@@ -265,6 +287,15 @@ export function createEvents(session: Session): Events {
 
   return {
     isListening,
+
+    connection: () => connection,
+    hearStopping: () => become('stopping'),
+    hearConnection: become,
+
+    onConnection(listener) {
+      connectionListeners.add(listener)
+      return () => void connectionListeners.delete(listener)
+    },
 
     watchJob(id, onEvent, { after, onRefused } = {}) {
       let last = after

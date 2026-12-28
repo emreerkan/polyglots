@@ -65,19 +65,53 @@ function Install-Polyglots {
   }
   function Test-Entry([string]$path) { @($path -split ';' | Where-Object { $_.TrimEnd('\') -eq $Root }).Count -gt 0 }
 
-  # Everything under this folder that runs is our node.exe: the app, or the
-  # tool server Antigravity keeps open. Windows locks the files of both.
+  # Everything under this folder that runs is our node.exe: the app, the web
+  # interface, or the tool server Antigravity keeps open. Windows locks the
+  # files of all three.
+  function Get-Open { @(Get-Process -Name node -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$Root\", 'OrdinalIgnoreCase') }) }
   function Assert-Closed {
-    $open = @(Get-Process -Name node -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$Root\", 'OrdinalIgnoreCase') })
-    if ($open.Count -gt 0) { throw 'polyglots is open, or Antigravity is using it. Close them and run the same line again.' }
+    $said = Stop-Web
+    if ((Get-Open).Count -eq 0) { return }
+    if ($said) { throw $said }
+    throw 'polyglots is open, or Antigravity is using it. Close them and run the same line again.'
+  }
+
+  # Whether that version has the web interface: see has_web in install.sh.
+  function Test-Web([string]$version) {
+    if ($version -notmatch '^(\d{1,6})\.(\d{1,6})\.') { return $false }
+    return ([int]$Matches[1] -gt 1) -or ([int]$Matches[1] -eq 1 -and [int]$Matches[2] -ge 16)
+  }
+
+  # The web interface has no window of its own that a person could close. Gives
+  # why it did not stop, as while it has a run going.
+  function Stop-Web {
+    if (-not (Test-Path -LiteralPath $Command)) { return '' }
+    $log = Join-Path $Root 'stop.log'
+    try {
+      if ((Invoke-Logged $log $Command @('--version')) -ne 0) { return '' }
+      if (-not (Test-Web "$(Get-Content -LiteralPath $log -Encoding UTF8 -TotalCount 1)")) { return '' }
+      if ((Invoke-Logged $log $Command @('serve', '--stop')) -ne 0) { return "$(Get-Content -LiteralPath $log -Encoding UTF8 -Raw)".Trim() }
+      # It has let go of its port, and is gone a moment later.
+      for ($i = 0; $i -lt 10 -and (Get-Open).Count -gt 0; $i++) { Start-Sleep -Milliseconds 500 }
+      return ''
+    } finally { Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue }
   }
 
   # Runs a program with its output in a file. 5.1 turns each line a program
-  # writes to stderr into an error, which Stop would end the script on.
+  # writes to stderr into an error, which Stop would end the script on, and
+  # which it writes to a file as "At line:1 char:5" and four lines more. As a
+  # string it is the line alone. Node.js writes UTF-8, and 5.1 reads what the
+  # console is set to; without a console there is nothing to set.
   function Invoke-Logged([string]$log, [string]$program, [string[]]$arguments) {
     $ErrorActionPreference = 'Continue'
-    & $program @arguments *> $log
-    return $LASTEXITCODE
+    $encoding = $null
+    try { $encoding = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { $encoding = $null }
+    try {
+      & $program @arguments 2>&1 | ForEach-Object { "$_" } | Set-Content -LiteralPath $log -Encoding UTF8
+      return $LASTEXITCODE
+    } finally {
+      if ($encoding) { [Console]::OutputEncoding = $encoding }
+    }
   }
 
   # Two renames, so a failure before them leaves the installed version as it
@@ -160,7 +194,7 @@ function Install-Polyglots {
         '--no-audit', '--no-fund', '--no-update-notifier', '--loglevel=error', $package)
     } finally { $env:Path = $path }
     if ($code -ne 0) {
-      Get-Content -LiteralPath $log -Tail 20 | ForEach-Object { Write-Host $_ }
+      Get-Content -LiteralPath $log -Encoding UTF8 -Tail 20 | ForEach-Object { Write-Host $_ }
       throw 'npm could not install polyglots (above). Run the same line again.'
     }
     $version = & $exe (Join-Path $New 'app\node_modules\polyglots\dist\bin.js') --version
@@ -172,27 +206,42 @@ function Install-Polyglots {
   # allows scripts, and npm's own command is one. The paths are relative to
   # the file, since a batch file is read in the console's old code page, where a
   # user name in other letters than that page's is not found.
-  function Write-Command {
+  function Write-Command([bool]$web) {
     Set-Content -LiteralPath $Command -Encoding Ascii -Value @(
       '@echo off',
       "rem $Mark, which replaces it on an update.",
       '"%~dp0node\node.exe" "%~dp0app\node_modules\polyglots\dist\bin.js" %*')
-    Set-Content -LiteralPath (Join-Path $Root 'open.cmd') -Encoding Ascii -Value @(
-      '@echo off',
-      "rem $Mark.",
-      'title polyglots',
+    # For the web interface its window is a small one, and gone once that runs.
+    # Only when it did not start is there a second one, to read why. That one
+    # is started by its name in its folder: cmd takes a path with an & in it
+    # apart, whatever quotes it has. And "if errorlevel 1" is not true for a
+    # program that crashed, whose code is negative.
+    $open = if ($web) { @(
+      'if "%~1"=="again" goto again',
+      'call "%~dp0polyglots.cmd" serve --open --background',
+      'if "%errorlevel%"=="0" exit /b 0',
+      'start "polyglots" /normal /d "%~dp0." cmd /c .\open.cmd again',
+      'exit /b 1',
+      ':again',
+      'call "%~dp0polyglots.cmd" serve --open --background',
+      'if "%errorlevel%"=="0" exit',
+      'echo.',
+      'echo polyglots did not start.',
+      'pause',
+      'exit') } else { @(
       'call "%~dp0polyglots.cmd"',
-      'if not errorlevel 1 exit /b 0',
+      'if "%errorlevel%"=="0" exit /b 0',
       'echo.',
       'echo polyglots stopped with an error.',
-      'pause')
+      'pause') }
+    Set-Content -LiteralPath (Join-Path $Root 'open.cmd') -Encoding Ascii -Value (@('@echo off', "rem $Mark.", 'title polyglots') + $open)
     # Read by the app, to name this script when a newer version is out.
     Set-Content -LiteralPath (Join-Path $Root 'install.json') -Encoding Ascii -Value "{ `"installer`": `"ps1`", `"node`": `"$NodeVersion`" }"
   }
 
   # The shortcut starts in a folder of its own, because Fetch saves where
   # polyglots starts, and the user's folder would fill with .po files.
-  function Write-Shortcut {
+  function Write-Shortcut([bool]$web) {
     New-Item -ItemType Directory -Force -Path $Work | Out-Null
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut)
     if ((Test-Path -LiteralPath $Shortcut) -and -not $link.TargetPath.StartsWith("$Root\", 'OrdinalIgnoreCase')) {
@@ -201,6 +250,8 @@ function Install-Polyglots {
     }
     $link.TargetPath = Join-Path $Root 'open.cmd'
     $link.WorkingDirectory = $Work
+    # 7 is minimised, 1 as usual.
+    $link.WindowStyle = if ($web) { 7 } else { 1 }
     $link.Description = 'Review and translate WordPress .po files'
     $icon = Join-Path $Root 'app\node_modules\polyglots\assets\polyglots.ico'
     if (Test-Path -LiteralPath $icon) { $link.IconLocation = "$icon,0" }
@@ -213,6 +264,13 @@ function Install-Polyglots {
     if (Test-Path -LiteralPath $Shortcut) {
       $link = (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut)
       if ($link.TargetPath.StartsWith("$Root\", 'OrdinalIgnoreCase')) { Remove-Item -LiteralPath $Shortcut }
+    }
+    # "Start polyglots when I sign in" of its settings, which polyglots writes
+    # itself. Only one that starts this copy: another can be from npm.
+    $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'polyglots.lnk'
+    if (Test-Path -LiteralPath $startup) {
+      $link = (New-Object -ComObject WScript.Shell).CreateShortcut($startup)
+      if ($link.TargetPath.StartsWith("$Root\", 'OrdinalIgnoreCase')) { Remove-Item -LiteralPath $startup }
     }
     $path = Get-UserPath
     if (Test-Entry $path) { Set-UserPath (@($path -split ';' | Where-Object { $_.TrimEnd('\') -ne $Root }) -join ';') }
@@ -242,8 +300,9 @@ function Install-Polyglots {
   } finally {
     Remove-Item -LiteralPath $New -Recurse -Force -ErrorAction SilentlyContinue
   }
-  Write-Command
-  Write-Shortcut
+  $web = Test-Web $version
+  Write-Command $web
+  Write-Shortcut $web
   $path = Get-UserPath
   if (-not (Test-Entry $path)) { Set-UserPath (@($path.TrimEnd(';'), $Root | Where-Object { $_ }) -join ';') }
   if (-not (Test-Entry $env:Path)) { $env:Path = "$env:Path;$Root" }
@@ -259,7 +318,13 @@ function Install-Polyglots {
   }
   if (-not $NoOpen -and -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected) {
     Set-Location -LiteralPath $Work
-    & $Command
+    # The same that the shortcut opens, but not over ssh, where no browser is.
+    if ($web -and -not $env:SSH_CONNECTION) {
+      Write-Host 'Opening polyglots in your browser...'
+      & $Command serve --open --background
+    } else {
+      & $Command
+    }
   }
 }
 

@@ -1,12 +1,13 @@
 import type { AgentStatus } from '../../agent/discover.js'
 import { agentEngineLabel, agentModel, isReviewProvider } from '../../agent/providers.js'
 import { configuredLocale, DEFAULT_CONFIG } from '../../config.js'
-import { RELEASES_URL } from '../../docs-links.js'
+import { RELEASES_URL, SITE_URL } from '../../docs-links.js'
 import { memoryState, setupStatus, tmListed } from '../../tui/setup.js'
 import { migrateTuiState } from '../../tui/state.js'
 import { laterVersion, whatsNewFor } from '../../tui/whats-new.js'
 import type { Locale, PolyglotsConfig, Secrets } from '../../types.js'
-import type { SetupInfo, SystemInfo, WhatsNewAnswer } from '../api-types.js'
+import { isNewer } from '../../update/index.js'
+import type { SetupInfo, SystemInfo, UpdateAnswer, VersionInfo, WhatsNewAnswer } from '../api-types.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
@@ -148,9 +149,34 @@ function whatsNew({ query, services }: RequestContext): WhatsNewAnswer {
   }
 }
 
+// A newer version that was refused the port here, for as long as this server
+// lives. It starts nothing by itself: a server that made way under an open
+// page would have it sign in again, with a tab that nobody asked for.
+const waiting = new WeakMap<Services, string>()
+
+function setWaiting(services: Services, version: unknown): void {
+  if (typeof version !== 'string' || !isNewer(version, services.version)) return
+  waiting.set(services, version)
+  services.changes.tell('setup')
+}
+
+function versions({ services, runningJobs }: RequestContext): VersionInfo {
+  const version = waiting.get(services)
+  if (version === undefined) return { version: services.version }
+  const waitsFor = runningJobs() > 0 ? 'runs' : services.busy.count() > 0 ? 'work' : undefined
+  return { version: services.version, installed: { version, ...(waitsFor === undefined ? {} : { waitsFor }) } }
+}
+
+async function update({ services }: RequestContext): Promise<UpdateAnswer> {
+  const latest = await services.newerVersion()
+  return { ...(latest === undefined || latest === waiting.get(services) ? {} : { latest }), page: `${SITE_URL}docs/install/#update` }
+}
+
 export const routes: Route[] = [
   { method: 'GET', path: '/api/system/info', handler: info },
   { method: 'GET', path: '/api/system/whats-new', handler: whatsNew },
+  { method: 'GET', path: '/api/system/version', handler: versions },
+  { method: 'GET', path: '/api/system/update', handler: update },
   {
     // For `polyglots serve --stop` and for a newer version that takes over.
     // Not for the page, whose session a stop would end.
@@ -161,9 +187,12 @@ export const routes: Route[] = [
       // The caller looked first, and says which process it saw. That one can
       // have ended since and another have taken the port, perhaps the very
       // version the caller wants to make room for.
-      if ((body as { pid?: unknown } | null | undefined)?.pid !== process.pid) {
+      const { pid, version } = (body ?? {}) as { pid?: unknown; version?: unknown }
+      if (pid !== process.pid) {
         throw new ApiError(409, 'Another polyglots has started on this port since. Try again.')
       }
+      // Sent by a version that wants the place, and by no other.
+      if (runningJobs() > 0 || services.busy.count() > 0) setWaiting(services, version)
       // A run outlives the server, but nobody would see it end.
       if (runningJobs() > 0) throw new ApiError(409, 'The web interface has a run going. Stop the run or wait for it to end.')
       // This would not outlive it.

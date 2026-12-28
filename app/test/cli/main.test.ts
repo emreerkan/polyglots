@@ -1377,6 +1377,14 @@ describe('doctor', () => {
       expect(h.stdout.text.trim().split('\n').at(-1)).toContain('Review provider')
     })
 
+    it('that it starts with the sign-in, whether it runs or not', async () => {
+      for (const found of [running, { state: 'stopped' }] as const) {
+        const h = harness()
+        await h.run(['doctor'], { discoverAgents: claude(), findServer: async () => ({ ...found, startsAtSignIn: true }) })
+        expect(h.stdout.text).toMatch(/Web interface: .*\n.*It starts when you sign in to this computer\./)
+      }
+    })
+
     it('is one object in --json, and no reason to exit with 1', async () => {
       for (const found of [running, { state: 'stopped' }, { state: 'port-taken', port: 29118 }] as const) {
         const h = harness()

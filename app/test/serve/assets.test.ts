@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buildWeb, embedEntries } from '../../scripts/web-build.mjs'
+import { buildWeb, embedEntries, offlineVersion } from '../../scripts/web-build.mjs'
 import { noticesOf } from '../../scripts/web-notices.mjs'
 import { loadAssets } from '../../src/serve/assets.js'
 
@@ -29,7 +29,9 @@ describe('buildWeb', () => {
   it('writes the document, the script and the styles, into a folder it makes', async () => {
     const out = join(dir, 'dist', 'web')
     await buildWeb(out)
-    expect(readdirSync(out).sort()).toEqual(['THIRD-PARTY-NOTICES.txt', 'app.css', 'app.js', 'embed', 'index.html'])
+    expect(readdirSync(out).sort()).toEqual([
+      'THIRD-PARTY-NOTICES.txt', 'app.css', 'app.js', 'embed', 'icons', 'index.html', 'manifest.webmanifest', 'offline.css', 'offline.html', 'offline.js', 'sw.js',
+    ])
     // React's development build is several times the size, and slower.
     expect(text('dist/web/app.js')).not.toContain('react-dom-client.development')
     expect(text('dist/web/app.js')).not.toContain('process.env')
@@ -63,6 +65,68 @@ describe('buildWeb', () => {
     expect(html).toMatch(/<meta name="viewport" /)
     expect(html).toContain('<title>polyglots</title>')
     expect(html).toContain('<div id="root"></div>')
+  })
+})
+
+describe('what makes the page an app', () => {
+  /** The pixels of a PNG, from its head. */
+  const sizeOf = (png: Buffer): string => `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`
+
+  it('has a manifest whose files are there, each as large as it says', async () => {
+    await buildWeb(dir)
+    expect(text('index.html')).toContain('<link rel="manifest" href="/manifest.webmanifest">')
+    const manifest = JSON.parse(text('manifest.webmanifest'))
+    expect(manifest).toMatchObject({ name: 'polyglots', id: '/', start_url: '/', scope: '/', display: 'standalone' })
+    expect(manifest.icons.map(({ sizes, purpose }: Record<string, string>) => `${sizes} ${purpose}`)).toEqual(['192x192 any', '512x512 any', '512x512 maskable'])
+    const assets = await loadAssets(dir)
+    for (const { src, sizes, type } of manifest.icons) {
+      const icon = assets.get(src)!
+      expect([src, sizeOf(icon.body), icon.type]).toEqual([src, sizes, type])
+    }
+    expect(assets.get('/manifest.webmanifest')?.type).toBe('application/manifest+json')
+    expect(assets.get(/rel="icon" href="([^"]*)"/.exec(text('index.html'))![1]!)?.type).toBe('image/svg+xml')
+  })
+
+  // The bar of the window has the colour of the page, before there are styles.
+  it('has the colours of the page', async () => {
+    await buildWeb(dir)
+    const tokens = readFileSync(join(import.meta.dirname, '../../web/ui/tokens.css'), 'utf8')
+    const [light, dark] = [...tokens.matchAll(/--bg: (#\w+);/g)].map((m) => m[1])
+    expect(JSON.parse(text('manifest.webmanifest'))).toMatchObject({ background_color: light, theme_color: light })
+    expect(text('index.html')).toContain(`<meta name="theme-color" content="${light}">`)
+    expect(text('index.html')).toContain(`<meta name="theme-color" content="${dark}" media="(prefers-color-scheme: dark)">`)
+  })
+
+  it('has the mark of the website', () => {
+    const mark = (path: string) => readFileSync(join(import.meta.dirname, path), 'utf8')
+    expect(mark('../../web/installed/icons/mark.svg')).toBe(mark('../../../website/public/favicon.svg'))
+  })
+
+  // The browser looks for a new worker by its bytes, and the page for a server
+  // that is gone is in no other file that it compares.
+  it('has another worker as soon as the page for a server that is gone is another', async () => {
+    const one = join(dir, 'one')
+    const two = join(dir, 'two')
+    await buildWeb(one)
+    await buildWeb(two)
+    const worker = (at: string) => readFileSync(join(at, 'sw.js'), 'utf8')
+    expect(worker(one)).toBe(worker(two))
+    const files = Object.fromEntries(['offline.html', 'offline.js', 'offline.css'].map((name) => [name, readFileSync(join(one, name), 'utf8')]))
+    const version = offlineVersion(files)
+    expect(worker(one)).toContain(version)
+    for (const name of Object.keys(files)) expect(offlineVersion({ ...files, [name]: `${files[name]} ` })).not.toBe(version)
+  })
+
+  it('has a worker that is one script, and a page for it that needs nothing else', async () => {
+    await buildWeb(dir)
+    expect(text('sw.js')).not.toMatch(/\b(import|export)\b/)
+    expect(text('sw.js').length).toBeLessThan(4000)
+    const html = text('offline.html')
+    expect([...html.matchAll(/(?:src|href)="([^"]*)"/g)].map((m) => m[1]).sort()).toEqual(['/offline.css', '/offline.js'])
+    expect(html).not.toMatch(/\son\w+=|<style|<script[^>]*>[^<]|https?:/i)
+    expect(text('offline.css')).not.toMatch(/url\(/)
+    // Without React, which it has no use for.
+    expect(text('offline.js').length).toBeLessThan(8000)
   })
 })
 

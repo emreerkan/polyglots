@@ -445,11 +445,19 @@ describe('the app', () => {
     await open('app')
     const start = await screen.findByRole<HTMLInputElement>('switch', { name: 'Start polyglots when I sign in' })
     expect(start.checked).toBe(false)
-    // Until the installed app writes the login item.
-    expect(text()).toContain('This does not work yet. Your choice is kept for when it does.')
+    expect(text()).not.toContain('does not work yet')
     fireEvent.click(start)
     await waitFor(() => expect(sent('PUT /api/settings')).toEqual([{ startAtSignIn: true }]))
     await waitFor(() => expect(start.checked).toBe(true))
+  })
+
+  it('says why it could not have polyglots start with the sign-in, and leaves the switch as it was', async () => {
+    await open('app')
+    const start = await screen.findByRole<HTMLInputElement>('switch', { name: 'Start polyglots when I sign in' })
+    server.refuse('PUT /api/settings', 500, 'polyglots could not add itself to what starts when you sign in.')
+    fireEvent.click(start)
+    expect(await screen.findByText(/could not add itself to what starts/)).toBeDefined()
+    expect(start.checked).toBe(false)
   })
 
   it('saves whether to ask about a report as the word that the config has', async () => {

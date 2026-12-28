@@ -30,6 +30,24 @@ test('both installers mark their files with the same words', () => {
   assert.equal(/\$Mark = '([^']+)'/.exec(ps1)?.[1], mark);
 });
 
+// Both are live before the release that has the web interface, and go on
+// installing the version before it until then.
+test('both installers open the web interface from the same version on, in the same way', () => {
+  assert.match(sh, /"\$major" -gt 1 \] \|\| \{ \[ "\$major" -eq 1 \] && \[ "\$minor" -ge 16 \]/);
+  assert.match(ps1, /\[int\]\$Matches\[1\] -gt 1\) -or \(\[int\]\$Matches\[1\] -eq 1 -and \[int\]\$Matches\[2\] -ge 16\)/);
+  for (const script of [sh, ps1]) assert.ok(script.includes('serve --open --background'));
+});
+
+// What only a Windows would show, and there no message would name the reason:
+// `*>` writes an error of 5.1 with four lines around it, a negative exit code
+// is no `errorlevel 1`, and cmd takes a path with an & apart.
+test('install.ps1 says why in the words of polyglots, and knows a crash', () => {
+  const code = ps1.replace(/^\s*#.*$/gm, '');
+  assert.doesNotMatch(code, /\*>/);
+  assert.doesNotMatch(code, /if not errorlevel/);
+  assert.doesNotMatch(code, /start "polyglots" "/);
+});
+
 // Windows PowerShell 5.1 reads a script without a byte order mark in the old
 // code page, and iex on a downloaded one sees whatever charset was sent.
 test('install.ps1 is ASCII', () => {

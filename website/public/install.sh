@@ -98,6 +98,35 @@ running() {
   has pgrep && pgrep -f "$ROOT/app/lib/node_modules/polyglots/dist/(bin|cli)\.js" >/dev/null 2>&1
 }
 
+# Whether that version has the web interface. This script is live as soon as
+# the website is, and installs whatever npm has, which can be a version before
+# or one that somebody asked for by POLYGLOTS_PACKAGE.
+has_web() { # version
+  major="${1%%.*}"
+  minor="${1#*.}"
+  minor="${minor%%.*}"
+  case "$major$minor" in '' | *[!0-9]*) return 1 ;; esac
+  [ "$major" -gt 1 ] || { [ "$major" -eq 1 ] && [ "$minor" -ge 16 ]; }
+}
+
+# The web interface has no window of its own that a person could close. It
+# refuses while it has a run going, and says so.
+refused='it is open. Close it and run the same line again.'
+stop_web() {
+  ours "$BIN" || return 0
+  has_web "$("$BIN" --version 2>/dev/null || true)" || return 0
+  if said="$("$BIN" serve --stop 2>&1)"; then
+    # It has let go of its port, and is gone a moment later.
+    tries=0
+    while running && [ "$tries" -lt 5 ]; do
+      sleep 1
+      tries=$((tries + 1))
+    done
+  else
+    refused="$said"
+  fi
+}
+
 # Puts NEW/<name> in place of ROOT/<name>. Two renames, so a failure before
 # this line leaves the installed version as it was.
 swap() {
@@ -148,18 +177,32 @@ write_command() {
   say "{ \"installer\": \"sh\", \"node\": \"$NODE_VERSION\" }" >"$ROOT/install.json"
 }
 
-# What the shortcut runs, in a terminal window. A shortcut has no folder of its
-# own, and Fetch saves where polyglots starts: without this the home folder
-# would fill with .po files.
+# What the shortcut runs. A shortcut has no folder of its own, and Fetch saves
+# where polyglots starts: without this the home folder would fill with .po
+# files. In a terminal window, but for the web interface on Linux, whose
+# shortcut opens none: there a failure is a notification, or a text.
 write_shortcut() {
   mkdir -p "$WORK"
+  web=
+  if has_web "$version"; then web=' serve --open --background'; fi
   {
     say '#!/bin/sh'
     say "# $MARK."
     say "cd '$(quoted "$WORK")' 2>/dev/null || cd"
-    say "'$(quoted "$BIN")' && exit"
-    say "printf '\\npolyglots stopped with an error. Press enter to close this window. '"
-    say 'read -r _'
+    if [ -n "$web" ] && [ "$os" = linux ]; then
+      say "said=\"\$('$(quoted "$BIN")'$web 2>&1)\" && exit"
+      # Not every desktop has it. A text file opens on all of them, and the
+      # last line is for the log of the session.
+      say "notify-send 'polyglots did not start' \"\$said\" 2>/dev/null && exit 1"
+      say "printf 'polyglots did not start.\\n\\n%s\\n' \"\$said\" >'$(quoted "$ROOT")/not-started.txt'"
+      say "xdg-open '$(quoted "$ROOT")/not-started.txt' 2>/dev/null && exit 1"
+      say "printf 'polyglots did not start: %s\\n' \"\$said\" >&2"
+      say 'exit 1'
+    else
+      say "'$(quoted "$BIN")'$web && exit"
+      say "printf '\\npolyglots stopped with an error. Press enter to close this window. '"
+      say 'read -r _'
+    fi
   } >"$ROOT/open.command"
   chmod 755 "$ROOT/open.command"
   if [ "$os" = darwin ]; then
@@ -201,6 +244,8 @@ PLIST
   {
     say '#!/bin/sh'
     say "# $MARK."
+    # The web interface needs no terminal, unless there is something to say.
+    if [ -n "$web" ]; then say "'$(quoted "$BIN")'$web >/dev/null 2>&1 && exit"; fi
     say "exec /usr/bin/open -a Terminal '$(quoted "$ROOT")/open.command'"
   } >"$MAC_APP/Contents/MacOS/polyglots"
   chmod 755 "$MAC_APP/Contents/MacOS/polyglots"
@@ -223,7 +268,7 @@ write_desktop_file() {
     say 'Name=polyglots'
     say 'Comment=Review and translate WordPress .po files'
     say "Exec=\"$command\""
-    say 'Terminal=true'
+    if [ -n "$web" ]; then say 'Terminal=false'; else say 'Terminal=true'; fi
     say 'Categories=Development;Translation;'
     if [ -f "$ROOT/$ICONS_IN/polyglots.png" ]; then say "Icon=$ROOT/$ICONS_IN/polyglots.png"; fi
   } >"$DESKTOP"
@@ -285,8 +330,19 @@ warn_about_another() {
   fi
 }
 
+# "Start polyglots when I sign in" of its settings, which polyglots writes
+# itself. Only one that starts this copy: another can be from npm.
+remove_login_item() {
+  for item in "$HOME/Library/LaunchAgents/tools.ada.polyglots.serve.plist" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/polyglots-serve.desktop"; do
+    if [ -f "$item" ] && [ ! -L "$item" ] && grep -q 'Written by polyglots' "$item" && grep -qF '/.local/lib/polyglots/app/' "$item"; then rm "$item"; fi
+  done
+}
+
 uninstall() {
-  if running; then die 'it is open. Close it and run the same line again.'; fi
+  stop_web
+  if running; then die "$refused"; fi
+  remove_login_item
   if ours "$BIN"; then rm "$BIN"; fi
   if ours "$MAC_APP/Contents/MacOS/polyglots"; then rm -rf "$MAC_APP"; fi
   if ours "$DESKTOP"; then rm "$DESKTOP"; fi
@@ -344,7 +400,8 @@ main() {
 
   system
   check_command_is_free
-  if running; then die 'it is open. Close it and run the same line again.'; fi
+  stop_web
+  if running; then die "$refused"; fi
   mkdir -p "$ROOT"
   # Beside the installed version, so putting the new one in place is a rename.
   NEW="$ROOT/new.$$"
@@ -370,7 +427,13 @@ main() {
   if [ "$open" = yes ] && [ -t 1 ] && (: </dev/tty) 2>/dev/null; then
     rm -rf "$NEW"
     trap - EXIT
-    cd "$WORK" && exec "$BIN" </dev/tty
+    cd "$WORK"
+    # The same that the shortcut opens, where there is a screen for it.
+    if [ -n "$web" ] && [ -z "${SSH_CONNECTION:-}" ] && { [ "$os" = darwin ] || [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; }; then
+      say 'Opening polyglots in your browser...'
+      exec "$BIN" serve --open --background </dev/tty
+    fi
+    exec "$BIN" </dev/tty
   fi
 }
 

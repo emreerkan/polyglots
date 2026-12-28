@@ -1,14 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
 import { createServer } from 'node:net'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { trackAgent } from '../../src/agent/children.js'
 import { main, type CliDeps } from '../../src/cli.js'
 import { findServer, probeServer, serve, type Probed, type RunningServer, type ServeDeps, type ServeFlags } from '../../src/commands/serve.js'
-import { saveConfig } from '../../src/config.js'
+import { loadConfig, saveConfig } from '../../src/config.js'
 import { configDir, dbFile, serveDir, serveFile, serveJobsDir, signInDir } from '../../src/paths.js'
 import { createTemplate } from '../../src/reply/templates.js'
 import { startWork } from '../../src/serve/api/setup-works.js'
@@ -174,14 +175,24 @@ describe('serve, with the port held', () => {
     expect(await h.run()).toBe(0)
     expect(h.calls).toEqual(['/api/system/stop'])
     expect(asked).toBe(5)
-    expect(h.bodies).toEqual([{ pid: 42 }])
+    expect(h.bodies).toEqual([{ pid: 42, version: VERSION }])
     expect(h.started).toHaveLength(1)
   })
 
   it('uses a server of another version while it has a run, and says when the update takes effect', async () => {
-    const h = harness({ probe: async () => ours({ version: '0.9.0', runs: 1 }) })
+    const calls: Array<[string, unknown]> = []
+    const h = harness({
+      probe: async () => ours({ version: '0.9.0', runs: 1 }),
+      call: async (_port, path, body) => {
+        calls.push([path, body])
+        if (path === '/api/system/stop') throw new ApiError(409, 'A run is going.')
+        return { code: 'c' }
+      },
+    })
     expect(await h.run({ open: true })).toBe(0)
-    expect(h.calls).toEqual(['/api/session/code'])
+    // Asked although a run is known of: by this it learns which version waits,
+    // and tells its pages.
+    expect(calls).toEqual([['/api/system/stop', { pid: 42, version: VERSION }], ['/api/session/code', undefined]])
     expect(h.started).toEqual([])
     expect(h.opened).toHaveLength(1)
     expect(h.said.out.join('\n')).toMatch(/0\.9\.0[^]*when that ends/)
@@ -288,6 +299,145 @@ describe('serve, with the port held', () => {
   })
 })
 
+describe('serve --background', () => {
+  const apart = (code: number | undefined, said = '') => {
+    const starts: string[][] = []
+    const startApart: NonNullable<ServeDeps['startApart']> = (args) => {
+      starts.push(args)
+      return code === undefined ? new Promise(() => {}) : Promise.resolve({ code, said })
+    }
+    return { starts, startApart }
+  }
+
+  it('has a process of its own run the server, opens the page once that answers, and ends', async () => {
+    const { starts, startApart } = apart(undefined)
+    const answers: Probed[] = ['free', 'free', 'free', ours()]
+    const h = harness({ probe: async () => answers.shift()!, startApart })
+    expect(await h.run({ open: true, background: true })).toBe(0)
+    expect(starts).toEqual([['--port', '29118']])
+    expect(h.started).toEqual([])
+    expect(h.opened).toHaveLength(1)
+    expect(h.said.out[0]).toBe('The web interface runs at http://127.0.0.1:29118/.')
+  })
+
+  it('passes on that it is to keep running', async () => {
+    const { starts, startApart } = apart(undefined)
+    const answers: Probed[] = ['free', ours()]
+    await harness({ probe: async () => answers.shift()!, startApart }).run({ background: true, idleStop: false })
+    expect(starts).toEqual([['--port', '29118', '--no-idle-stop']])
+  })
+
+  it('uses the server that runs already, as without it', async () => {
+    const { starts, startApart } = apart(undefined)
+    const h = harness({ probe: async () => ours(), startApart })
+    expect(await h.run({ open: true, background: true })).toBe(0)
+    expect(starts).toEqual([])
+    expect(h.opened).toHaveLength(1)
+  })
+
+  // Nobody sees the process, so what it said would be lost.
+  it('says what the server said when it could not start', async () => {
+    const h = harness({ startApart: apart(1, 'the disk is full').startApart })
+    expect(await h.run({ open: true, background: true })).toBe(1)
+    expect(h.said.err.join()).toContain('the disk is full')
+    expect(h.opened).toEqual([])
+  })
+
+  it('looks again when that one ended because another was there first', async () => {
+    const answers: Probed[] = ['free', 'free', ours({ pid: 43 })]
+    const h = harness({ probe: async () => answers.shift()!, startApart: apart(0).startApart })
+    expect(await h.run({ background: true })).toBe(0)
+    expect(h.calls).toEqual(['/api/session/code'])
+  })
+
+  it('gives up on one that does not answer', async () => {
+    const h = harness({ startApart: apart(undefined).startApart, startWaitMs: 200 })
+    expect(await h.run({ background: true })).toBe(1)
+    expect(h.said.err.join()).toMatch(/did not start/)
+  })
+
+  it.skipIf(!posix)('does it for real, and the server stays when the command has ended', async () => {
+    const port = await freePort()
+    const h = real()
+    // Of all the starts before.
+    mkdirSync(serveDir(), { recursive: true })
+    writeFileSync(join(serveDir(), 'server.log'), 'old line\n'.repeat(40_000), { mode: 0o600 })
+    // Whatever fails below: nobody else knows of this process.
+    onTestFinished(async () => void (await real().run({ port, stop: true })))
+    expect(await h.run({ port, open: true, background: true }), h.all()).toBe(0)
+    const found = await probeServer(port)
+    expect(found).toMatchObject({ version: VERSION })
+    expect((found as RunningServer).pid).not.toBe(process.pid)
+    expect((await post(port, '/api/session', { code: codeIn(h.opened[0]!) })).status).toBe(200)
+    // Its lines are kept, without the code that signs in.
+    const log = readFileSync(join(serveDir(), 'server.log'), 'utf8')
+    expect(log).toContain(`http://127.0.0.1:${port}/`)
+    expect(log).not.toContain('code=')
+    expect(log).not.toContain('old line')
+    expect(statSync(join(serveDir(), 'server.log')).mode & 0o777).toBe(0o600)
+    // Its end is heard here too, and finds no file any more.
+    rmSync(join(serveDir(), 'server.log'))
+    expect(await real().run({ port, stop: true })).toBe(0)
+    await vi.waitFor(() => expect(() => process.kill((found as RunningServer).pid, 0)).toThrow(), { timeout: 5000 })
+    await wait(100)
+  }, 60_000)
+})
+
+describe('serve, with "Start polyglots when I sign in"', () => {
+  const noted = () => {
+    const asked: boolean[] = []
+    return { asked, loginItem: { reconcile: async (isWanted: boolean) => (asked.push(isWanted), isWanted) } }
+  }
+
+  it('has the login item agree with the setting at the start, and stays without a page while it is on', async () => {
+    const { asked, loginItem } = noted()
+    const h = harness({ loginItem })
+    await h.run()
+    expect(h.started[0]!.staysUp!()).toBe(false)
+    saveConfig({ startAtSignIn: true })
+    // As it is switched while the server runs.
+    expect(h.started[0]!.staysUp!()).toBe(true)
+    await h.run()
+    expect(asked).toEqual([false, true])
+  })
+
+  it('takes the setting back when the person has deleted the item, and tells the pages', async () => {
+    saveConfig({ startAtSignIn: true })
+    const h = harness({ loginItem: { reconcile: async () => false } })
+    const told: string[] = []
+    const { start } = h.deps
+    h.deps.start = (opts) => (opts.services.changes.subscribe((what) => told.push(what)), start(opts))
+    await h.run()
+    await vi.waitFor(() => expect(told).toContain('settings'))
+    expect(loadConfig().startAtSignIn).toBe(false)
+  })
+
+  it('leaves the item as it is while the settings cannot be read', async () => {
+    mkdirSync(configDir(), { recursive: true })
+    writeFileSync(join(configDir(), 'config.json'), '{')
+    const { asked, loginItem } = noted()
+    const h = harness({ loginItem })
+    expect(await h.run()).toBe(0)
+    expect(asked).toEqual([])
+    expect(h.started[0]!.staysUp!()).toBe(false)
+  })
+
+  it('starts all the same when the item cannot be written, and says so', async () => {
+    const h = harness({ loginItem: { reconcile: () => Promise.reject(new Error('no folder for it')) } })
+    expect(await h.run()).toBe(0)
+    await vi.waitFor(() => expect(h.said.err.join()).toContain('no folder for it'))
+  })
+
+  it('looks for the programs of the person before it starts', async () => {
+    const order: string[] = []
+    const h = harness({ readPath: async () => void order.push('path') })
+    const { start } = h.deps
+    h.deps.start = (opts) => (order.push('start'), start(opts))
+    await h.run()
+    expect(order).toEqual(['path', 'start'])
+  })
+})
+
 describe('serve --stop', () => {
   it('stops the running server and waits until it is gone', async () => {
     const answers = [ours(), ours(), 'free'] as const
@@ -339,6 +489,25 @@ describe('serve, for real', () => {
     expect(await probeServer(port)).toBe('free')
     expect(readdirSync(signInDir())).toEqual([])
     for (const code of [...first.opened, ...second.opened].map((file) => basename(file))) expect(code).toMatch(/^sign-in-\d+-\w+\.html$/)
+  })
+
+  it('tells the pages that it stops before it lets go of them', async () => {
+    const { h, ended, port } = await onAnyPort({ open: true })
+    await vi.waitFor(() => expect(h.opened).toHaveLength(1))
+    const { token } = JSON.parse((await post(port, '/api/session', { code: codeIn(h.opened[0]!) })).body) as { token: string }
+    let said = ''
+    const closed = new Promise<void>((resolve) => {
+      request({ host: '127.0.0.1', port, path: '/api/events', headers: { 'x-polyglots-session': token }, agent: false }, (res) => {
+        res.setEncoding('utf8').on('data', (chunk: string) => {
+          said += chunk
+          if (said === ': polyglots\n\n') h.stop()
+        })
+        res.on('error', () => {}).on('close', () => resolve())
+      }).end()
+    })
+    await closed
+    expect(await ended).toBe(0)
+    expect(said).toContain('data: {"stopping":true}\n\n')
   })
 
   it('ends with itself what it does in processes of its own, one that hangs too', async () => {
@@ -553,6 +722,14 @@ describe('findServer', () => {
   })
 
   // A server that was killed leaves its file, and the port to anybody.
+  it('says that one starts at sign-in, whether it runs or not', async () => {
+    const loginItem = { isOn: () => true }
+    expect(await findServer({ probe: async () => 'free', loginItem })).toEqual({ state: 'stopped', startsAtSignIn: true })
+    expect(await findServer({ probe: async () => ours(), call: async () => ({}), loginItem })).toMatchObject({ state: 'running', startsAtSignIn: true })
+    // Never throws, for whatever reason.
+    expect(await findServer({ probe: async () => 'free', loginItem: { isOn: () => { throw new Error('no') } } })).toEqual({ state: 'stopped' })
+  })
+
   it('goes on to the usual port when what was written down is old', async () => {
     record(JSON.stringify({ port: 30000, pid: 42, version: VERSION }))
     for (const old of ['free', 'other'] as const) {
@@ -845,7 +1022,8 @@ describe('the command line', () => {
     expect([r.code, r.out, r.err]).toEqual([1, expect.stringContaining('one\n'), expect.stringContaining('two\n')])
     await cli(['serve', '--port', '30000', '--open', '--no-idle-stop'], { serve: fake })
     await cli(['serve', '--stop'], { serve: fake })
-    expect(seen).toEqual([{ idleStop: true }, { port: 30000, open: true, idleStop: false }, { stop: true, idleStop: true }])
+    await cli(['serve', '--open', '--background'], { serve: fake })
+    expect(seen).toEqual([{ idleStop: true }, { port: 30000, open: true, idleStop: false }, { stop: true, idleStop: true }, { open: true, background: true, idleStop: true }])
   })
 
   // N-20: a browser leaves port 80 out of Host, so every request would be

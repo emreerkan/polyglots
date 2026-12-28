@@ -58,7 +58,7 @@ async function stream({ query, res, services, countAsOpenPage }: RequestContext)
       if (res.writableLength > MAX_WAITING_BYTES) res.destroy()
     }),
     jobs.onChange(() => send({ changed: 'jobs' })),
-    changes.subscribe((what) => send({ changed: what })),
+    changes.subscribe((what) => send(what === 'stopping' ? { stopping: true } : { changed: what })),
     sessions.onRequestsChange(() => send({ changed: 'session' })),
   ]
   res.once('close', () => ends.forEach((end) => end()))

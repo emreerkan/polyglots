@@ -154,7 +154,7 @@ export function follow(page: Page, job: string, after?: number) {
       for (const block of blocks) {
         if (!block.startsWith('data: ')) continue
         const message = JSON.parse(block.slice('data: '.length)) as StreamMessage
-        if ('changed' in message) continue
+        if (!('job' in message)) continue
         expect(message.job).toBe(job)
         events.push({ seq: message.seq, event: message.event })
       }

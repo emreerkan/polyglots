@@ -1,4 +1,6 @@
 import type { Tone } from '../ui/index.js'
+import { useConnection } from './connection.js'
+import { useUpdate, useVersion } from './versions.js'
 import { useWhatsNew } from './whats-new.js'
 
 // What the whole page has to say, on every screen, above it: that a new
@@ -20,8 +22,8 @@ export interface Notice {
   /** Several stand each on a line of its own. */
   text: string | readonly string[]
   tone?: Exclude<Tone, 'neutral'>
-  /** Where the person can do something about it. */
-  action?: { label: string; href: string }
+  /** Where the person can do something about it, or what does it at once. */
+  action?: { label: string; href: string } | { label: string; onPress: () => void }
   /** Gives it a cross. The source must then not give it any more, and keeps that itself when it is to last. Without it the notice stays as long as it is so. */
   onDismiss?: () => void
 }
@@ -29,5 +31,5 @@ export interface Notice {
 /** Called at every drawing, as each hook is, whether there is a notice or not. */
 export type UseNotice = () => Notice | undefined
 
-/** From the top down. */
-export const NOTICES: ReadonlyArray<UseNotice> = [useWhatsNew]
+/** From the top down: what the person has to know first. */
+export const NOTICES: ReadonlyArray<UseNotice> = [useConnection, useVersion, useUpdate, useWhatsNew]

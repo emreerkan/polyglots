@@ -60,6 +60,25 @@ export interface WhatsNewAnswer {
   releases: string
 }
 
+// --- Versions ---
+
+/** GET /api/system/version: the polyglots that answers, and one that is to take its place. */
+export interface VersionInfo {
+  version: string
+  // A newer version is installed, was started, and was refused the port because
+  // of what goes on here. waitsFor is absent once it could have it: the person
+  // has to open polyglots again.
+  installed?: { version: string; waitsFor?: 'runs' | 'work' }
+}
+
+/** GET /api/system/update: whether there is a newer polyglots to install. */
+export interface UpdateAnswer {
+  // Absent when there is none, when nobody may ask, and when it is installed.
+  latest?: string
+  // The page that says how, for the system that a person has.
+  page: string
+}
+
 // --- Signing in ---
 
 /**
@@ -776,6 +795,6 @@ export interface GlossaryStatus {
  * has seen. The notices come in either case, and say only what to ask for
  * again.
  */
-export type StreamMessage = { job: string; seq: number; event: JobEvent['event'] } | { changed: Changed }
+export type StreamMessage = { job: string; seq: number; event: JobEvent['event'] } | { changed: Changed } | { stopping: true }
 
 export type Changed = 'setup' | 'settings' | 'jobs' | 'session'

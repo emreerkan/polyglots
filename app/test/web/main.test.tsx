@@ -17,7 +17,11 @@ it('opens with a code: the theme, the session and the first screen, and no code 
     if (path === '/api/session/requests') return json({ requests: [] })
     return path.startsWith('/api/events') ? openStream(signal).response : notFound()
   })
+  const register = vi.fn(async () => {})
+  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { register } })
   await act(() => import('../../web/main.js'))
+  // Asked for past the browser's own cache, so that an old one cannot stay.
+  expect(register).toHaveBeenCalledWith('/sw.js', { updateViaCache: 'none' })
   expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Home')
   expect([location.pathname + location.search, localStorage.getItem(TOKEN_KEY), document.documentElement.dataset.theme]).toEqual(['/', 'T1', 'dark'])
 })
