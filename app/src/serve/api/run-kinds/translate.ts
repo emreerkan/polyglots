@@ -1,4 +1,5 @@
 import { basename, extname } from 'node:path'
+import { refuseUnreadable } from '../../check-file.js'
 import { ApiError } from '../../router.js'
 import { engineFlag } from '../draft-engines.js'
 import { choice } from './choices.js'
@@ -13,6 +14,7 @@ export const translate: RunKind = (body, services) => {
   const engine = engineFlag(body.engine, services)
   const file = services.files.pathOf(body.fileId)
   if (extname(file).toLowerCase() !== '.po') throw new ApiError(400, 'Only a .po file can be translated.')
+  refuseUnreadable(services, file)
   return {
     // The command asks before it goes over what is translated already. The page
     // has said it where it is chosen, as the terminal app does.

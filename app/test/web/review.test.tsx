@@ -5,7 +5,9 @@ import type { FileCheck } from '../../src/serve/api-types.js'
 import type { ReviewEvent, ReviewSummary } from '../../src/progress/events.js'
 import { barDone, barTotal, reduceReviewProgress } from '../../src/progress/review.js'
 import { App } from '../../web/app/App.js'
+import { Router } from '../../web/app/router.js'
 import { session, TOKEN_KEY } from '../../web/lib/session.js'
+import { useFileChoice, type FileChoice } from '../../web/runs/index.js'
 import { fakeRuns, fileInfo, type FakeRuns } from './fake-runs.js'
 import { json } from './helpers.js'
 
@@ -192,6 +194,34 @@ describe('choosing a file', () => {
     await pick('good.po')
     await waitFor(() => expect(row()).toBe('good.po3 stringsReady'))
     expect(button('Start the review').hasAttribute('data-disabled')).toBe(false)
+  })
+
+  it('says of one that could not be checked only that, and lets the run find out', async () => {
+    server.strings = () => ({ state: 'unchecked' })
+    server.files = [fileInfo('a.po')]
+    await open()
+    await pick('a.po')
+    await waitFor(() => expect(row()).toBe('a.poCould not be checked'))
+    expect(startsNext()).toEqual([false, false])
+    fireEvent.click(button('Start the review'))
+    await waitFor(() => expect(location.pathname).toBe('/review/started-1'))
+  })
+
+  // The form lets no press through a button that is off. This is for a screen
+  // that starts without one.
+  it('gives no file to start with when it cannot be read', async () => {
+    server.strings = () => ({ state: 'unreadable', reason: 'No.' })
+    server.files = [fileInfo('a.po', 'f1')]
+    history.replaceState(null, '', '/review?file=f1')
+    await session.start()
+    let choice!: FileChoice
+    const Probe = () => ((choice = useFileChoice()), null)
+    render(<Router><Probe /></Router>)
+    await waitFor(() => expect(choice.check.data).toMatchObject({ state: 'unreadable' }))
+    expect(choice.file).toBeDefined()
+    let taken: unknown = 'nothing yet'
+    act(() => void (taken = choice.take()))
+    expect(taken).toBeUndefined()
   })
 
   it('says that a run works on it, and does not call for a second', async () => {

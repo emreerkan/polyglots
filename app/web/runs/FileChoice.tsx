@@ -139,6 +139,8 @@ function look(found: FileCheck | undefined): Omit<FileRowProps, 'name'> {
   switch (found.state) {
     case 'checking': return { state: strings.checking, isWorking: true }
     case 'held': return { state: strings.held, isWarning: true }
+    // The start stays possible: it is the check that failed, and the run will say.
+    case 'unchecked': return { state: strings.unchecked, isWarning: true }
     case 'unreadable': return { state: strings.unreadable, reason: found.reason, isWarning: true }
     case 'ready': return found.strings === 0 ? { state: strings.noStrings, isWarning: true } : { state: strings.ready, detail: strings.strings(found.strings) }
   }

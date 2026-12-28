@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { killAgents, liveAgents } from '../../../src/agent/children.js'
 import { saveConfig } from '../../../src/config.js'
 import { visibleDir } from '../../../src/paths.js'
+import { checkFile } from '../../../src/serve/check-file.js'
 import { moveToFreeName } from '../../../src/serve/working-folder.js'
 import * as ownProcess from '../../../src/serve/own-process.js'
 import type { FileCheck, FileInfo } from '../../../src/serve/api-types.js'
@@ -19,6 +20,7 @@ vi.mock('../../../src/serve/own-process.js', async (original) => {
   return { ...real, askOwnProcess: vi.fn(real.askOwnProcess) }
 })
 const started = vi.mocked(ownProcess.askOwnProcess)
+const realAsk = started.getMockImplementation()!
 
 const posix = process.platform !== 'win32'
 const MiB = 1024 * 1024
@@ -121,6 +123,102 @@ describe('the check of a file', () => {
     expect(await ask(files[0]!)).toEqual({ state: 'ready', strings: 60_002 })
     expect(atOnce).toBe(1)
     expect(slowest).toBeLessThan(700)
+  })
+
+  it('begins the next only when the one before has ended', async () => {
+    const ends: Array<() => void> = []
+    started.mockImplementation(() => new Promise((resolve) => ends.push(() => resolve({ state: 'ready', strings: ends.length }))))
+    onTestFinished(() => void started.mockReset().mockImplementation(realAsk))
+    const [first, second] = [await upload('a.po', PO), await upload('b.po', PO)].map(({ value }) => value.id) as [string, string]
+    await Promise.all([ask(first), ask(second)])
+    expect(started).toHaveBeenCalledTimes(1)
+    ends[0]!()
+    expect(await checked(first)).toEqual({ state: 'ready', strings: 1 })
+    expect(started).toHaveBeenCalledTimes(2)
+    ends[1]!()
+    expect(await checked(second)).toEqual({ state: 'ready', strings: 2 })
+  })
+
+  it('says nothing of a file by what it was before the check had ended', async () => {
+    const { value: file } = await upload('a.po', PO)
+    started.mockImplementationOnce(async () => {
+      writeFileSync(join(folder, 'a.po'), BROKEN)
+      return { state: 'ready', strings: 2 }
+    })
+    expect(await ask(file.id)).toEqual({ state: 'checking' })
+    expect(await checked(file.id)).toMatchObject({ state: 'unreadable' })
+  })
+
+  it('says of one that takes more memory than there is that it is too large', async () => {
+    const { value: file } = await upload('a.po', large(100_000))
+    vi.stubEnv('NODE_OPTIONS', '--max-old-space-size=60')
+    onTestFinished(() => void vi.unstubAllEnvs())
+    expect(await checked(file.id)).toEqual({ state: 'unreadable', reason: 'It is too large to be read on this computer.' })
+  })
+
+  describe('that did not come to an end', () => {
+    const startReview = async (fileId: string) => (await api.post('/api/runs', { kind: 'review', fileId })).status
+
+    it('says only that, for a process that was ended, and looks again later', async () => {
+      const { value: file } = await upload('a.po', large(60_000))
+      const asked = checked(file.id)
+      await vi.waitFor(() => expect(liveAgents()).toBe(1))
+      killAgents()
+      expect(await asked).toEqual({ state: 'unchecked' })
+      // For every window that asks just now, or none would ever hear of it.
+      expect(await ask(file.id)).toEqual({ state: 'unchecked' })
+      expect(started).toHaveBeenCalledTimes(1)
+      const later = Date.now() + 10_000
+      vi.spyOn(Date, 'now').mockReturnValue(later)
+      onTestFinished(() => void vi.mocked(Date.now).mockRestore())
+      expect(await checked(file.id)).toEqual({ state: 'ready', strings: 60_002 })
+    })
+
+    it('says the same where no process can be started, and lets a run find out', async () => {
+      const { value: file } = await upload('a.po', PO)
+      const { execPath } = process
+      process.execPath = join(root, 'no-node')
+      onTestFinished(() => void (process.execPath = execPath))
+      expect(await checked(file.id)).toEqual({ state: 'unchecked' })
+      expect(await startReview(file.id)).toBe(200)
+    })
+
+    it('says the same of one that takes too long, and ends it', async () => {
+      let signal: AbortSignal | undefined
+      started.mockImplementationOnce((_name, _args, given) => {
+        signal = given
+        return new Promise((_, fail) => given.addEventListener('abort', () => fail(new Error('It was stopped.'))))
+      })
+      const { value: file } = await upload('a.po', PO)
+      const path = join(folder, 'a.po')
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      onTestFinished(() => void vi.useRealTimers())
+      const first = checkFile(services, path)
+      await vi.advanceTimersByTimeAsync(400)
+      expect(await first).toEqual({ state: 'checking' })
+      await vi.advanceTimersByTimeAsync(90_000)
+      expect(signal!.aborted).toBe(false)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(signal!.aborted).toBe(true)
+      vi.useRealTimers()
+      expect((await ask(file.id)).state).toBe('unchecked')
+    })
+  })
+
+  it('has the start refuse a file that it found unreadable, in its words, and only as long as that is so', async () => {
+    const { value: file } = await upload('a.po', 'msgid "Cart"\nmsgstr "Sepet"\n')
+    const { value: other } = await upload('b.po', BROKEN)
+    const run = (body: object) => api.post('/api/runs', body)
+    await checked(file.id)
+    const calls = started.mock.calls.length
+    for (const body of [{ kind: 'review', fileId: file.id }, { kind: 'translate', fileId: file.id, mode: 'pending', engine: 'none' }]) {
+      expect(await run(body)).toMatchObject({ status: 409, value: { message: 'This file cannot be read. It does not begin with a header, as a .po file does.' } })
+    }
+    // One that nobody has checked is started, and not read for it.
+    expect((await run({ kind: 'review', fileId: other.id })).status).toBe(200)
+    expect(started).toHaveBeenCalledTimes(calls)
+    writeFileSync(join(folder, 'a.po'), PO)
+    expect((await run({ kind: 'review', fileId: file.id })).status).toBe(200)
   })
 
   it('gives up one that nobody asks about any more, for the one that is asked for', async () => {

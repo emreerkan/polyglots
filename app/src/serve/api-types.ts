@@ -130,12 +130,13 @@ export interface FileInfo {
  * GET /api/files/:id/strings: whether the file can be read, and how many
  * strings it has, the header left out. The server reads it for this with the
  * loader of a run. checking: that is not done yet, and the page asks again.
- * held: a run has it now, and it is not read beside that. reason: one line,
+ * held: a run has it now, and it is not read beside that. unchecked: the check
+ * did not come to an end, which says nothing of the file. reason: one line,
  * which can quote the file. Not a part of FileInfo, as the server would read
  * every file of the folder for each list of them.
  */
 export type FileCheck =
-  | { state: 'checking' | 'held' }
+  | { state: 'checking' | 'held' | 'unchecked' }
   | { state: 'ready'; strings: number }
   | { state: 'unreadable'; reason: string }
 
@@ -499,7 +500,9 @@ export type LocalePart = 'glossary' | 'memory' | 'rules'
 
 /**
  * How one of them stands. here: count is of terms or strings, and rules have
- * none. waiting: it begins when another download, or a file, has ended. none:
+ * none. waiting: it begins when another download, or a file, has ended.
+ * incomplete: a memory whose download broke off before the server started, and
+ * isIncomplete the same of one that has failed since. none:
  * nothing is published for the locale, or of its rules only a draft. declined:
  * the person does without it. missing: not here, and nobody has asked for it
  * since the server started.
@@ -507,9 +510,9 @@ export type LocalePart = 'glossary' | 'memory' | 'rules'
 export type PartState =
   | { state: 'here'; count?: number }
   | { state: 'running'; done?: number; total?: number }
-  | { state: 'waiting' | 'declined' | 'missing' }
+  | { state: 'waiting' | 'declined' | 'missing' | 'incomplete' }
   | { state: 'none'; hasDraft?: true }
-  | { state: 'failed'; problem: SetupProblem }
+  | { state: 'failed'; problem: SetupProblem; isIncomplete?: true }
 
 /**
  * GET /api/setup/parts, for the locale of the settings: empty without one.

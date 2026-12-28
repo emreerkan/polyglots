@@ -81,6 +81,7 @@ export const strings = {
   ready: 'Ready',
   held: 'A run works on it',
   unreadable: 'This file cannot be read',
+  unchecked: 'Could not be checked',
   noStrings: 'No strings in it',
   strings: (n: number) => count(n, 'string', 'strings'),
   chooseFirst: 'Choose a file first.',

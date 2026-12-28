@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs'
 import type { FileCheck } from './api-types.js'
-import { askOwnProcess } from './own-process.js'
+import { askOwnProcess, NoAnswer } from './own-process.js'
+import { ApiError } from './router.js'
 import type { Services } from './services.js'
 
 // Whether a catalogue can be read, before a run is started over it. A count of
@@ -12,7 +13,7 @@ import type { Services } from './services.js'
 // after 12 seconds because it may have no more, as they would end the run. That
 // is also why one is read at a time.
 
-type Settled = Extract<FileCheck, { state: 'ready' | 'unreadable' }>
+type Settled = Extract<FileCheck, { state: 'ready' | 'unreadable' }> | { state: 'unchecked' }
 
 interface Check {
   path: string
@@ -20,6 +21,8 @@ interface Check {
   size: number
   askedAt: number
   result?: Settled
+  /** When a result ends that says nothing of the file, and so is not kept. */
+  until?: number
   /** Settles when there is a result, or when there will be none. */
   over: Promise<void>
   end: () => void
@@ -41,6 +44,8 @@ const PATIENCE_MS = 300
 // another file, or is gone.
 const FORGOTTEN_MS = 3000
 const KEPT = 200
+// Ten times what the 400 MB took to fail, for a computer that is much slower.
+const LIMIT_MS = 120_000
 
 /**
  * How the file stands: its result when it was read as it is on the disk now,
@@ -52,7 +57,7 @@ export async function checkFile(services: Services, path: string): Promise<FileC
   all.set(services, checks)
   const { mtimeMs, size } = statSync(path)
   let check = checks.byPath.get(path)
-  if (check === undefined || check.mtimeMs !== mtimeMs || check.size !== size) {
+  if (check === undefined || check.mtimeMs !== mtimeMs || check.size !== size || Date.now() > (check.until ?? Infinity)) {
     if (check !== undefined) forget(checks, check)
     let end!: () => void
     const over = new Promise<void>((resolve) => (end = resolve))
@@ -91,17 +96,39 @@ function next(checks: Checks): void {
     return next(checks)
   }
   checks.going = check
+  const limit = setTimeout(() => check.stop.abort(LATE), LIMIT_MS)
   void askOwnProcess<Settled>('check-child', [check.path], check.stop.signal)
-    // Without an answer it has run out of memory, as a run over it would.
-    .catch((): Settled => ({ state: 'unreadable', reason: 'It is too large to be read on this computer.' }))
+    .catch((err: unknown): Settled =>
+      // A run over it would end the same way. Any other end is that of the
+      // check, and not of the file.
+      err instanceof NoAnswer && err.isOutOfMemory ? { state: 'unreadable', reason: 'It is too large to be read on this computer.' } : { state: 'unchecked' },
+    )
     .then((result) => {
+      clearTimeout(limit)
       delete checks.going
+      const isForgone = check.stop.signal.aborted && check.stop.signal.reason !== LATE
       // One that was changed meanwhile is read anew with the next question.
-      if (!check.stop.signal.aborted && isAsItWas(check)) check.result = result
-      else forget(checks, check)
+      if (!isForgone && isAsItWas(check)) {
+        check.result = result
+        // Long enough for every window that has asked, which would begin it
+        // anew without an answer, time and again.
+        if (result.state === 'unchecked') check.until = Date.now() + FORGOTTEN_MS
+      } else forget(checks, check)
       check.end()
       next(checks)
     })
+}
+
+const LATE = 'too late'
+
+/**
+ * Has a run not start with a file that is known to be unreadable, in the words
+ * of the row, for a page that asks all the same. Only by what is known: to
+ * read the file here would hold up the start.
+ */
+export function refuseUnreadable(services: Services, path: string): void {
+  const check = all.get(services)?.byPath.get(path)
+  if (check?.result?.state === 'unreadable' && isAsItWas(check)) throw new ApiError(409, `This file cannot be read. ${check.result.reason}`)
 }
 
 function isAsItWas({ path, mtimeMs, size }: Check): boolean {
