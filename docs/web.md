@@ -26,9 +26,11 @@ terminal instead:
 polyglots serve --open
 ```
 
-Leave that terminal window open while you work. Without `--open`, the command
-starts polyglots and prints its address, `http://127.0.0.1:29118/`, but opens
-nothing. If polyglots runs already, the same command uses the one that runs.
+polyglots then runs in that terminal window, so leave it open while you work.
+With `--background` as well, it runs without the window, and you can close it. If
+polyglots runs already, the same command opens the one that runs. Its address is
+`http://127.0.0.1:29118/`, and you can have it open in as many windows and tabs as
+you like.
 
 ### The sign-in
 
@@ -50,9 +52,15 @@ If nothing opens, open polyglots from its shortcut again.
 
 ### Install it as an app
 
-In Chrome and Edge you can install polyglots as an app, from the browser's
-address bar or menu. It then has a window and an icon of its own. In other
-browsers it stays an ordinary tab, and everything works the same.
+In Chrome and Edge you can install the page as an app: open polyglots, and choose
+to install it from the browser's address bar or menu. It then has a window and an
+icon of its own. In a browser that does not offer this, polyglots stays in an
+ordinary tab, and everything works the same.
+
+The app is a window and not polyglots itself, so it cannot start it. If you open it
+while polyglots is not running, it says so and tells you to open polyglots from its
+shortcut. Leave the window open: it goes on by itself. To have polyglots always
+there, see [Start it when you sign in](#start-it-when-you-sign-in).
 
 ## Set it up
 
@@ -77,8 +85,8 @@ back to it.
    choice too: only the built-in checks run then ([what they
    catch](getting-started.md#using-polyglots-without-ai)).
 3. **Machine translation.** The service that writes the first version of a
-   translation: DeepL or OpenAI, each with a key from that service, or **Only
-   the translation memory**, which is free. If you only review, choose **Not
+   translation: DeepL or OpenAI, each with a key from that service, or
+   **Translation memory only**, which is free. If you only review, choose **Not
    now**.
 4. **Replies.** Your WordPress.org user name, for a link to your translations
    in the reply, and a text to start your reply template from. You can leave
@@ -88,7 +96,8 @@ back to it.
    See [Usage statistics](usage-statistics.md).
 
 A review needs a locale, its glossary, and an AI unless you chose **No AI**.
-The rest can wait, and you can change all of it later in **Settings**.
+The rest can wait. **Go to setup**, at the top of **Settings**, leads back to these
+steps at any time.
 
 ## Your first review
 
@@ -169,7 +178,9 @@ those drafts before they are written.
 **Everything** also replaces what is translated already.
 
 **Fuzzy strings are written over**, even when somebody has corrected their text.
-Take the fuzzy mark off a string that has to stay as it is. A file that you add
+Take the fuzzy mark off a string that has to stay as it is. With **Translation
+memory only**, only the strings that the memory has are written over, and the
+others stay as they are. A file that you add
 on this page is copied first, so the one you have elsewhere does not change.
 
 At the end, download the file and look at the strings that are still marked
@@ -240,41 +251,84 @@ on and awake. The page of a finished run is kept for two weeks, and its files
 stay in your folder.
 
 polyglots stops by itself after 30 minutes with no window open and no run going.
-To stop it at once, press `Ctrl+C` in the terminal it was started in, or type:
+An open window then says "polyglots is not running", and goes on by itself when
+you open polyglots again. To stop it at once, type this in a terminal, or press
+`Ctrl+C` in the one it runs in:
 
 ```
 polyglots serve --stop
 ```
 
-This does nothing while a run is going, and says so. `Ctrl+C` stops polyglots
-but not the run: that goes on, and you find it again at the next start.
+While a run is going, `polyglots serve --stop` does nothing and says so. `Ctrl+C`
+stops polyglots but not the run: that goes on, and you find it again at the next
+start.
 
-If you open the installed app while polyglots is not running, its window says
-"polyglots is not running". Open polyglots from its shortcut, and the window
-goes on by itself. To have it always there, turn on **Start polyglots when I
-sign in** under **Settings › App**. It is off unless you turn it on, and
-polyglots then does not stop by itself.
+### Start it when you sign in
 
-## Home, Statistics and Glossary
+Turn on **Start polyglots when I sign in** under **Settings › App**, and polyglots
+starts with your computer, with no window. It then does not stop by itself. It is
+off unless you turn it on.
 
-- **Home** lists the runs that are going and the last ones with how they ended.
-  Runs that you start in a terminal are here too, but you can follow and stop
-  those only there.
-- **Statistics** shows what you have reviewed: how many strings, what was
-  flagged, and in which projects. It is the page that `polyglots stats` makes.
-- **Glossary** shows the terms of your locale as a table. You can add your own
-  and change them; reviews and translations use them from the next run. It is
-  the [glossary editor](glossary-editor.md).
+The switch refuses, and says why, in a polyglots that runs from its source code or
+that has `POLYGLOTS_HOME` set. If you delete the entry from your system's own list
+of login items, polyglots takes that as a no and turns the switch off at its next
+start.
+
+### Update
+
+When there is a newer version, every page says "polyglots … is out", with its number
+and a button, **How to update**. That opens the [Update](install.md#update) section
+of the install page. You run the same line again as for the install.
+
+After the update, open polyglots again, from its shortcut, to use the new version.
+If a run is still going, the update takes effect after the run has ended and you
+open polyglots again. A window that was open all the time asks to be loaded again:
+press **Load it again**.
+
+## Home
+
+**Home** lists the runs that are going and the last ones with how they ended. Runs
+that you start in a terminal are here too, but you can follow and stop those only
+there.
+
+## Statistics
+
+![The Statistics page for Turkish: strings and submissions reviewed, the share that was flagged, a year of activity and the strings of each week.](images/web-statistics.webp)
+
+**Statistics** shows what you have reviewed and translated: how much, what was
+flagged, how long it took and in which projects. It counts the locale that stands
+at the bottom of the sidebar, so the numbers can be lower than those of `polyglots
+stats`, which counts every locale. It opens in English; **EN**, **HI** and **TR**
+change its language.
+
+## Glossary
+
+![The Glossary page for Turkish: a table with the term, part of speech, translation and comment, and the buttons above it.](images/web-glossary.webp)
+
+**Glossary** shows the terms of your locale as a table. Add a term with **Add row**,
+click a cell to select it and type to change it, and press **Save**. Reviews and
+translations use your changes from the next run. The [glossary
+editor](glossary-editor.md) page explains the rest of the table.
+
+- **If a save is refused**, a run is working with the glossary, or terms are being
+  added to it from a file or from translate.wordpress.org. Your changes stay on the
+  page. Wait until that has ended, and press **Try again**.
+- **If the glossary has changed since you opened it**, for example in another
+  window, the page offers to load it again. That drops the changes you have not
+  saved, so note them first.
+- **The letters of the sidebar** do not work while you are in the table or in its
+  search field, because a letter is typed as text there. Click a button above the
+  table first, for example **all**.
 
 ## Settings
 
 | Tab | What is there |
 |---|---|
-| **Locale** | Your locale, and its glossary, memory and rules: download them again, or add a file of your own. |
+| **Locale** | Your locale, and its glossary, memory and rules: get what is new, or add a file of your own. |
 | **AI** | The review AI and its model, the batch size, the machine translation service, and the keys for DeepL and OpenAI. |
 | **Files** | The folder for your files. |
 | **Replies** | Your reply templates and your WordPress.org user name. |
-| **App** | Start at sign-in, the check for new versions, light or dark, and what is shared. |
+| **App** | The start at sign-in, the check for new versions, light or dark, and what is shared. |
 | **About** | The version, and where polyglots keeps its data. |
 
 The terminal app and the commands use the same settings, except for light and
@@ -300,13 +354,12 @@ field, the letters go into the field.
 
 ## One person's computer
 
-The web interface is for a computer that only you use. It always has the same
-address on your computer, and while polyglots is not running, another person
-who is signed in to that computer could put a page of their own there. Your
-browser could not tell that page from polyglots.
+The web interface is for a computer that only you use. On a computer that other
+people also use, another user could put a program in the place of polyglots while it
+is not running.
 
-On a computer that several people use, work with
-[the terminal app](interactive.md), which has no address.
+If other people use your computer too, work with
+[the terminal app](interactive.md).
 
 ## What leaves your computer
 
@@ -321,13 +374,14 @@ what they need to these places:
 | api.wordpress.org | The name you type | When you search for a project in Fetch |
 | polyglots-data, on GitHub | Nothing of yours: it is a download | For the translation memory, the rules and the list of projects |
 | The maker of the AI program you install | Nothing of yours: it is a download | When you press **Install** in Setup |
-| registry.npmjs.org | Nothing of yours: it asks for the latest version number | Once a day, unless you turn off **Look for new versions** |
+| registry.npmjs.org | Nothing of yours: it asks for the latest version number | At most once a day, unless you turn off **Look for new versions** |
 | ada.tools | Anonymous totals, with no text, name, project or locale | Once a week, only if you turned on **Share usage totals** |
 
-A [problem report](usage-statistics.md#problem-reports) goes to ada.tools only
-after you said yes to that one report. Nothing else is sent. API keys are kept on
+The terminal app and the commands can also offer to send a [problem
+report](usage-statistics.md#problem-reports) to ada.tools, and send it only when you
+say yes. The web interface does not ask. Nothing else is sent. API keys are kept on
 your computer, and each goes only to the service it is for.
 
-With a [local model](local-models.md), or with **Rules only** and **Only the
-translation memory**, the text of your files is sent to no AI and no translation
+With a [local model](local-models.md), or with **Rules only** and **Translation
+memory only**, the text of your files is sent to no AI and no translation
 service.

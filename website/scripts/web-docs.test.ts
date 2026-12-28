@@ -16,6 +16,10 @@ const words = readdirSync(web, { recursive: true, encoding: 'utf8' })
   .filter((path) => path.endsWith('strings.ts'))
   .map((path) => readFileSync(join(web, path), 'utf8'))
   .join('\n')
+// The table of the glossary is the page of `polyglots glossary edit` in a frame,
+// which has its words among its markup.
+const editorDir = join(root, 'app/src/glossary/editor/page')
+const editor = readdirSync(editorDir).filter((name) => name.endsWith('.ts')).map((name) => readFileSync(join(editorDir, name), 'utf8')).join('\n')
 // The page writes a typographic apostrophe in some places, and the guide does not.
 const plain = (text: string) => text.replaceAll('’', "'")
 
@@ -24,6 +28,9 @@ const EMPHASIS = [
   'After polyglots was started again', 'In another browser', 'You can close the window during a run.',
   // The button has the name of the program after it.
   'Install',
+  'If a save is refused', 'If the glossary has changed since you opened it', 'The letters of the sidebar',
+  // The languages of the statistics, which the page makes from their codes.
+  'EN', 'HI', 'TR',
 ]
 
 test('every label that the guide quotes is on a screen', () => {
@@ -33,7 +40,10 @@ test('every label that the guide quotes is on a screen', () => {
     .filter((label) => !EMPHASIS.some((one) => one.replace(/\.$/, '') === label))
     // "Settings › AI" is two labels.
     .flatMap((label) => label.split(' › '))
-    .filter((label) => !new RegExp(`['"\`]${plain(label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"\`]`).test(plain(words)))
+    .filter((label) => {
+      const text = plain(label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      return !new RegExp(`['"\`]${text}['"\`]`).test(plain(words)) && !new RegExp(`['"\`>]${text}['"\`<]`).test(plain(editor))
+    })
   assert.deepEqual(missing, [])
 })
 
