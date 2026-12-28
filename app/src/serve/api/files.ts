@@ -37,15 +37,18 @@ async function receive(req: IncomingMessage, path: string): Promise<void> {
   }
 }
 
-// The copies that the page has sent, by their paths. Whatever else is in the
-// folder is the person's own.
-const copies = new WeakMap<Services, Set<string>>()
+// The files that were sent for the setup and not used yet, by their paths.
+// Whatever else is in the folder the person still needs, a file that was sent
+// for a review included.
+const forSetup = new WeakMap<Services, Set<string>>()
 
-/** Removes a file that was sent for something that did not take it, or the next try would be `name (2)`. Only a copy that came by an upload, and that no run works on. */
-export function dropUpload(services: Services, path: string): void {
-  if (copies.get(services)?.has(path) !== true || services.jobs.holderOf(path) !== undefined) return
-  copies.get(services)!.delete(path)
-  rmSync(path, { force: true })
+/**
+ * Takes a file that was sent for the setup, once: gives what removes it, for
+ * when it is refused, or the next try would be `name (2)`. That does nothing
+ * for any other file, nor for one that was taken before, here or by a run.
+ */
+export function takeUpload(services: Services, path: string): () => void {
+  return forSetup.get(services)?.delete(path) === true ? () => rmSync(path, { force: true }) : () => {}
 }
 
 async function upload({ req, query, services }: RequestContext): Promise<FileInfo> {
@@ -61,7 +64,7 @@ async function upload({ req, query, services }: RequestContext): Promise<FileInf
   try {
     await receive(req, partial)
     const path = moveToFreeName(partial, dir, name)
-    copies.set(services, (copies.get(services) ?? new Set()).add(path))
+    if (query.get('for') === 'setup') forSetup.set(services, (forSetup.get(services) ?? new Set()).add(path))
     return services.files.issue(path)
   } finally {
     rmSync(partial, { force: true })

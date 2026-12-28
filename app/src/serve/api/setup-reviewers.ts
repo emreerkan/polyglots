@@ -59,10 +59,17 @@ export async function chooseReviewer(services: Services, wanted: unknown): Promi
  * address, a code to type, or anything that looks like a token.
  */
 const withoutCodes = (detail: string): string =>
-  detail
+  shortened(detail)
     .replace(/\b[a-z][\w+.-]*:\/\/\S+/gi, '[address]')
     .replace(/\b[A-Z0-9]{3,}-[A-Z0-9]{3,}\b/g, '[code]')
-    .replace(/\S*(?=\S*\d)(?=\S*[a-z])[\w./+=-]{10,}\S*/gi, '[code]')
+    .replace(/\b\d{3}[ -]\d{3,4}\b|\b\d{6,}\b/g, '[code]')
+    .replace(/\S{10,}/g, (word) => (/\d/.test(word) && /[a-z]/i.test(word) ? '[code]' : word))
+
+const LONGEST_DETAIL = 300
+
+/** Before anything looks for codes in it, which takes long in a long text. Without the word that was cut, or a piece of a code would pass for none. */
+const shortened = (detail: string): string =>
+  detail.length <= LONGEST_DETAIL ? detail : detail.slice(0, LONGEST_DETAIL).replace(/\s\S*$/, '')
 
 const AGENTS: readonly ReviewProvider[] = ['claude', 'antigravity', 'codex']
 

@@ -19,7 +19,7 @@ export interface FromFileProps {
 /** A file of the person's own: it is copied to the folder for the files, and read there. */
 export function FromFile({ title, what, drop, accept, route, onStarted, isDisabled }: FromFileProps) {
   const add = useAction(async (chosen: File) => {
-    const { id } = await api.upload<FileInfo>('/api/files', chosen, { query: { name: chosen.name } })
+    const { id } = await api.upload<FileInfo>('/api/files', chosen, { query: { name: chosen.name, for: 'setup' } })
     await api.post(route, { from: 'file', fileId: id })
     onStarted()
   })

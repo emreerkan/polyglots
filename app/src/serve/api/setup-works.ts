@@ -57,10 +57,18 @@ export function problemOf(err: unknown): SetupProblem {
  * `say` replaces what is known of it while it goes, and does nothing after:
  * a program that was ended can still have a line on its way. Work that heeds
  * the signal can be ended by the person.
+ *
+ * The glossary and the memory are in one database. A file is written into it by
+ * a process of its own, in one piece that can take seconds, and a write of the
+ * server's would hold up everybody until then. So neither goes beside a file.
  */
 export function startWork<K extends Kind>(services: Services, kind: K, first: Said<K>, work: (say: (now: Said<K>) => void, signal: AbortSignal) => Promise<Ended<K>>): SetupWorks {
   const all = worksOf(services)
   if (all[kind]?.state === 'running') throw new ApiError(409, 'This is under way already. Wait for it to end.')
+  const other = kind === 'glossary' ? all.memory : kind === 'memory' ? all.glossary : undefined
+  if (other?.state === 'running' && ('from' in first && first.from === 'file' || other.from === 'file')) {
+    throw new ApiError(409, 'Something else is being added just now. Wait for it to end, and try again.')
+  }
   const startedAt = Date.now()
   const put = (entry: object): void => void Object.assign(all, { [kind]: { ...entry, startedAt } })
   let isOver = false
@@ -99,6 +107,11 @@ export function startWork<K extends Kind>(services: Services, kind: K, first: Sa
 const stops = new WeakMap<Services, Partial<Record<Kind, AbortController>>>()
 
 export const cancelWork = (services: Services, kind: Kind): void => stops.get(services)?.[kind]?.abort()
+
+/** Ends all of it, for a server that stops. */
+export function stopWorks(services: Services): void {
+  for (const stop of Object.values(stops.get(services) ?? {})) stop.abort()
+}
 
 const LONGEST_REASON = 300
 

@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { killAgents } from '../agent/children.js'
 import { serveFile, serveJobsDir } from '../paths.js'
 import { routes } from '../serve/api/index.js'
+import { stopWorks } from '../serve/api/setup-works.js'
 import { loadAssets } from '../serve/assets.js'
 import { createJobManager } from '../serve/jobs.js'
 import { isDropped, isRefused, localRequest } from '../serve/local-request.js'
@@ -260,12 +262,13 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
   const onError = (err: Error): void => deps.err(`web interface: ${err.message}`)
   // Takes up the runs that an earlier server left going.
   const jobs = createJobManager({ dir: serveJobsDir(), onError })
+  const services = defaultServices({ jobs, sessions, onError })
   let server: ServeHandle
   try {
     server = await deps.start({
       port,
       routes,
-      services: defaultServices({ jobs, sessions, onError }),
+      services,
       assets: await loadAssets(),
       sessions,
       runningJobs: () => jobs.running(),
@@ -293,6 +296,11 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
     // Before the server, so nothing that is still on its way starts a run. The
     // runs go on, and the next server takes them up.
     jobs.close()
+    // What the server does itself ends with it: the import of a file and the
+    // setup of an AI, each in a process of its own. The second is for one that
+    // does not listen. It knows nothing of the runs, which nobody tracked.
+    stopWorks(services)
+    killAgents()
     await server.close()
     endSweep()
   }

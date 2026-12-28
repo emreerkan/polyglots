@@ -7,7 +7,7 @@ import type { DraftEngine, PublishedAnswer, SetupAnswer, SetupWorks } from '../a
 import { importFile } from '../import-file.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import type { Services } from '../services.js'
-import { dropUpload } from './files.js'
+import { takeUpload } from './files.js'
 import { changeTuiState, infoOf } from './locales.js'
 import { checkCatalogue, checkCsv } from './setup-files.js'
 import { askManifest, clientWith } from './setup-published.js'
@@ -125,15 +125,16 @@ const reading = new Set<string>()
 
 /**
  * Starts work with a file that was added. A file that is not taken, for
- * whatever reason, is removed again when it is only the copy that was sent.
+ * whatever reason, is removed again when it is only the copy that was sent for this.
  */
 function withFile(services: Services, body: Record<string, unknown>, endings: readonly string[], begin: (file: string, orDrop: <T>(work: Promise<T>) => Promise<T>) => SetupWorks): SetupWorks {
   const file = services.files.pathOf(body.fileId)
   // Asked for twice. The refusal of the second must not remove what the first
   // one reads.
   if (reading.has(file)) throw new ApiError(409, 'This file is being read already.')
+  const remove = takeUpload(services, file)
   const drop = (err: unknown): never => {
-    dropUpload(services, file)
+    remove()
     throw err
   }
   try {
@@ -172,6 +173,7 @@ function glossary({ services, body }: RequestContext): SetupWorks {
       orDrop(
         (async () => {
           await checkCsv(file, locale)
+          failDuringRun(services)
           const terms = await importFile('glossary', file, locale, signal).catch((err: Error) => {
             // Every row that cannot be used is in the message, with its text.
             throw / has problems, so nothing was imported/.test(err.message) ? new SetupFailure('unreadable', 'rows that cannot be used') : err

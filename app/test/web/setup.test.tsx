@@ -365,6 +365,8 @@ describe('the glossary', () => {
     choose(new File(['en,tr'], 'terms.csv'))
     await says(strings.readingGlossary)
     expect(said('POST /api/setup/glossary')).toEqual({ from: 'file', fileId: 'id-of-terms.csv' })
+    // Marked, so that the server may remove it when it is refused.
+    expect(server.to('POST /api/files')[0]!.path).toBe('/api/files?name=terms.csv&for=setup')
   })
 
   it('shows why the server refuses', async () => {
