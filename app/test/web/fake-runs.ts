@@ -51,6 +51,10 @@ export interface FakeRuns {
   change(id: string, patch: Partial<JobInfo>): void
   /** Says that something has changed, to every page that listens. */
   tell(kind: Changed): void
+  /** Says that it stops. */
+  stop(): void
+  /** Lets go of every page, as a server that ends. */
+  dropStreams(): void
   /** Answers a route of another area, "GET /api/projects/:slug": see above. */
   on(route: string, answer: (request: OwnRequest) => unknown): void
   refuse(route: string, status: number, message: string): void
@@ -278,6 +282,8 @@ export function fakeRuns(): FakeRuns {
       if (info.state !== before) tell('jobs')
     },
     tell,
+    stop: () => live().forEach(({ stream }) => stream.send({ stopping: true })),
+    dropStreams: () => live().forEach(({ stream }) => stream.end()),
     on(route, answer) {
       const [method = '', path = ''] = route.split(' ')
       // The last one that is given for a route is the one that answers.
