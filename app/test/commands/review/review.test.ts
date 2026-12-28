@@ -15,6 +15,7 @@ import { useLocaleFixture } from '../../locale-fixture.js'
 
 const PO = `msgid ""
 msgstr ""
+"X-Polyglots-Project: wp/dev/admin\\n"
 "MIME-Version: 1.0\\n"
 "Content-Type: text/plain; charset=UTF-8\\n"
 "Language: tr\\n"
@@ -111,6 +112,7 @@ describe('reviewFile', () => {
     })
     const text = await readFile(summary.problemsFile!, 'utf8')
     expect(text).toContain('Tüm değişiklikleri kaydedin')
+    expect(text).toContain('X-Polyglots-Project: wp/dev/admin')
   })
 
   it('counts what it repaired', async () => {

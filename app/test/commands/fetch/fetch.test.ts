@@ -145,6 +145,7 @@ describe('resolveProjects', () => {
         const ready = (await resolveProjects(parseProjectLines('wp/dev/admin'), { ...opts, http })).filter((r) => r.state === 'ready')
         const [f] = await fetchProjects(ready, { ...opts, http, outDir: dir })
         expect(f).toEqual({ input: 'wp/dev/admin', state: 'fetched', file: join(dir, 'wp-dev-admin-tr.po') })
+        expect(await readFile(join(dir, 'wp-dev-admin-tr.po'), 'utf8')).toContain('X-Polyglots-Project: wp/dev/admin')
       } finally {
         await rm(dir, { recursive: true, force: true })
       }
@@ -340,13 +341,14 @@ describe('fetchProjects', () => {
     await rm(out, { recursive: true, force: true })
   })
 
+  const themePO = PO.replace('"Language:', '"X-Polyglots-Project: wp-themes/koji\\n"\n"Language:')
   const theme = { input: 'koji', state: 'ready' as const, type: 'wp-themes' as const, slug: 'koji', count: 1 }
 
   it('saves an export under the name the requester link reads back', async () => {
     const http = serve({ [exportUrl('wp-themes', 'koji', undefined, 'tr', 'waiting')]: { status: 200, body: PO } })
     const [f] = await fetchProjects([theme], { locale: 'tr', status: 'waiting', outDir: out, http, pauseMs: 0 })
     expect(f).toMatchObject({ state: 'fetched', file: join(out, 'wp-themes-koji-tr.po') })
-    expect(await readFile(join(out, 'wp-themes-koji-tr.po'), 'utf8')).toBe(PO)
+    expect(await readFile(join(out, 'wp-themes-koji-tr.po'), 'utf8')).toBe(themePO)
   })
 
   // Review writes its output elsewhere, and waiting strings keep arriving, so a
@@ -358,6 +360,7 @@ describe('fetchProjects', () => {
     const http = serve({ [exportUrl('wp-plugins', 'acme', 'stable-readme', 'tr', 'waiting')]: { status: 200, body: PO } })
     const [f] = await fetchProjects([readme], { locale: 'tr', status: 'waiting', outDir: out, http, pauseMs: 0 })
     expect(f).toMatchObject({ state: 'fetched', file: join(out, 'wp-plugins-acme-stable-readme-tr.po') })
+    expect(await readFile(join(out, 'wp-plugins-acme-stable-readme-tr.po'), 'utf8')).toContain('X-Polyglots-Project: wp-plugins/acme/stable-readme')
     expect(translationsUrl(join(out, 'wp-plugins-acme-stable-readme-tr.po'), 'tr', 'emre')).toMatch(
       /\/wp-plugins\/acme\/stable-readme\/tr\/default\/\?/,
     )
@@ -368,7 +371,7 @@ describe('fetchProjects', () => {
     const http = serve({ [exportUrl('wp-themes', 'koji', undefined, 'tr', 'waiting')]: { status: 200, body: PO } })
     const [f] = await fetchProjects([theme], { locale: 'tr', status: 'waiting', outDir: out, http, pauseMs: 0 })
     expect(f).toMatchObject({ state: 'fetched' })
-    expect(await readFile(join(out, 'wp-themes-koji-tr.po'), 'utf8')).toBe(PO)
+    expect(await readFile(join(out, 'wp-themes-koji-tr.po'), 'utf8')).toBe(themePO)
   })
 
   // Translate writes into the file, so an existing one is somebody's work.
@@ -389,7 +392,7 @@ describe('fetchProjects', () => {
       force: true,
     })
     expect(forced).toMatchObject({ state: 'fetched' })
-    expect(await readFile(file, 'utf8')).toBe(PO)
+    expect(await readFile(file, 'utf8')).toBe(themePO)
   })
 
   // A waiting export has no empty entries. Kept as the file to translate, it
