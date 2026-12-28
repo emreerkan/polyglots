@@ -313,9 +313,9 @@ function landed(verdict: Verdict, entry: AuditEntry | undefined): ReviewEntry {
  * An event as the run log keeps it. The log has the engine and the file in its
  * run-start line, and stays as it was before the web interface wanted more.
  */
-export function logged<E extends { type: string }>(event: E): { type: string } {
+function logged(event: ReviewEvent): ReviewEvent {
   if (event.type !== 'start') return event
-  const { project: _project, reviewer: _reviewer, locale: _locale, ...rest } = event as E & { project?: unknown; reviewer?: unknown; locale?: unknown }
+  const { project: _project, reviewer: _reviewer, locale: _locale, ...rest } = event
   return rest
 }
 

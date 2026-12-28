@@ -37,6 +37,7 @@ export function localeOf(services: Services): string {
 
 async function search({ query, res, services }: RequestContext): Promise<ProjectSearchAnswer> {
   const text = query.get('text') ?? ''
+  if (text.length > MAX_SEARCH) throw new ApiError(400, `Search for a name of no more than ${MAX_SEARCH} letters.`)
   const key = searchKey(text)
   if (key === undefined) return { projects: [], isListed: false, failed: [] }
   const chosen = (query.get('chosen') ?? '').split(',').flatMap((id) => projectOf(services, id) ?? [])
@@ -56,9 +57,16 @@ function add({ body, services }: RequestContext): ProjectsAnswer {
   }
 }
 
+// Longer than the name of any project.
+const MAX_SEARCH = 100
+
+/** In fixed words: the reason itself can have the address that was asked and the beginning of whatever answered. */
+const unreachable = (reason: string): string =>
+  reason.startsWith('rate limited') ? 'translate.wordpress.org asks to slow down. Try it again in a few minutes.' : 'translate.wordpress.org gave no usable answer. Try it again later.'
+
 const foundOf = (r: Resolution): ProjectWork['found'][number] => {
   if (r.state === 'ready') return { path: r.input, state: 'ready', count: r.count }
-  if (r.state === 'unreachable') return { path: r.input, state: 'unreachable', reason: r.reason }
+  if (r.state === 'unreachable') return { path: r.input, state: 'unreachable', reason: unreachable(r.reason) }
   return { path: r.input, state: r.state === 'empty' ? 'nothing' : 'not-found' }
 }
 

@@ -28,7 +28,7 @@ export type { JobEvent, JobInfo, JobKind, JobState }
 export interface StartOptions {
   /** The real paths of the files the job works on. */
   files?: string[]
-  /** Those of the files it will write beside them, as far as they are known. */
+  /** Those of the files it will write beside them. In a name, a `*` stands for what only the run will learn: see holds. */
   writes?: string[]
   /** The folder it runs in, which is where a fetch saves when the settings name none. Default: the server's own, which is any. */
   cwd?: string
@@ -580,8 +580,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     },
 
     holderOf(file) {
-      const key = fileKey(file)
-      const holder = going().find(({ saved }) => [...(saved.files ?? []), ...(saved.writes ?? [])].some((held) => fileKey(held) === key))
+      const holder = going().find(({ saved }) => [...(saved.files ?? []), ...(saved.writes ?? [])].some((held) => holds(held, file)))
       return holder && infoOf(holder)
     },
 
@@ -649,7 +648,25 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
  * refuseSharedOutputs in cli.ts: where they are two files it costs a wait, and
  * a miss costs a review.
  */
-export const fileKey = (path: string): string => path.normalize('NFC').toLowerCase()
+const fileKey = (path: string): string => path.normalize('NFC').toLowerCase()
+
+/** Whether the name with one `*` in it stands for the other. */
+function covers(pattern: string, path: string): boolean {
+  const [before, after, ...more] = pattern.split('*')
+  if (before === undefined || after === undefined || more.length > 0) return false
+  return path.length > before.length + after.length && path.startsWith(before) && path.endsWith(after) && !/[\\/]/.test(path.slice(before.length, path.length - after.length))
+}
+
+/**
+ * Whether two paths can be one file. Either can have a `*` for a part of its
+ * name: a fetch of a release of WordPress writes a file for each of its parts,
+ * and learns their names from WordPress.org after it has started. No run gets
+ * a file with such a name to work on, so none is taken for a pattern.
+ */
+export function holds(held: string, file: string): boolean {
+  const [a, b] = [fileKey(held), fileKey(file)]
+  return a === b || covers(a, b) || covers(b, a)
+}
 
 const asError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)))
 

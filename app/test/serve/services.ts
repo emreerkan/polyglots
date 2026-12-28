@@ -1,6 +1,6 @@
 import { createBusy } from '../../src/serve/busy.js'
 import { createChanges } from '../../src/serve/changes.js'
-import { fileKey, JobsClosedError, type JobEvent, type JobInfo, type JobManager } from '../../src/serve/jobs.js'
+import { holds, JobsClosedError, type JobEvent, type JobInfo, type JobManager } from '../../src/serve/jobs.js'
 import { startServe, type ServeHandle } from '../../src/serve/server.js'
 import { routes } from '../../src/serve/api/index.js'
 import type { Services } from '../../src/serve/services.js'
@@ -75,7 +75,7 @@ export function fakeJobs(): FakeJobs {
       tell(of(id).info)
       return { ...of(id).info }
     },
-    holderOf: (file) => fake.list().find((job) => job.endedAt === undefined && [...(held.get(job.id) ?? []), ...(written.get(job.id) ?? [])].some((one) => fileKey(one) === fileKey(file))),
+    holderOf: (file) => fake.list().find((job) => job.endedAt === undefined && [...(held.get(job.id) ?? []), ...(written.get(job.id) ?? [])].some((one) => holds(one, file))),
     pathsOf: (id) => [...(held.get(id) ?? [])],
     list: () => [...jobs.values()].map(({ info }) => ({ ...info })).sort((a, b) => b.startedAt - a.startedAt),
     events(id, after = -1, limit) {

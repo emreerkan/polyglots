@@ -4,7 +4,7 @@ import { fuzzyTotal } from './translate-counts.js'
 import { controlSpec } from '../audit/control.js'
 import { createDraftChecker, type DraftChecker } from '../translate/checks.js'
 import { glossaryKey, type GlossaryMatch } from '../audit/rules/index.js'
-import { configuredProperNouns, logged, shortMsgid, shownText } from './review.js'
+import { configuredProperNouns, shortMsgid, shownText } from './review.js'
 import { intlTag } from '../wporg/locales.js'
 import { chunk } from '../batch.js'
 import type { RunControl } from '../run-control.js'
@@ -507,7 +507,7 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
   let runLog: RunLog | undefined
   const forward: Emit = opts.onProgress ?? (() => undefined)
   const emit: Emit = (event) => {
-    if (runLog) logRunEvent(runLog, logged(event))
+    if (runLog) logRunEvent(runLog, event)
     forward(event)
   }
   // Whatever an earlier run in this process left unreported (a rules try in

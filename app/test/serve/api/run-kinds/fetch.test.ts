@@ -1,7 +1,7 @@
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { saveConfig, unsetConfig } from '../../../../src/config.js'
 import type { FileInfo, ProjectInfo } from '../../../../src/serve/api-types.js'
 import { fakeJobs, fakeServices, startApi, type Api, type FakeJobs } from '../../services.js'
@@ -81,4 +81,63 @@ it('holds the files it is going to write from every other run', async () => {
   const file = ((await api.get('/api/files')).value as FileInfo[])[0]!
   expect((await api.post('/api/runs', { kind: 'review', fileId: file.id })).status).toBe(200)
   expect((await start({ projectIds: [core], get: 'waiting' })).status).toBe(409)
+})
+
+// Only the lookup names the parts of a release, so all that can be one is held.
+describe('a release of WordPress, which brings its parts', () => {
+  const file = async (name: string): Promise<string> => {
+    writeFileSync(join(folder, name), 'x')
+    return ((await api.get('/api/files')).value as FileInfo[]).find((one) => one.name === name)!.id
+  }
+  const status = async (projectId: string | undefined, get = 'waiting') => (await start({ projectIds: [projectId], get })).status
+
+  it('is not fetched beside one of its parts, in either order, and two parts are', async () => {
+    const [release, part, deep, other, next] = await idsOf('wp/dev', 'wp/dev/admin', 'wp/dev/admin/network', 'wp/dev/cc', 'wp/6.8')
+    expect(await status(release)).toBe(200)
+    expect([await status(part), await status(deep), await status(release)]).toEqual([409, 409, 409])
+    expect(await status(next)).toBe(200)
+    // Other files.
+    expect(await status(part, 'untranslated')).toBe(200)
+    endAll()
+    expect([await status(part), await status(other)]).toEqual([200, 200])
+    const refused = await start({ projectIds: [release], get: 'waiting' })
+    expect([refused.status, refused.value.message]).toEqual([409, expect.stringContaining('wp/dev/admin')])
+    // No pattern is a name to a reader.
+    expect(refused.value.message).not.toContain('*')
+  })
+
+  it('has every file of its parts held from a review, and one that is reviewed keeps it from starting', async () => {
+    const [release] = await idsOf('wp/dev')
+    const [part, result, own, elsewhere] = [await file('wp-dev-admin-tr.po'), await file('wp-dev-cc-tr-repaired.po'), await file('wp-dev-tr.po'), await file('wp-6.8-admin-tr.po')]
+    const review = async (fileId: string) => (await api.post('/api/runs', { kind: 'review', fileId })).status
+    expect(await status(release)).toBe(200)
+    expect([await review(part), await review(result), await review(own), await review(elsewhere)]).toEqual([409, 409, 409, 200])
+    endAll()
+    expect(await review(part)).toBe(200)
+    expect(await status(release)).toBe(409)
+  })
+})
+
+it('holds every branch of a plugin, and what a review of each writes', async () => {
+  const [plugin] = await idsOf('wp-plugins/koji')
+  await start({ projectIds: [plugin], get: 'waiting' })
+  for (const branch of ['dev', 'stable', 'dev-readme', 'stable-readme']) {
+    for (const end of ['', '-repaired', '-problems']) {
+      const name = `wp-plugins-koji-${branch}-tr${end}.po`
+      expect([name, jobs.holderOf(join(folder, name))?.id]).toEqual([name, 'job1'])
+    }
+  }
+})
+
+it('asks for the rules alone only where something is reviewed', async () => {
+  const projectIds = await idsOf('astra')
+  await start({ projectIds, get: 'untranslated', engine: 'none', noAi: true })
+  expect(args()[0]).not.toContain('--no-ai')
+})
+
+it('takes no more than a hundred projects', async () => {
+  const lines = (from: number, n: number) => Array.from({ length: n }, (_, i) => `p${from + i}`)
+  const projectIds = [...(await idsOf(...lines(0, 60))), ...(await idsOf(...lines(60, 41)))]
+  expect((await start({ projectIds, get: 'waiting' })).status).toBe(400)
+  expect((await start({ projectIds: projectIds.slice(1), get: 'waiting' })).status).toBe(200)
 })

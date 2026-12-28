@@ -94,6 +94,16 @@ describe.each(kinds)('a job manager: %s', (_, make) => {
     for (const file of ['/çeviri.po', '/ÇEVIRI-Repaired.po', '/Çeviri.po'.normalize('NFD')]) expect(jobs.holderOf(file)?.id).toBe(id)
   })
 
+  // What a fetch learns only on the way: the parts of a release.
+  it('holds every file that a name with a * stands for, and asks for them the same way', async () => {
+    const { jobs, start } = make()
+    const id = await start({ writes: ['/f/wp-dev-*-tr.po'] })
+    for (const file of ['/f/wp-dev-admin-tr.po', '/f/WP-dev-admin-network-tr.po', '/f/wp-dev-*-tr.po']) expect(jobs.holderOf(file)?.id).toBe(id)
+    for (const file of ['/f/wp-dev-tr.po', '/f/wp-dev-admin-de.po', '/f/x/wp-dev-admin-tr.po', '/f/wp-dev-a/b-tr.po']) expect([file, jobs.holderOf(file)]).toEqual([file, undefined])
+    const other = await start({ files: ['/g/wp-dev-cc-tr.po'] })
+    expect(jobs.holderOf('/g/wp-dev-*-tr.po')?.id).toBe(other)
+  })
+
   it('is stopping from the word on, tells it once, and takes no other word but the end', async () => {
     const { jobs, start } = make()
     const id = await start()

@@ -19,8 +19,10 @@ const MAX_PATH = 200
 export const MAX_PROJECTS = 100
 
 // A letter, a digit or `_` first: so none reads as a flag, nor as `..`. The
-// percent sign is in the slugs that are not in Latin letters.
-const SEGMENT = /^[\p{L}\p{N}_%][\p{L}\p{M}\p{N}_.%-]*$/u
+// slugs that are not in Latin letters have percent signs, and only for bytes
+// above ASCII: `%2e%2e` is `..` to a server, and the address would lead out of
+// the projects.
+const SEGMENT = /^(?:[\p{L}\p{N}_]|%[89a-f][0-9a-f])(?:[\p{L}\p{M}\p{N}_.-]|%[89a-f][0-9a-f])*$/iu
 const BRANCHES: ReadonlyArray<string | undefined> = [undefined, 'dev', 'stable', 'dev-readme', 'stable-readme']
 const KINDS = { 'wp-plugins': 'plugin', 'wp-themes': 'theme', wp: 'core', meta: 'meta', apps: 'app' } as const
 
@@ -36,8 +38,11 @@ interface Known {
   ids: Map<string, string>
 }
 
-// For as long as the server is there, as the ids of the files are. By the
-// services, since each server has its own.
+/** As many projects have an id. A search gives out a dozen, so this is hundreds of searches, and a page that is left open holds a few. */
+export const MAX_KNOWN = 5000
+
+// For as long as the server is there, as the ids of the files are, up to
+// MAX_KNOWN. By the services, since each server has its own.
 const known = new WeakMap<Services, Known>()
 
 const knownTo = (services: Services): Known => {
@@ -46,15 +51,23 @@ const knownTo = (services: Services): Known => {
   return has
 }
 
+/** Puts it last, so what goes first is what nobody has used for the longest. */
+function touch(refs: Known['refs'], id: string, ref: ProjectRef): void {
+  refs.delete(id)
+  refs.set(id, ref)
+}
+
 /** Gives the page an id for a project that isProject says is one. */
 export function issueProject(services: Services, ref: ProjectRef, found?: Pick<FoundProject, 'name' | 'installs'>): ProjectInfo {
   const { refs, ids } = knownTo(services)
   const path = projectInput(ref)
-  let id = ids.get(path)
-  if (id === undefined) {
-    id = randomBytes(12).toString('base64url')
-    ids.set(path, id)
-    refs.set(id, ref)
+  const id = ids.get(path) ?? randomBytes(12).toString('base64url')
+  ids.set(path, id)
+  touch(refs, id, ref)
+  for (const [oldest, old] of refs) {
+    if (refs.size <= MAX_KNOWN) break
+    refs.delete(oldest)
+    ids.delete(projectInput(old))
   }
   return {
     id,
@@ -69,7 +82,12 @@ export const issueFound = (services: Services, found: readonly FoundProject[]): 
   found.map((one) => ({ ref: { type: one.type, slug: one.slug }, one })).filter(({ ref }) => isProject(ref)).map(({ ref, one }) => issueProject(services, ref, one))
 
 /** The project of an id, or undefined for one that this server did not give out. */
-export const projectOf = (services: Services, id: string): ProjectRef | undefined => knownTo(services).refs.get(id)
+export function projectOf(services: Services, id: string): ProjectRef | undefined {
+  const { refs } = knownTo(services)
+  const ref = refs.get(id)
+  if (ref !== undefined) touch(refs, id, ref)
+  return ref
+}
 
 /** The projects of a request, each once. */
 export function projectsOf(services: Services, ids: unknown): ProjectRef[] {

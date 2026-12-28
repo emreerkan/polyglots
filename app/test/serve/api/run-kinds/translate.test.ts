@@ -68,3 +68,17 @@ it('does not start on a file that a review reads or writes', async () => {
   // One file with what the review writes, on the disk of most Macs (N-64).
   expect((await start({ fileId: result, mode: 'pending' })).status).toBe(409)
 })
+
+it('translates only a .po file', async () => {
+  writeFileSync(join(folder, 'a.pot'), 'x')
+  const services = fakeServices({ jobs })
+  const { id } = services.files.issue(join(folder, 'a.pot'))
+  const { translate } = await import('../../../../src/serve/api/run-kinds/translate.js')
+  expect(() => translate({ fileId: id, mode: 'pending' }, services)).toThrow('Only a .po file')
+})
+
+it('refuses a local model that is not chosen', async () => {
+  saveConfig({ fetchDir: folder, localServerKind: 'openai-compatible' })
+  const { status, value } = await start({ fileId: await idOf('a.po'), mode: 'pending', engine: 'local' })
+  expect([status, value.message]).toEqual([409, expect.stringContaining('No local model is chosen')])
+})

@@ -17,15 +17,17 @@ import type { RunKind } from './index.js'
 /**
  * The names that the exports of a project can have. Which of them it will be is
  * known after the lookup: a name alone can be a theme or a plugin, and a plugin
- * is fetched from the branch with more to do. The parts that a release of
- * WordPress brings are not among them, since only the lookup names those.
+ * is fetched from the branch with more to do. A release of WordPress brings its
+ * parts, and only the lookup names those: a `*` stands for them (holds in
+ * src/serve/jobs.ts).
  */
 function exportsOf(ref: ProjectRef, locale: string, get: FetchGet): string[] {
   const types: ProjectType[] = ref.type === undefined ? ['wp-themes', 'wp-plugins'] : [ref.type]
   return types.flatMap((type) => {
     const branches = type !== 'wp-plugins' || isPathType(type) ? [undefined] : ref.branch === undefined ? ['dev', 'stable', 'dev-readme', 'stable-readme'] : [ref.branch]
-    return branches.map((branch) =>
-      exportFileName({ input: '', state: 'ready', type, slug: ref.slug, count: 0, ...(branch === undefined ? {} : { branch }) }, locale, get),
+    const slugs = type === 'wp' && !ref.slug.includes('/') ? [ref.slug, `${ref.slug}/*`] : [ref.slug]
+    return slugs.flatMap((slug) =>
+      branches.map((branch) => exportFileName({ input: '', state: 'ready', type, slug, count: 0, ...(branch === undefined ? {} : { branch }) }, locale, get)),
     )
   })
 }

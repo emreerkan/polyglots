@@ -193,6 +193,14 @@ describe('createProjectSearch', () => {
     expect(loadList).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the last 200 texts and no more', async () => {
+    const http = vi.fn(async (url: string) => ({ status: 200, body: JSON.stringify(url.includes('/plugins/') ? { plugins: [] } : { themes: [] }) }))
+    const search = createProjectSearch({ http, loadList: async () => [] })
+    const { signal } = new AbortController()
+    for (let i = 0; i <= 200; i++) await search.search(`text ${i}`, signal)
+    expect([search.kept('text 0'), search.kept('text 1'), search.kept('text 200')]).toEqual([undefined, expect.anything(), expect.anything()])
+  })
+
   it('rejects a cancelled search and keeps nothing of it', async () => {
     const controller = new AbortController()
     const { search } = setup({

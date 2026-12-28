@@ -39,8 +39,12 @@ export function searchKey(text: string): string | undefined {
   return [...key].length < MIN_LENGTH || key.includes('/') || /^https?:/.test(key) ? undefined : key
 }
 
+// Each is about 30 rows. The web interface's server can be up for weeks, and
+// answers everything that is typed there.
+const MAX_KEPT = 200
+
 /**
- * Searches for projects by name, keeping every answer for the life of the
+ * Searches for projects by name, keeping the last answers for the life of the
  * process: going back from "yoast seo" to "yoast" shows what was there. Kept
  * per source, so a search one source failed asks only that one again.
  *
@@ -76,7 +80,9 @@ export function createProjectSearch(deps: { http: HttpGet; loadList: () => Promi
         SOURCES.filter((source) => known[source] === undefined).map(async (source) => {
           try {
             const rows = await ask[source](key, signal)
-            if (!signal.aborted) answers.set(key, { ...answers.get(key), [source]: rows })
+            if (signal.aborted) return
+            answers.set(key, { ...answers.get(key), [source]: rows })
+            if (answers.size > MAX_KEPT) answers.delete(answers.keys().next().value!)
           } catch {
             failed.push(source)
           }
