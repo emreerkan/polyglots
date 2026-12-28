@@ -9,6 +9,7 @@ import type { ConnectOptions, ConnectResult } from '../../../src/agent/connect.j
 import { loadConfig, loadSecrets, saveConfig } from '../../../src/config.js'
 import { dataClient } from '../../../src/data/download.js'
 import { secretsFile, visibleDir } from '../../../src/paths.js'
+import { parseLocaleRules } from '../../../src/rules/load.js'
 import type { PublishedAnswer, ReviewersAnswer, SetupAnswer, SetupWorks } from '../../../src/serve/api-types.js'
 import { problemOf } from '../../../src/serve/api/setup-works.js'
 import type { Services } from '../../../src/serve/services.js'
@@ -626,6 +627,10 @@ describe('what the engine refuses, by its name', () => {
     await site!.close()
     await publish(manifestWith({ rules: [rulesEntry({ url: 'http://127.0.0.1:9/x' })] }))
     expect(await failing(rules)).toBe('no-answer')
+  })
+
+  it('rules that are published and break a rule of their own', async () => {
+    for (const text of ['nonsense: [1', 'schema: 2\nnobody: knows this\n']) expect(await failing(async () => parseLocaleRules(text, 'https://x/tr.yaml', { probe: true }))).toBe('unreadable')
   })
 
   it('a disk that is full, and what nobody has thought of', () => {

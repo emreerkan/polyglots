@@ -1,3 +1,4 @@
+import { RulesFileError } from '../../rules/load.js'
 import type { SetupProblem, SetupWorks } from '../api-types.js'
 import { ApiError } from '../router.js'
 import type { Services } from '../services.js'
@@ -41,6 +42,7 @@ export class SetupCancelled extends Error {}
  */
 export function problemOf(err: unknown): SetupProblem {
   if (err instanceof SetupFailure) return err.problem
+  if (err instanceof RulesFileError) return 'unreadable'
   const { message = '', code } = (err ?? {}) as { message?: string; code?: unknown }
   if (/Update polyglots/.test(message)) return 'too-new'
   if (/^No (glossary entries found|polyglots-data entry)/.test(message)) return 'nothing-there'
