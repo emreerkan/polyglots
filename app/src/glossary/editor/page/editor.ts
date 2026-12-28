@@ -95,7 +95,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
         <thead></thead>
         <tbody></tbody>
       </table>
-      <p class="ge-empty" hidden>No rows match.</p>
+      <p class="ge-empty" hidden></p>
     </div>
     <aside class="ge-panel" aria-label="Evidence for the focused row"></aside>
   </div>
@@ -246,7 +246,9 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
         return rowHtml(r, stateOf(r), problems.get(id), cursor?.id === id ? cursor.field : undefined)
       })
       .join('')
-    $<HTMLElement>('.ge-empty').hidden = visible.length > 0
+    const empty = $<HTMLElement>('.ge-empty')
+    empty.hidden = visible.length > 0
+    empty.textContent = m.rows.length === 0 ? 'No terms yet. “Add row” begins the first one.' : 'No rows match.'
     if (hadFocus && cursor) cellEl(cursor.id, cursor.field)?.focus()
     drawChrome()
   }

@@ -214,6 +214,18 @@ describe('mountEditor', () => {
     expect(visibleTerms()).toEqual(['quiz'])
   })
 
+  it('says how to begin in a glossary with nothing in it, and that nothing matches in any other', async () => {
+    const empty = () => root.querySelector<HTMLElement>('.ge-empty')!
+    await mountEditor(root, fakeHost({ rows: [] }))
+    expect([empty().hidden, empty().textContent]).toEqual([false, 'No terms yet. “Add row” begins the first one.'])
+    byText('Add row').click()
+    expect(empty().hidden).toBe(true)
+    const search = root.querySelector<HTMLInputElement>('input[type="search"]')!
+    search.value = 'zzz'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    expect([empty().hidden, empty().textContent]).toEqual([false, 'No rows match.'])
+  })
+
   it('filters by a part of speech chip, and all clears it', async () => {
     await mountEditor(root, fakeHost())
     byText('verb').click()
