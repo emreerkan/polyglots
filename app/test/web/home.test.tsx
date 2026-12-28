@@ -149,14 +149,14 @@ describe('the runs that are over', () => {
   it('say how each ended, a failure with its reason, the last to end first', async () => {
     server.put({ id: 'd', title: 'd.po', state: 'done', startedAt: 1, endedAt: T + 40 })
     server.put({ id: 's', title: 's.po', state: 'stopped', startedAt: 2, endedAt: T + 30 })
-    server.put({ id: 'f', title: 'f.po', kind: 'translate', state: 'failed', startedAt: 3, endedAt: T + 20, reason: 'Claude is not signed in.\nat line 4' })
+    server.put({ id: 'f', title: 'f.po', kind: 'translate', state: 'failed', startedAt: 3, endedAt: T + 20, reason: 'ChatGPT is not signed in. Run codex login.\nat line 4' })
     server.put({ id: 'l', title: 'l.po', kind: 'fetch', state: 'lost', startedAt: 4, endedAt: T + 10 })
     await open()
     const rows = within(await panel('Recent runs')).getAllByRole('row').slice(1).map((row) => [...row.children].slice(0, 2).map((cell) => cell.textContent))
     expect(rows).toEqual([
       ['d.poReview', 'Finished'],
       ['s.poReview', 'Stopped'],
-      ['f.poTranslate', 'FailedClaude is not signed in.'],
+      ['f.poTranslate', 'FailedChatGPT is not signed in. Sign in to ChatGPT in its own app or terminal, then try again.'],
       ['l.poFetch', 'Broke off'],
     ])
   })

@@ -446,6 +446,11 @@ describe('the replies of a run over several files', () => {
   it('have the message alone without a template', async () => {
     jobs.put({ id: 'f', kind: 'fetch', state: 'done', endedAt: 2 }, [ends(theme, reviewed('wp-themes-koji-tr.po', { locale: 'nl' }))])
     expect(await reply(theme.input)).toEqual({ templates: [], message: expect.any(String) })
+    // The settings make templates for the locale they have, and for no other.
+    saveConfig({ defaultLocale: 'nl' })
+    const answer = { templates: [], canMakeTemplate: true, message: expect.any(String) }
+    expect(await reply(theme.input)).toEqual(answer)
+    expect((await api.get('/api/runs/f/replies')).value.replies).toEqual([{ unit: theme.input, inputs: [theme.input], answer }])
   })
 
   it('are not there for a unit there is none of, nor while the run goes on', async () => {

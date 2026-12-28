@@ -2,7 +2,7 @@ import { onTestFinished, vi } from 'vitest'
 import { createBusy } from '../../src/serve/busy.js'
 import { createChanges } from '../../src/serve/changes.js'
 import { heldBy, JobsClosedError, type JobEvent, type JobInfo, type JobManager } from '../../src/serve/jobs.js'
-import { startServe, type ServeHandle } from '../../src/serve/server.js'
+import { startServe, type ServeHandle, type WebAssets } from '../../src/serve/server.js'
 import { routes } from '../../src/serve/api/index.js'
 import { readConfig } from '../../src/serve/safe-config.js'
 import type { Services } from '../../src/serve/services.js'
@@ -141,9 +141,9 @@ export interface Api {
 }
 
 /** The real server with every route of the API, and a page that is signed in. */
-export async function startApi(services: Services, onError: (err: Error) => void = () => {}): Promise<Api> {
+export async function startApi(services: Services, onError: (err: Error) => void = () => {}, assets: WebAssets = { index: Buffer.from(''), get: () => undefined }): Promise<Api> {
   const { sessions } = services
-  const server = await startServe({ port: 0, routes, services, sessions, assets: { index: Buffer.from(''), get: () => undefined }, onError })
+  const server = await startServe({ port: 0, routes, services, sessions, assets, onError })
   const token = sessions.redeem(sessions.issueCode())!
   const headers = { 'x-polyglots-session': token }
   const read = (res: Reply) => ({ status: res.status, value: JSON.parse(res.body), res })

@@ -66,7 +66,7 @@ it.each([
     connectAgent: async () => ({ state: 'connected' }) as never,
     showInFolder: async () => true,
   }
-  api = await startApi(services, onError)
+  api = await startApi(services, onError, { index: Buffer.from('the page'), get: (path) => (path === '/embed/stats/index.html' ? { body: Buffer.from('the statistics'), type: 'text/html; charset=utf-8' } : undefined) })
   const [file] = (await api.get('/api/files')).value as FileInfo[]
   const { projects: [project] } = (await api.post('/api/projects', { text: 'wp-plugins/akismet' })).value
 
@@ -91,23 +91,48 @@ it.each([
     'POST /api/setup/memory': [{ from: 'published' }, { from: 'file', fileId: file!.id }],
   }
   const params: Record<string, string> = { '/api/files/': file!.id, '/api/runs/': 'r', '/api/settings/keys/': 'DEEPL_API_KEY', '/api/settings/templates/': 'approved' }
-  const answers: Array<[string, number, string]> = []
-  // The stream does not end, and the stop is for another process.
+  const answers: Array<[route: string, status: number, body: string, headers: string]> = []
+  // The two streams go on beside the rest, and hear what the others tell.
+  const leaving = new AbortController()
+  const streams = await Promise.all(['/api/events', '/api/events?job=r'].map(async (path) => {
+    const res = await fetch(`http://127.0.0.1:${api.port}${path}`, { headers: api.headers, signal: leaving.signal })
+    const stream = { path, status: res.status, headers: JSON.stringify([...res.headers]), heard: '' }
+    void (async () => {
+      for await (const chunk of res.body!) stream.heard += Buffer.from(chunk).toString()
+    })().catch(() => {})
+    return stream
+  }))
+  // The stop is for another process.
   for (const { method, path } of routes.filter((route) => route.path !== '/api/events' && route.local !== true)) {
     const param = Object.entries(params).find(([start]) => path.startsWith(start))?.[1] ?? 'x'
     for (const body of bodies[`${method} ${path}`] ?? [{ locale: 'tr', text: 'x' }]) {
       const isUpload = method === 'POST' && path === '/api/files'
-      const res = await send(api.port, path.replace(/:\w+/, param) + (isUpload ? '?name=b.po' : ''), {
-        method, headers: { ...own(api.port), ...api.headers, ...(isUpload ? { 'content-type': 'application/octet-stream' } : {}) }, ...(method === 'GET' ? {} : { body: JSON.stringify(body) }),
+      const suffix = isUpload ? '?name=b.po' : method === 'DELETE' && path.includes('/templates/') ? '?locale=tr' : ''
+      const res = await send(api.port, path.replace(/:\w+/, param) + suffix, {
+        method, headers: { ...own(api.port), ...api.headers, ...(isUpload ? { 'content-type': 'application/octet-stream' } : {}) }, ...(method === 'POST' || method === 'PUT' ? { body: JSON.stringify(body) } : {}),
       })
-      answers.push([`${method} ${path} ${JSON.stringify(body)}`, res.status, res.body])
+      answers.push([`${method} ${path} ${JSON.stringify(body)}`, res.status, res.body, JSON.stringify(res.headers)])
     }
   }
   // What is still under way when its route has answered.
   await vi.waitFor(() => expect(services.busy.count()).toBe(0))
-  answers.push(['works', 200, JSON.stringify((await api.get('/api/setup/works')).value)])
+  for (const path of ['/api/setup/works', '/embed/stats/', '/']) {
+    const res = await send(api.port, path, { headers: api.headers })
+    expect([path, res.status]).toEqual([path, 200])
+    answers.push([path, res.status, res.body, JSON.stringify(res.headers)])
+  }
+  services.changes.tell('settings')
+  await vi.waitFor(() => streams.forEach(({ heard }) => expect(heard).toContain('"changed":"settings"')))
+  leaving.abort()
+  for (const { path, status, headers, heard } of streams) {
+    expect([path, status, heard.split('\n')[0]]).toEqual([path, 200, ': polyglots'])
+    answers.push([path, status, heard, headers])
+  }
   expect(answers.length).toBeGreaterThan(50)
-  expect(answers.filter(([, status, body]) => status >= 500 || /sk-|secret|abcdef|batchSize|localServerKind|JSON/.test(body))).toEqual([])
+  // Node itself answers a request that it cannot read, with nothing in it: no
+  // handler was asked then, and nothing is shown by it.
+  expect(answers.filter(([, , body]) => body === '')).toEqual([])
+  expect(answers.filter(([, status, ...said]) => status >= 500 || said.some((one) => /sk-|secret|abcdef|batchSize|localServerKind|JSON/.test(one)))).toEqual([])
   expect(errors).toEqual([])
   expect(jobs.started).toEqual([])
   expect((await api.get('/api/system/info')).value.problem).toBe(`The file with your settings has a mistake in it: ${configFile()}`)
