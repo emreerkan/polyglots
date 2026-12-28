@@ -8,7 +8,8 @@ import { localModelId, resolveLocalTarget } from '../draft/local-chat.js'
 import { batchFailures, getRun } from '../jobs/index.js'
 import { runLogStem } from '../logs/paths.js'
 import type { PolyglotsConfig } from '../types.js'
-import { buildReport, encodeReport, oneLine, ReportTooLarge, type Report } from './build.js'
+import { unanswered } from './answers.js'
+import { buildReport, encodeReport, oneLine, ReportTooLarge, type RedactOptions, type Report } from './build.js'
 import { problemRuns, saveReport, type SendResult } from './send.js'
 
 // What the command line and the app share about offering a problem report:
@@ -37,8 +38,9 @@ export interface Problems {
   files: number
 }
 
+/** Without the runs that somebody has answered for already, in the web interface: nobody is asked twice. */
 export function findProblems(jobs: Database.Database, runIds: number[]): Problems {
-  const problems = problemRuns(jobs, runIds)
+  const problems = unanswered(jobs, problemRuns(jobs, runIds))
   const files = new Set(problems.map((id) => getRun(jobs, id)!.file))
   const failedBatches = problems.reduce((n, id) => n + batchFailures(jobs, id).filter((f) => f.final).length, 0)
   return { runIds: problems, failedBatches, files: files.size }
@@ -140,7 +142,7 @@ export function contactLine(typed: string): string | undefined {
   return oneLine(typed)
 }
 
-export function buildFor(jobs: Database.Database, runIds: number[], facts: ReportFacts, contact?: string): Report {
+export function buildFor(jobs: Database.Database, runIds: number[], facts: ReportFacts, contact?: string, redact: RedactOptions = {}): Report {
   // Passed as read: buildReport makes the model and version one line within
   // the endpoint's limit, after redaction. Both come from text polyglots does
   // not control: the model from the agent's own settings file or a --model
@@ -154,6 +156,7 @@ export function buildFor(jobs: Database.Database, runIds: number[], facts: Repor
     ...(facts.batchSize === undefined ? {} : { batchSize: facts.batchSize }),
     ...(facts.parallel === undefined ? {} : { parallel: facts.parallel }),
     ...(contact === undefined ? {} : { contact }),
+    ...redact,
   })
 }
 
@@ -180,13 +183,17 @@ export async function deliverReport(report: Report, send: (body: Buffer) => Prom
     if (error instanceof ReportTooLarge) return { state: 'too-large', message: error.message }
     throw error
   }
-  const { body, cut } = encoded
-  const result = await send(body)
-  if (result.ok) return { state: 'sent', id: result.id, cut }
   // Named after the first run with a problem, the one the report opens with.
   const first = report.runs[0]!.row as { id: number; startedAt: number }
+  return deliverEncoded(encoded, runLogStem(first.startedAt, first.id), send)
+}
+
+/** The second half of deliverReport, for a report that is encoded already: the bytes that a person has looked at are the ones that go. `stem` names the file, should it have to be saved. */
+export async function deliverEncoded({ body, cut }: { body: Buffer; cut: string[] }, stem: string, send: (body: Buffer) => Promise<SendResult>): Promise<Exclude<Delivery, { state: 'too-large' }>> {
+  const result = await send(body)
+  if (result.ok) return { state: 'sent', id: result.id, cut }
   try {
-    return { state: 'kept', message: result.message, path: saveReport(body, runLogStem(first.startedAt, first.id)), cut }
+    return { state: 'kept', message: result.message, path: saveReport(body, stem), cut }
   } catch (error) {
     return { state: 'lost', message: result.message, saveError: error instanceof Error ? error.message : String(error), cut }
   }
