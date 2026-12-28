@@ -1,7 +1,7 @@
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { runAgent } from '../../src/agent/run.js'
 import type { AgentRunOptions } from '../../src/agent/providers.js'
 import type { ReviewProvider } from '../../src/types.js'
@@ -31,7 +31,7 @@ const ANSWER: Record<ReviewProvider, string> = {
 }
 
 /** Runs a stand-in that does this between its start and its answer. */
-async function run(provider: ReviewProvider, work: string, opts: Partial<AgentRunOptions> = {}): Promise<number[]> {
+async function run(provider: ReviewProvider, work: string, opts: Partial<AgentRunOptions> = {}, isFast = true): Promise<number[]> {
   const bin = join(dir, `agent-${provider}`)
   writeFileSync(bin, `#!/usr/bin/env node
 const fs = require('fs')
@@ -45,7 +45,7 @@ process.stdin.resume().on('end', async () => {
 `)
   chmodSync(bin, 0o755)
   const told: number[] = []
-  await runAgent('prompt', {}, { provider, bin, mcpConfigPath, onLookups: (n) => told.push(n), lookupsEveryMs: 100, ...opts })
+  await runAgent('prompt', {}, { provider, bin, mcpConfigPath, onLookups: (n) => told.push(n), ...(isFast ? { lookupsEveryMs: 100 } : {}), ...opts })
   return told
 }
 
@@ -61,10 +61,19 @@ describe('the lookups of an agent', () => {
   })
 
   it('are told no more once it has answered', async () => {
-    const told = await run('claude', 'await wait(150); look()')
-    const before = told.length
+    // The file goes with the call. A look at it after that would find none, and
+    // tell of nothing where there was one.
+    const told = await run('claude', 'look(); await wait(500)')
     await new Promise((resolve) => setTimeout(resolve, 300))
-    expect(told).toHaveLength(before)
+    expect(told).toEqual([1])
+  })
+
+  // Each of these is a line in the events of the run and a drawing of the page.
+  it('are looked at every two seconds', async () => {
+    const every = vi.spyOn(globalThis, 'setInterval')
+    onTestFinished(() => every.mockRestore())
+    await run('claude', '', {}, false)
+    expect(every.mock.calls.map(([, ms]) => ms)).toEqual([2000])
   })
 
   // Two files side by side: each agent has a file of its own.
