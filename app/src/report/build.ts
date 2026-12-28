@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
@@ -10,6 +10,8 @@ import { SECRET_KEYS } from '../config.js'
 import { secretsFile, serveSecretFile } from '../paths.js'
 import { VERSION } from '../version.js'
 import { CUT_MARK } from '../logs/excerpt.js'
+import { maskKeyShapes } from './key-shapes.js'
+import { encodedForms, environmentSecrets, withoutBreaks } from './secret-forms.js'
 
 export interface ReportRun {
   runId: number
@@ -169,30 +171,76 @@ function mcpLinesFor(lines: LogLine[], from: number, to: number): string {
 // with them could cost a contributor their account.
 const AGY_CLI_LOG_COPY = /\.agy-cli-[^/\\]*\.log$/
 
-function readDebug(dir: string): Array<{ name: string; text: string }> {
+// What is read of the debug files of a whole report. A run of days in debug
+// mode leaves hundreds of megabytes, and all of them were read, redacted and
+// compressed in one go to end up in a megabyte: 50 MB held the web interface up
+// for two seconds, and 600 MB were more than one string can hold. More than
+// the endpoint inflates can never be sent, so no more is read.
+const DEBUG_READ_MAX = REPORT_INFLATED_LIMIT_BYTES
+
+/** The beginning of a file, with a mark where it was cut: the start of a key before it is masked by that. */
+function readStart(path: string, size: number, most: number): string {
+  if (size <= most) return readText(path)
+  try {
+    const fd = openSync(path, 'r')
+    try {
+      const bytes = Buffer.alloc(most)
+      // A cut can fall inside a letter, which is then no letter any more.
+      return `${bytes.toString('utf8', 0, readSync(fd, bytes, 0, most, 0)).replace(/\ufffd$/, '')}${CUT_MARK}`
+    } finally {
+      closeSync(fd)
+    }
+  } catch {
+    return ''
+  }
+}
+
+const BATCH_FILE = /^batch-(\d+)-/
+
+/**
+ * The debug files of a run, as far as `left` goes. The batches that were given
+ * up come first, then the newest, since what went wrong is at the end of most
+ * runs. What there is no room for keeps its name with nothing under it, and is
+ * in `cut`, as what encodeReport shortens.
+ */
+function readDebug(dir: string, failed: ReadonlySet<number>, budget: { left: number }): { files: Array<{ name: string; text: string }>; cut: string[] } {
   let names: string[]
   try {
     names = readdirSync(dir).sort()
   } catch {
-    return []
+    return { files: [], cut: [] }
   }
-  const out: Array<{ name: string; text: string }> = []
+  const found: Array<{ name: string; size: number; at: number; hasFailed: boolean }> = []
   for (const name of names) {
     if (AGY_CLI_LOG_COPY.test(name)) continue
-    const path = join(dir, name)
     try {
-      if (!statSync(path).isFile()) continue
+      const stat = statSync(join(dir, name))
+      if (stat.isFile()) found.push({ name, size: stat.size, at: stat.mtimeMs, hasFailed: failed.has(Number(BATCH_FILE.exec(name)?.[1] ?? NaN)) })
     } catch {
       continue
     }
-    out.push({ name, text: readText(path) })
   }
-  return out
+  const texts = new Map<string, string>()
+  const cut: string[] = []
+  for (const { name, size } of [...found].sort((a, b) => Number(b.hasFailed) - Number(a.hasFailed) || b.at - a.at)) {
+    const most = Math.min(size, budget.left)
+    if (most < size) cut.push(name)
+    texts.set(name, most > 0 ? readStart(join(dir, name), size, most) : '')
+    budget.left -= most
+  }
+  return { files: found.map(({ name }) => ({ name, text: texts.get(name)! })), cut }
 }
 
-// Every value in .env, under any key, and the two keys polyglots reads from
-// the environment too, since a key set only in the shell is just as quotable
-// in a prompt. The values are redacted, not the lines dropped: a prompt that
+/** The run log. One that is far over what can be sent is said to be, before it is read: it can be more than a string holds, and is never cut. */
+function readLog(path: string): string {
+  const size = statSync(path, { throwIfNoEntry: false })?.size ?? 0
+  if (size > 2 * REPORT_INFLATED_LIMIT_BYTES) throw new ReportTooLarge({ sent: 0, raw: size })
+  return readText(path)
+}
+
+// Every value in .env, under any key, the two keys polyglots reads from the
+// environment, since a key set only in the shell is just as quotable in a
+// prompt, and what else there is a secret by its name (secret-forms.ts). The values are redacted, not the lines dropped: a prompt that
 // quotes a key is a report worth reading for everything else in it. config.json
 // is never opened; nothing from it belongs in a report.
 //
@@ -222,6 +270,7 @@ function secretValues(): string[] {
     const value = process.env[key]
     if (value && value.length >= KNOWN_MIN_LENGTH) values.add(value)
   }
+  for (const value of environmentSecrets(process.env)) values.add(value)
   for (const form of serveSecretForms()) values.add(form)
   return [...values]
 }
@@ -460,9 +509,12 @@ export function keyMasker(secrets: string[]): ((text: string) => string) | undef
   // never move the exec loop on. secretValues never passes one.
   secrets = secrets.filter((secret) => secret !== '')
   if (secrets.length === 0) return undefined
-  const whole = new RegExp(alternatives(wholeKeyForms(secrets)), 'g')
+  // Encoded, a secret has no start or end of its own to lose, so these are
+  // looked for as they are, without the shorter forms of wholeKeyForms.
+  const encoded = encodedForms(secrets)
   // The escaped forms too: a key holding a quote, cut in an agent's JSON
   // envelope, leaves the start of its escaped form, not of the key.
+  const whole = new RegExp(alternatives([...wholeKeyForms(secrets), ...encoded]), 'g')
   const prefixes = prefixRanges(secrets.flatMap((secret) => [secret, JSON.stringify(secret).slice(1, -1)]))
   return (text) => {
     let furthest: Int32Array | undefined
@@ -481,6 +533,16 @@ export function keyMasker(secrets: string[]): ((text: string) => string) | undef
     for (let match = whole.exec(text); match !== null; match = whole.exec(text)) {
       add(match.index, match.index + match[0].length)
       whole.lastIndex = match.index + 1
+    }
+    // Once more without the line breaks, for a key that a terminal or a mail
+    // has folded: neither half is the key, and only the first ends in nothing.
+    const folded = withoutBreaks(text)
+    if (folded !== undefined) {
+      whole.lastIndex = 0
+      for (let match = whole.exec(folded.joined); match !== null; match = whole.exec(folded.joined)) {
+        add(folded.at(match.index), folded.at(match.index + match[0].length - 1) + 1)
+        whole.lastIndex = match.index + 1
+      }
     }
     prefixes?.(text, add)
     if (furthest === undefined) return text
@@ -563,8 +625,44 @@ const HOME_END = '(?![\\p{L}\\p{N}_-])'
 
 function posixHomePattern(homes: string[]): RegExp | undefined {
   if (homes.length === 0) return undefined
-  return new RegExp(`(?:${alternatives(homes)})${HOME_END}`, 'gu')
+  return new RegExp(`(?:${alternatives(homes.flatMap(homeForms))})${HOME_END}`, 'gu')
 }
+
+// A name with an accent is written in one of two ways that look the same: macOS
+// gives some paths with the accent apart (NFD), and everybody types it whole
+// (NFC). A shell escapes a space, and an address everything that is not ASCII.
+function homeForms(home: string): string[] {
+  const spelled = [...new Set([home, home.normalize('NFC'), home.normalize('NFD')])]
+  const inAddresses = spelled.flatMap((h) => {
+    try {
+      return [encodeURI(h), encodeURIComponent(h)]
+    } catch {
+      return []
+    }
+  })
+  return [...spelled, ...spelled.map((h) => h.replaceAll(' ', '\\ ')), ...inAddresses, ...inAddresses.map((h) => h.replace(/%[0-9A-F]{2}/g, (escape) => escape.toLowerCase()))]
+}
+
+// Claude Code names the folder of a project by its path with a hyphen for all
+// that is no letter or digit, -Users-zeynep-kaya-Sites-shop, and prints it. The
+// hyphen that follows is the next folder's, so HOME_END would not do. Only for
+// a home of two folders: that of root would take the end off "non-root".
+function homeSlugPattern(homes: string[]): RegExp | undefined {
+  const slugs = homes.filter((h) => h.split(/[\\/]+/).filter((part) => part !== '').length > 1).flatMap((h) => [h, h.normalize('NFC'), h.normalize('NFD')]).flatMap((h) => [h.replace(/[^\p{L}\p{N}\p{M}]/gu, '-'), h.replace(/[^A-Za-z0-9]/g, '-')])
+  return slugs.length === 0 ? undefined : new RegExp(`(?:${alternatives(slugs)})(?![\\p{L}\\p{N}])`, 'giu')
+}
+
+// Somebody else's folder: a colleague on the same computer, or whoever sent the
+// file whose path is quoted. What is behind the name stays, as it does after ~.
+// /home/ is a part of many addresses too, so there it has to begin the path.
+// Shared and Public are nobody's.
+const NAME_CHARACTER = '[^/\\\\\\s"\'`<>|:*?,;()\\[\\]{}…]'
+const USER_NAME = `(?!(?:Shared|Public|Default|\\[user\\])(?:[/\\\\\\s"\']|$))${NAME_CHARACTER}+(?:(?:\\\\)? ${NAME_CHARACTER}+){0,3}(?=[/\\\\])`
+const USER_NAME_AT_END = `(?!(?:Shared|Public|Default|\\[user\\])(?:[/\\\\\\s"\']|$))${NAME_CHARACTER}+`
+const ANOTHER_HOME = new RegExp(
+  `(/Users/|(?:(?<![\\p{L}\\p{N}.~_%-])|(?<=\\u001b\\[[\\d;]{0,12}m)|(?<=/(?:mnt|export|data|usr)))/home/|(?:[A-Za-z]:|/[A-Za-z])${SEPARATOR}[Uu]sers${SEPARATOR})(?:${USER_NAME}|${USER_NAME_AT_END})`,
+  'gu',
+)
 
 interface Redactor {
   // Every string in a value, read as the text it is. Object keys are left
@@ -582,11 +680,15 @@ function redactor({ home, secrets: given = [] }: RedactOptions = {}): Redactor {
   const allHomes = [...new Set([homedir(), realHome(), home].filter((h): h is string => typeof h === 'string' && h.length > 0))]
   const posixHomes = posixHomePattern(allHomes.filter((h) => !WINDOWS_HOME.test(h)))
   const windowsHomes = windowsHomePattern(allHomes.filter((h) => WINDOWS_HOME.test(h)))
+  const slugs = homeSlugPattern(allHomes)
   const text = (s: string): string => {
-    let out = (keys ? keys(s) : s).replace(CODE_IN_ADDRESS, '$1[redacted]')
+    // The known ones first: a shape that took a part of one would leave the
+    // rest of it, which is then not what is looked for.
+    let out = maskKeyShapes((keys ? keys(s) : s).replace(CODE_IN_ADDRESS, '$1[redacted]'))
     if (windowsHomes) out = out.replace(windowsHomes, '~')
     if (posixHomes) out = out.replace(posixHomes, '~')
-    return out
+    if (slugs) out = out.replace(slugs, '~')
+    return out.replace(ANOTHER_HOME, '$1[user]')
   }
   const walk = (value: unknown, renameKeys: boolean): unknown => {
     if (typeof value === 'string') return text(value)
@@ -623,11 +725,16 @@ function redactor({ home, secrets: given = [] }: RedactOptions = {}): Redactor {
 
 export function buildReport(jobs: Database.Database, runIds: number[], opts: BuildReportOptions): Report {
   const runs: Report['runs'] = []
+  const cut: string[] = []
+  const budget = { left: DEBUG_READ_MAX }
   for (const runId of runIds) {
     const row = getRun(jobs, runId)
     if (!row) continue
     const stem = runLogStem(row.startedAt, runId)
-    const log = readText(join(logsDir(), `${stem}.jsonl`))
+    const log = readLog(join(logsDir(), `${stem}.jsonl`))
+    const failures = batchFailures(jobs, runId)
+    const debug = readDebug(join(logsDir(), stem), new Set(failures.filter(({ final }) => final).map(({ batch }) => batch)), budget)
+    cut.push(...debug.cut.map((name) => `${stem}/${name}`))
     const lines = parseLines(log)
     // The window closes at the last line the run wrote, not at finished_at: a
     // run that threw or was killed has no finish time, and its last line is
@@ -636,22 +743,28 @@ export function buildReport(jobs: Database.Database, runIds: number[], opts: Bui
     const to = lines.length > 0 ? last : (row.finishedAt ?? Date.now())
     runs.push({
       row,
-      failures: batchFailures(jobs, runId),
+      failures,
       log,
       mcp: mcpLinesFor(lines, row.startedAt, to),
-      debug: readDebug(join(logsDir(), stem)),
+      debug: debug.files,
     })
   }
+  // Made one line first, and cut to its length after the redaction: what
+  // oneLine takes out of the middle of a key would hide it from the redactor.
+  const { name, version, model } = opts.provider
+  const said = (text: string | undefined): string | undefined => (text === undefined ? undefined : oneLine(text))
+  const [oneVersion, oneModel, oneContact] = [said(version), said(model), said(opts.contact)]
   const report: Report = {
     schema: 1,
     polyglots: VERSION,
     node: process.version,
     platform: process.platform,
-    provider: opts.provider,
+    provider: { name, ...(oneVersion === undefined ? {} : { version: oneVersion }), ...(oneModel === undefined ? {} : { model: oneModel }) },
     ...(opts.batchSize === undefined ? {} : { batchSize: opts.batchSize }),
     ...(opts.parallel === undefined ? {} : { parallel: opts.parallel }),
     runs,
-    ...(opts.contact === undefined ? {} : { contact: opts.contact }),
+    ...(oneContact === undefined ? {} : { contact: oneContact }),
+    ...(cut.length === 0 ? {} : { cut }),
   }
   const redact = redactor(opts)
   const redacted: Report = {
@@ -682,6 +795,8 @@ export function buildReport(jobs: Database.Database, runIds: number[], opts: Bui
 // up to 200 characters, the provider's model and version up to 128 (its
 // MAX_DETAIL), each one line with no control character.
 export const CONTACT_MAX = 200
+// The bidirectional controls, the characters without a width, and the tags.
+const UNSEEN = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e01ef}]/gu
 const DETAIL_MAX = 128
 
 /**
@@ -690,10 +805,12 @@ const DETAIL_MAX = 128
  * refuses the whole report over one field it cannot take, and only after the
  * upload, so a pasted tab in the contact line or a colour code in a
  * --version line would cost the report itself. A control character becomes a
- * space rather than nothing, so "slack:<tab>emre" stays two words.
+ * space rather than nothing, so "slack:<tab>emre" stays two words. What cannot
+ * be seen, or turns the direction of what follows it, goes without a trace: a
+ * sentence of the endpoint could read as another one with it.
  */
 export function oneLine(text: string, max = Infinity): string | undefined {
-  const line = text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max).trimEnd()
+  const line = text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(UNSEEN, '').trim().slice(0, max).trimEnd()
   return line === '' ? undefined : line
 }
 
@@ -705,7 +822,8 @@ export function oneLine(text: string, max = Infinity): string | undefined {
  */
 export function withContact(report: Report, contact: string | undefined, opts: RedactOptions = {}): Report {
   const { contact: _, ...rest } = report
-  return contact === undefined ? rest : fitFields({ ...rest, contact: redactor(opts).plain(contact) as string })
+  const line = contact === undefined ? undefined : oneLine(contact)
+  return line === undefined ? rest : fitFields({ ...rest, contact: redactor(opts).plain(line) as string })
 }
 
 // Cut after redaction, never before. The redactor writes [redacted], ten

@@ -146,7 +146,8 @@ describe('buildReport', () => {
 
   // A home is a folder, so it ends where its name does: C:\Users\x is not
   // the start of C:\Users\xavier, and replacing it there wrote ~avier, a
-  // path that points nowhere and still names most of another user.
+  // path that points nowhere and still names most of another user. The other
+  // one's name goes too, but as somebody else's.
   it('replaces a home only where its folder name ends, on Windows and POSIX', () => {
     const text = [
       'C:\\Users\\x\\a.po',
@@ -159,9 +160,9 @@ describe('buildReport', () => {
     ].join('\n')
     const winRun = seedRun({ debug: { 'batch-001-attempt-1.prompt.txt': text } })
     const win = buildReport(db, [winRun], { provider, home: 'C:\\Users\\x' }).runs[0]!.debug[0]!.text.split('\n')
-    expect(win.slice(0, 3)).toEqual(['~\\a.po', 'C:\\Users\\xavier\\a.po', 'in ~.'])
+    expect(win.slice(0, 3)).toEqual(['~\\a.po', 'C:\\Users\\[user]\\a.po', 'in ~.'])
     const posix = buildReport(db, [winRun], { provider, home: '/home/x' }).runs[0]!.debug[0]!.text.split('\n')
-    expect(posix.slice(3)).toEqual(['~/a.po', '/home/xavier/a.po', 'cd "~"', '~'])
+    expect(posix.slice(3)).toEqual(['~/a.po', '/home/[user]/a.po', 'cd "~"', '~'])
   })
 
   // The drive letter is matched in either case, so on a drive n the home's
@@ -359,7 +360,9 @@ describe('buildReport', () => {
   // redacted, so the newline is a newline, and what follows it is the key
   // without its first character, which goes as one (see wholeKeyForms). The
   // line still parses. A real backslash before the key is matched with the
-  // key after it, in the run log and in a plain debug file alike.
+  // key after it, in the run log and in a plain debug file alike. The last
+  // reason loses the n of "even" too: with a backslash and an n for a line
+  // break, as an agent's JSON has one, that n and the rest are a folded key.
   it('never matches a whole key from inside a JSON escape', () => {
     mkdirSync(join(home, 'config'), { recursive: true })
     writeFileSync(join(home, 'config', '.env'), 'OPENAI_API_KEY=nabcdefghijk\nDEEPL_API_KEY=u0001-deepl-key\n')
@@ -376,7 +379,7 @@ describe('buildReport', () => {
     })
     const [run] = buildReport(db, [runId], { provider, home }).runs
     const reasons = run!.log.trim().split('\n').map((l) => (JSON.parse(l) as { reason: string }).reason)
-    expect(reasons).toEqual(['line1\n[redacted]', 'caf\u0001-deepl-key', 'even \\[redacted]'])
+    expect(reasons).toEqual(['line1\n[redacted]', 'caf\u0001-deepl-key', 'eve[redacted]'])
     // A debug file is plain text, where a backslash is only a backslash: the
     // key is whole after it, and goes whole.
     expect(run!.debug[0]!.text).toBe('path C:\\[redacted]')
