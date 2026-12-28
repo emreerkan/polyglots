@@ -1,16 +1,23 @@
 import { useMemo } from 'react'
-import type { LocaleOption, SystemInfo } from '../../../src/serve/api-types.js'
+import type { LocalesAnswer, SystemInfo } from '../../../src/serve/api-types.js'
+import { api } from '../../lib/api.js'
+import { localeOptions } from '../../lib/locale.js'
 import { useApi } from '../../lib/use-api.js'
 import { Button, Callout, ComboBox, Loaded, Panel } from '../../ui/index.js'
-import { localeOptions } from './locale-options.js'
 import { strings } from './strings.js'
-import { useSetting, type SettingsProps } from './use-setting.js'
+import { useSaved } from './use-setting.js'
 
-export function LocaleTab(props: SettingsProps) {
-  const locales = useApi<LocaleOption[]>('/api/settings/locales')
+export function LocaleTab() {
+  const locales = useApi<LocalesAnswer>('/api/locales', { on: ['settings'] })
   const { data: info } = useApi<SystemInfo>('/api/system/info', { on: ['setup', 'settings'] })
-  const locale = useSetting('defaultLocale', props)
-  const options = useMemo(() => localeOptions(locales.data ?? []), [locales.data])
+  const locale = useSaved<string | undefined>({
+    now: locales.data?.current,
+    answer: locales.data,
+    // The route of the setup, so that both leave the same behind.
+    put: (id) => api.put('/api/locale', { locale: id }),
+    reload: locales.reload,
+  })
+  const options = useMemo(() => localeOptions(locales.data?.locales ?? []), [locales.data])
   const steps = info?.setup.steps
   // As in the terminal app, which offers the setup for a new locale. Only what
   // is known to be missing, and only of the locale that is shown.

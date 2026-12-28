@@ -104,7 +104,9 @@ the button has no letter, as "Start the review" has none.
 - `languageTagOf(locale)` from `web/lib/locale.ts`: "pt-BR" for the locale
   pt-br, which is what `translationLang` of an `EntryList` and any `lang` want.
   Without it a screen reader reads Turkish as if it were English.
-  `localeName(locale)` is its own name for itself, "Türkçe".
+  `localeName(locale)` is its own name for itself, "Türkçe", and
+  `localeOptions(locales)` makes the list of a `ComboBox` out of the answer of
+  `/api/locales`.
 - `useSettled(value, ms)` from `web/lib/use-settled.ts`: what was typed, once
   the typing has paused, for a question to the server.
 - What every run needs, from `web/runs/`: see below.

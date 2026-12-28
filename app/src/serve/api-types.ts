@@ -300,11 +300,10 @@ export type DraftEngine = 'deepl' | 'openai' | 'local' | 'none'
 /**
  * What the page can change, by the names in the config. PUT /api/settings
  * takes any number of them, saves all or none, and answers the Settings. A
- * value goes through the checks of the command, and is refused with a 400.
+ * value goes through the checks of the command, and is refused with a 400. The
+ * locale is not among them: see PUT /api/locale.
  */
 export interface SettingValues {
-  // One of GET /api/settings/locales.
-  defaultLocale: string
   reviewProvider: SystemInfo['reviewer']
   // One of `efforts`, or '' to leave it to the agent.
   codexEffort: string
@@ -331,9 +330,7 @@ export type KeyName = 'DEEPL_API_KEY' | 'OPENAI_API_KEY'
 export type KeyState = 'saved' | 'environment' | 'missing' | 'unknown'
 
 /** GET /api/settings */
-export interface Settings extends Omit<SettingValues, 'defaultLocale'> {
-  // Absent until the person has chosen one.
-  defaultLocale?: string
+export interface Settings extends SettingValues {
   efforts: string[]
   // The model that ChatGPT's agent is told to use, when the config names one.
   // Not to be changed from here: it would be free text in a command line.
@@ -343,13 +340,6 @@ export interface Settings extends Omit<SettingValues, 'defaultLocale'> {
   batchLimit?: number
   // A batch smaller than this costs the chosen reviewer more, and batchSize is.
   batchAdvised?: number
-}
-
-/** GET /api/settings/locales answers a list of these. */
-export interface LocaleOption {
-  id: string
-  // In English: "Dutch (formal)".
-  name: string
 }
 
 /** PUT /api/settings/keys/:name, which answers the Settings, as DELETE does. */
@@ -473,7 +463,6 @@ export interface LocalesAnswer {
   // The ids last chosen, the newest first, the current one included.
   recent: string[]
 }
-
 
 /** GET /api/setup, and the answer of every change below that is done at once. */
 export interface SetupAnswer {

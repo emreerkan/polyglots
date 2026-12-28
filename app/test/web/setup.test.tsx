@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LocalesAnswer, PublishedAnswer, ReviewersAnswer, SetupAnswer, SetupProblem, SetupWorks } from '../../src/serve/api-types.js'
 import { App } from '../../web/app/App.js'
 import { session, TOKEN_KEY } from '../../web/lib/session.js'
-import { optionsOf } from '../../web/screens/setup/LocaleStep.js'
 import { strings } from '../../web/screens/setup/strings.js'
 import { fakeRuns, type FakeRuns } from './fake-runs.js'
 import { json } from './helpers.js'
@@ -138,13 +137,6 @@ describe('where it leads', () => {
 })
 
 describe('the locale', () => {
-  it('tells those of one name apart, by the code of WordPress', () => {
-    const options = optionsOf(LOCALES)
-    expect(options).toContainEqual({ id: 'tr', label: 'Türkçe', description: 'Turkish, tr_TR' })
-    expect(options.filter(({ id }) => id.startsWith('nl')).map(({ label }) => label)).toEqual(['Nederlands (nl_NL_formal)', 'Nederlands (nl_NL)'].sort((a, b) => a.localeCompare(b)))
-    expect(new Set(options.map(({ label }) => label)).size).toBe(options.length)
-  })
-
   it('has none chosen at first, is found by its English name, and leads on', async () => {
     server.on('PUT /api/locale', () => ({ locales: LOCALES, current: 'tr', recent: ['tr'] }))
     await open('/setup/locale')

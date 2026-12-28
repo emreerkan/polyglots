@@ -7,7 +7,6 @@ import { starterTemplate, templateFile } from '../../../src/reply/templates.js'
 import { isInBundle } from '../../../src/serve/reveal.js'
 import type { FolderList, TemplateList } from '../../../src/serve/api-types.js'
 import type { Services } from '../../../src/serve/services.js'
-import { loadTuiState } from '../../../src/tui/state.js'
 import { COMMAND, ENGINE_WORDS } from '../../web/command-words.js'
 import { own, send } from '../helpers.js'
 import { fakeServices, onMacOS, startApi, type Api } from '../services.js'
@@ -43,7 +42,7 @@ const put = (values: unknown) => ask('PUT', '/api/settings', values)
 
 
 describe('GET /api/settings', () => {
-  it('says what is set, and nothing of a locale before there is one', async () => {
+  it('says what is set', async () => {
     await start()
     const { value } = await ask('GET', '/api/settings')
     expect(value).toEqual({
@@ -53,10 +52,10 @@ describe('GET /api/settings', () => {
     })
   })
 
-  it('has the locale as its id, though the config was written by hand', async () => {
-    saveConfig({ defaultLocale: 'tr_TR', codex: { model: 'gpt-5', effort: 'low' } })
+  it('has the model and the effort of ChatGPT', async () => {
+    saveConfig({ codex: { model: 'gpt-5', effort: 'low' } })
     await start()
-    expect((await ask('GET', '/api/settings')).value).toMatchObject({ defaultLocale: 'tr', codexModel: 'gpt-5', codexEffort: 'low' })
+    expect((await ask('GET', '/api/settings')).value).toMatchObject({ codexModel: 'gpt-5', codexEffort: 'low' })
   })
 
   it('says what the size of a batch comes to for the reviewer', async () => {
@@ -74,7 +73,7 @@ describe('PUT /api/settings', () => {
   it('saves each of them, tells the pages once, and answers what is set now', async () => {
     await start()
     const values = {
-      defaultLocale: 'de/formal', reviewProvider: 'codex', codexEffort: 'high', defaultDraftEngine: 'openai', batchSize: 100, consistencyTtlDays: 0,
+      reviewProvider: 'codex', codexEffort: 'high', defaultDraftEngine: 'openai', batchSize: 100, consistencyTtlDays: 0,
       wporgUsername: 'some-one', usageStats: true, problemReports: 'never', updateCheck: false, autoSyncGlossary: true, debug: true, startAtSignIn: true,
     }
     const { status, value } = await put(values)
@@ -93,7 +92,7 @@ describe('PUT /api/settings', () => {
   })
 
   it.each([
-    ['defaultLocale', 'xx-nope'], ['defaultLocale', ''], ['reviewProvider', 'gemini'], ['codexEffort', 'huge'], ['defaultDraftEngine', 'google'],
+    ['reviewProvider', 'gemini'], ['codexEffort', 'huge'], ['defaultDraftEngine', 'google'],
     ['batchSize', 0], ['batchSize', -5], ['batchSize', 2.5], ['batchSize', 1e21], ['batchSize', 9_999_999_999_999_998], ['batchSize', null], ['consistencyTtlDays', -1], ['wporgUsername', 'a b'],
     ['wporgUsername', '"><script>'], ['usageStats', 'maybe'], ['usageStats', 1], ['problemReports', 'always'], ['updateCheck', []], ['debug', {}],
     ['startAtSignIn', 'on'], ['batchSize', '50'],
@@ -109,18 +108,11 @@ describe('PUT /api/settings', () => {
     expect(told).toEqual([])
   })
 
-  it.each([[{ fetchDir: '/etc' }], [{ codexModel: '--evil' }], [{ __proto__x: 1 }], [{ constructor: 'x' }], [{}], [[]], ['x'], [null]])('refuses %j, which is no setting of the page', async (body) => {
+  // The locale has a route of its own, which Setup and Settings share: api/locales.ts.
+  it.each([[{ fetchDir: '/etc' }], [{ defaultLocale: 'tr' }], [{ codexModel: '--evil' }], [{ __proto__x: 1 }], [{ constructor: 'x' }], [{}], [[]], ['x'], [null]])('refuses %j, which is no setting of the page', async (body) => {
     await start()
     expect((await put(body)).status).toBe(400)
     expect(existsSync(configFile())).toBe(false)
-  })
-
-  it('puts the locale that was left among the recent ones, as the terminal app does', async () => {
-    saveConfig({ defaultLocale: 'tr' })
-    const services = await start({ loadTuiState })
-    const saved = vi.mocked(services.saveTuiState)
-    await put({ defaultLocale: 'de' })
-    expect(saved.mock.calls[0]![0].recentLocales).toEqual(['de', 'tr'])
   })
 
   it('writes the login item first, and leaves the switch as it was when that fails', async () => {
@@ -140,12 +132,9 @@ describe('PUT /api/settings', () => {
   })
 })
 
-it('has every locale, by an id that can be saved', async () => {
+it('has no list of locales of its own', async () => {
   await start()
-  const { value } = await ask('GET', '/api/settings/locales')
-  expect(value.length).toBeGreaterThan(150)
-  expect(value).toContainEqual({ id: 'nl/formal', name: 'Dutch (formal)' })
-  expect(value).toContainEqual({ id: 'tr', name: 'Turkish' })
+  expect((await ask('GET', '/api/settings/locales')).status).toBe(404)
 })
 
 describe('the API keys', () => {
@@ -223,8 +212,10 @@ describe('the API keys', () => {
     })().catch(() => {})
     const said: string[] = []
     const hear = async (method: string, path: string, body?: unknown) => void said.push((await ask(method, path, body)).text)
-    for (const path of ['', '/locales', '/local-model', '/usage', '/folder', '/folders', '/templates', '/about', '/nope']) await hear('GET', `/api/settings${path}`)
+    for (const path of ['', '/local-model', '/usage', '/folder', '/folders', '/templates', '/about', '/nope']) await hear('GET', `/api/settings${path}`)
     await hear('GET', '/api/system/info')
+    await hear('GET', '/api/locales')
+    await hear('PUT', '/api/locale', { locale: `${KEY} ` })
     await hear('PUT', '/api/settings/keys/DEEPL_API_KEY', { value: KEY })
     await hear('PUT', '/api/settings/keys/DEEPL_API_KEY', { value: `${KEY}\n${KEY}` })
     // Pasted into the wrong field.
@@ -244,7 +235,7 @@ describe('the API keys', () => {
     await vi.waitFor(() => expect(heard.join('')).toContain('settings'))
     stop.abort()
     await reading
-    expect(said).toHaveLength(32)
+    expect(said).toHaveLength(33)
     for (const text of [...said, ...heard, ...errors]) {
       expect(text).not.toContain(KEY)
       expect(text).not.toContain(other)
@@ -281,7 +272,7 @@ it.each([
     expect(text).not.toContain('sk-')
   }
   // What needs no setting is there all the same.
-  for (const path of ['/about', '/locales', '/folders']) expect([path, (await ask('GET', `/api/settings${path}`)).status]).toEqual([path, 200])
+  for (const path of ['/about', '/folders']) expect([path, (await ask('GET', `/api/settings${path}`)).status]).toEqual([path, 200])
   expect(errors.join()).not.toContain('sk-')
   expect(readFileSync(configFile(), 'utf8')).toBe(content(secret))
 })

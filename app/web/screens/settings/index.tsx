@@ -30,7 +30,9 @@ export default function SettingsScreen() {
     <Loaded from={settings} label={strings.loading}>{(data) => show({ settings: data, reload: settings.reload })}</Loaded>
   )
   const parts: Record<TabId, React.ReactNode> = {
-    locale: withSettings((props) => <LocaleTab {...props} />),
+    // It asks for the locale by itself. Around it for a broken file, of which
+    // the list of locales says nothing.
+    locale: withSettings(() => <LocaleTab />),
     ai: withSettings((props) => <Ai {...props} />),
     files: <Files />,
     replies: <Replies drafts={drafts} setDrafts={setDrafts} user={withSettings} />,

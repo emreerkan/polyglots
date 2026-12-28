@@ -1,15 +1,13 @@
 import { ANTIGRAVITY_MIN_BATCH, batchAdvice } from '../../agent/providers.js'
 import { isSecretName, UsageError } from '../../cli/args.js'
 import { coerceCodexValue, coerceConfigValue } from '../../cli/config-values.js'
-import { CODEX_EFFORTS, configuredLocale, savedSecrets, SECRET_KEYS } from '../../config.js'
+import { CODEX_EFFORTS, savedSecrets, SECRET_KEYS } from '../../config.js'
 import { resolveLocalTarget } from '../../draft/local-chat.js'
 import { configDir, dataDir } from '../../paths.js'
 import { localReviewBatchSize } from '../../review/local.js'
-import { pushRecent } from '../../tui/state.js'
 import type { PolyglotsConfig, Secrets } from '../../types.js'
 import { previewUsagePayload, usageStatus } from '../../usage/index.js'
-import { localeDisplayName, localeId, WPORG_LOCALES } from '../../wporg/locales.js'
-import type { AboutInfo, KeyRequest, KeyState, LocaleOption, LocalModelInfo, RevealAnswer, RevealRequest, Settings, SettingValues, UsageInfo } from '../api-types.js'
+import type { AboutInfo, KeyRequest, KeyState, LocalModelInfo, RevealAnswer, RevealRequest, Settings, SettingValues, UsageInfo } from '../api-types.js'
 import { pastedKey } from '../api-key.js'
 import { reveal } from '../reveal.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
@@ -66,11 +64,9 @@ function keyStates(services: Services): Settings['keys'] {
 
 function settingsOf(services: Services): Settings {
   const config = readConfig(services)
-  const locale = configuredLocale(config)
   const { reviewProvider, batchSize } = config
   const limit = reviewProvider === 'local' ? localReviewBatchSize(batchSize) : batchSize
   return {
-    ...(locale === undefined ? {} : { defaultLocale: locale }),
     reviewProvider,
     codexEffort: config.codex?.effort ?? '',
     efforts: [...CODEX_EFFORTS],
@@ -103,9 +99,8 @@ interface Setting {
 
 const ON_OFF = 'This can only be on or off.'
 
-/** Everything PUT /api/settings takes. fetchDir is not in it: a path is chosen in settings-folders.ts. */
+/** Everything PUT /api/settings takes. Not in it are fetchDir, a path, which is chosen in settings-folders.ts, and the locale, which locales.ts changes for the setup too. */
 const SETTINGS: Record<keyof SettingValues, Setting> = {
-  defaultLocale: { kind: 'string', refusal: 'translate.wordpress.org has no such locale. Choose one from the list.' },
   reviewProvider: { kind: 'string', refusal: 'There is no such reviewer. Choose one from the list.' },
   codexEffort: {
     kind: 'string',
@@ -147,17 +142,6 @@ function patchOf(name: string, value: unknown, config: () => PolyglotsConfig): P
   }
 }
 
-/** The locales chosen last, which the terminal app offers first. Not worth a failure: the locale is changed. */
-function rememberLocale(services: Services, before: string | undefined, now: string): void {
-  try {
-    const state = services.loadTuiState()
-    const recent = before === undefined ? state.recentLocales : pushRecent(state.recentLocales, before)
-    services.saveTuiState({ ...state, recentLocales: pushRecent(recent, now) })
-  } catch {
-    // ignored: see above
-  }
-}
-
 async function change({ body, services }: RequestContext): Promise<Settings> {
   const given = typeof body === 'object' && body !== null && !Array.isArray(body) ? Object.entries(body) : []
   if (given.length === 0) throw new ApiError(400, 'There is no setting to change.')
@@ -168,8 +152,6 @@ async function change({ body, services }: RequestContext): Promise<Settings> {
   const patch: Partial<PolyglotsConfig> = Object.assign({}, ...given.map(([name, value]) => patchOf(name, value, () => config)))
   if (patch.startAtSignIn !== undefined) await services.setStartAtSignIn(patch.startAtSignIn)
   services.saveConfig(patch)
-  const before = configuredLocale(config)
-  if (patch.defaultLocale !== undefined && patch.defaultLocale !== before) rememberLocale(services, before, patch.defaultLocale)
   services.changes.tell('settings')
   return settingsOf(services)
 }
@@ -203,9 +185,6 @@ function removeKey({ params, services }: RequestContext): Settings {
 
 // --- What is only shown ---
 
-const locales = (): LocaleOption[] =>
-  WPORG_LOCALES.map(({ slug, set }) => localeId(slug, set)).map((id) => ({ id, name: localeDisplayName(id) }))
-
 async function localModel({ services }: RequestContext): Promise<LocalModelInfo> {
   const config = readConfig(services)
   const { model } = config.localServerKind === 'openai-compatible' ? config.openaiCompatible : config.ollama
@@ -231,8 +210,6 @@ async function show({ body, services }: RequestContext): Promise<RevealAnswer> {
 export const routes: Route[] = [
   { method: 'GET', path: '/api/settings', handler: ({ services }): Settings => settingsOf(services) },
   { method: 'PUT', path: '/api/settings', handler: change },
-  // Replaced by Setup's GET /api/locales at the merge.
-  { method: 'GET', path: '/api/settings/locales', handler: locales },
   { method: 'PUT', path: '/api/settings/keys/:name', handler: saveKey },
   { method: 'DELETE', path: '/api/settings/keys/:name', handler: removeKey },
   { method: 'GET', path: '/api/settings/local-model', handler: localModel },

@@ -13,26 +13,26 @@ export interface SettingsProps {
 }
 
 /**
- * One setting that is saved as soon as it is changed. The control shows what
+ * A value that is saved as soon as it is changed. The control shows what
  * was chosen at once, since a switch that waits for the server seems stuck,
  * and goes back when the server refuses. What was chosen counts only over the
  * answer it was chosen over: the next one has the last word, whoever made the
  * change.
  */
-export function useSetting<K extends keyof SettingValues>(name: K, { settings, reload }: SettingsProps) {
+export function useSaved<V>({ now, answer, put, reload }: { now: V; answer: unknown; put: (value: V) => Promise<unknown>; reload: () => void }) {
   const toast = useToast()
-  const [chosen, setChosen] = useState<{ value: SettingValues[K]; over: Settings }>()
-  const save = useAction(async (value: SettingValues[K]) => {
-    await api.put('/api/settings', { [name]: value })
+  const [chosen, setChosen] = useState<{ value: V; over: unknown }>()
+  const save = useAction(async (value: V) => {
+    await put(value)
     toast(strings.saved, { tone: 'success' })
   })
   return {
-    value: chosen?.over === settings ? chosen.value : settings[name],
+    value: chosen !== undefined && chosen.over === answer ? chosen.value : now,
     /** Whether it was saved. */
-    async change(value: SettingValues[K]): Promise<boolean> {
+    async change(value: V): Promise<boolean> {
       // useAction would drop it, and the control would show what was not saved.
       if (save.isPending) return false
-      setChosen({ value, over: settings })
+      setChosen({ value, over: answer })
       const isSaved = await save.run(value)
       if (isSaved) reload()
       else setChosen(undefined)
@@ -42,3 +42,7 @@ export function useSetting<K extends keyof SettingValues>(name: K, { settings, r
     problem: save.problem,
   }
 }
+
+/** One of the settings of PUT /api/settings. */
+export const useSetting = <K extends keyof SettingValues>(name: K, { settings, reload }: SettingsProps) =>
+  useSaved<SettingValues[K]>({ now: settings[name], answer: settings, put: (value) => api.put('/api/settings', { [name]: value }), reload })

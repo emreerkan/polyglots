@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import type { LocaleInfo, SetupAnswer, SetupProblem } from '../../../src/serve/api-types.js'
 import { api } from '../../lib/api.js'
-import { localeName } from '../../lib/locale.js'
 import { useAction } from '../../lib/use-action.js'
 import { Actions, Button, Callout } from '../../ui/index.js'
 import { beside, pathOf, type StepId } from './steps.js'
@@ -14,9 +13,6 @@ export interface StepProps {
 
 /** The locale in a sentence of this English page. */
 export const nameOf = (locale: LocaleInfo): string => locale.name
-
-/** The locale as its own speakers call it. */
-export const ownNameOf = (locale: LocaleInfo): string => localeName(locale.id) ?? locale.name
 
 export interface StepNavProps {
   step: StepId

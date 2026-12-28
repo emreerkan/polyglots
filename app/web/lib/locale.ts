@@ -1,3 +1,5 @@
+import type { LocaleInfo } from '../../src/serve/api-types.js'
+
 // What a locale is to the browser. polyglots names one as
 // translate.wordpress.org does, "pt-br" and "nl/formal", and WordPress itself
 // writes "pt_BR" and "nl_NL_formal". Neither is a language tag, and some of
@@ -25,4 +27,24 @@ export function localeName(locale: string): string | undefined {
   const { language } = new Intl.Locale(tag)
   const name = new Intl.DisplayNames([tag], { type: 'language', fallback: 'none' }).of(language)
   return name === undefined ? undefined : name.charAt(0).toLocaleUpperCase(tag) + name.slice(1)
+}
+
+/** A locale as its own speakers call it, or in English where the browser does not know that. */
+const ownNameOf = ({ id, name }: LocaleInfo): string => localeName(id) ?? name
+
+/**
+ * The locales for a ComboBox, each by the name its speakers give it. Several
+ * can have one name, as the three kinds of Dutch have: those get WordPress's
+ * code beside it, or the list would show the same line three times.
+ */
+export function localeOptions(locales: readonly LocaleInfo[]): Array<{ id: string; label: string; description: string }> {
+  const times = new Map<string, number>()
+  for (const locale of locales) times.set(ownNameOf(locale), (times.get(ownNameOf(locale)) ?? 0) + 1)
+  return locales
+    .map((locale) => {
+      const { id, wp, name } = locale
+      const own = ownNameOf(locale)
+      return times.get(own) === 1 ? { id, label: own, description: `${name}, ${wp}` } : { id, label: `${own} (${wp})`, description: name }
+    })
+    .sort((a, b) => a.label.localeCompare(b.label))
 }

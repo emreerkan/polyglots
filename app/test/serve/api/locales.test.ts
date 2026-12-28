@@ -1,5 +1,8 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { loadConfig, saveConfig } from '../../../src/config.js'
+import { configFile } from '../../../src/paths.js'
 import type { LocalesAnswer } from '../../../src/serve/api-types.js'
 import type { Services } from '../../../src/serve/services.js'
 import { DEFAULT_TUI_STATE } from '../../../src/tui/state.js'
@@ -45,6 +48,19 @@ it('makes one the own, writes it down as the terminal app does, and tells the pa
 it('knows the one that was written by hand in another way', async () => {
   saveConfig({ defaultLocale: 'tr_TR' })
   expect((await api.get('/api/locales')).value).toMatchObject({ current: 'tr' })
+})
+
+// The refusal is of the save, which would quote the file: see src/serve/safe-config.ts.
+it('changes nothing in a config that is broken, and says only where it is', async () => {
+  mkdirSync(dirname(configFile()), { recursive: true })
+  const broken = '{"batchSize": "sk-secret-abcdef"}'
+  writeFileSync(configFile(), broken)
+  const { status, value } = await put({ locale: 'tr' })
+  expect([status, value.message]).toEqual([409, `The file with your settings has a mistake in it: ${configFile()}`])
+  expect(readFileSync(configFile(), 'utf8')).toBe(broken)
+  expect(told).toEqual([])
+  // The list is there all the same.
+  expect((await api.get('/api/locales')).status).toBe(200)
 })
 
 it.each([['--help'], ['tr_TR'], ['xx'], [''], [7], [null], [['tr']]])('refuses %j, which is no id of the list, and changes nothing', async (locale) => {

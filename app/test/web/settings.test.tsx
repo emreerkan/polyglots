@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FolderList, KeyName, ReplyTemplate, Settings, StarterName, TemplateList, UsageInfo } from '../../src/serve/api-types.js'
+import type { FolderList, KeyName, LocaleInfo, ReplyTemplate, Settings, StarterName, TemplateList, UsageInfo } from '../../src/serve/api-types.js'
 import { App } from '../../web/app/App.js'
 import { session, TOKEN_KEY } from '../../web/lib/session.js'
-import { localeOptions } from '../../web/screens/settings/locale-options.js'
 import { fakeRuns, type FakeRuns } from './fake-runs.js'
 import { COMMAND } from './command-words.js'
 import { json } from './helpers.js'
@@ -13,6 +12,7 @@ let server: FakeRuns
 let settings: Settings
 let templates: TemplateList
 let folder: { path: string; isDefault: boolean }
+let locale: string | undefined
 let localModel: { state: string; model?: string }
 
 const KEY = 'sk-very-secret-0123456789'
@@ -20,20 +20,29 @@ const template = (name: string, text: string, isStarter = false): ReplyTemplate 
 const HOME: FolderList = { id: 'home', path: '/home/me', folders: [{ id: 'work', name: 'Work' }, { id: 'music', name: 'Music' }] }
 const WORK: FolderList = { id: 'work', path: '/home/me/Work', parent: 'home', folders: [] }
 
+const LOCALES: LocaleInfo[] = [
+  { id: 'de', wp: 'de_DE', name: 'German' }, { id: 'pt', wp: 'pt_PT', name: 'Portuguese' }, { id: 'pt-br', wp: 'pt_BR', name: 'Brazilian Portuguese' }, { id: 'tr', wp: 'tr_TR', name: 'Turkish' },
+]
+
 beforeEach(() => {
   localStorage.setItem(TOKEN_KEY, 'T1')
   settings = {
-    defaultLocale: 'tr', reviewProvider: 'claude', codexEffort: '', efforts: ['low', 'high'], defaultDraftEngine: 'none', batchSize: 25, consistencyTtlDays: 30,
+    reviewProvider: 'claude', codexEffort: '', efforts: ['low', 'high'], defaultDraftEngine: 'none', batchSize: 25, consistencyTtlDays: 30,
     wporgUsername: 'me', usageStats: false, problemReports: 'ask', updateCheck: true, autoSyncGlossary: false, debug: false, startAtSignIn: false,
     keys: { DEEPL_API_KEY: 'saved', OPENAI_API_KEY: 'missing' },
   }
   templates = { locale: 'tr', templates: [template('approved', 'Merhaba')], starters: ['declined'] }
   folder = { path: '/home/me/polyglots', isDefault: true }
+  locale = 'tr'
   localModel = { state: 'unreachable', model: 'qwen3:8b' }
   server = fakeRuns()
   server.on('GET /api/settings', () => settings)
   server.on('PUT /api/settings', ({ sent }) => (settings = { ...settings, ...(sent as Partial<Settings>) }))
-  server.on('GET /api/settings/locales', () => [{ id: 'de', name: 'German' }, { id: 'pt', name: 'Portuguese' }, { id: 'pt-br', name: 'Brazilian Portuguese' }, { id: 'tr', name: 'Turkish' }])
+  server.on('GET /api/locales', () => ({ locales: LOCALES, recent: [], ...(locale === undefined ? {} : { current: locale }) }))
+  server.on('PUT /api/locale', ({ sent }) => {
+    locale = (sent as { locale: string }).locale
+    return { locales: LOCALES, recent: [locale], current: locale }
+  })
   server.on('GET /api/settings/local-model', () => localModel)
   server.on('PUT /api/settings/keys/:name', ({ params }) => (settings = { ...settings, keys: { ...settings.keys, [params.name as KeyName]: 'saved' } }))
   server.on('DELETE /api/settings/keys/:name', ({ params }) => (settings = { ...settings, keys: { ...settings.keys, [params.name as KeyName]: 'missing' } }))
@@ -114,13 +123,23 @@ describe('the locale', () => {
     await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1))
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     fireEvent.keyDown(input, { key: 'Enter' })
-    await waitFor(() => expect(sent('PUT /api/settings')).toEqual([{ defaultLocale: 'pt-br' }]))
+    await waitFor(() => expect(sent('PUT /api/locale')).toEqual([{ locale: 'pt-br' }]))
+    await waitFor(() => expect(input.value).toBe('Português (pt_BR)'))
+    expect(server.to('PUT /api/settings')).toEqual([])
   })
 
-  it('tells two of one name apart', () => {
-    const labels = localeOptions([{ id: 'pt', name: 'Portuguese' }, { id: 'pt-br', name: 'Brazilian Portuguese' }, { id: 'tr', name: 'Turkish' }]).map(({ label }) => label)
-    expect(new Set(labels).size).toBe(3)
-    expect(labels).toContain('Türkçe')
+  // As in the setup, which has the same list.
+  it('is found by the code of WordPress, and goes back when it was refused', async () => {
+    server.refuse('PUT /api/locale', 409, 'The file with your settings has a mistake in it: /c.json')
+    await open()
+    const input = await screen.findByRole<HTMLInputElement>('combobox', { name: 'Your locale' })
+    act(() => input.focus())
+    fireEvent.change(input, { target: { value: 'de_DE' } })
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1))
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await says('has a mistake in it: /c.json')
+    expect(input.value).toBe('Türkçe')
   })
 
   it('leads to the setup when the locale lacks something', async () => {
