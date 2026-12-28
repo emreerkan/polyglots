@@ -103,6 +103,11 @@ function browserOf(own: Win): Browser {
 let channels: Set<{ window: Win; onmessage: ((event: MessageEvent) => void) | null; postMessage(data: unknown): void; close(): void }>
 
 const settle = () => vi.advanceTimersByTimeAsync(0)
+/** Another script of this origin, or a page of another version, says this. */
+const forge = async (data: unknown): Promise<void> => {
+  for (const channel of [...channels]) channel.window.does(() => channel.onmessage?.({ data } as MessageEvent))
+  await settle()
+}
 const open = () => streams.filter((s) => !s.closed())
 /** The run says one thing more, to whoever has a stream. */
 function says(): void {
@@ -148,7 +153,10 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
-  for (const { session } of windows) session.end()
+  for (const { stops, session } of windows) {
+    stops.forEach((stop) => stop())
+    session.end()
+  }
   localStorage.clear()
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -240,6 +248,113 @@ it('tells every window that the server stops, is gone, and is back, and one that
   expect(open()).toHaveLength(1)
 })
 
+// The holder waits longer and longer between its tries, and its last one was
+// before the server came back.
+it('does not tell a window that is opened after a restart that nothing runs', async () => {
+  await openWindow()
+  const answer = globalThis.fetch
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+  open()[0]!.end()
+  await vi.advanceTimersByTimeAsync(8500)
+  expect(windows[0]!.events.connection()).toBe('gone')
+  vi.stubGlobal('fetch', answer)
+  says()
+  const late = await openWindow()
+  expect(late.connections).toEqual([])
+  expect([late.seen, windows[0]!.events.connection()]).toEqual([[0], 'open'])
+  expect(open()).toHaveLength(1)
+})
+
+// The words of the next holder reach it before the loss of the lock does, and
+// it passes them over, since it still takes itself for the holder.
+it('asks for everything again when it wakes and has lost the stream, in whichever order it hears of it', async () => {
+  const [first, second] = [await openWindow(), await openWindow()]
+  first.hangs = true
+  const loss = held!
+  let lose = (): void => {}
+  const lost = loss.lost
+  loss.lost = (err) => void (lose = () => lost(err))
+  await vi.advanceTimersByTimeAsync(5000)
+  open().at(-1)!.send({ changed: 'jobs' })
+  says()
+  await settle()
+  expect(second.seen).toEqual([0])
+  first.jobs.mockClear()
+  first.wakes()
+  await settle()
+  first.jobs.mockClear()
+  lose()
+  await settle()
+  expect(first.jobs).toHaveBeenCalled()
+  expect(first.seen).toEqual([0])
+  expect(open()).toHaveLength(1)
+})
+
+// Two holders one after the other, and the first had no time to say anything:
+// to the others the stream was open all the while.
+it('asks for everything again at each stream that opens, also when none was seen to end', async () => {
+  await openWindow()
+  const second = await openWindow()
+  second.jobs.mockClear()
+  await forge({ standing: { isOpen: true, connection: 'open' } })
+  expect(second.jobs).not.toHaveBeenCalled()
+  await forge({ standing: { isOpen: true, connection: 'open' }, isNew: true })
+  expect(second.jobs).toHaveBeenCalledTimes(1)
+})
+
+it.each<{ word: unknown }>([
+  null, 7, 'ask', [], {},
+  { standing: null }, { standing: { isOpen: 'yes', connection: 'open' } }, { standing: { isOpen: true, connection: 'bogus' } }, { standing: { isOpen: false } },
+  { message: null }, { message: { changed: 'bogus' } }, { message: { changed: 'constructor' } }, { message: { stopping: 'x' } },
+  { message: { job: 7, seq: 1 } }, { message: { job: 'a' } }, { message: { job: 'a', seq: '1' } }, { message: { job: 'a', seq: 1.5 } }, { message: { job: 'a', seq: -1 } }, { message: { job: 'a', seq: 2 ** 60 } },
+].map((word) => ({ word })))('passes over $word on the channel', async ({ word }) => {
+  const [first, second] = [await openWindow(), await openWindow()]
+  const count = asked.length
+  first.jobs.mockClear()
+  second.jobs.mockClear()
+  await forge(word)
+  expect([asked.length, first.jobs.mock.calls.length, second.jobs.mock.calls.length]).toEqual([count, 0, 0])
+  expect([first.connections, second.connections]).toEqual([[], []])
+  says()
+  await settle()
+  expect([first.seen, second.seen]).toEqual([[0], [0]])
+})
+
+// A number is all that is taken from another window. The event itself comes
+// from the server, so nobody can put one in its place.
+it.each([0, 1, 40])('shows no event that only the channel has, with the number %i', async (seq) => {
+  const [first, second] = [await openWindow(), await openWindow()]
+  says()
+  await settle()
+  const events: unknown[] = []
+  second.stops.push(second.events.watchJob('a', ({ event }) => events.push(event)))
+  await settle()
+  await forge({ message: { job: 'a', seq, event: { type: 'done', t: 0, forged: true } } })
+  says()
+  says()
+  await settle()
+  expect([first.seen, second.seen]).toEqual([[0, 1, 2], [0, 1, 2]])
+  expect(events).toEqual(run.map(({ event }) => event))
+})
+
+it('lets go before the browser freezes the window, and takes part again after', async () => {
+  await openWindow()
+  document.dispatchEvent(new Event('freeze'))
+  await settle()
+  expect([open().length, held]).toEqual([0, undefined])
+  document.dispatchEvent(new Event('resume'))
+  await settle()
+  expect(open()).toHaveLength(1)
+})
+
+it('leaves nothing behind when nobody listens any more: no channel and no timer', async () => {
+  const [first, second] = [await openWindow(), await openWindow()]
+  for (const own of [first, second]) for (const stop of own.stops) stop()
+  await settle()
+  expect(channels.size).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
 it('says nothing over the channel but what the stream says and how it stands', async () => {
   await openWindow()
   await openWindow()
@@ -248,6 +363,8 @@ it('says nothing over the channel but what the stream says and how it stands', a
   await vi.advanceTimersByTimeAsync(10_000)
   expect(new Set(said.flatMap((word) => Object.keys(word as object)))).toEqual(new Set(['ask', 'standing', 'isNew', 'message']))
   expect(JSON.stringify(said)).not.toContain('T1')
+  // No event itself, which can have a string of a catalogue in it.
+  expect(said).toContainEqual({ message: { job: 'a', seq: 0 } })
   expect(said).toContainEqual({ message: { changed: 'session' } })
 })
 

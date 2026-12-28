@@ -1,4 +1,4 @@
-import type { StreamMessage } from '../../src/serve/api-types.js'
+import type { Changed, StreamMessage } from '../../src/serve/api-types.js'
 
 // One event stream for all the windows of a browser.
 //
@@ -20,9 +20,12 @@ import type { StreamMessage } from '../../src/serve/api-types.js'
 // holders for a moment do no harm.
 //
 // The channel is heard by every window and frame of this origin, and by
-// nothing else. What goes over it is what the stream says, which any of them
-// can ask for itself, and how the connection stands. Never the token or a
-// code: this file is given neither.
+// nothing else. What goes over it is that something has changed, which run has
+// said how much, and how the connection stands. Not what a run said: a window
+// that shows the run asks the server for it, so a word that is forged or comes
+// twice costs a question and shows nothing. Never the token or a code: this
+// file is given neither. A page of another version can be on the channel too,
+// so every word is looked at before it is taken.
 //
 // A browser without either of the two has a stream in each window, as all had
 // before. None that the page is built for (scripts/web-build.mjs) is one, but
@@ -48,11 +51,33 @@ interface Standing {
 
 /** What one window says to the others. All but `ask` is the holder's. */
 type Word =
-  // Is there a holder, and how does it stand?
-  | { ask: true }
+  // Is there a holder, and how does it stand? isNew: from a window that has
+  // just come, and so most likely from a server that is there.
+  | { ask: true; isNew?: true }
   // isNew: the stream has opened in this moment, and what was said before may be lost.
   | { standing: Standing; isNew?: true }
-  | { message: StreamMessage }
+  | { message: Told }
+
+type Told = { changed: Changed } | { stopping: true } | { job: string; seq: number }
+
+const KINDS: Record<Changed, true> = { setup: true, settings: true, jobs: true, session: true }
+const CONNECTIONS: Record<Connection, true> = { open: true, stopping: true, gone: true }
+const isOneOf = <T extends string>(all: Record<T, true>, value: unknown): value is T => typeof value === 'string' && Object.hasOwn(all, value)
+const fieldsOf = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {})
+
+/** What was said on the channel, or undefined when it is no word of this version. */
+function wordOf(data: unknown): Word | undefined {
+  const { ask, standing, message, isNew } = fieldsOf(data)
+  const news = isNew === true ? { isNew: true as const } : {}
+  if (ask === true) return { ask, ...news }
+  const { isOpen, connection } = fieldsOf(standing)
+  if (typeof isOpen === 'boolean' && isOneOf(CONNECTIONS, connection)) return { standing: { isOpen, connection }, ...news }
+  const { changed, stopping, job, seq } = fieldsOf(message)
+  if (isOneOf(KINDS, changed)) return { message: { changed } }
+  if (stopping === true) return { message: { stopping } }
+  if (typeof job === 'string' && Number.isSafeInteger(seq) && (seq as number) >= 0) return { message: { job, seq: seq as number } }
+  return undefined
+}
 
 export interface ReadHandlers {
   onOpen(): void
@@ -61,13 +86,14 @@ export interface ReadHandlers {
   onMessage(message: StreamMessage): void
 }
 
-/** What there is for a screen in it. That the server stops is of the connection. */
-export type News = Exclude<StreamMessage, { stopping: true }>
-
 export interface Hearing {
   /** From now on everything is heard, and what was said until now may not have been. */
   onOpen(): void
-  onMessage(message: News): void
+  onChanged(kind: Changed): void
+  /** The next event of a run, from the server itself. */
+  onEvent(event: Extract<StreamMessage, { job: string }>): void
+  /** Another window has heard an event of this number. */
+  onMoved(job: string, seq: number): void
   onConnection(): void
 }
 
@@ -113,27 +139,35 @@ export function createSharedStream(read: (handlers: ReadHandlers) => () => void,
     if (next.connection !== before.connection) hearing.onConnection()
     if (isNew || (next.isOpen && !before.isOpen)) hearing.onOpen()
   }
-  function hear(message: StreamMessage): void {
-    if ('stopping' in message) become({ ...standing, connection: 'stopping' })
-    else hearing.onMessage(message)
+  const stops = (): void => become({ ...standing, connection: 'stopping' })
+  const tell = (next: Standing, isNew?: true): void => {
+    // The others first: a listener here can end all this.
+    say({ standing: next, ...(isNew && { isNew }) })
+    become(next, isNew)
   }
 
   function hold(): void {
-    const tell = (next: Standing, isNew?: true): void => {
-      // The others first: a listener here can end all this.
-      say({ standing: next, ...(isNew && { isNew }) })
-      become(next, isNew)
-    }
     // Not open yet, whatever the holder before has said. It also tells the
     // others that somebody has taken the place, before each of them does.
     tell({ ...standing, isOpen: false })
+    start()
+  }
+  function start(): void {
     stopReading = read({
       onOpen: () => tell({ isOpen: true, connection: 'open' }, true),
       // A stream that has just ended says nothing of the server: the next try does.
       onBreak: (status) => tell({ isOpen: false, connection: status === undefined ? standing.connection : status === 0 ? 'gone' : 'open' }),
       onMessage: (message) => {
-        say({ message })
-        hear(message)
+        if ('stopping' in message) {
+          say({ message: { stopping: true } })
+          stops()
+        } else if ('changed' in message) {
+          say({ message: { changed: message.changed } })
+          hearing.onChanged(message.changed)
+        } else {
+          say({ message: { job: message.job, seq: message.seq } })
+          hearing.onEvent(message)
+        }
       },
     })
   }
@@ -169,7 +203,11 @@ export function createSharedStream(read: (handlers: ReadHandlers) => () => void,
       if (giveBack === undefined) return holdAlone()
       // Another window took it, because this one was silent for too long.
       letGo()
+      // What the next holder has said until now was passed over, as this one
+      // still took itself for the holder. So its answer has to be news.
+      become({ ...standing, isOpen: false })
       stand(locks)
+      say({ ask: true })
     })
   }
 
@@ -189,16 +227,27 @@ export function createSharedStream(read: (handlers: ReadHandlers) => () => void,
     hasHeard = false
   }
 
-  function onWord(word: Word): void {
+  function onWord(word: Word | undefined): void {
+    if (word === undefined) return
     if ('ask' in word) {
-      if (stopReading !== undefined) say({ standing })
+      if (stopReading === undefined) return
+      if (word.isNew !== true || standing.connection !== 'gone') return say({ standing })
+      // That window has its page from somewhere. So this one tries at once and
+      // not after its wait, and says what it finds: the old answer would have
+      // the new window tell the person that nothing runs. Without a word when
+      // the try takes long, and the next question gets the old answer.
+      letGo()
+      start()
       return
     }
     hasHeard = true
     // The last words of a holder before this one.
     if (stopReading !== undefined) return
-    if ('message' in word) hear(word.message)
-    else become(word.standing, word.isNew)
+    if ('standing' in word) return become(word.standing, word.isNew)
+    const { message } = word
+    if ('stopping' in message) stops()
+    else if ('changed' in message) hearing.onChanged(message.changed)
+    else hearing.onMoved(message.job, message.seq)
   }
 
   return {
@@ -211,11 +260,11 @@ export function createSharedStream(read: (handlers: ReadHandlers) => () => void,
       const { locks, openChannel } = browser
       if (locks === undefined || openChannel === undefined) return holdAlone()
       channel = openChannel(NAME)
-      channel.onmessage = ({ data }: MessageEvent<Word>) => onWord(data)
+      channel.onmessage = ({ data }: MessageEvent<unknown>) => onWord(wordOf(data))
       hasHeard = false
       inVain = 0
       // Without an answer there is no holder, and this window gets the lock.
-      say({ ask: true })
+      say({ ask: true, isNew: true })
       looking = setInterval(() => look(locks), LOOK_EVERY_MS)
       stand(locks)
     },

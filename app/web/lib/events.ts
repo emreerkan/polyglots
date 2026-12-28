@@ -10,15 +10,17 @@ export type { Connection }
 // because the browser's EventSource cannot send the session's header.
 //
 // There is one stream for all the windows of a browser, and which of them has
-// it is web/lib/shared-stream.ts's to say. It is the general one, which has
-// the events of every run and the notices. A stream for each watched run would
-// need a connection for each, and there are six.
+// it is web/lib/shared-stream.ts's to say. It has the events of every run and
+// the notices. A stream for each watched run would need a connection for each,
+// and there are six.
 //
 // So what was said before a window heard anything, or while no window had the
 // stream, has to be asked for. The events of a run have numbers without a gap,
 // and GET /api/runs/:id gives those after a number: that is how a screen that
-// watches one gets each of them, once and in order. Notices have none, and
-// one that is lost is lost, so whenever a stream opens every listener is told.
+// watches one gets each of them, once and in order. A window that has not the
+// stream hears of each event only that it is there, and asks in the same way.
+// Notices have none, and one that is lost is lost, so whenever a stream opens
+// every listener is told.
 
 // How long to wait before asking again, while nothing answers. The last one stays.
 const WAITS_MS = [1000, 2000, 5000]
@@ -223,9 +225,12 @@ export function createEvents(session: Session, browser?: Browser): Events {
         for (const run of [...watched]) void catchUp(run)
       },
       onConnection: () => [...connectionListeners].forEach(call),
-      onMessage: (message) => {
-        if ('changed' in message) return tell(message.changed)
-        const { job, seq, event } = message
+      onChanged: tell,
+      // One question at a time for each run, however many events come meanwhile.
+      onMoved: (job, seq) => {
+        for (const run of [...watched]) if (run.id === job && (run.last === undefined || seq > run.last)) void catchUp(run)
+      },
+      onEvent: ({ job, seq, event }) => {
         for (const run of [...watched]) {
           if (run.id !== job) continue
           // One that does not follow on the last: whatever swallowed those
