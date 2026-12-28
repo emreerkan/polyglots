@@ -15,8 +15,8 @@ export const strings = {
   missing: (steps: ReadonlyArray<SetupStepName>) => `Missing: ${steps.map((step) => strings.steps[step]).join(', ')}.`,
   steps: {
     locale: 'locale',
-    provider: 'AI reviewer',
-    keys: 'keys for drafts',
+    provider: 'review AI',
+    keys: 'machine translation',
     glossary: 'glossary',
     memory: 'translation memory',
     rules: 'locale rules',

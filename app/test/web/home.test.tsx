@@ -206,7 +206,7 @@ describe('what to do next', () => {
     server.put({ id: 'd', state: 'done', endedAt: T })
     await open()
     await says('The setup is not complete')
-    expect(text()).toContain('Missing: keys for drafts, locale rules.')
+    expect(text()).toContain('Missing: machine translation, locale rules.')
     expect(within(main()).getByRole('link', { name: 'Set up' }).getAttribute('href')).toBe('/setup')
     expect(within(main()).getByRole('link', { name: 'Review a file' })).toBeDefined()
     await act(async () => {

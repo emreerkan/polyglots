@@ -21,7 +21,7 @@ export const strings = {
   notSetUpWhat: 'Its glossary, translation memory or locale rules are still missing. Reviews find more with them.',
 
   // --- AI ---
-  reviewerTitle: 'Reviewer',
+  reviewerTitle: 'Review AI',
   reviewer: 'Who judges the translations',
   reviewers: {
     claude: { label: 'Claude', description: 'Uses your Claude subscription or API credits.' },
@@ -30,7 +30,7 @@ export const strings = {
     local: { label: 'A model on this computer', description: 'Free. An experiment: slower, and less thorough than the others.' },
     none: { label: 'No AI', description: 'Only the built-in checks. Meaning and tone are yours to judge.' },
   } satisfies Record<SystemInfo['reviewer'], Choice>,
-  judgedAgain: 'Strings that were judged already are judged again while another reviewer or effort is chosen.',
+  judgedAgain: 'Strings that were judged already are judged again while another review AI or effort is chosen.',
   reviewerNotReady: (label: string) => `${label} is not ready`,
   reviewerNotReadyWhat: 'It is not installed on this computer, or not signed in. The setup shows what is missing.',
   effort: 'Effort',

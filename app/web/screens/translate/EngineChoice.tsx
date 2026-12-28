@@ -19,7 +19,7 @@ export interface EngineChoiceProps {
   reviewer: SystemInfo['reviewer'] | undefined
 }
 
-/** Who writes the drafts, and who reviews them. For Translate, and for a fetch of what is untranslated. */
+/** Who translates, and who reviews them. For Translate, and for a fetch of what is untranslated. */
 export function EngineChoice({ value, onChange, reviewer }: EngineChoiceProps) {
   const engines = useApi<DraftEngines>('/api/draft-engines', { on: ['settings', 'setup'] })
   return (

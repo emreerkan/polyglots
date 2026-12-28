@@ -292,7 +292,7 @@ describe('choosing a file', () => {
     await open()
     const only = (await screen.findByRole('checkbox', { name: 'Rules only' })) as HTMLInputElement
     await waitFor(() => expect([only.checked, only.disabled]).toEqual([true, true]))
-    expect(text()).toContain('No AI reviewer is set up')
+    expect(text()).toContain('No review AI is set up')
     await pick('a.po')
     fireEvent.click(button('Start the review'))
     await waitFor(() => expect(server.to('POST /api/runs')).toHaveLength(1))

@@ -109,8 +109,8 @@ function FieldPart() {
       <TextField label="Reply" rows={3} isMono isReadOnly value={'<p>Thank you for your translations.</p>\n<p>141 strings were repaired.</p>'} />
       <TextField label="Translation" isCatalogueText value="لديك %d عناصر في سلتك" onChange={() => {}} />
       <ComboBox label="Locale" options={LOCALES} value={locale} onChange={setLocale} placeholder="Type to search" description="By its name, its English name or its code." />
-      <Select label="Reviewer" options={REVIEWERS} value={reviewer} onChange={setReviewer} placeholder="Choose one" description="Who judges the translations." />
-      <RadioGroup label="Draft engine" options={REVIEWERS} value={engine} onChange={setEngine} />
+      <Select label="Review AI" options={REVIEWERS} value={reviewer} onChange={setReviewer} placeholder="Choose one" description="Who judges the translations." />
+      <RadioGroup label="Machine translation" options={REVIEWERS} value={engine} onChange={setEngine} />
       <NumberField label="Batch size" description="From 1 to 500 strings are sent at once." min={1} max={500} value={batchSize} onChange={setBatchSize} />
       <CheckboxGroup label="Reviewers to compare" description="Each reviews the whole file." options={REVIEWERS} value={chosen} onChange={setChosen} />
       <Switch label="Share usage totals" description="Counts only, no text and no names." isSelected={isOn} onChange={setOn} />
@@ -128,9 +128,9 @@ function FieldStatePart() {
       <Panel title="Fields with an error">
         <Form onSubmit={nothing}>
           <TextField label="User name" value="" onChange={nothing} error="Enter your WordPress.org user name." />
-          <Select label="Reviewer" options={REVIEWERS} value={null} onChange={nothing} error="Choose a reviewer." />
+          <Select label="Review AI" options={REVIEWERS} value={null} onChange={nothing} error="Choose a reviewer." />
           <ComboBox label="Locale" options={LOCALES} value={null} onChange={nothing} error="Choose a locale." />
-          <RadioGroup label="Draft engine" options={REVIEWERS} value={null} onChange={nothing} error="Choose an engine." />
+          <RadioGroup label="Machine translation" options={REVIEWERS} value={null} onChange={nothing} error="Choose an engine." />
           <NumberField label="Batch size" value={null} onChange={nothing} error="Enter a number." />
           <CheckboxGroup label="Projects" options={REVIEWERS} value={[]} onChange={nothing} error="Choose at least one." />
           <Switch label="Start when I sign in" isSelected={false} onChange={nothing} error="The system did not allow it." />
@@ -140,9 +140,9 @@ function FieldStatePart() {
       </Panel>
       <Panel title="Fields that are off">
         <TextField label="User name" value="your-name" isDisabled />
-        <Select label="Reviewer" options={REVIEWERS} value="claude" onChange={nothing} isDisabled />
+        <Select label="Review AI" options={REVIEWERS} value="claude" onChange={nothing} isDisabled />
         <ComboBox label="Locale" options={LOCALES} value="tr" onChange={nothing} isDisabled />
-        <RadioGroup label="Draft engine" options={REVIEWERS} value="claude" onChange={nothing} isDisabled />
+        <RadioGroup label="Machine translation" options={REVIEWERS} value="claude" onChange={nothing} isDisabled />
         <NumberField label="Batch size" value={100} onChange={nothing} isDisabled />
         <CheckboxGroup label="Reviewers to compare" options={REVIEWERS} value={['codex']} onChange={nothing} isDisabled />
         <Switch label="Share usage totals" isSelected onChange={nothing} isDisabled />
@@ -227,7 +227,7 @@ function StatePart() {
         </Actions>
         <Steps
           label="Setup"
-          steps={[{ id: 'locale', label: 'Locale', isDone: true }, { id: 'ai', label: 'Reviewer' }, { id: 'keys', label: 'Keys' }]}
+          steps={[{ id: 'locale', label: 'Locale', isDone: true }, { id: 'ai', label: 'Review AI' }, { id: 'keys', label: 'Keys' }]}
           current={step}
           onSelect={setStep}
         />

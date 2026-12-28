@@ -27,9 +27,9 @@ export const strings = {
   freshWhat: 'Asks again for what was translated before. Leave it off to use those answers, which cost nothing.',
   start: 'Start the translation',
 
-  // --- The draft engine ---
-  engine: 'Who writes the drafts',
-  loadingEngines: 'Looking for the draft engines',
+  // --- Machine translation ---
+  engine: 'Machine translation',
+  loadingEngines: 'Looking for what can translate',
   engines: { deepl: 'DeepL', openai: 'OpenAI', local: 'A local model', none: 'Only the translation memory' } satisfies Record<DraftEngineId, string>,
   localModel: (model: string) => model,
   noneWhat: 'What the memory does not have stays empty. No AI is asked.',
@@ -37,7 +37,7 @@ export const strings = {
   needsModel: 'It needs a model first.',
   toSettings: 'Open the settings',
   reviewedBy: (reviewer: string) => `${reviewer} reviews every draft before it is written.`,
-  reviewedByNone: 'No AI reviewer is set up, so every draft is written as fuzzy, for you to check.',
+  reviewedByNone: 'No review AI is set up, so every draft is written as fuzzy, for you to check.',
   reviewers: { claude: 'Claude', antigravity: 'Google', codex: 'ChatGPT', local: 'The local model' },
 
   // --- The translations of before ---

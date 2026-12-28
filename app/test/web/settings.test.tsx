@@ -215,7 +215,7 @@ describe('the AI', () => {
 
 it('says that another reviewer begins anew', async () => {
   await open('ai')
-  await says('Strings that were judged already are judged again while another reviewer or effort is chosen.')
+  await says('Strings that were judged already are judged again while another review AI or effort is chosen.')
 })
 
 describe('the API keys', () => {

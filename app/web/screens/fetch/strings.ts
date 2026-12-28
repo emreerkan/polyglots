@@ -58,7 +58,7 @@ export const strings = {
   readmeWhat: 'The text of its page in the plugin directory.',
   rulesOnly: 'Rules only',
   rulesOnlyWhat: 'Fast. No AI is asked.',
-  rulesOnlyAlways: 'No AI reviewer is set up, so only the rules are checked.',
+  rulesOnlyAlways: 'No review AI is set up, so only the rules are checked.',
   fresh: 'From the start',
   freshReview: 'Forgets what an earlier review of these projects has judged. Leave it off to go on from there.',
   freshTranslate: 'Asks again for what was translated before. Leave it off to use those answers, which cost nothing.',

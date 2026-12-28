@@ -151,7 +151,7 @@ describe('where it leads', () => {
     await open('/setup/drafts')
     await waitFor(() => expect(within(main()).getByRole('list', { name: 'Setup' })).toBeDefined())
     const list = within(main()).getByRole('list', { name: 'Setup' })
-    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual(['Locale (done)', 'AI (done)'])
+    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual(['Locale (done)', 'Review AI (done)'])
     fireEvent.click(within(list).getByRole('button', { name: /AI/ }))
     await at('/setup/ai')
   })
@@ -656,7 +656,7 @@ describe('the end', () => {
   it('names what a review still needs, and leads there', async () => {
     setup = { ...setup, locale: TURKISH, setup: steps({ provider: 'missing', glossary: 'missing', memory: 'missing' }) }
     await open('/setup/done')
-    await says('Still missing: AI and Glossary.')
+    await says('Still missing: Review AI and Glossary.')
     expect(link(strings.goThere).getAttribute('href')).toBe('/setup/ai')
     expect(text()).not.toContain(strings.isComplete)
   })

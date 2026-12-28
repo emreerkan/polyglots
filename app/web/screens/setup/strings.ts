@@ -22,11 +22,11 @@ export const strings = {
   problemTitle: 'Something is wrong with your settings',
 
   // --- The steps ---
-  steps: { locale: 'Locale', ai: 'AI', drafts: 'Drafts', glossary: 'Glossary', memory: 'Memory', rules: 'Rules', replies: 'Replies', done: 'Ready' },
+  steps: { locale: 'Locale', ai: 'Review AI', drafts: 'Machine translation', glossary: 'Glossary', memory: 'Memory', rules: 'Rules', replies: 'Replies', done: 'Ready' },
   titles: {
     locale: 'Your locale',
-    ai: 'Your AI reviewer',
-    drafts: 'Machine drafts',
+    ai: 'Review AI',
+    drafts: 'Machine translation',
     glossary: 'Your glossary',
     memory: 'Translation memory',
     rules: 'Rules of your locale',
@@ -36,7 +36,7 @@ export const strings = {
   about: {
     locale: 'The language you translate WordPress into.',
     ai: 'It reads each translation and says what is wrong with it.',
-    drafts: 'What writes a first translation of a string when your memory has none.',
+    drafts: 'The service that writes the first version of a translation, which the AI then checks.',
     glossary: 'A review checks that each term is translated as your team has agreed. It cannot start without.',
     memory: 'What was translated before, so that the same words are used again. Reviews work without it too.',
     rules: 'What your team has agreed beyond the glossary: how to address the reader, dates, common mistakes.',
@@ -121,8 +121,8 @@ export const strings = {
   notReady: (id: keyof typeof VENDORS) => `${PRODUCTS[id]} is not ready`,
   tryAgain: 'Try again',
 
-  // --- Drafts ---
-  whichEngine: 'What should write the drafts?',
+  // --- Machine translation ---
+  whichEngine: 'Which service should write it?',
   engineMissing: 'Choose one first.',
   engines: { deepl: 'DeepL', openai: 'OpenAI', local: 'A model on this computer', none: 'Only the translation memory' } satisfies Record<DraftEngineId, string>,
   engineCosts: {
@@ -135,7 +135,7 @@ export const strings = {
   keyThere: 'There is one already. Leave this empty to keep it.',
   keyOutside: 'There is one already, set outside of polyglots by your computer’s environment. It is used before one that you save here.',
   keyHow: 'It is kept on this computer only.',
-  keyMissing: 'Paste the key, or choose another engine.',
+  keyMissing: 'Paste the key, or choose another service.',
   keyWhere: 'Make a key',
   keyPages: { deepl: 'https://www.deepl.com/your-account/keys', openai: 'https://platform.openai.com/api-keys' },
   save: 'Save',

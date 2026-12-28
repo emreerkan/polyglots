@@ -364,7 +364,7 @@ or the id.
 **Select**: one of many, up to about fifteen. **RadioGroup**: one of a few, all to be seen.
 
 ```tsx
-<Select label="Reviewer" options={reviewers} value={reviewer} onChange={setReviewer} />
+<Select label="Review AI" options={reviewers} value={reviewer} onChange={setReviewer} />
 <RadioGroup label="Engine" options={engines} value={engine} onChange={setEngine} />
 ```
 
@@ -497,7 +497,7 @@ const { query, navigate } = useRouter()
 
 ```tsx
 <Steps label="Setup" current="ai" onSelect={goBackTo}
-  steps={[{ id: 'locale', label: 'Locale', isDone: true }, { id: 'ai', label: 'Reviewer' }]} />
+  steps={[{ id: 'locale', label: 'Locale', isDone: true }, { id: 'ai', label: 'Review AI' }]} />
 ```
 
 **EmptyState**: where something will be. `isPage` when it is all there is.
