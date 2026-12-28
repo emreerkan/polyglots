@@ -289,6 +289,21 @@ describe('boot', () => {
       expect(document.querySelector('[data-range="30d"]')!.getAttribute('aria-current')).toBe('true')
     })
 
+    // `polyglots stats` starts in the language that its server took from the
+    // browser. Only the web interface goes by the locale of the numbers.
+    it('goes by the first paint and the stored choice, and not by a locale', () => {
+      const payloads = { all: { ...demo.all, locale: { name: 'Hindi', code: 'hi_IN' } } }
+      mount({ mode: 'server', range: 'all', lang: 'tr', payloads })
+      client = boot(document, window)
+      const chosen = () => document.querySelector('[data-lang][aria-current]')!.getAttribute('data-lang')
+      expect(chosen()).toBe('tr')
+      client.stop()
+      localStorage.setItem('polyglots-stats-lang', 'en')
+      mount({ mode: 'server', range: 'all', lang: 'tr', payloads })
+      client = boot(document, window)
+      expect(chosen()).toBe('en')
+    })
+
     it('ignores a stored value it does not recognise', () => {
       localStorage.setItem('polyglots-stats-range', 'forever')
       localStorage.setItem('polyglots-stats-lang', 'xx')

@@ -1,11 +1,12 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ESM script without types
 import { embedTranslations, render } from '../../scripts/stats-i18n.mjs'
-import { ALL_NOTES, ALL_PHRASES, ENGLISH, NOTES, PHRASES, negotiate, percent, ruleText, type StatsLanguage } from '../../src/stats/i18n.js'
+import { ALL_NOTES, ALL_PHRASES, ENGLISH, NOTES, PHRASES, languageOfLocale, negotiate, percent, ruleText, type StatsLanguage } from '../../src/stats/i18n.js'
 import { renderPot } from '../../src/stats/pot.js'
 import { STATS_TRANSLATIONS } from '../../src/stats/translations-data.js'
+import { WPORG_LOCALES } from '../../src/wporg/locales.js'
 
 const DIR = join(import.meta.dirname, '..', '..', 'i18n', 'stats')
 const read = (name: string) => readFileSync(join(DIR, name), 'utf8')
@@ -60,11 +61,11 @@ it('kept what was translated when the word changed', () => {
 })
 
 describe('embedTranslations', () => {
-  it('takes each translated string by its key, with the language from the header', () => {
+  it('takes each translated string by its key, with the language from the header and the locale from the file name', () => {
     const out = embedTranslations(POT, [
       { name: 'de_DE.po', text: po('de', 'msgctxt "title"\nmsgid "Review statistics"\nmsgstr "Prüfstatistik"\n') },
     ])
-    expect(out).toEqual([{ tag: 'de', phrases: { title: 'Prüfstatistik' } }])
+    expect(out).toEqual([{ tag: 'de', locale: 'de_DE', phrases: { title: 'Prüfstatistik' } }])
   })
 
   it('falls back to the file name when the header has no language', () => {
@@ -88,7 +89,7 @@ describe('embedTranslations', () => {
         ),
       },
     ])
-    expect(out).toEqual([{ tag: 'de', phrases: {} }])
+    expect(out).toEqual([{ tag: 'de', locale: 'de', phrases: {} }])
   })
 
   it('refuses a language tag that is not safe to put in the page', () => {
@@ -106,10 +107,16 @@ describe('embedTranslations', () => {
 
 describe('the embedded translations', () => {
   it('are current with the .po files in i18n/stats', () => {
-    const files = ['hi_IN.po', 'tr_TR.po'].map((name) => ({ name, text: read(name) }))
+    const files = readdirSync(DIR).filter((name) => name.endsWith('.po')).sort().map((name) => ({ name, text: read(name) }))
     expect(render(embedTranslations(read('stats.pot'), files))).toBe(
       readFileSync(join(import.meta.dirname, '..', '..', 'src', 'stats', 'translations-data.ts'), 'utf8'),
     )
+  })
+
+  // The web interface opens the page of a locale by it, so a file with another
+  // name would be a translation that nobody is shown.
+  it('are each named by the code of a WordPress locale', () => {
+    for (const { locale } of STATS_TRANSLATIONS) expect(WPORG_LOCALES.map(({ wp }) => wp)).toContain(locale)
   })
 
   it('carry the whole Turkish page', () => {
@@ -137,6 +144,30 @@ describe('ruleText', () => {
 
   it('shows a key with no label as itself, so the legend still adds up', () => {
     expect(ruleText('retired-rule', ENGLISH)).toEqual({ name: 'retired-rule', description: '' })
+  })
+})
+
+describe('languageOfLocale', () => {
+  // The tags are what the header of an export has, which is not always the code.
+  const langs: StatsLanguage[] = [
+    { tag: 'de', locale: 'de_DE', phrases: {} },
+    { tag: 'ja-JP', locale: 'ja', phrases: {} },
+    { tag: 'pt-PT', locale: 'pt_PT', phrases: {} },
+    { tag: 'nl', locale: 'nl_NL', phrases: {} },
+    { tag: 'nl-formal', locale: 'nl_NL_formal', phrases: {} },
+  ]
+  const of = (code: string | undefined) => languageOfLocale(code, langs).tag
+
+  it('goes by the code of the locale, whatever the tag', () => {
+    expect([of('de_DE'), of('ja')]).toEqual(['de', 'ja-JP'])
+  })
+
+  it('gives a formal or another set the language of its locale, unless it has its own', () => {
+    expect([of('de_DE_formal'), of('pt_PT_ao90'), of('nl_NL_formal')]).toEqual(['de', 'pt-PT', 'nl-formal'])
+  })
+
+  it('is English for every other locale, one of the same language in another country too', () => {
+    expect([of('de_AT'), of('pt_BR'), of('fr_FR'), of('en_GB'), of(undefined)]).toEqual(['en', 'en', 'en', 'en', 'en'])
   })
 })
 

@@ -4,7 +4,7 @@
 // emitted this file into dist, where nothing loads it. The browser gets it
 // through the esbuild bundle instead.
 
-import { ENGLISH, languageByTag, type StatsLanguage } from '../i18n.js'
+import { ENGLISH, languageByTag, languageOfLocale, type StatsLanguage } from '../i18n.js'
 import { STATS_TRANSLATIONS } from '../translations-data.js'
 import { parseRange, type BootData, type Range, type StatsPayload } from './model.js'
 import { shareCard, SHARE_HEIGHT, SHARE_WIDTH } from './share-card.js'
@@ -91,7 +91,7 @@ export function boot(doc: Document, win: Window, deps: Deps = {}): Client {
   const tip = doc.getElementById('tip')!
   const { part } = deps
   const data: BootData = part
-    ? { mode: 'server', range: part.payload.range, lang: ENGLISH.tag, payloads: { [part.payload.range]: part.payload } }
+    ? { mode: 'server', range: part.payload.range, lang: languageOfLocale(part.payload.locale?.code, STATS_TRANSLATIONS).tag, payloads: { [part.payload.range]: part.payload } }
     : (JSON.parse(doc.getElementById('stats-data')!.textContent ?? '{}') as BootData)
   const fetcher = deps.fetch ?? ((url, init) => win.fetch(url, init))
 
@@ -257,7 +257,10 @@ export function boot(doc: Document, win: Window, deps: Deps = {}): Client {
 
   function rememberChoices(): void {
     store(win, 'range', range)
-    store(win, 'lang', lang.tag)
+    // In the web interface the language is that of the selected locale each time
+    // the page opens, and the switch is for a look in another one. A choice that
+    // was kept would open the page of a Turkish locale in Hindi a week later.
+    if (!part) store(win, 'lang', lang.tag)
   }
 
   function setBusy(busy: boolean): void {
@@ -463,7 +466,8 @@ export function boot(doc: Document, win: Window, deps: Deps = {}): Client {
   // the standalone copy. A stored range the server did not send is fetched.
   const storedRange = stored(win, 'range')
   const wantRange = storedRange !== null && parseRange(storedRange) === storedRange ? (storedRange as Range) : range
-  const wantLang = stored(win, 'lang') === ENGLISH.tag ? ENGLISH : languageByTag(stored(win, 'lang'), STATS_TRANSLATIONS)
+  const storedLang = part ? null : stored(win, 'lang')
+  const wantLang = storedLang === ENGLISH.tag ? ENGLISH : languageByTag(storedLang, STATS_TRANSLATIONS)
   if (wantLang) lang = wantLang
   if (wantRange !== range && !payloads[wantRange] && data.mode === 'server') {
     if (wantLang && wantLang.tag !== data.lang) render()

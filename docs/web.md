@@ -298,8 +298,10 @@ there.
 **Statistics** shows what you have reviewed and translated: how much, what was
 flagged, how long it took and in which projects. It counts the locale that stands
 at the bottom of the sidebar, so the numbers can be lower than those of `polyglots
-stats`, which counts every locale. It opens in English; **EN**, **HI** and **TR**
-change its language.
+stats`, which counts every locale. It opens in the language of that locale if there
+is a translation, today for Turkish and Hindi, and in English for every other.
+**EN**, **HI** and **TR** change the language until you open the page again or
+choose another locale.
 
 ## Glossary
 

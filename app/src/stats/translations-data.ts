@@ -6,6 +6,7 @@ import type { StatsLanguage } from './i18n.js'
 export const STATS_TRANSLATIONS: readonly StatsLanguage[] = [
   {
     "tag": "hi",
+    "locale": "hi_IN",
     "phrases": {
       "title": "समीक्षा के आँकड़े",
       "generated": "जनरेट किया गया",
@@ -154,6 +155,7 @@ export const STATS_TRANSLATIONS: readonly StatsLanguage[] = [
   },
   {
     "tag": "tr",
+    "locale": "tr_TR",
     "phrases": {
       "title": "İnceleme istatistikleri",
       "generated": "oluşturuldu",

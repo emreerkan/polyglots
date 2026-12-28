@@ -181,6 +181,9 @@ export interface StatsLanguage {
   // decoration: without lang="tr", text-transform: uppercase turns "istatistik"
   // into "ISTATISTIK" rather than "İSTATİSTİK".
   tag: string
+  // WordPress's code of the locale that it was translated for, "tr_TR". Of
+  // those that come from a .po file.
+  locale?: string
   phrases: Partial<Record<string, string>>
 }
 
@@ -262,4 +265,18 @@ export function negotiate(header: string | undefined, languages: readonly StatsL
 export function languageByTag(tag: string | null | undefined, languages: readonly StatsLanguage[]): StatsLanguage | undefined {
   if (!tag) return undefined
   return [ENGLISH, ...languages].find((l) => l.tag.toLowerCase() === tag.toLowerCase())
+}
+
+/**
+ * The language for WordPress's code of a locale: the one that was translated
+ * for it, and English when there is none. A formal set or another one of a
+ * locale (de_DE_formal, pt_PT_ao90) has the language of that locale unless it
+ * has its own. WordPress writes a set in small letters and a country in
+ * capitals. Another country gets English and not its neighbour's words, unlike
+ * in negotiate: there a browser asks for a language, here a team translates
+ * for its own locale.
+ */
+export function languageOfLocale(code: string | undefined, languages: readonly StatsLanguage[]): StatsLanguage {
+  const of = (wanted: string | undefined) => (wanted === undefined ? undefined : languages.find((l) => l.locale === wanted))
+  return of(code) ?? of(code?.replace(/_[a-z][a-z0-9]*$/, '')) ?? ENGLISH
 }

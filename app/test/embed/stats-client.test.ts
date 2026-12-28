@@ -60,6 +60,38 @@ describe('the statistics in the web interface', () => {
     expect(document.querySelector('[data-range="30d"]')!.getAttribute('aria-current')).toBe('true')
   })
 
+  describe('open in the language of the locale', () => {
+    const open = (code?: string) => {
+      client?.stop()
+      const { locale: _, ...all } = demo.all
+      client = boot(document, window, { part: { payload: code === undefined ? all : { ...all, locale: { name: 'Any', code } }, load } })
+      return document.documentElement.lang
+    }
+
+    it('when the page has it, and in English otherwise', () => {
+      expect([open('tr_TR'), open('hi_IN'), open('de_DE'), open()]).toEqual(['tr', 'hi', 'en', 'en'])
+      expect(open('tr_TR')).toBe('tr')
+      expect(document.querySelector('[data-lang="tr"]')!.getAttribute('aria-current')).toBe('true')
+      expect(document.getElementById('root')!.textContent).toContain('dizge')
+    })
+
+    it('whatever was chosen before', () => {
+      localStorage.setItem('polyglots-stats-lang', 'hi')
+      expect([open('tr_TR'), open('de_DE')]).toEqual(['tr', 'en'])
+    })
+
+    it('and keep a choice of the switch until they open again', async () => {
+      open('tr_TR')
+      click('[data-lang="hi"]')
+      expect(document.documentElement.lang).toBe('hi')
+      click('[data-range="30d"]')
+      await client!.idle()
+      expect(document.documentElement.lang).toBe('hi')
+      expect(localStorage.getItem('polyglots-stats-lang')).toBeNull()
+      expect(open('tr_TR')).toBe('tr')
+    })
+  })
+
   // Each would be one more step for the browser's way back.
   it('open a view without a new place in the history', () => {
     start()

@@ -44,7 +44,9 @@ function entries(text) {
 /**
  * The translations each .po file contributes, keyed as in the template.
  * `files` are { name, text }; the language comes from the Language header, or
- * from the file name when the header is empty.
+ * from the file name when the header is empty. The locale is the file name
+ * alone, which is WordPress's code: a header can have another one, as "ja_JP"
+ * for ja.
  */
 export function embedTranslations(potText, files) {
   const english = new Map(entries(potText).entries.map((e) => [e.ctx, e.id]))
@@ -57,7 +59,7 @@ export function embedTranslations(potText, files) {
       if (e.fuzzy || e.str === '' || english.get(e.ctx) !== e.id) continue
       phrases[e.ctx] = e.str
     }
-    return { tag, phrases }
+    return { tag, locale: name.replace(/\.po$/, ''), phrases }
   })
   return languages.sort((a, b) => a.tag.localeCompare(b.tag))
 }

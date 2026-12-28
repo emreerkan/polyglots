@@ -14,7 +14,9 @@ it. Correctness and clear wording matter more than features.
   none, or its defaults need correcting, open an issue with what your team
   agrees on. `polyglots rules check <locale>` shows what applies today.
 - **Translate the statistics page.** Its strings are in
-  `app/i18n/stats/stats.pot`; add a `.po` for your language beside `tr_TR.po`.
+  `app/i18n/stats/stats.pot`; add a `.po` for your language beside `tr_TR.po`,
+  named by the WordPress code of your locale. The web interface opens the page
+  in that language for everyone who works in the locale.
 - **Documentation.** The pages in `docs/` are the website's documentation. Fix
   what is unclear or wrong there.
 
