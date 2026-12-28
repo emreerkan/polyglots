@@ -164,10 +164,26 @@ it.each([
   ['The tools are not there. Run agy mcp list to see them.', 'The tools are not there.'],
   ['codex cannot use x: no. Choose one your plan has: polyglots config set codex.model <name>', 'codex cannot use x: no.'],
   ['The files declare de, not one locale polyglots can use.', 'The files declare de, not one locale polyglots can use.'],
+  // About a command, and none to type.
+  ['codex login status exited 3', 'codex login status exited 3'],
+  ['agy models are not there. Look at your account.', 'agy models are not there. Look at your account.'],
+  ['The list is old. Run agy models to see it.', 'The list is old.'],
+  ['The claude login page is slow.', 'The claude login page is slow.'],
+  ['not logged in (run: codex login).', 'not logged in. Sign in to ChatGPT in its own app or terminal, then try again.'],
   // Better with a command in it than without a word.
   ['Set it up with: polyglots setup', 'Set it up with: polyglots setup'],
 ])('a message of a run is shown without its commands: %s', (said, shown) => {
   expect(inWindow(said)).toBe(shown)
   const events = [{ type: 'warning', message: said }, { type: 'error', message: said }, { type: 'stopping', cause: 'refused' }].map((event, seq) => ({ seq, event: { t: seq, ...event } })) as JobEvent[]
   expect([messagesOf(events, 'warning'), refusalOf(events)]).toEqual([[shown], shown])
+})
+
+// An agent's own words can be in it, of any length.
+it.each([' ', '(', 'polyglots config ', '(polyglots config '])('a very long message is cut, and takes no time: %j', (piece) => {
+  const said = `It failed.${piece.repeat(200_000 / piece.length)}`
+  const from = performance.now()
+  const shown = inWindow(said)
+  expect(performance.now() - from).toBeLessThan(200)
+  expect(shown.startsWith('It failed.')).toBe(true)
+  expect(shown.length).toBeLessThanOrEqual(2001)
 })

@@ -90,7 +90,8 @@ the button has no letter, as "Start the review" has none.
 
 - `useApi<T>(path, { on })` from `web/lib/use-api.ts`: what the server says,
   asked again when it changes. Show it through `Loaded`, below. The types are
-  in `src/serve/api-types.ts`.
+  in `src/serve/api-types.ts`. With `undefined` for the path it asks nothing:
+  for what is not to be asked yet, or is known already.
 - `useAction(work)` from `web/lib/use-action.ts`: what a button does, with
   `api.post<T>(path, body)` from `web/lib/api.ts` in it. See below.
 - `useJob(id)` from `web/lib/use-job.ts`: a run and all its events, kept up to
@@ -219,6 +220,20 @@ a kind. `take()` has the field ask for a file when there is none.
 are the strings a run has just decided, and what to post to who asked for the
 review. The reply is HTML source, and stands in a field.
 
+```tsx
+const answer = useApi<RepliesAnswer>(`/api/runs/${job.id}/replies`)
+<Loaded from={answer} label="Looking for the replies">
+  {({ replies }) => replies.map(({ unit, inputs, answer }) => (
+    <Reply key={unit} id={job.id} isWhole unit={unit} first={answer} title={inputs.join(' and ')} isTold />
+  ))}
+</Loaded>
+```
+
+is a run with several replies. `unit` says which one, and `first` is its answer
+when that is here already, so that a long list is not asked for one by one.
+With `isTold` it does not say that there is no template: the screen says so
+once, for all of them.
+
 `messagesOf(events, 'warning')`, or `'error'`, is what a run said in words, and
 `inWindow(message)` makes such words fit for the page: without the sentences
 that say what to type into a terminal. Put any text of a run through it.
@@ -274,6 +289,16 @@ const runs = useApi<RunInfo[]>('/api/runs', { on: ['jobs'] })
 ```tsx
 <TextField label="User name" description="On WordPress.org." error={problem}
   value={name} onChange={setName} />
+```
+
+`inputRef` is for the focus, when what had it goes away: a row that was removed,
+or a button that is gone once it was pressed. Only a field of one line has it.
+
+```tsx
+const field = useRef<HTMLInputElement>(null)
+const remove = () => { save(); field.current?.focus() }
+<TextField label="Project" value={name} onChange={setName} inputRef={field} />
+<Button onPress={remove}>Remove</Button>
 ```
 
 **Form**: fields and the button that uses them, so that Enter in a field works

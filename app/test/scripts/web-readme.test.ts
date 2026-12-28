@@ -66,6 +66,7 @@ function moduleOf({ text }: Example): string {
     if (name in GIVEN) return []
     const home = HOMES.get(name)
     if (home !== undefined) return [`import { ${name} } from ${from(home)}`]
+    if (name === 'useRef') return ["import { useRef } from 'react'"]
     // An icon, by where it stands.
     if (new RegExp(`(icon=|icon: |of=)\\{?${name}\\b`).test(text)) return [`import ${name} from 'lucide-react/icons/${name.replace(/(?<!^)([A-Z])/g, '-$1').toLowerCase()}'`]
     return []

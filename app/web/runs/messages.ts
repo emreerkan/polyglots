@@ -1,11 +1,16 @@
 import type { JobEvent } from '../../src/serve/api-types.js'
 import { strings } from './strings.js'
 
-const SIGN_IN = 'claude auth login|codex login|agy login'
-const COMMAND = `(?:polyglots (?:config|setup|rules|glossary|template|tm|models|doctor|review|translate|fetch|serve)|ollama (?:serve|pull|run)|${SIGN_IN}|agy (?:mcp|models))\\b`
-const IN_BRACKETS = new RegExp(`\\s*\\([^()]*${COMMAND}[^()]*\\)`, 'g')
+// Not "codex login status", which only asks, nor "agy models" where a message
+// speaks of it: those are no words to type.
+const SIGN_IN = 'claude auth login|codex login(?! status)|agy login'
+const COMMAND = `(?:polyglots (?:config|setup|rules|glossary|template|tm|models|doctor|review|translate|fetch|serve)|ollama (?:serve|pull|run)|${SIGN_IN}|agy mcp|[Rr]un agy models)\\b`
+const IN_BRACKETS = new RegExp(`\\s?\\([^()]*${COMMAND}[^()]*\\)`, 'g')
 const HAS_COMMAND = new RegExp(COMMAND)
-const SIGNS_IN = new RegExp(`\\b(claude|codex|agy)(?= (?:auth )?login\\b)`)
+const SIGNS_IN = new RegExp(`\\b(?:${SIGN_IN})\\b`)
+// Far longer than anything polyglots says itself. An agent's own words can be
+// in a message, and the patterns above take their time over a very long one.
+const MAX_LENGTH = 2000
 
 /**
  * What a run said, as it is shown in this window: without the sentences that
@@ -15,9 +20,10 @@ const SIGNS_IN = new RegExp(`\\b(claude|codex|agy)(?= (?:auth )?login\\b)`)
  * know what to do. A message that is nothing but another command stays, since
  * no word at all is worse.
  */
-export function inWindow(message: string): string {
-  const agent = SIGNS_IN.exec(message)?.[1] as keyof typeof strings.signIn | undefined
-  const said = message.replace(IN_BRACKETS, '').split(/(?<=[.!?])\s+/).filter((sentence) => !HAS_COMMAND.test(sentence)).join(' ')
+export function inWindow(whole: string): string {
+  const message = whole.length > MAX_LENGTH ? `${whole.slice(0, MAX_LENGTH)}…` : whole
+  const agent = SIGNS_IN.exec(message)?.[0].split(' ')[0] as keyof typeof strings.signIn | undefined
+  const said = message.replace(IN_BRACKETS, '').split(/(?<=[.!?])\s+/).filter((sentence) => !HAS_COMMAND.test(sentence)).join(' ').trim()
   if (agent === undefined) return said === '' ? message : said
   return `${said === '' || /[.!?]$/.test(said) ? said : `${said}.`} ${strings.signIn[agent]}`.trim()
 }
