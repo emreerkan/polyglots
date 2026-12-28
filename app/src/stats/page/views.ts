@@ -27,6 +27,8 @@ export interface PageContext {
   lang: StatsLanguage
   // Every language this copy carries, English first, for the switcher.
   languages: readonly StatsLanguage[]
+  // A part of the web interface, whose page has the title, the theme and the foot already.
+  isPart?: boolean
 }
 
 // How many projects the table shows before "Show all". Ten is a screenful on
@@ -254,7 +256,7 @@ function controls(ctx: PageContext, s: Say): string {
     .join('')
   return (
     `<div class="controls"><div class="seg" role="group" aria-label="${s.t('rangeLabel')}">${ranges}</div>` +
-    `${langs}<div class="seg js-only" role="group" aria-label="${s.t('theme')}">${themes}</div></div>`
+    `${langs}${ctx.isPart ? '' : `<div class="seg js-only" role="group" aria-label="${s.t('theme')}">${themes}</div>`}</div>`
   )
 }
 
@@ -272,8 +274,9 @@ export function renderRoot(ctx: PageContext): string {
     method: method(s),
   }
   return (
-    `<header class="top"><div class="brand"><span class="product">polyglots</span>` +
-    `<h1>${s.t('title')}</h1></div>${controls(ctx, s)}</header>` +
+    `<header class="top">` +
+    (ctx.isPart ? '' : `<div class="brand"><span class="product">polyglots</span><h1>${s.t('title')}</h1></div>`) +
+    `${controls(ctx, s)}</header>` +
     `<nav class="tabs" aria-label="${s.t('title')}">${nav}</nav>` +
     `<p class="span muted">${span(p.review, s)} · ${s.t('generated')} ${localDay(p.generatedAt)}</p>` +
     (running === 0
@@ -283,6 +286,6 @@ export function renderRoot(ctx: PageContext): string {
     VIEWS.map(
       (v) => `<section class="view" id="${v}" aria-labelledby="h-${v}"><h2 id="h-${v}">${s.t(NAV[v])}</h2>${sections[v]}</section>`,
     ).join('') +
-    `<footer class="muted small">polyglots · ${s.t('generated')} ${localDay(p.generatedAt)}</footer>`
+    (ctx.isPart ? '' : `<footer class="muted small">polyglots · ${s.t('generated')} ${localDay(p.generatedAt)}</footer>`)
   )
 }

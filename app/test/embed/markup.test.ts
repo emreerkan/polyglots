@@ -53,8 +53,8 @@ describe('markup in the numbers of the statistics', () => {
     activity: [{ day: evil('day'), runs: 1, entries: 3 }],
   }
 
-  it('is text on the page', () => {
-    const box = draw(renderRoot({ payload, lang: ENGLISH, languages: [ENGLISH] }))
+  it.each([false, true])('is text on the page, as a part of the web interface: %s', (isPart) => {
+    const box = draw(renderRoot({ payload, lang: ENGLISH, languages: [ENGLISH], isPart }))
     expect(planted(box)).toEqual([])
     for (const name of ['project0', 'project11', 'engineA', 'rule']) expect(box.textContent).toContain(evil(name))
   })
@@ -100,7 +100,7 @@ describe('markup in a glossary', () => {
     const host = (over: Partial<LoadedGlossary> = {}, more: Partial<EditorHost> = {}): EditorHost => ({
       saveLabel: 'Save',
       load: async () => ({ mode: 'db', locale: evil('locale'), notice: evil('notice'), file: evil('file'), rows: [loaded('row'), loaded('two', 'wporg')], stamp: 's', localEdits: 1, ...over }),
-      save: async () => ({ ok: false, reason: 'error', message: evil('refusal') }),
+      save: async () => ({ ok: false, reason: 'busy', message: evil('refusal') }),
       discard: async () => ({ ok: false, reason: 'stale', message: evil('refusal') }),
       settings: { load: async () => DEFAULT_SETTINGS, save: async () => evil('warning') },
       ...more,
