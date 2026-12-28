@@ -175,6 +175,15 @@ export function confirmHtml(title: string, text: string, yes: string, yesAction:
  * The evidence for the focused row: where it came from in polyglots mode, its
  * problems, and the analysis sidecar's record when one is loaded. Read-only.
  */
+/** What the panel says of a row when there is no analysis, in one line below the table. The problems come first, as the end can be cut. */
+export function lineHtml(row: EditorRow | undefined, mode: 'db' | 'csv', state: RowState | undefined, problems: Problem[] | undefined): string {
+  if (!row) return '<span class="ge-muted">No row in focus.</span>'
+  const out = [`<b>${shown(row.term)}${row.pos ? ` · ${esc(row.pos)}` : ''}</b>`]
+  if (problems) out.push(`<span class="ge-warn">${problems.map((p) => PROBLEM_LABEL[p]).join(', ')}</span>`)
+  if (mode === 'db' || row.origin === 'new') out.push(originText(row, state))
+  return out.join(' <span aria-hidden="true">|</span> ')
+}
+
 export function panelHtml(
   row: EditorRow | undefined,
   mode: 'db' | 'csv',

@@ -50,6 +50,7 @@ body .ge > * { flex: none; }
 body .ge > .ge-body { flex: 1 1 0; }
 body .ge-body { grid-template-rows: minmax(0, 1fr); border-radius: var(--radius-panel); }
 body .ge-scroll, body .ge-panel { max-block-size: none; }
+body .ge-line { border-radius: var(--radius); font-size: var(--text-sm); }
 body .ge-grid { font-size: var(--text-sm); }
 /* Broken inside a word only where one is wider than its column can be. */
 body .ge-grid td { overflow-wrap: break-word; }

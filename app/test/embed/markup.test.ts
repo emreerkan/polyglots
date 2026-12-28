@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createModel, setCell, type EditorRow } from '../../src/glossary/editor/model.js'
 import { mountEditor } from '../../src/glossary/editor/page/editor.js'
 import type { EditorHost, LoadedGlossary } from '../../src/glossary/editor/page/host.js'
-import { changesHtml, chipsHtml, confirmHtml, esc as escGlossary, panelHtml, posOptionsHtml, reasonHtml, rowHtml } from '../../src/glossary/editor/page/render.js'
+import { changesHtml, chipsHtml, confirmHtml, esc as escGlossary, lineHtml, panelHtml, posOptionsHtml, reasonHtml, rowHtml } from '../../src/glossary/editor/page/render.js'
 import { DEFAULT_SETTINGS } from '../../src/glossary/editor/settings.js'
 import type { EffectiveRow } from '../../src/glossary/types.js'
 import { demoPayloads } from '../../src/stats/demo.js'
@@ -91,6 +91,7 @@ describe('markup in a glossary', () => {
     for (const html of [
       `<table><tbody>${rowHtml(row, state, problems, 'term')}</tbody></table>`,
       panelHtml(row, 'db', state, problems, record, true),
+      lineHtml(row, 'db', state, problems),
       reasonHtml(m, new Map([[row.id, problems]])),
       changesHtml({ added: [loaded('added')], changed: [{ from: loaded('from'), to: loaded('to') }], deleted: [loaded('deleted')] }),
       confirmHtml(evil('title'), evil('text'), evil('yes'), 'confirm-discard'),

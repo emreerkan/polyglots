@@ -82,6 +82,7 @@ export const EDITOR_CSS = `
 }
 .ge-body.ge-no-panel { grid-template-columns: minmax(0, 1fr); }
 .ge-scroll { overflow: auto; max-height: calc(100vh - 190px); }
+.ge-no-panel .ge-scroll { max-height: calc(100vh - 230px); }
 .ge-grid { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ge-grid th {
   text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: var(--ge-muted);
@@ -143,6 +144,19 @@ th[aria-sort] { color: var(--ge-text); }
 .ge-panel h4:first-child { margin-top: 0; font-size: 13px; text-transform: none; color: var(--ge-text); }
 .ge-panel p { margin: 0 0 4px; }
 .ge-panel ul { margin: 0; padding-left: 16px; }
+.ge-line {
+  position: relative; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; font-size: 13px;
+  background: var(--ge-surface); border: 1px solid var(--ge-border); border-radius: 6px;
+}
+.ge-line[hidden] { display: none; }
+.ge-line-text { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ge-line .ge-link { flex: none; }
+/* Upwards over the table, with its foot where the line stands. */
+.ge-line.ge-open .ge-line-text {
+  position: absolute; left: -1px; right: -1px; bottom: -1px; z-index: 3; max-height: 40vh; overflow: auto; padding: 6px 90px 6px 10px;
+  white-space: normal; overflow-wrap: anywhere; background: var(--ge-surface); border: 1px solid var(--ge-accent); border-radius: 6px;
+}
+.ge-line.ge-open .ge-link { position: relative; z-index: 4; margin-left: auto; }
 .ge-legend { font-size: 12px; color: var(--ge-muted); margin: 0; }
 .ge-key { display: inline-block; width: 10px; height: 10px; vertical-align: middle; margin: 0 4px 0 10px; }
 .ge-key-changed { background: var(--ge-changed); }

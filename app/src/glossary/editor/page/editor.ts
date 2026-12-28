@@ -12,7 +12,7 @@ import type { EditorHost, LoadedGlossary, SaveResult } from './host.js'
 import { iconHtml } from './icons.js'
 import { leftOut, namesOf, putBack } from './put-back.js'
 import {
-  FIELD_LABEL, changesHtml, chipsHtml, confirmHtml, countText, esc, headHtml, panelHtml, posOptionsHtml, reasonHtml, rowHtml, settingsHtml,
+  FIELD_LABEL, changesHtml, chipsHtml, confirmHtml, countText, esc, headHtml, lineHtml, panelHtml, posOptionsHtml, reasonHtml, rowHtml, settingsHtml,
   toolHtml,
   type RowState,
 } from './render.js'
@@ -63,6 +63,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
   // edit: a row that stops matching the search while it is being fixed stays
   // put instead of vanishing under the person's cursor.
   let visible: number[] = []
+  let lineSays: string | undefined
   let cursor: { id: number; field: Field } | undefined
   let editing: { id: number; field: Field; control: HTMLInputElement | HTMLSelectElement } | undefined
   let problems = new Map<number, Problem[]>()
@@ -116,6 +117,10 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     </div>
     <aside class="ge-panel" aria-label="Evidence for the focused row"></aside>
   </div>
+  <div class="ge-line">
+    <span class="ge-line-text" aria-live="polite" aria-atomic="true"></span>
+    <button type="button" class="ge-link" data-action="line" aria-expanded="false" hidden>Show all</button>
+  </div>
   <p class="ge-legend">Left edge of the term: <span class="ge-key ge-key-changed"></span>changed <span class="ge-key ge-key-added"></span>added <span class="ge-key-local"><span class="ge-key"></span>saved local edit</span>. Struck through: deleted when saved.</p>
   <div class="ge-layer" hidden></div>
   <div class="ge-tip" id="ge-tip" role="tooltip" hidden></div>
@@ -127,6 +132,9 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
   const posFilter = $<HTMLSelectElement>('.ge-pos-filter')
   const layer = $<HTMLDivElement>('.ge-layer')
   const panel = $<HTMLElement>('.ge-panel')
+  const line = $<HTMLElement>('.ge-line')
+  const lineText = $<HTMLElement>('.ge-line-text')
+  const lineMore = $<HTMLButtonElement>('.ge-line button')
   const thead = $<HTMLTableSectionElement>('thead')
 
   /**
@@ -433,12 +441,37 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     drawNotice()
   }
 
+  /** All of the line, over the end of the table, which must not move for it. */
+  function openLine(isOpen: boolean): void {
+    line.classList.toggle('ge-open', isOpen)
+    lineMore.textContent = isOpen ? 'Show less' : 'Show all'
+    lineMore.setAttribute('aria-expanded', String(isOpen))
+    lineMore.hidden = !isOpen && lineText.scrollWidth <= lineText.clientWidth
+  }
+
+  /**
+   * The panel is for the evidence of an analysis, which is long. Without one it
+   * held three short facts and took a fifth of the table for them, so they
+   * stand in a line below it. The rule goes by the analysis and not by where
+   * the editor runs, so that the page is one and the same everywhere.
+   */
   function drawPanel(): void {
-    const show = m.mode === 'db' || sidecar !== undefined
+    const show = sidecar !== undefined
     panel.hidden = !show
+    line.hidden = show
     $<HTMLElement>('.ge-body').classList.toggle('ge-no-panel', !show)
-    if (!show) return
     const r = cursor ? row(cursor.id) : undefined
+    if (!show) {
+      // Written only when it says something else: a screen reader tells it at
+      // each writing, and it is to be heard once for a row.
+      const now = lineHtml(r, m.mode, r ? stateOf(r) : undefined, r ? problems.get(r.id) : undefined)
+      if (now !== lineSays) {
+        lineSays = now
+        lineText.innerHTML = now
+        openLine(false)
+      }
+      return
+    }
     panel.innerHTML = panelHtml(
       r,
       m.mode,
@@ -953,6 +986,9 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
       case 'import':
         void importCsv()
         break
+      case 'line':
+        openLine(!line.classList.contains('ge-open'))
+        break
       case 'export':
         exportCsv()
         break
@@ -1068,6 +1104,8 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     filter = posFilter.value === '' ? rest : { ...rest, pos: posFilter.value }
     refilter()
   })
+
+  win?.addEventListener('resize', () => openLine(line.classList.contains('ge-open')))
 
   search.addEventListener('input', () => {
     filter = { ...filter, query: search.value }

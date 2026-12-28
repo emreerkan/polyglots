@@ -938,6 +938,67 @@ describe('mountEditor', () => {
   }
   const sendAnalysis = (detail: unknown) => root.dispatchEvent(new CustomEvent('polyglots:analysis', { detail }))
 
+  describe('the line of the focused row', () => {
+    const line = () => root.querySelector<HTMLElement>('.ge-line')!
+    const text = () => norm(line().querySelector('.ge-line-text')!.textContent)
+    const more = () => line().querySelector<HTMLButtonElement>('button')!
+    /** happy-dom lays nothing out, so what is cut has to be said. */
+    const cutAt = (width: number) => {
+      const el = line().querySelector('.ge-line-text')!
+      Object.defineProperty(el, 'clientWidth', { configurable: true, value: width })
+      Object.defineProperty(el, 'scrollWidth', { configurable: true, get: () => el.textContent!.length })
+    }
+
+    it('says where the row comes from and what is wrong with it, in place of the panel', async () => {
+      await mountEditor(root, fakeHost())
+      expect([root.querySelector<HTMLElement>('.ge-panel')!.hidden, line().hidden]).toEqual([true, false])
+      cell(1, 'term').focus()
+      expect(text()).toMatch(/^course · noun/)
+      edit(1, 'translation', '')
+      cell(1, 'term').focus()
+      expect(text()).toContain('empty translation')
+      cell(2, 'term').focus()
+      expect(text()).toMatch(/^quiz.*local edit/i)
+    })
+
+    it('gives way to the panel when an analysis can fill that', async () => {
+      await mountEditor(root, fakeHost())
+      sendAnalysis(ANALYSIS)
+      expect([root.querySelector<HTMLElement>('.ge-panel')!.hidden, line().hidden]).toEqual([false, true])
+    })
+
+    it('is told to a screen reader once for a row, and not for a cell or a key in it', async () => {
+      await mountEditor(root, fakeHost())
+      const said = line().querySelector('.ge-line-text')!
+      expect([said.getAttribute('aria-live'), said.getAttribute('aria-atomic')]).toEqual(['polite', 'true'])
+      cell(1, 'term').focus()
+      const first = said.firstChild
+      cell(1, 'translation').focus()
+      key(cell(1, 'translation'), 'Enter')
+      const input = cell(1, 'translation').querySelector('input')!
+      input.value = 'x'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      key(input, 'Escape')
+      expect(said.firstChild).toBe(first)
+      cell(2, 'translation').focus()
+      expect(said.firstChild).not.toBe(first)
+    })
+
+    it('opens to all of a text that is cut, until another row has the focus', async () => {
+      await mountEditor(root, fakeHost())
+      cutAt(10_000)
+      cell(1, 'term').focus()
+      expect(more().hidden).toBe(true)
+      cutAt(5)
+      cell(2, 'term').focus()
+      expect([more().hidden, more().textContent, more().getAttribute('aria-expanded')]).toEqual([false, 'Show all', 'false'])
+      more().click()
+      expect([line().classList.contains('ge-open'), more().textContent, more().getAttribute('aria-expanded')]).toEqual([true, 'Show less', 'true'])
+      cell(3, 'term').focus()
+      expect([line().classList.contains('ge-open'), more().getAttribute('aria-expanded')]).toEqual([false, 'false'])
+    })
+  })
+
   it('offers no analysis control of its own', async () => {
     await mountEditor(root, fakeHost({ mode: 'csv' }))
     expect(root.querySelector('[data-action="sidecar"]')).toBeNull()
