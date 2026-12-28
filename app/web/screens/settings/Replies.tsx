@@ -4,6 +4,7 @@ import { api, withQuery } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
 import { useApi } from '../../lib/use-api.js'
 import { Actions, Button, Callout, Dialog, EmptyState, Form, Loaded, Panel, RadioGroup, Select, TextField, useToast } from '../../ui/index.js'
+import { templateName } from '../../runs/index.js'
 import { strings } from './strings.js'
 import { useSetting, type SettingsProps } from './use-setting.js'
 
@@ -56,7 +57,6 @@ interface TemplatesProps extends Pick<RepliesProps, 'drafts' | 'setDrafts'> {
   reload: () => void
 }
 
-const nameOf = (name: string): string => strings.templateNames[name] ?? name
 
 function Templates({ locale, templates, starters, drafts, setDrafts, reload }: TemplatesProps) {
   const toast = useToast()
@@ -72,7 +72,7 @@ function Templates({ locale, templates, starters, drafts, setDrafts, reload }: T
     <Panel title={strings.templatesTitle}>
       <p>{templates.length === 0 ? strings.noTemplates : strings.templatesWhat}</p>
       {templates.length > 1 && (
-        <Select label={strings.template} options={templates.map(({ name }) => ({ id: name, label: nameOf(name) }))} value={template!.name} onChange={setChosen} />
+        <Select label={strings.template} options={templates.map(({ name }) => ({ id: name, label: templateName(name) }))} value={template!.name} onChange={setChosen} />
       )}
       {template !== undefined && (
         <Template key={template.name} locale={locale} template={template} isOnly={templates.length === 1} drafts={drafts} setDrafts={setDrafts} reload={reload} />
@@ -128,7 +128,7 @@ function Template({ locale, template, isOnly, drafts, setDrafts, reload }: Omit<
     <>
       <Form onSubmit={() => void save.run()}>
         <TextField
-          label={isOnly ? nameOf(name) : strings.text}
+          label={isOnly ? templateName(name) : strings.text}
           description={strings.textWhat}
           rows={14}
           isCatalogueText

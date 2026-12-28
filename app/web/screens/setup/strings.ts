@@ -109,7 +109,7 @@ export const strings = {
   // --- Machine translation ---
   whichEngine: 'Which service should write it?',
   engineMissing: 'Choose one first.',
-  engines: { deepl: 'DeepL', openai: 'OpenAI', local: 'A model on this computer', none: 'Only the translation memory' } satisfies Record<DraftEngineId, string>,
+  engines: { deepl: 'DeepL', openai: 'OpenAI', local: 'A model on this computer', none: 'Translation memory only' } satisfies Record<DraftEngineId, string>,
   engineCosts: {
     deepl: 'Needs a key from DeepL, which has a free plan.',
     openai: 'Needs a key from OpenAI, and is paid for by use.',

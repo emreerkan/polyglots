@@ -1,17 +1,8 @@
 import { z } from 'zod'
 import { excerpt } from '../logs/excerpt.js'
+import { AUDIT_CATEGORIES, type AuditCategory } from './categories.js'
 
-export const AUDIT_CATEGORIES = [
-  'meaning',
-  'glossary',
-  'title-case',
-  'register',
-  'fluency',
-  'placeholder',
-  'other',
-] as const
-
-export type AuditCategory = (typeof AUDIT_CATEGORIES)[number]
+export { AUDIT_CATEGORIES, type AuditCategory }
 
 export const auditBatchJsonSchema = {
   type: 'object',

@@ -121,7 +121,7 @@ export const strings = {
   noneDone: 'The table says why.',
   failed: 'The fetch failed',
   noReason: 'It gave no reason.',
-  putRight: 'Put right what it says, and go on with the list.',
+  putRight: 'Fix the problem above, then go on with the list.',
   stopped: 'The fetch was stopped',
   gaveUp: 'The fetch stopped by itself',
   lost: 'The fetch broke off',

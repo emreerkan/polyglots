@@ -99,9 +99,9 @@ describe('choosing a file to translate', () => {
 
   it('starts with the choices that were made', async () => {
     await open('/translate?file=f1')
-    await waitFor(() => radio(/^Only the translation memory/))
+    await waitFor(() => radio(/^Translation memory only/))
     fireEvent.click(radio(/^Everything/))
-    fireEvent.click(radio(/^Only the translation memory/))
+    fireEvent.click(radio(/^Translation memory only/))
     // Nobody reviews what the memory has.
     expect(text()).not.toContain('reviews every draft')
     fireEvent.click(screen.getByRole('checkbox', { name: 'From the start' }))
@@ -123,7 +123,7 @@ describe('choosing a file to translate', () => {
   it('says when nothing runs the local model that is chosen', async () => {
     server.engines = { chosen: 'local', engines: [{ id: 'local', model: 'qwen3:8b', needs: 'program' }, { id: 'none' }] }
     await open('/translate?file=f1')
-    await says('A local model: The program for local models does not answer. Start it, or choose another.')
+    await says('A model on this computer: The program for local models does not answer. Start it, or choose another.')
   })
 
   it('says that drafts are not reviewed when no reviewer is set up', async () => {
@@ -223,6 +223,26 @@ describe('a translation that is over', () => {
     put('done', [...START, { type: 'done', summary: { ...SUMMARY, translated: 0, fuzzy: 0, skipped: 0, untranslated: 100 } }])
     await open('/translate/a')
     await says('100 strings are still empty')
+    expect(text()).toContain('The translations are in the file below')
+  })
+
+  it.each([
+    ['the memory has none of them', { untranslated: 120, skipped: 0 }, 'The translation memory has none of these strings'],
+    ['every batch failed', { skipped: 120 }, 'None of the strings could be translated'],
+  ])('says that nothing was translated when %s', async (_why, patch, words) => {
+    put('done', [...START.slice(0, 3), { type: 'done', summary: { ...SUMMARY, fromTm: 0, translated: 0, fuzzy: 0, ...patch } }])
+    await open('/translate/a')
+    await says('Nothing was translated')
+    expect(text()).toContain(words)
+    expect(text()).not.toContain('The translations are in the file below')
+    expect(text()).not.toContain('The translation is finished')
+  })
+
+  it.each(['stopped', 'failed'] as const)('that %s before it had translated anything does not send the person to the file', async (state) => {
+    put(state, [...START.slice(0, 3), { type: 'exit', code: 1 }])
+    await open('/translate/a')
+    await says('Nothing was translated before that')
+    expect(text()).not.toContain('What was translated is in the file')
   })
 
   it('that gave up after failed batches is a failure, and says why', async () => {

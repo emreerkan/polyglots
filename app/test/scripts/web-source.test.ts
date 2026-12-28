@@ -68,9 +68,9 @@ const CODE_RULES: Record<string, (text: string, file: string) => string[]> = {
   'makes no HTML out of text': (text) =>
     matches(codeOnly(text), /dangerouslySetInnerHTML|\b(inner|outer)HTML\b|insertAdjacentHTML|document\.write|srcdoc|DOMParser|createContextualFragment|\b(set|parse)HTML\w*/i),
   'takes each icon from a file of its own': (text) => matches(codeOnly(text), /['"]lucide-react(?!\/icons\/[\w-]+['"])[^'"]*['"]/),
-  'takes nothing of the app but the types of the API and the reducers': (text, file) => {
+  'takes nothing of the app but the types of the API, the reducers and the names of the findings': (text, file) => {
     const own = Object.entries(CODE_OF_EMBEDDED).find(([folder]) => file.startsWith(folder))?.[1]
-    return matches(codeOnly(text), new RegExp(`['"](\\.\\./)+src/(?!serve/api-types\\.js['"]|progress/${own === undefined ? '' : `|${own}`})[^'"]*['"]`))
+    return matches(codeOnly(text), new RegExp(`['"](\\.\\./)+src/(?!serve/api-types\\.js['"]|rules/names\\.js['"]|progress/${own === undefined ? '' : `|${own}`})[^'"]*['"]`))
   },
   'has no emoji, which each system draws in its own way': (text) =>
     // Not the signs of text among them, © ® ™ and the arrows, unless a sign

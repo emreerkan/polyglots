@@ -113,7 +113,6 @@ export const strings = {
   noTemplates: 'There is no reply template for your locale yet. Start with one of these, and make it yours.',
   starters: { approved: 'Add a reply for an approval', declined: 'Add a reply for a refusal' } satisfies Record<StarterName, string>,
   template: 'Template',
-  templateNames: { approved: 'Approved', declined: 'Declined' } as Record<string, string>,
   text: 'Text',
   textWhat: 'You can write {username} for the person, {results} for what was found, and {nothing found|something found} for words that depend on the result. Links and other HTML are fine.',
   saveTemplate: 'Save the template',

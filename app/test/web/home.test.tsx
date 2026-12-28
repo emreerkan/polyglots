@@ -198,7 +198,7 @@ describe('what to do next', () => {
     setup([], ['memory'])
     await open()
     await says('No run yet')
-    expect(within(main()).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Review a file', '/review'], ['Fetch from WordPress.org', '/fetch']])
+    expect(within(main()).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Review a file', '/review'], ['Fetch from translate.wordpress.org', '/fetch']])
     expect(text()).not.toContain('Missing')
   })
 
