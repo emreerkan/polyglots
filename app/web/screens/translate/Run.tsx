@@ -4,7 +4,7 @@ import type { JobEvent, JobInfo } from '../../../src/serve/api-types.js'
 import type { TranslateEvent } from '../../../src/progress/events.js'
 import { reduceProgress } from '../../../src/progress/translate.js'
 import { useJob } from '../../lib/use-job.js'
-import { inWindow, LatestStrings, messagesOf } from '../../runs/index.js'
+import { inWindow, LatestStrings, messagesOf, ProblemReport } from '../../runs/index.js'
 import { Button, Callout, EmptyState, Loaded, PageHeader } from '../../ui/index.js'
 import { Progress } from './Progress.js'
 import { Result } from './Result.js'
@@ -60,6 +60,7 @@ function Translation({ job, events, onControlled }: { job: JobInfo; events: Read
       )}
       {skipped.length > 0 && <Callout tone="warn" title={strings.notTranslated}>{skipped.map((one, i) => <p key={i}>{one}</p>)}</Callout>}
       {warnings.length > 0 && <Callout tone="warn">{warnings.map((warning, i) => <p key={i}>{warning}</p>)}</Callout>}
+      {!isGoing && <ProblemReport job={job} />}
       {(isGoing || state.done > 0) && (
         <LatestStrings events={events} locale={locale} note={state.started ? strings.decided(state.done, state.pending) : undefined} />
       )}

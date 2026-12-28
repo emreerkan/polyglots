@@ -83,8 +83,10 @@ async function answersOf(ask: Ask, end: (id: string) => Promise<void>): Promise<
   await note('its reply', 'GET', `/api/runs/${id}/reply`)
   await note('the replies of a run over one file', 'GET', `/api/runs/${id}/replies`)
   await note('the reply of a project that has none', 'GET', `/api/runs/${id}/reply?unit=nope`)
+  await note('whether there is something to report', 'GET', `/api/runs/${id}/report`)
   await note('a word to a run that has ended', 'POST', `/api/runs/${id}/control`, { word: 'stop' })
   await note('a run that is not there', 'GET', '/api/runs/nope')
+  await note('the report of a run that is not there', 'GET', '/api/runs/nope/report')
   await note('a part of a run that is not there', 'GET', `/api/runs/${id}/nope`)
   return answers
 }

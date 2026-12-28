@@ -5,7 +5,7 @@ import type { ReviewEvent } from '../../../src/progress/events.js'
 import { reduceReviewProgress } from '../../../src/progress/review.js'
 import { useJob } from '../../lib/use-job.js'
 import { reviewerName } from '../../models/index.js'
-import { inWindow, LatestStrings, messagesOf } from '../../runs/index.js'
+import { inWindow, LatestStrings, messagesOf, ProblemReport } from '../../runs/index.js'
 import { Button, Callout, EmptyState, Loaded, PageHeader } from '../../ui/index.js'
 import { Progress } from './Progress.js'
 import { Result } from './Result.js'
@@ -75,6 +75,7 @@ function Review({ job, events, onControlled }: { job: JobInfo; events: ReadonlyA
           {warnings.map((warning, i) => <p key={i}>{warning}</p>)}
         </Callout>
       )}
+      {!isGoing && <ProblemReport job={job} />}
       {/* The result has the counts and the file with all of them. */}
       {state.summary === undefined && (isGoing || state.batchesDone > 0) && <LatestStrings events={events} locale={locale} note={state.started ? strings.decided(decided, state.reviewable) : undefined} />}
     </>

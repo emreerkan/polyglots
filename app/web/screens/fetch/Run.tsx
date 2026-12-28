@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { reduceFetch, type FetchEvent } from '../../../src/progress/fetch.js'
 import type { JobEvent, JobInfo } from '../../../src/serve/api-types.js'
 import { useJob } from '../../lib/use-job.js'
-import { intentOf, inWindow, LatestStrings, messagesOf } from '../../runs/index.js'
+import { intentOf, inWindow, LatestStrings, messagesOf, ProblemReport } from '../../runs/index.js'
 import { Button, Callout, EmptyState, Loaded, PageHeader, Panel } from '../../ui/index.js'
 import { Progress } from './Progress.js'
 import { ProjectTable } from './ProjectTable.js'
@@ -65,6 +65,7 @@ function Fetch({ job, events, onControlled }: { job: JobInfo; events: ReadonlyAr
       {state.projects.length > 0 && <Panel title={strings.projects}><ProjectTable state={state} /></Panel>}
       {!isGoing && state.projects.length > 0 && <Result job={job} state={state} />}
       {warnings.length > 0 && <Callout tone="warn">{warnings.map((warning, i) => <p key={i}>{warning}</p>)}</Callout>}
+      {!isGoing && <ProblemReport job={job} />}
       {isGoing && state.phase === 'working' && <LatestStrings events={events} locale={state.locale} />}
     </>
   )

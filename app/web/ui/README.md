@@ -273,6 +273,16 @@ when that is here already, so that a long list is not asked for one by one.
 With `isTold` it does not say that there is no template: the screen says so
 once, for all of them.
 
+```tsx
+<ProblemReport job={job} />
+```
+
+asks after a run with a problem whether to send a report to the maintainer, and
+is nothing for any other. It stands under the result and what went wrong, and
+only for a run that has ended. The server knows whether there is something to
+report and whether somebody has answered: never decide it by the state of the
+run.
+
 `messagesOf(events, 'warning')`, or `'error'`, is what a run said in words, and
 `inWindow(message)` makes such words fit for the page: without the sentences
 that say what to type into a terminal. Put any text of a run through it.
