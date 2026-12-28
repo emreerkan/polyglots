@@ -160,9 +160,9 @@ describe('buildReport', () => {
     ].join('\n')
     const winRun = seedRun({ debug: { 'batch-001-attempt-1.prompt.txt': text } })
     const win = buildReport(db, [winRun], { provider, home: 'C:\\Users\\x' }).runs[0]!.debug[0]!.text.split('\n')
-    expect(win.slice(0, 3)).toEqual(['~\\a.po', 'C:\\Users\\[user]\\a.po', 'in ~.'])
+    expect(win.slice(0, 3)).toEqual(['~\\a.po', 'C:\\Users\\someone\\a.po', 'in ~.'])
     const posix = buildReport(db, [winRun], { provider, home: '/home/x' }).runs[0]!.debug[0]!.text.split('\n')
-    expect(posix.slice(3)).toEqual(['~/a.po', '/home/[user]/a.po', 'cd "~"', '~'])
+    expect(posix.slice(3)).toEqual(['~/a.po', '/home/someone/a.po', 'cd "~"', '~'])
   })
 
   // The drive letter is matched in either case, so on a drive n the home's

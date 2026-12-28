@@ -114,14 +114,14 @@ describe('a name in a path', () => {
   })
 
   it.each([
-    ['/Users/mehmet/Sites/a.po', '/Users/[user]/Sites/a.po'],
-    ['open "/home/mehmet"', 'open "/home/[user]"'],
-    ['\u001b[31m/home/mehmet/a.po', '\u001b[31m/home/[user]/a.po'],
-    ['/mnt/home/mehmet/a.po', '/mnt/home/[user]/a.po'],
-    ['/Users/Mehmet Ali/a.po', '/Users/[user]/a.po'],
-    ['C:\\Users\\Mehmet Ali\\a.po', 'C:\\Users\\[user]\\a.po'],
-    ['c:/users/mehmet/a.po', 'c:/users/[user]/a.po'],
-    ['/c/Users/mehmet/a.po', '/c/Users/[user]/a.po'],
+    ['/Users/mehmet/Sites/a.po', '/Users/someone/Sites/a.po'],
+    ['open "/home/mehmet"', 'open "/home/someone"'],
+    ['\u001b[31m/home/mehmet/a.po', '\u001b[31m/home/someone/a.po'],
+    ['/mnt/home/mehmet/a.po', '/mnt/home/someone/a.po'],
+    ['/Users/Mehmet Ali/a.po', '/Users/someone/a.po'],
+    ['C:\\Users\\Mehmet Ali\\a.po', 'C:\\Users\\someone\\a.po'],
+    ['c:/users/mehmet/a.po', 'c:/users/someone/a.po'],
+    ['/c/Users/mehmet/a.po', '/c/Users/someone/a.po'],
   ])('of another person is gone too: %s', (text, expected) => {
     expect(masked(text, HOME)).toBe(expected)
   })

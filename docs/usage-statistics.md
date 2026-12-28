@@ -184,7 +184,7 @@ variables of your environment with such a value whose names end in `KEY`,
 web addresses and in base64, and when a line break splits them. The same goes
 for what signs a window in to the web interface, and for text that has the shape
 of a well-known kind of key. Your home folder in any path is written as `~`, and
-the name of another person's as `[user]`. polyglots cannot know every secret: look
+the name of another person's as `someone`. polyglots cannot know every secret: look
 at the report before you send it.
 
 Outside debug mode, the one catalogue text a report can hold is in the

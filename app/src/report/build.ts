@@ -655,10 +655,12 @@ function homeSlugPattern(homes: string[]): RegExp | undefined {
 // Somebody else's folder: a colleague on the same computer, or whoever sent the
 // file whose path is quoted. What is behind the name stays, as it does after ~.
 // /home/ is a part of many addresses too, so there it has to begin the path.
-// Shared and Public are nobody's.
+// Shared and Public are nobody's. A word in its place and no brackets: what goes
+// to the page is cut to the name of the file after this, by a pattern for paths
+// that ends at a bracket.
 const NAME_CHARACTER = '[^/\\\\\\s"\'`<>|:*?,;()\\[\\]{}…]'
-const USER_NAME = `(?!(?:Shared|Public|Default|\\[user\\])(?:[/\\\\\\s"\']|$))${NAME_CHARACTER}+(?:(?:\\\\)? ${NAME_CHARACTER}+){0,3}(?=[/\\\\])`
-const USER_NAME_AT_END = `(?!(?:Shared|Public|Default|\\[user\\])(?:[/\\\\\\s"\']|$))${NAME_CHARACTER}+`
+const USER_NAME = `(?!(?:Shared|Public|Default|someone)(?:[/\\\\\\s"\']|$))${NAME_CHARACTER}+(?:(?:\\\\)? ${NAME_CHARACTER}+){0,3}(?=[/\\\\])`
+const USER_NAME_AT_END = `(?!(?:Shared|Public|Default|someone)(?:[/\\\\\\s"\']|$))${NAME_CHARACTER}+`
 const ANOTHER_HOME = new RegExp(
   `(/Users/|(?:(?<![\\p{L}\\p{N}.~_%-])|(?<=\\u001b\\[[\\d;]{0,12}m)|(?<=/(?:mnt|export|data|usr)))/home/|(?:[A-Za-z]:|/[A-Za-z])${SEPARATOR}[Uu]sers${SEPARATOR})(?:${USER_NAME}|${USER_NAME_AT_END})`,
   'gu',
@@ -688,7 +690,7 @@ function redactor({ home, secrets: given = [] }: RedactOptions = {}): Redactor {
     if (windowsHomes) out = out.replace(windowsHomes, '~')
     if (posixHomes) out = out.replace(posixHomes, '~')
     if (slugs) out = out.replace(slugs, '~')
-    return out.replace(ANOTHER_HOME, '$1[user]')
+    return out.replace(ANOTHER_HOME, '$1someone')
   }
   const walk = (value: unknown, renameKeys: boolean): unknown => {
     if (typeof value === 'string') return text(value)
