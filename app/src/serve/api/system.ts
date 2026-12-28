@@ -7,6 +7,7 @@ import { laterVersion, whatsNewFor } from '../../tui/whats-new.js'
 import type { Locale, PolyglotsConfig, Secrets } from '../../types.js'
 import type { SetupInfo, SystemInfo, WhatsNewAnswer } from '../api-types.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
+import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
 import { knownManifest } from './setup-published.js'
 
@@ -73,7 +74,7 @@ export async function readSetup(services: Services): Promise<SetupReading> {
   // A broken config must not take the page away, which is where the person can
   // read what is wrong.
   const { orElse, problem } = reader()
-  const config = orElse<PolyglotsConfig, PolyglotsConfig>(() => services.loadConfig(), DEFAULT_CONFIG)
+  const config = orElse<PolyglotsConfig, PolyglotsConfig>(() => readConfig(services), DEFAULT_CONFIG)
   const secrets = orElse<Secrets, Secrets>(() => services.loadSecrets(), {}, 'The file with your API keys cannot be read.')
   const locale = configuredLocale(config)
   const reviewer = config.reviewProvider

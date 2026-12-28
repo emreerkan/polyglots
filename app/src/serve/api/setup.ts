@@ -6,6 +6,7 @@ import type { Locale } from '../../types.js'
 import type { DraftEngine, PublishedAnswer, SetupAnswer, SetupWorks } from '../api-types.js'
 import { importFile } from '../import-file.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
+import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
 import { takeUpload } from './files.js'
 import { changeTuiState, infoOf } from './locales.js'
@@ -51,6 +52,8 @@ function oneOf<T extends string>(value: unknown, list: readonly T[], name: strin
 const change =
   (what: 'setup' | 'settings', work: (services: Services, body: Record<string, unknown>) => void | Promise<void>) =>
   async ({ services, body }: RequestContext): Promise<SetupAnswer> => {
+    // First, as a save into a file with a mistake in it would quote the file.
+    if (what === 'settings') readConfig(services)
     await work(services, asked(body))
     if (what === 'settings') services.changes.tell('settings')
     services.changes.tell('setup')
@@ -58,7 +61,7 @@ const change =
   }
 
 function localeOf(services: Services): Locale {
-  const locale = infoOf(services.loadConfig().defaultLocale)?.id
+  const locale = infoOf(readConfig(services).defaultLocale)?.id
   if (locale === undefined) throw new ApiError(409, 'Choose your locale first.')
   return locale
 }

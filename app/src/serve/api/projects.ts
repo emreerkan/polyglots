@@ -6,6 +6,7 @@ import { configuredLocale } from '../../config.js'
 import { parseProjectLines } from '../../wporg/projects.js'
 import type { FetchGet, ProjectSearchAnswer, ProjectsAnswer, ProjectWork } from '../api-types.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
+import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
 import { draftEngineRoutes } from './draft-engines.js'
 import { isProject, issueFound, issueProject, MAX_PROJECTS, projectOf, projectsOf } from './project-ids.js'
@@ -30,7 +31,7 @@ export function getOf(value: unknown): FetchGet {
 
 /** The locale that every lookup is about. */
 export function localeOf(services: Services): string {
-  const locale = configuredLocale(services.loadConfig())
+  const locale = configuredLocale(readConfig(services))
   if (locale === undefined) throw new ApiError(409, 'Choose your locale first, in the setup.')
   return locale
 }

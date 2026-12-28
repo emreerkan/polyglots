@@ -19,10 +19,6 @@ export const strings = {
   title: 'Set up polyglots',
   section: 'Setup',
   loading: 'Looking at what is set up',
-  configMistake: (path: string) => `The file with your settings has a mistake in it: ${path}`,
-  configUnreadable: 'The file with your settings cannot be read.',
-  // As the server says it.
-  keysUnreadable: 'The file with your API keys cannot be read.',
   problemTitle: 'Something is wrong with your settings',
 
   // --- The steps ---

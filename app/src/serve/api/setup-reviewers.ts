@@ -3,6 +3,7 @@ import { aiChoices, needsConnecting } from '../../tui/agent-rows.js'
 import type { ReviewProvider } from '../../types.js'
 import type { ReviewersAnswer, ReviewerState } from '../api-types.js'
 import { ApiError } from '../router.js'
+import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
 import { SetupCancelled, SetupFailure, startWork } from './setup-works.js'
 
@@ -30,9 +31,11 @@ function stateOf(agent: AgentStatus): ReviewerState {
 }
 
 export async function reviewersOf(services: Services): Promise<ReviewersAnswer> {
+  // Before the search, which takes seconds and starts programs.
+  const { reviewProvider } = readConfig(services)
   const [agents, servers] = await Promise.all([agentsOf(services), services.discoverModels().catch(() => [])])
   return {
-    chosen: services.loadConfig().reviewProvider,
+    chosen: reviewProvider,
     choices: aiChoices(agents, servers, (agent) => needsConnecting(agent, services.antigravityPlan)).map(({ id, ready, agent }) => ({
       id,
       state: ready || agent === undefined ? 'ready' : stateOf(agent),
@@ -83,6 +86,8 @@ const AGENTS: readonly ReviewProvider[] = ['claude', 'antigravity', 'codex']
 export async function connectReviewer(services: Services, { reviewer, install }: { reviewer?: unknown; install?: unknown }, onReady: () => void): Promise<void> {
   const provider = AGENTS.find((one) => one === reviewer)
   if (provider === undefined) throw new ApiError(400, 'There is no such AI.')
+  // What it comes to is saved there, and nobody is to sign in for nothing.
+  readConfig(services)
   const isHere = (await agentsOf(services)).some((agent) => agent.provider === provider && agent.path !== undefined)
   if (!isHere && install !== true) throw new ApiError(409, 'This AI is not installed. Look again, and choose to install it.')
   const about = { reviewer: provider, installs: !isHere }
@@ -106,6 +111,8 @@ export async function connectReviewer(services: Services, { reviewer, install }:
     if (result.state === 'failed') {
       throw new SetupFailure('notFound' in result ? 'not-found' : result.stage, result.detail === undefined ? 'no reason was given' : withoutCodes(result.detail))
     }
+    // Once more: that took minutes, and a save would quote what is in the file.
+    readConfig(services)
     services.saveConfig({ reviewProvider: provider })
     onReady()
     return about

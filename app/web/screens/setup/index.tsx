@@ -3,7 +3,6 @@ import type { SetupAnswer } from '../../../src/serve/api-types.js'
 import { useRouter } from '../../app/router.js'
 import { useApi } from '../../lib/use-api.js'
 import { Callout, Loaded, PageHeader, Steps } from '../../ui/index.js'
-import { configProblem } from './config-problem.js'
 import { DoneStep } from './DoneStep.js'
 import { DraftsStep } from './DraftsStep.js'
 import { GlossaryStep } from './GlossaryStep.js'
@@ -64,7 +63,7 @@ export default function SetupScreen() {
                 return { id, label: strings.steps[id], isDone: name !== undefined && answer.setup.steps[name] === 'done' }
               })}
             />
-            {answer.problem !== undefined && <Callout tone="danger" title={strings.problemTitle}>{configProblem(answer.problem)}</Callout>}
+            {answer.problem !== undefined && <Callout tone="danger" title={strings.problemTitle}>{answer.problem}</Callout>}
             <Screen setup={answer} />
           </>
         )}

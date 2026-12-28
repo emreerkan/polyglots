@@ -428,11 +428,10 @@ it.each(['glossary', 'memory'] as const)('can stop the reading of a file, and no
   await waitFor(() => expect(within(main()).queryByRole('button', { name: strings.stop })).toBeNull())
 })
 
-it('says of a broken config only where it is', async () => {
-  setup = { ...setup, problem: 'Invalid config in /home/me/config.json: batchSize: expected number' }
+it('says what the server says of a broken config', async () => {
+  setup = { ...setup, problem: 'The file with your settings has a mistake in it: /home/me/config.json' }
   await open('/setup/locale')
   await says('The file with your settings has a mistake in it: /home/me/config.json')
-  expect(text()).not.toContain('batchSize')
 })
 
 describe('the rules', () => {
