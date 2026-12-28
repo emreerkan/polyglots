@@ -17,7 +17,7 @@ export const EDITOR_CSS = `
   color: var(--ge-text); background: var(--ge-bg);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
   display: flex; flex-direction: column; gap: 8px;
-  max-width: 1400px; margin: 0 auto; padding: 16px; box-sizing: border-box;
+  padding: 16px; box-sizing: border-box;
   border-radius: var(--ge-radius, 8px);
 }
 .ge *, .ge *::before, .ge *::after { box-sizing: border-box; }
@@ -182,6 +182,17 @@ th[aria-sort] { color: var(--ge-text); }
 .ge-dialog li { margin: 2px 0; }
 .ge-dialog ul.ge-fields { padding-left: 16px; color: var(--ge-muted); }
 .ge-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+/* A finger gets no tooltip, so the name stands under each icon there. */
+@media (hover: none) {
+  .ge-tools { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); align-items: stretch; gap: 6px; }
+  .ge-tools .ge-group { display: contents; }
+  .ge-btn.ge-tool, .ge-tools .ge-btn.ge-primary {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 6px 4px; font-size: 11px; line-height: 1.2; white-space: normal;
+  }
+  .ge-btn.ge-tool[hidden] { display: none; }
+  .ge-tool::after { content: attr(aria-label); }
+}
 @media (max-width: 760px) {
   .ge { padding: 8px; }
   .ge-body { grid-template-columns: minmax(0, 1fr); }

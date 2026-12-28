@@ -89,7 +89,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     <span class="ge-group">
       ${toolHtml({ action: 'add', label: 'Add row', tip: 'Add row below the focused one', key: 'Ctrl+Enter' })}
       ${toolHtml({ action: 'duplicate', label: 'Duplicate row', key: 'Ctrl+D' })}
-      ${toolHtml({ action: 'delete', label: 'Delete row', tip: 'Delete row, or restore it', key: 'Ctrl+Backspace' })}
+      ${toolHtml({ action: 'delete', label: 'Delete row', tip: 'Delete row, or restore it. In an open cell, Escape first', key: 'Ctrl+Backspace' })}
     </span>
     <span class="ge-group">
       ${toolHtml({ action: 'import', label: 'Import CSV' })}
@@ -148,7 +148,16 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
   const setHtml = (el: Element, html: string): void => {
     if (written.get(el) === html) return
     written.set(el, html)
+    const had = doc.activeElement
+    const key = had !== el && el.contains(had) ? had?.getAttributeNames().find((name) => name === 'data-chip' || name === 'data-column') : undefined
+    const value = key === undefined ? '' : had!.getAttribute(key)!
     el.innerHTML = html
+    // Pressed with the keyboard, a toggle is to be there for the next press.
+    // One that is gone, with its last problem, leaves the focus to the others.
+    if (key !== undefined) {
+      const same = [...el.querySelectorAll<HTMLElement>(`[${key}]`)]
+      ;(same.find((one) => one.getAttribute(key) === value) ?? same[0])?.focus()
+    }
   }
 
   const tool = (action: string): HTMLButtonElement => $(`.ge-tools [data-action="${action}"]`)
@@ -886,7 +895,11 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
   function exportCsv(): void {
     if (!host.download || busy) return
     finishEdit(true, undefined, false)
-    if (blocking.size > 0) return
+    if (blocking.size > 0) {
+      // In place of what an export before it said, which would seem to be of this one.
+      setStatus('Not exported. Fix the marked rows first.', 'error')
+      return
+    }
     const rows = currentRows(m)
     const now = new Date()
     const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
@@ -1038,6 +1051,11 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     changeSettings(readSettings(raw))
   })
 
+  let pressedAt: { x: number; y: number } | undefined
+  root.addEventListener('mousedown', ({ clientX: x, clientY: y }) => {
+    pressedAt = { x, y }
+  })
+
   // One click opens a cell, as the person came here to type. The press of the
   // mouse has moved the focus before, which has ended the edit of another cell.
   root.addEventListener('click', (ev) => {
@@ -1048,8 +1066,10 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     const field = td.dataset.field as Field
     if (editing?.id === id && editing.field === field) return
     // The end of a drag over words, to copy them: a field would take them away.
+    // Not by the words alone, which are still marked at the click after it.
+    const isDrag = pressedAt !== undefined && Math.hypot(clientX - pressedAt.x, clientY - pressedAt.y) > 3
     const marked = doc.getSelection()
-    if (marked && !marked.isCollapsed && td.contains(marked.focusNode)) return
+    if (isDrag && marked && !marked.isCollapsed && td.contains(marked.focusNode)) return
     finishEdit(true, undefined, false)
     const caret = caretAt(td, clientX, clientY)
     focusCell(id, field)
@@ -1121,6 +1141,12 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
       return
     }
     const target = ev.target as HTMLElement
+    // One Escape for one thing, and the open cell is the first.
+    if (ev.key === 'Escape' && !editing && line.classList.contains('ge-open')) {
+      ev.preventDefault()
+      openLine(false)
+      return
+    }
     if (target === search) {
       if ((ev.key === 'ArrowDown' || ev.key === 'Enter') && cursor) {
         ev.preventDefault()
@@ -1130,6 +1156,15 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     }
     if (editing && target === editing.control) {
       if (ev.isComposing) return
+      // The keys of the toolbar, as in a cell that is not open. Ctrl+Backspace
+      // is not among them: it takes a word away in every text field.
+      if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'Enter' || ev.key.toLowerCase() === 'd')) {
+        ev.preventDefault()
+        finishEdit(true)
+        if (ev.key === 'Enter') addBelow()
+        else duplicate()
+        return
+      }
       if (ev.key === 'Enter') {
         ev.preventDefault()
         finishEdit(true, settings.enterMoves === 'down' ? step(1, 0, false) : undefined)

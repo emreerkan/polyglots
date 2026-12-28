@@ -5,6 +5,7 @@ import { createModel, currentRows, diffOf, setCell, type EditorModel } from '../
 import { mountEditor } from '../../../src/glossary/editor/page/editor.js'
 import type { EditorHost, LoadedGlossary, SaveResult } from '../../../src/glossary/editor/page/host.js'
 import { importedFrom, localHost } from '../../../src/glossary/editor/page/local-host.js'
+import { EDITOR_CSS } from '../../../src/glossary/editor/page/styles.js'
 import { DEFAULT_SETTINGS, type EditorSettings } from '../../../src/glossary/editor/settings.js'
 import type { EffectiveRow } from '../../../src/glossary/types.js'
 
@@ -191,12 +192,34 @@ describe('mountEditor', () => {
       byText('Delete row').click()
       click(cell(3, 'translation'))
       expect(open()).toBeNull()
+      const press = (x: number) => cell(2, 'translation').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: x, clientY: 5 }))
+      press(40)
       getSelection()!.selectAllChildren(cell(2, 'translation'))
       click(cell(2, 'translation'))
       expect(open()).toBeNull()
-      getSelection()!.removeAllRanges()
+      // The next click is no drag, and opens it although the words are still marked.
+      press(5)
       click(cell(2, 'translation'))
       expect(open()).not.toBeNull()
+    })
+
+    it('shows the list of the parts of speech at once, and opens the cell where a browser refuses that', async () => {
+      const show = vi.fn()
+      const proto = HTMLSelectElement.prototype as { showPicker?: unknown }
+      const before = proto.showPicker
+      try {
+        proto.showPicker = show
+        await mountEditor(root, fakeHost())
+        click(cell(1, 'translation'))
+        expect(show).not.toHaveBeenCalled()
+        click(cell(1, 'pos'))
+        expect(show.mock.contexts).toEqual([open()])
+        show.mockImplementation(() => { throw new DOMException('no', 'NotAllowedError') })
+        click(cell(2, 'pos'))
+        expect(open()!.closest('td')).toBe(cell(2, 'pos'))
+      } finally {
+        proto.showPicker = before
+      }
     })
   })
 
@@ -236,6 +259,58 @@ describe('mountEditor', () => {
     key(notes, 'Enter')
     key(notes.querySelector('input')!, 'Tab')
     expect(document.activeElement).toBe(cell(2, 'term').querySelector('input'))
+  })
+
+  describe('the keys that the tooltips name, in an open cell', () => {
+    const type = (value: string) => {
+      const td = cell(1, 'translation')
+      td.focus()
+      key(td, 'Enter')
+      const input = td.querySelector('input')!
+      input.value = value
+      return input
+    }
+
+    it.each(['ctrlKey', 'metaKey'])('keep what was typed and add or duplicate a row, with %s', async (held) => {
+      const { model } = await mountEditor(root, fakeHost())
+      expect(key(type('eğitim'), 'Enter', { [held]: true })).toBe(false)
+      expect([count(), model().rows[0]!.translation]).toEqual(['1 changed · 1 added', 'eğitim'])
+      const added = document.activeElement!.closest('tr')!
+      expect([added.previousElementSibling, (document.activeElement as HTMLElement).dataset.field]).toEqual([cell(1, 'term').closest('tr'), 'term'])
+      expect(key(type('kurslar'), 'd', { [held]: true })).toBe(false)
+      expect([count(), visibleTerms().slice(0, 2)]).toEqual(['1 changed · 2 added', ['course duplicate', 'course duplicate']])
+    })
+
+    it('leave Ctrl+Backspace to the text, which the tooltip says', async () => {
+      await mountEditor(root, fakeHost())
+      expect(key(type('two words'), 'Backspace', { ctrlKey: true })).toBe(true)
+      expect(count()).toBe('0 changed · 0 added')
+      expect(byText('Delete row').dataset.tip).toContain('Escape first')
+      key(document.activeElement!, 'Escape')
+      key(document.activeElement!, 'Backspace', { ctrlKey: true })
+      expect(count()).toContain('1 deleted')
+    })
+  })
+
+  it('keeps the focus on a toggle and on the head of a column, so that a second press takes it back', async () => {
+    await mountEditor(root, fakeHost())
+    for (const find of [() => byText('local edits'), () => byText('Translation')]) {
+      const before = find()
+      before.focus()
+      before.click()
+      expect(find()).not.toBe(before)
+      expect(document.activeElement).toBe(find())
+      find().click()
+      expect(document.activeElement).toBe(find())
+    }
+    edit(1, 'translation', '')
+    byText('problems 1').focus()
+    byText('problems 1').click()
+    edit(1, 'translation', 'kurs')
+    // The last problem is gone, and with it the toggle that is pressed here.
+    byText('problems 0').focus()
+    byText('problems 0').click()
+    expect(document.activeElement).toBe(byText('local edits'))
   })
 
   describe('the arrow keys', () => {
@@ -615,6 +690,7 @@ describe('mountEditor', () => {
       expect(byText('Export CSV').getAttribute('aria-disabled')).toBe('true')
       byText('Export CSV').click()
       expect(files).toEqual([])
+      expect(status()).toBe('Not exported. Fix the marked rows first.')
     })
 
     // There the file is what is edited, and Save writes it.
@@ -997,6 +1073,26 @@ describe('mountEditor', () => {
       cell(3, 'term').focus()
       expect([line().classList.contains('ge-open'), more().getAttribute('aria-expanded')]).toEqual([false, 'false'])
     })
+  })
+
+  it('takes one Escape for one thing: the open cell, and then the open line', async () => {
+    await mountEditor(root, fakeHost())
+    const line = root.querySelector<HTMLElement>('.ge-line')!
+    const isOpen = () => line.classList.contains('ge-open')
+    cell(1, 'translation').focus()
+    line.querySelector('button')!.click()
+    key(cell(1, 'translation'), 'Enter')
+    cell(1, 'translation').querySelector('input')!.value = 'x'
+    key(document.activeElement!, 'Escape')
+    expect([cell(1, 'translation').textContent, isOpen()]).toEqual(['kurs', true])
+    expect(key(document.activeElement!, 'Escape')).toBe(false)
+    expect(isOpen()).toBe(false)
+    expect(key(document.activeElement!, 'Escape')).toBe(true)
+  })
+
+  it('keeps a cell that is reached upwards from under the head of the table', () => {
+    // The head stays in place over the rows; only a browser can show the rest.
+    expect(EDITOR_CSS).toMatch(/\.ge-scroll \{[^}]*scroll-padding-top: \d+px/)
   })
 
   it('offers no analysis control of its own', async () => {

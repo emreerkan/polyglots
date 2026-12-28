@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { addRow, createModel, setCell } from '../../../src/glossary/editor/model.js'
-import { localHost, pickCsv } from '../../../src/glossary/editor/page/local-host.js'
+import { downloadCsv, localHost, pickCsv } from '../../../src/glossary/editor/page/local-host.js'
 import { DEFAULT_SETTINGS } from '../../../src/glossary/editor/settings.js'
 
 const PAGE = 'http://127.0.0.1:4100/tok123/'
@@ -15,6 +15,36 @@ function stubFetch(status: number, body: unknown) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+describe('downloadCsv', () => {
+  it('hands the text over as a file of that name, as UTF-8, and leaves nothing on the page', async () => {
+    vi.useFakeTimers()
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:one')
+    const clicked: string[][] = []
+    const onClick = (ev: Event) => {
+      ev.preventDefault()
+      const { href, download } = ev.target as HTMLAnchorElement
+      clicked.push([href, download])
+    }
+    document.addEventListener('click', onClick)
+    try {
+      downloadCsv('glossary-tr.csv', 'en,tr,pos,description\nadd,ekle — ç,,\n')
+      expect(clicked).toEqual([['blob:one', 'glossary-tr.csv']])
+      const blob = create.mock.calls[0]![0] as Blob
+      expect([blob.type, await blob.text()]).toEqual(['text/csv;charset=utf-8', 'en,tr,pos,description\nadd,ekle — ç,,\n'])
+      expect(document.querySelector('a')).toBeNull()
+      // Not at once: the browser may not have begun to read it.
+      expect(revoke).not.toHaveBeenCalled()
+      vi.runAllTimers()
+      expect(revoke).toHaveBeenCalledWith('blob:one')
+    } finally {
+      document.removeEventListener('click', onClick)
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    }
+  })
 })
 
 describe('localHost', () => {
