@@ -1,8 +1,8 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { SetupAnswer, SetupWorks } from '../../../src/serve/api-types.js'
 import { api } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
-import { Actions, Button, Callout, Panel, Table, Tag } from '../../ui/index.js'
+import { Actions, Button, Callout, Panel, RadioGroup, Table, Tag } from '../../ui/index.js'
 import { Refused, type StepProps } from './Step.js'
 import { pathOf, REQUIRED, STEPS, type StepId } from './steps.js'
 import { strings } from './strings.js'
@@ -24,6 +24,9 @@ function stateOf({ setup, locale }: SetupAnswer, works: SetupWorks, { id, name }
 /** The end, and what a person finds who comes back: each step and how it stands. */
 export function DoneStep({ setup }: StepProps) {
   const works = useWorks()
+  // As it was when the step was opened, so that the question does not vanish
+  // under the hand of who has just answered it.
+  const [isAsking] = useState(!setup.usageAnswered)
   const isFinished = setup.setup.finished === true
   const finish = useAction(() => api.post('/api/setup/finish'))
   const { run } = finish
@@ -44,6 +47,8 @@ export function DoneStep({ setup }: StepProps) {
       ) : (
         <Panel>
           <p>{strings.isComplete}</p>
+          {/* Above the way out: below it nobody has seen it. */}
+          {isAsking && <Usage />}
           <Actions>
             <Button variant="primary" href="/review">{strings.review}</Button>
             <Button href="/fetch">{strings.fetch}</Button>
@@ -60,22 +65,33 @@ export function DoneStep({ setup }: StepProps) {
           ]}
         />
       </Panel>
-      {!setup.usageAnswered && <Usage />}
+      {missing.length > 0 && isAsking && <Panel><Usage /></Panel>}
     </>
   )
 }
 
-/** Asked until it is answered, and neither answer is made to look like the right one. */
+/**
+ * Nothing is chosen at first, neither answer is made to look like the right
+ * one, and the way out below asks for none: no answer is a no, and it can be
+ * asked again.
+ */
 function Usage() {
-  const answer = useAction((share: boolean) => api.put('/api/setup/usage', { share }))
+  const [share, setShare] = useState<'yes' | 'no' | null>(null)
+  const answer = useAction(async (next: 'yes' | 'no') => {
+    await api.put('/api/setup/usage', { share: next === 'yes' })
+    setShare(next)
+  })
   return (
-    <Panel title={strings.usage}>
-      <p>{strings.usageWhat}</p>
+    <>
+      <RadioGroup
+        label={strings.usage}
+        description={<>{strings.usageWhat} <a href="/settings?tab=app">{strings.usageSee}</a></>}
+        options={[{ id: 'yes', label: strings.usageYes }, { id: 'no', label: strings.usageNo }]}
+        value={share}
+        onChange={(next) => void answer.run(next)}
+      />
+      {share !== null && <p>{strings.usageSaved}</p>}
       <Refused why={answer.problem} />
-      <Actions>
-        <Button isPending={answer.isPending} onPress={() => void answer.run(false)}>{strings.usageNo}</Button>
-        <Button isPending={answer.isPending} onPress={() => void answer.run(true)}>{strings.usageYes}</Button>
-      </Actions>
-    </Panel>
+    </>
   )
 }

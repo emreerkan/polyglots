@@ -521,7 +521,26 @@ describe('the end', () => {
     await says(strings.stepStates.running)
   })
 
-  it('asks about the totals until there is an answer', async () => {
+  it('asks about the totals before the way out, and takes no answer for no yes', async () => {
+    setup = { ...setup, locale: TURKISH, setup: steps(), usageAnswered: false }
+    await open('/setup/done')
+    await says(strings.usageWhat)
+    const [yes, no] = [strings.usageYes, strings.usageNo].map((name) => screen.getByRole('radio', { name }) as HTMLInputElement)
+    expect([yes!.checked, no!.checked]).toEqual([false, false])
+    // Read and reached before the main button.
+    expect(yes!.compareDocumentPosition(link(strings.review)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(link(strings.usageSee).getAttribute('href')).toBe('/settings?tab=app')
+    fireEvent.click(link(strings.review))
+    await at('/review')
+    expect(server.to('PUT /api/setup/usage')).toEqual([])
+  })
+
+  it('says all that is sent of the totals', () => {
+    // Each part of UsagePayload, src/usage/payload.ts.
+    for (const part of ['reviewed', 'translated', 'repaired', 'projects', 'mistake', 'version', 'random id']) expect(strings.usageWhat).toContain(part)
+  })
+
+  it('asks about the totals until there is an answer, which can be changed while it stands there', async () => {
     setup = { ...setup, locale: TURKISH, setup: steps(), usageAnswered: false }
     server.on('PUT /api/setup/usage', () => {
       setup = { ...setup, usageAnswered: true }
@@ -530,9 +549,26 @@ describe('the end', () => {
     })
     await open('/setup/done')
     await says(strings.usageWhat)
-    fireEvent.click(button(strings.usageNo))
-    await waitFor(() => expect(text()).not.toContain(strings.usage))
+    fireEvent.click(screen.getByRole('radio', { name: strings.usageYes }))
+    await says(strings.usageSaved)
+    expect(said('PUT /api/setup/usage')).toEqual({ share: true })
+    fireEvent.click(screen.getByRole('radio', { name: strings.usageNo }))
+    await waitFor(() => expect(server.to('PUT /api/setup/usage')).toHaveLength(2))
     expect(said('PUT /api/setup/usage')).toEqual({ share: false })
+    cleanup()
+    session.end()
+    await open('/setup/done')
+    await says(strings.isComplete)
+    expect(text()).not.toContain(strings.usage)
+  })
+
+  it('shows no answer that was not saved', async () => {
+    setup = { ...setup, locale: TURKISH, setup: steps(), usageAnswered: false }
+    server.refuse('PUT /api/setup/usage', 409, 'The file with your settings has a mistake in it.')
+    await open('/setup/done')
+    fireEvent.click(await screen.findByRole('radio', { name: strings.usageYes }))
+    await says('The file with your settings has a mistake in it.')
+    expect((screen.getByRole('radio', { name: strings.usageYes }) as HTMLInputElement).checked).toBe(false)
   })
 })
 

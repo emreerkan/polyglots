@@ -199,8 +199,11 @@ export const strings = {
   summary: 'The steps',
   summaryColumns: { step: 'Step', state: 'State' },
   stepStates: { done: 'Done', missing: 'Missing', optional: 'Not set up', unknown: 'Not known', running: 'Going on' },
-  usage: 'One last question',
-  usageWhat: 'May polyglots send totals, such as how many strings were reviewed in how many projects? They are shown on its website, added to those of everybody else. No name, no locale, no project and no text is sent. You can change this in Settings.',
+  usage: 'One last question: may polyglots send totals?',
+  // What is in it is UsagePayload, src/usage/payload.ts.
+  usageWhat: 'At most once a week: how many strings were reviewed, translated and repaired, in how many projects, and how often each kind of mistake was found, with the version of polyglots and a random id. Its website shows them, added to those of everybody else. No name, no locale, no project and no text is sent. You can leave this open, and then nothing is sent.',
+  usageSee: 'Settings show exactly what it is',
+  usageSaved: 'Saved. You can change this in Settings.',
   usageNo: "Don't send",
   usageYes: 'Send the totals',
 
