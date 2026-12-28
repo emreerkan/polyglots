@@ -324,8 +324,8 @@ describe('the fields', () => {
       { id: 'de_DE', label: 'Deutsch', description: 'German' },
       { id: 'ar', label: 'العربية', description: 'Arabic' },
     ]
-    const show = (onChange = vi.fn()) => {
-      render(<Held<string | null> first={null}>{(value, set) => <ComboBox label="Locale" description="What you translate into" options={LOCALES} value={value} onChange={(v) => { onChange(v); set(v) }} />}</Held>)
+    const show = (onChange = vi.fn(), list = LOCALES, first: string | null = null) => {
+      render(<Held<string | null> first={first}>{(value, set) => <ComboBox label="Locale" description="What you translate into" options={list} value={value} onChange={(v) => { onChange(v); set(v) }} />}</Held>)
       const input = screen.getByRole('combobox', { name: 'Locale' }) as HTMLInputElement
       act(() => input.focus())
       return { input, onChange }
@@ -343,6 +343,43 @@ describe('the fields', () => {
       fireEvent.keyUp(input, { key: 'Enter' })
       expect(onChange.mock.calls).toEqual([['tr_TR']])
       expect(input.value).toBe('Türkçe')
+    })
+
+    // In the order of the alphabet, as the page gives them.
+    const NEAR = [
+      { id: 'az-tr', label: 'Azərbaycan (az_TR)', description: 'Azerbaijani (Türkiye)' },
+      { id: 'pt-ao', label: 'Português (pt_AO)', description: 'Portuguese (Angola)' },
+      { id: 'ka', label: 'ქართული', description: 'Georgian, ka_GE' },
+      { id: 'tr', label: 'Türkçe', description: 'Turkish, tr_TR' },
+      { id: 'tk', label: 'Türkmençe', description: 'Turkmen, tuk' },
+      { id: 'kir', label: 'Кыргызча', description: 'Kirghiz, ky_KY' },
+    ]
+    it.each([
+      ['Türk', ['tr', 'tk', 'az-tr']],
+      ['turk', ['tr', 'tk', 'az-tr']],
+      ['TÜRKİ', ['tr', 'az-tr']],
+      // The letter that a Turkish keyboard has for a capital I.
+      ['kırg', ['kir']],
+      ['port', ['pt-ao']],
+      // By its code, which no name begins with.
+      ['tr', ['tr', 'az-tr']],
+    ])('has the best match for %j first, and Enter takes the one that is highlighted', async (typed, ids) => {
+      const { input, onChange } = show(vi.fn(), NEAR)
+      fireEvent.change(input, { target: { value: typed } })
+      const wordsOf = (id: string) => NEAR.filter((one) => one.id === id).map(({ label, description }) => label + description).join()
+      await waitFor(() => expect(options()).toEqual(ids.map(wordsOf)))
+      fireEvent.keyDown(input, { key: 'ArrowDown' })
+      const highlighted = document.getElementById(input.getAttribute('aria-activedescendant')!)!
+      expect(highlighted.textContent).toBe(options()[0])
+      fireEvent.keyDown(input, { key: 'Enter' })
+      fireEvent.keyUp(input, { key: 'Enter' })
+      expect(onChange.mock.calls).toEqual([[ids[0]]])
+    })
+
+    it('keeps its own order while nothing is typed, whatever is chosen', async () => {
+      show(vi.fn(), NEAR, 'tr')
+      fireEvent.click(document.querySelector('.ui-combo button')!)
+      await waitFor(() => expect(options()).toEqual(NEAR.map(({ label, description }) => label + description)))
     })
 
     it('opens with its button, on all of them', async () => {
