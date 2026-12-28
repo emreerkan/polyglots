@@ -20,6 +20,7 @@ Entries say what changed. For why and how, read the commit.
 - `polyglots glossary sync` and `polyglots glossary import` refuse to write while a run goes.
 - When the glossary changed elsewhere, `polyglots glossary edit` can put the unsaved changes back on the reloaded one.
 - The statistics page says “strings” where it said “entries”.
+- The first estimate of the time left goes by half a second a string, not four.
 
 ## [1.15.0] - 2026-12-27
 

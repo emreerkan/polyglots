@@ -70,8 +70,16 @@ describe('reduceProgress', () => {
 describe('reduceProgress timing', () => {
   const upTo = (n: number) => reduceProgress(events.slice(0, n))
 
+  // Batches of a hundred, as a run has them: at half a second a string, the two
+  // strings of the batches above are over before a guess is worth showing.
+  const large = events.map((event) => (event.type === 'batch-start' ? { ...event, size: 100 } : event))
+
   it('guesses from a default pace as soon as the first batch starts', () => {
-    expect(upTo(4).remainingMs).toBe(2 * 2 * 4_000)
+    expect(reduceProgress(large.slice(0, 4)).remainingMs).toBe(2 * 100 * 500)
+  })
+
+  it('keeps a guess of a few seconds to itself', () => {
+    expect(upTo(4).remainingMs).toBeUndefined()
   })
 
   it('projects from the batches it has timed', () => {
@@ -115,7 +123,13 @@ describe('Progress', () => {
 
   it('shows the phase clock and the estimate while a batch runs', async () => {
     const { lastFrame } = render(
-      <Progress events={[...events.slice(0, 4), { type: 'batch-phase', index: 1, phase: 'drafting', at: Date.now() }]} />,
+      <Progress
+        events={[
+          ...events.slice(0, 3),
+          { type: 'batch-start', index: 1, of: 2, size: 100, at: T },
+          { type: 'batch-phase', index: 1, phase: 'drafting', at: Date.now() },
+        ]}
+      />,
     )
     await tick()
     const frame = lastFrame() ?? ''

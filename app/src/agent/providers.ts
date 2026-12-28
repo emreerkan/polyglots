@@ -234,13 +234,15 @@ const claude: ProviderSpec = {
   name: 'claude',
   bin: 'claude',
   schemaAs: 'inline',
-  // It was five minutes while a batch was 25 strings. At the four seconds a
-  // string that src/progress/time.ts goes by, one of 100 takes six minutes
-  // forty and one of 150, the most the app offers, ten. A batch that runs into
-  // the limit is asked whole once more and lost, and three of them end the
-  // run, so the limit has to be well past the pace and not near it. What it
-  // costs is a call that hangs, which is now waited for this long.
-  defaultTimeoutMs: 900_000,
+  // Five minutes, for a batch of up to 150 strings. It was raised to fifteen
+  // for a while, on a guess of four seconds a string, at which a batch of 100
+  // would have run into this limit. Measured since: 100 strings take claude 42
+  // to 53 seconds, so about half a second each, and the largest batch the app
+  // offers has four times its pace here. That margin is for a file of long
+  // strings and a slow hour. More than it only makes a call that hangs cost
+  // more: it is waited for this long, twice for a batch, and a stop from the
+  // web interface waits for both.
+  defaultTimeoutMs: 300_000,
   versionArgs: ['--version'],
   /**
    * `claude auth status --json` reads local state and costs nothing. Its exit

@@ -125,9 +125,10 @@ describe('a fetch', () => {
   })
 
   it('has the time that is left for all of them, until the person holds the run', () => {
-    // koji has timed no batch of its own, so its 50 strings count four seconds
-    // each. That is more than the two minutes of the other and the readme's.
-    expect(reduce(RUNNING).overall).toMatchObject({ done: 0, running: 2, queued: 1, remainingMs: 200_000 })
+    // koji has timed no batch of its own, so its 50 strings count half a second
+    // each. That is less than the two minutes of the other, which is what is
+    // left for all of them.
+    expect(reduce(RUNNING).overall).toMatchObject({ done: 0, running: 2, queued: 1, remainingMs: 120_000 })
     const held = reduce(RUNNING, { now: 61_000, held: 'pause' }).overall!
     expect([held.held, held.remainingMs]).toEqual(['pause', undefined])
   })

@@ -386,12 +386,21 @@ describe('codex sign-in', () => {
 
 describe('how long a batch may take', () => {
   // Never split and asked whole twice: a limit under the pace of the agent
-  // fails every batch, and the run after three. Four seconds for a string is
-  // the pace that the estimate of the time left goes by.
+  // fails every batch, and the run after three. Half a second for a string is
+  // what a batch of 100 was measured at with claude, and what the estimate of
+  // the time left goes by; the limit leaves three times that for the largest
+  // batch, for a file of long strings and a slow hour.
   it('is enough for claude with the largest batch that is offered', () => {
     const largest = Math.max(...batchSizeChoices(DEFAULT_CONFIG.batchSize))
-    expect(providerSpec('claude').defaultTimeoutMs).toBeGreaterThan(largest * 4000)
-    expect(batchTimeLimitMs('claude')).toBe(30 * 60_000)
+    expect(providerSpec('claude').defaultTimeoutMs).toBeGreaterThan(largest * 500 * 3)
+  })
+
+  // A call that hangs is waited for this long and no longer: it was fifteen
+  // minutes while the pace was a guess, and a stop from the page waited for
+  // two such attempts.
+  it('gives claude five minutes for an attempt, so ten for a batch', () => {
+    expect(providerSpec('claude').defaultTimeoutMs).toBe(5 * 60_000)
+    expect(batchTimeLimitMs('claude')).toBe(10 * 60_000)
   })
 })
 

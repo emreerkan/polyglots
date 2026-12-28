@@ -94,8 +94,8 @@ describe('formatProgress remaining time', () => {
   })
 
   it('guesses from a default pace as soon as the first batch starts', () => {
-    // Nine batches left of 25 entries, at the default four seconds an entry.
-    expect(formatProgress(run(4))).toMatch(/~15m left, done by /)
+    // Nine batches left of 25 entries, at the default half a second an entry.
+    expect(formatProgress(run(4))).toMatch(/~2m left, done by /)
   })
 
   it('projects from the batches it has actually timed', () => {
@@ -491,7 +491,7 @@ describe('estimateRemainingMs', () => {
   // anything is half an hour of silence. A guess from a default pace is worth
   // more than that, and it is replaced the moment a real batch lands.
   it('guesses from a default pace before it has timed anything', () => {
-    expect(estimateRemainingMs([], 10, 25)).toBe(10 * 25 * 4_000)
+    expect(estimateRemainingMs([], 10, 100)).toBe(10 * 100 * 500)
   })
 
   it('drops the guess as soon as one real batch has been timed', () => {

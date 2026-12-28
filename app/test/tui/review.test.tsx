@@ -167,7 +167,7 @@ describe('ReviewProgress remaining time', () => {
       { type: 'start', file: FILE, total: 2831, reviewable: 2805 },
       { type: 'batch-start', index: 1, of: 114, size: 25, at: 1_000_000 },
     ])
-    expect(state.remainingMs).toBe(114 * 25 * 4_000)
+    expect(state.remainingMs).toBe(114 * 25 * 500)
   })
 
   it('replaces the guess with the first batch it actually timed', () => {
@@ -188,7 +188,7 @@ describe('ReviewProgress remaining time', () => {
     // Nothing was timed, so nothing is measured; the estimate falls back to the
     // default pace rather than to NaN.
     expect(state.batchDurations).toEqual([])
-    expect(state.remainingMs).toBe(1 * 25 * 4_000)
+    expect(state.remainingMs).toBe(1 * 25 * 500)
   })
 
   it('shows the estimate and a finish time in the line', () => {
