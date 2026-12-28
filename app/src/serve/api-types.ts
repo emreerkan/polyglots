@@ -337,6 +337,76 @@ export interface ReplyAnswer {
   caution?: string
 }
 
+// --- The problem report ---
+
+// The longest contact line that is taken. More is refused and not cut.
+export const MAX_CONTACT_LENGTH = 200
+
+/**
+ * GET /api/runs/:id/report: whether there is something to report to the
+ * maintainer of polyglots, and what became of it. The next two routes answer
+ * the same, also when somebody else was first: whoever comes second sends
+ * nothing, and is told how it stands.
+ *
+ * POST /api/runs/:id/report/send, with a SendRequest. At most one report goes
+ * out for a run, however often this is asked. It answers when the sending has
+ * ended, and goes on without the page.
+ * POST /api/runs/:id/report/decline
+ *
+ * message, id and file are text, some of it from the server that takes the
+ * reports.
+ */
+export type ReportStatus =
+  // Nothing to report, no question wanted, or the person said no.
+  | { state: 'none' | 'declined' }
+  // contact: what to begin the line with, which can be empty.
+  | { state: 'open'; contact: string }
+  // unknown: polyglots ended while it was being sent. It can have arrived.
+  | { state: 'sending' | 'unknown' }
+  // cut: what was shortened to fit into the size limit, by the names of the parts.
+  | { state: 'sent'; id: string; cut: string[] }
+  // Not sent. file: saved under this name in the folder with the logs.
+  | { state: 'kept'; message: string; file: string; cut: string[] }
+  // Not sent, and not saved either.
+  | { state: 'lost'; message: string; cut: string[] }
+
+/**
+ * POST /api/runs/:id/report/preview, which answers a ReportPreview and sends
+ * nothing. from: the id of the last one, to change its contact line and
+ * nothing else.
+ */
+export interface PreviewRequest {
+  contact?: string
+  from?: string
+}
+
+/** A report as it would be sent. The server holds it for an hour at most, and what is sent is what it holds. */
+export interface ReportPreview {
+  id: string
+  // Compressed, as it goes out, and the most that can.
+  bytes: number
+  limit: number
+  cut: string[]
+  // Their sizes before that.
+  parts: Array<{ name: string; bytes: number }>
+}
+
+/**
+ * GET /api/runs/:id/report/preview/:preview/:part, the part by its index. The
+ * text is of logs, catalogues and agents: to be shown as text, never as HTML.
+ */
+export interface ReportPartText {
+  name: string
+  text: string
+}
+
+export interface SendRequest {
+  // The id of the ReportPreview.
+  preview: string
+}
+
+// POST /api/runs/:id/report/reveal shows the saved file in its folder, and answers a RevealAnswer.
+
 // --- Settings and About ---
 
 export type DraftEngineId = 'deepl' | 'openai' | 'local' | 'none'

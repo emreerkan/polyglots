@@ -4,6 +4,7 @@ import { routes as files } from './files.js'
 import { routes as glossary } from './glossary.js'
 import { routes as locales } from './locales.js'
 import { routes as projects } from './projects.js'
+import { routes as reports } from './reports.js'
 import { routes as runs } from './runs.js'
 import { routes as settings } from './settings.js'
 import { routes as setup } from './setup.js'
@@ -15,6 +16,7 @@ export const routes: Route[] = [
   ...system,
   ...files,
   ...runs,
+  ...reports,
   ...events,
   ...setup,
   ...projects,
