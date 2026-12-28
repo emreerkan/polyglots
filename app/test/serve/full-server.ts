@@ -64,7 +64,9 @@ export async function startServer(): Promise<Server> {
       // Nobody can be on port 0, and a look at it finds an error.
       probe: async () => 'free',
       start: async (opts) => {
-        const handle = await startServe(opts)
+        // The one thing that a page asks the network for by being opened. No
+        // process of its own does it, so it is answered here.
+        const handle = await startServe({ ...opts, services: { ...opts.services, newerVersion: async () => undefined } })
         up(handle)
         return handle
       },

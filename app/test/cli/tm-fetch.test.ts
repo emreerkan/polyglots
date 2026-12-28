@@ -29,7 +29,7 @@ async function run(argv: string[], answer?: string) {
   const stdin = new PassThrough() as PassThrough & { isTTY?: boolean }
   if (answer !== undefined) stdin.isTTY = true
   stdin.end(answer === undefined ? undefined : `${answer}\n`)
-  const code = await main(argv, { env: {}, streams: { stdin, stdout, stderr }, dataClient: client })
+  const code = await main(argv, { env: {}, streams: { stdin, stdout, stderr }, dataClient: client, checkUpdate: async () => undefined, checkGlossary: async () => [] })
   return { code, stdout: stdout.text, stderr: stderr.text }
 }
 

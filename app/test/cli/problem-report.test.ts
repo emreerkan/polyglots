@@ -85,10 +85,10 @@ beforeEach(async () => {
 useLocaleFixture('tr_TR.yaml')
 
 afterEach(async () => {
-  // main() starts its update and glossary checks in the background, and one
-  // can still be writing into the home when the test ends, so a single rmdir
-  // met a folder that had just gained a file and failed with ENOTEMPTY under
-  // load. Retrying is what test/setup/isolate-home.ts does for the same race.
+  // main() can still be writing into the home in the background when the test
+  // ends, so a single rmdir met a folder that had just gained a file and failed
+  // with ENOTEMPTY under load. Retrying is what test/setup/isolate-home.ts does
+  // for the same race.
   await rm(home, { recursive: true, force: true, maxRetries: 3 })
 })
 
@@ -113,7 +113,7 @@ function recorder(answer: Awaited<ReturnType<NonNullable<CliDeps['sendReport']>>
 }
 
 async function run(argv: string[], t: ReturnType<typeof terminal>, deps: Omit<CliDeps, 'streams'>) {
-  const code = await main(argv, { env: {}, ...deps, streams: { stdin: t.stdin, stdout: t.stdout, stderr: t.stderr } })
+  const code = await main(argv, { env: {}, checkUpdate: async () => undefined, checkGlossary: async () => [], ...deps, streams: { stdin: t.stdin, stdout: t.stdout, stderr: t.stderr } })
   return { code, stderr: t.stderr.text, stdout: t.stdout.text }
 }
 

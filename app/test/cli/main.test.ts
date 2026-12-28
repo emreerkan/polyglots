@@ -99,7 +99,7 @@ function harness(): Harness {
       stderr.isTTY = tty === true
       stdout.isTTY = stdoutTty === true
       // Never the real look: a server of the developer's own may be on the port.
-      return main(argv, { env: {}, findServer: async () => ({ state: 'stopped' }), ...rest, streams: { stdin: stdin ?? stdinWith(undefined, false), stdout, stderr } })
+      return main(argv, { env: {}, findServer: async () => ({ state: 'stopped' }), checkUpdate: async () => undefined, checkGlossary: async () => [], ...rest, streams: { stdin: stdin ?? stdinWith(undefined, false), stdout, stderr } })
     },
   }
 }

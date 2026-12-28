@@ -12,7 +12,8 @@ process.exitCode = await serve(
   {
     // Nobody can be on port 0, and a look at it finds an error.
     probe: async (port) => (port === 0 ? 'free' : probeServer(port)),
-    start: startServe,
+    // An open page asks for a newer version, which would go to npm.
+    start: (opts) => startServe({ ...opts, services: { ...opts.services, newerVersion: async () => undefined } }),
     openBrowser: async () => false,
     out: (line) => console.log(line),
     err: (line) => console.error(line),

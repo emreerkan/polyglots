@@ -43,7 +43,7 @@ const set = (value: string | undefined): boolean => {
   return v !== undefined && v !== '' && v !== '0' && v !== 'false'
 }
 
-/** Where the check asks. Overridable so tests never reach the registry. */
+/** Where the check asks. Overridable for a check against a server of one's own. */
 export function updateUrl(env: NodeJS.ProcessEnv): string {
   const value = env.POLYGLOTS_UPDATE_URL?.trim()
   return value ? value : DEFAULT_UPDATE_URL

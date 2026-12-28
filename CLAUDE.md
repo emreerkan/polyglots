@@ -213,7 +213,8 @@ command to type, and the page names none.
 **A run in a test that needs the network** is a process of its own, where no fake
 can be handed in: `test/serve/fake-network.ts` answers in the place of its
 `fetch`, and in that of nothing else. A request by `node:http` gets past it, as
-those of the DeepL client do: no such test chooses that engine.
+those of the DeepL client do: no such test chooses that engine. It would be
+refused, and fail the test: see "Testing".
 
 **Two things have two halves.** "Start polyglots when I sign in": the switch is
 Settings', the login item that it writes is the installed app's. Notifications:
@@ -269,6 +270,7 @@ own, since the exports stay:
 ```
 export T=$(mktemp -d)
 export HOME=$T POLYGLOTS_HOME=$T POLYGLOTS_CLAUDE_BIN=$PWD/test/fixtures/fake-claude/claude
+export NO_UPDATE_NOTIFIER=1
 printf 'en,tr,pos,description\nsettings,ayarlar,noun,\n' > $T/g.csv
 npx tsx src/bin.ts config set defaultLocale tr
 npx tsx src/bin.ts glossary import $T/g.csv
@@ -283,10 +285,12 @@ instead, and start the server again after an edit.
 
 `HOME` as well, because the agents' own settings are read from there. The agent
 is the tests' stand-in, so a review costs nothing, and a review with no glossary
-fails at once. The sign-in tab opens in the default browser, which may not be
-the one you are testing: open the file whose path is printed in that one
-instead, within a minute, or press Allow in the tab for the number that your
-window shows.
+fails at once. `NO_UPDATE_NOTIFIER` because an open page has the server ask npm
+for a newer version; without it, write `{"checkedAt": <now in ms>, "latest":
+"9.9.9"}` into `$T/data/update.json` to see that notice with no request. The
+sign-in tab opens in the default browser, which may not be the one you are
+testing: open the file whose path is printed in that one instead, within a
+minute, or press Allow in the tab for the number that your window shows.
 
 ## Language and style
 
@@ -352,6 +356,12 @@ Vitest. `test/` mirrors `src/`. TUI tests use `ink-testing-library` through
 `test/tui/helpers.ts`, which has the key codes, a `tick`, and summary factories.
 Ink wraps output to the terminal width, so assert against a whitespace-normalised
 frame rather than a raw substring that spans a wrap.
+
+**No test reaches the network.** `test/setup/no-network.ts` refuses every
+connection that leaves the computer, in the test and in each node process it
+starts, and fails the test that tried. Most of what asks here takes a failure
+for an answer and says nothing, so the refusal alone would hide it. Hand in a
+stand-in: `main()` on a terminal wants `checkUpdate` and `checkGlossary`.
 
 Write the failing test first and run it to see it fail. A test added after the
 code, that passes on its first run, has proved nothing.
