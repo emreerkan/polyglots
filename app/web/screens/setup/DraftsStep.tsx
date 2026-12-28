@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { DraftEngine, ReviewersAnswer } from '../../../src/serve/api-types.js'
+import type { DraftEngineId, ReviewersAnswer } from '../../../src/serve/api-types.js'
 import { useRouter } from '../../app/router.js'
 import { api } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
@@ -9,7 +9,7 @@ import { Refused, StepNav, type StepProps } from './Step.js'
 import { pathOf } from './steps.js'
 import { strings } from './strings.js'
 
-const needsKey = (engine: DraftEngine | null): engine is 'deepl' | 'openai' => engine === 'deepl' || engine === 'openai'
+const needsKey = (engine: DraftEngineId | null): engine is 'deepl' | 'openai' => engine === 'deepl' || engine === 'openai'
 
 export function DraftsStep({ setup }: StepProps) {
   // It says whether a local model is there, which the drafts can use too.
@@ -19,7 +19,7 @@ export function DraftsStep({ setup }: StepProps) {
   // The settings always name one, also when nobody has chosen it, and a step
   // that was passed counts as done. One that could work was chosen.
   const isChosen = isDone && (!needsKey(setup.draftEngine) || setup.keys[setup.draftEngine])
-  const [picked, setPicked] = useState<DraftEngine | null>(isChosen ? setup.draftEngine : null)
+  const [picked, setPicked] = useState<DraftEngineId | null>(isChosen ? setup.draftEngine : null)
   const [key, setKey] = useState('')
   const [isMissing, setMissing] = useState(false)
   const hasLocal = setup.draftEngine === 'local' || reviewers.data?.choices.some(({ id }) => id === 'local') === true

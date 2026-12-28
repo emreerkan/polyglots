@@ -1,6 +1,6 @@
 import type { ProjectState } from '../../../src/progress/fetch.js'
 import type { ProjectInfo, ProjectSearchAnswer } from '../../../src/serve/api-types.js'
-import { count, timeLeft } from '../../runs/index.js'
+import { batchOf, count, timeLeft } from '../../runs/index.js'
 import { numberText } from '../../ui/index.js'
 
 const stringCount = (n: number): string => count(n, 'string', 'strings')
@@ -100,7 +100,7 @@ export const strings = {
   slowDown: 'translate.wordpress.org asks to slow down. Try it again in a few minutes.',
   noAnswer: 'translate.wordpress.org gave no usable answer. Try it again later.',
   notDownloaded: 'The file could not be downloaded, or not be saved in your folder. Look whether the folder can be written to, and try it again later.',
-  batchOf: (n: number, of: number) => `Batch ${numberText(n)} of ${numberText(of)}`,
+  batchOf,
   reading: 'Reading the file',
   reviewed: (approvable: number, repaired: number, rest: number) => `${numberText(approvable)} can be approved, ${numberText(repaired)} repaired, ${numberText(rest)} ${rest === 1 ? 'needs' : 'need'} you`,
   translated: (translated: number, fromMemory: number, fuzzy: number) => `${numberText(translated)} translated, ${numberText(fromMemory)} from memory, ${numberText(fuzzy)} fuzzy`,

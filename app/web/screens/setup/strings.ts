@@ -1,10 +1,10 @@
-import type { DraftEngine, ReviewerState, SetupProblem, SystemInfo } from '../../../src/serve/api-types.js'
+import type { DraftEngineId, ReviewerState, SetupProblem, SystemInfo } from '../../../src/serve/api-types.js'
+import { count } from '../../runs/index.js'
 import { numberText } from '../../ui/index.js'
 
 type Reviewer = SystemInfo['reviewer']
 
-const strings_ = (n: number): string => `${numberText(n)} ${n === 1 ? 'string' : 'strings'}`
-const terms = (n: number): string => `${numberText(n)} ${n === 1 ? 'term' : 'terms'}`
+const stringCount = (n: number): string => count(n, 'string', 'strings')
 const megabytes = (bytes: number): string => (bytes < 1024 * 1024 ? 'less than 1 MB' : `${numberText(Math.round(bytes / 1024 / 1024))} MB`)
 /** "a", "a and b", "a, b and c". */
 const listOf = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
@@ -120,13 +120,13 @@ export const strings = {
   // --- Drafts ---
   whichEngine: 'What should write the drafts?',
   engineMissing: 'Choose one first.',
-  engines: { deepl: 'DeepL', openai: 'OpenAI', local: 'A model on this computer', none: 'Only the translation memory' } satisfies Record<DraftEngine, string>,
+  engines: { deepl: 'DeepL', openai: 'OpenAI', local: 'A model on this computer', none: 'Only the translation memory' } satisfies Record<DraftEngineId, string>,
   engineCosts: {
     deepl: 'Needs a key from DeepL, which has a free plan.',
     openai: 'Needs a key from OpenAI, and is paid for by use.',
     local: 'Free. Works while the program that runs the model is open.',
     none: 'Free. What the memory does not know stays untranslated, for you.',
-  } satisfies Record<DraftEngine, string>,
+  } satisfies Record<DraftEngineId, string>,
   key: (engine: 'deepl' | 'openai') => `Key from ${engine === 'deepl' ? 'DeepL' : 'OpenAI'}`,
   keyThere: 'There is one already. Leave this empty to keep it.',
   keyHow: 'It is kept on this computer only.',
@@ -144,7 +144,7 @@ export const strings = {
   getAgainWhat: 'A term you have changed stays yours, unless translate.wordpress.org has changed it since.',
   gettingGlossary: 'Getting the glossary',
   readingGlossary: 'Reading your file',
-  gotGlossary: (n: number) => `${terms(n)} added.`,
+  gotGlossary: (n: number) => `${count(n, 'term', 'terms')} added.`,
   glossaryFile: 'From a file',
   glossaryFileWhat: 'A .csv file, as translate.wordpress.org exports a glossary. Its terms take the place of the same terms in yours.',
   dropCsv: 'Drop a .csv file here',
@@ -159,21 +159,21 @@ export const strings = {
   writeTerms: 'Write terms yourself',
 
   // --- Memory ---
-  hasMemory: (n: number, locale: string) => `Your memory has ${strings_(n)} in ${locale}.`,
+  hasMemory: (n: number, locale: string) => `Your memory has ${stringCount(n)} in ${locale}.`,
   loadingPublished: 'Asking what there is for your locale',
   notAnswered: 'Nobody answered',
   notAnsweredWhat: 'The site with the memories and the rules could not be reached. Check your internet connection, or go on and come back later.',
   published: 'From translate.wordpress.org',
   publishedMemory: (n: number, projects: number, locale: string) =>
-    n === 0 ? `There is a memory for ${locale}.` : `${strings_(n)} of ${numberText(projects)} ${projects === 1 ? 'project' : 'projects'}, translated into ${locale} on translate.wordpress.org.`,
+    n === 0 ? `There is a memory for ${locale}.` : `${stringCount(n)} of ${count(projects, 'project', 'projects')}, translated into ${locale} on translate.wordpress.org.`,
   memoryAdds: 'It adds what you do not have, and changes nothing of yours.',
   getMemory: (bytes: number, isHere: boolean) => `${isHere ? 'Get what is new' : 'Get the memory'}${bytes === 0 ? '' : ` (${megabytes(bytes)})`}`,
   noMemory: (locale: string) => `There is no memory for ${locale} to download. It fills with what you add yourself.`,
   gettingMemory: 'Downloading and reading the memory',
   readingMemory: 'Reading your file',
-  importing: (done: number, total: number) => `${numberText(done)} of ${strings_(total)}`,
+  importing: (done: number, total: number) => `${numberText(done)} of ${stringCount(total)}`,
   gotMemory: (n: number, added: number | undefined) =>
-    added === undefined ? `${strings_(n)} read from your file.` : added === 0 ? 'Your memory had all of it already.' : `${strings_(added)} added.`,
+    added === undefined ? `${stringCount(n)} read from your file.` : added === 0 ? 'Your memory had all of it already.' : `${stringCount(added)} added.`,
   memoryFile: 'From a file',
   memoryFileWhat: 'A .tmx file from a translation program, or a .po file from translate.wordpress.org. Add only what is approved: everything in it is taken as right.',
   dropMemory: 'Drop a .tmx or .po file here',

@@ -14,6 +14,7 @@ import { readOnly } from '../../storage/read-only.js'
 import type { ReviewSummary } from '../../types.js'
 import type { ControlRequest, ElsewhereRun, FileInfo, JobInfo, RepliesAnswer, ReplyAnswer, RunDetail, RunInfo } from '../api-types.js'
 import { JobsClosedError, type JobManager } from '../jobs.js'
+import { fieldsOf } from '../fields.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
@@ -53,8 +54,6 @@ export function afterOf(query: URLSearchParams): number | undefined {
   if (!/^\d{1,15}$/.test(after)) throw new ApiError(400, 'after must be the number of an event.')
   return Number(after)
 }
-
-const fieldsOf = (body: unknown): Record<string, unknown> => (typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {})
 
 function start({ body, services }: RequestContext): JobInfo {
   const fields = fieldsOf(body)

@@ -1,5 +1,5 @@
 import type { DraftEngineId } from '../../../src/serve/api-types.js'
-import { count, timeLeft } from '../../runs/index.js'
+import { batchesDone, batchOf, count, timeLeft } from '../../runs/index.js'
 import { numberText } from '../../ui/index.js'
 
 const stringCount = (n: number): string => count(n, 'string', 'strings')
@@ -52,8 +52,8 @@ export const strings = {
   size: (pending: number, total: number) => `${numberText(pending)} of ${stringCount(total)} to translate`,
   starting: 'Starting',
   fromMemoryFirst: 'Looking into the translation memory',
-  batchOf: (n: number, of: number) => `Batch ${numberText(n)} of ${numberText(of)}`,
-  batchesDone: (n: number, of: number) => `${numberText(n)} of ${numberText(of)} batches`,
+  batchOf,
+  batchesDone,
   pausedAfter: (n: number, of: number) => `Paused after batch ${numberText(n)} of ${numberText(of)}`,
   pausedFirst: 'Paused before the first batch',
   phases: { drafting: 'writes the drafts', reviewing: 'reviews the drafts' },

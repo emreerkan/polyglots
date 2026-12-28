@@ -1,6 +1,7 @@
 import type { JobInfo, RunInfo } from '../../../src/serve/api-types.js'
 import { useJob } from '../../lib/use-job.js'
 import { RunLink, runRow, RunTag, type RunRow } from '../../runs/index.js'
+import { strings as runStrings } from '../../runs/strings.js'
 import { Panel, ProgressBar, Stack } from '../../ui/index.js'
 import { progressOf, titleOf } from './progress.js'
 import { strings } from './strings.js'
@@ -26,7 +27,7 @@ export function RunningNow({ runs }: { runs: RunInfo[] }) {
         const row = runRow(run)
         return !('elsewhere' in run) && followed.has(run) ? <Followed key={row.id} row={row} job={run} /> : <Line key={row.id} row={row} />
       })}
-      {runs.some((run) => 'elsewhere' in run) && <p>{strings.elsewhereWhat}</p>}
+      {runs.some((run) => 'elsewhere' in run) && <p>{runStrings.elsewhereWhat}</p>}
     </Panel>
   )
 }

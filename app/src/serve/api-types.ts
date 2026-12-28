@@ -295,7 +295,7 @@ export interface ReplyAnswer {
 
 // --- Settings and About ---
 
-export type DraftEngine = 'deepl' | 'openai' | 'local' | 'none'
+export type DraftEngineId = 'deepl' | 'openai' | 'local' | 'none'
 
 /**
  * What the page can change, by the names in the config. PUT /api/settings
@@ -307,7 +307,7 @@ export interface SettingValues {
   reviewProvider: SystemInfo['reviewer']
   // One of `efforts`, or '' to leave it to the agent.
   codexEffort: string
-  defaultDraftEngine: DraftEngine
+  defaultDraftEngine: DraftEngineId
   batchSize: number
   // In days.
   consistencyTtlDays: number
@@ -474,7 +474,7 @@ export interface SetupAnswer {
   glossaryTerms: number
   memoryStrings: number
   hasRules: boolean
-  draftEngine: DraftEngine
+  draftEngine: DraftEngineId
   // Whether there is a key. A key itself is never sent.
   keys: { deepl: boolean; openai: boolean }
   // Whether the person has said yes or no to sharing totals.
@@ -628,8 +628,6 @@ export interface ProjectWork {
   // What one that is not there may have been meant as.
   suggestions: ProjectInfo[]
 }
-
-export type DraftEngineId = 'deepl' | 'openai' | 'local' | 'none'
 
 /** GET /api/draft-engines: what can write the first draft of a translation. No key is ever in it. */
 export interface DraftEngines {

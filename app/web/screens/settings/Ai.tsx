@@ -1,4 +1,4 @@
-import type { DraftEngine, KeyName, LocalModelInfo, SystemInfo } from '../../../src/serve/api-types.js'
+import type { DraftEngineId, KeyName, LocalModelInfo, SystemInfo } from '../../../src/serve/api-types.js'
 import { useApi } from '../../lib/use-api.js'
 import { Button, Callout, Panel, RadioGroup, Select } from '../../ui/index.js'
 import { ApiKey } from './ApiKey.js'
@@ -8,7 +8,7 @@ import { useSetting, type SettingsProps } from './use-setting.js'
 
 const REVIEWERS = ['claude', 'antigravity', 'codex', 'local', 'none'] as const
 const ENGINES = ['deepl', 'openai', 'local', 'none'] as const
-const KEY_OF: Partial<Record<DraftEngine, KeyName>> = { deepl: 'DEEPL_API_KEY', openai: 'OPENAI_API_KEY' }
+const KEY_OF: Partial<Record<DraftEngineId, KeyName>> = { deepl: 'DEEPL_API_KEY', openai: 'OPENAI_API_KEY' }
 
 export function Ai(props: SettingsProps) {
   const { settings } = props

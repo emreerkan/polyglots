@@ -1,5 +1,5 @@
 import type { SetupStepName } from '../../../src/serve/api-types.js'
-import { aboutText, numberText } from '../../ui/index.js'
+import { batchesDone, batchOf, count, timeLeft } from '../../runs/index.js'
 
 export const strings = {
   title: 'Home',
@@ -31,13 +31,12 @@ export const strings = {
   // By the kind of the run. One of a terminal can be of a kind that has no
   // screen here.
   kinds: { review: 'Review', translate: 'Translate', fetch: 'Fetch' } as Partial<Record<string, string>>,
-  elsewhereWhat: 'What runs in a terminal runs outside this window, so it can only be followed and stopped there.',
   looking: 'Looking how far it is',
   starting: 'Starting',
-  batchOf: (n: number, of: number) => `Batch ${numberText(n)} of ${numberText(of)}`,
-  batchesDone: (n: number, of: number) => `${numberText(n)} of ${numberText(of)} batches`,
-  filesDone: (n: number) => (n === 0 ? 'No file finished yet' : `${numberText(n)} ${n === 1 ? 'file' : 'files'} finished`),
-  left: (ms: number) => `${aboutText(ms)} left`,
+  batchOf,
+  batchesDone,
+  filesDone: (n: number) => (n === 0 ? 'No file finished yet' : `${count(n, 'file', 'files')} finished`),
+  left: timeLeft,
   pauses: 'pauses after this batch',
   stops: 'stops after this batch',
   stopsItself: 'stops by itself',

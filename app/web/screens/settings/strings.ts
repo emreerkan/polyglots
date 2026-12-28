@@ -1,4 +1,4 @@
-import type { KeyName, SystemInfo, DraftEngine, StarterName } from '../../../src/serve/api-types.js'
+import type { KeyName, SystemInfo, DraftEngineId, StarterName } from '../../../src/serve/api-types.js'
 import { numberText } from '../../ui/index.js'
 
 type Choice = { label: string; description: string }
@@ -64,7 +64,7 @@ export const strings = {
     openai: { label: 'OpenAI', description: 'Needs a key from OpenAI, which bills for what you use.' },
     local: { label: 'A model on this computer', description: 'Free.' },
     none: { label: 'Translation memory only', description: 'Free. Fills in what the memory has, and leaves the rest to you.' },
-  } satisfies Record<DraftEngine, Choice>,
+  } satisfies Record<DraftEngineId, Choice>,
   engineNeedsKey: (label: string) => `${label} cannot translate without a key. Add it below.`,
   keysTitle: 'API keys',
   keysWhat: 'A key is kept on this computer. It is not shown here again.',

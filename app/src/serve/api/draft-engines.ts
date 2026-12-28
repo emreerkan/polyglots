@@ -8,7 +8,7 @@ import type { Services } from '../services.js'
 
 // Which engine writes the drafts, for the two kinds of run that translate.
 
-const ENGINES: readonly DraftEngineId[] = ['deepl', 'openai', 'local', 'none']
+export const DRAFT_ENGINES: readonly DraftEngineId[] = ['deepl', 'openai', 'local', 'none']
 const NAMES = { deepl: 'DeepL', openai: 'OpenAI', local: 'The local model', none: 'The memory' } satisfies Record<DraftEngineId, string>
 
 function secretsOf(services: Services): Secrets {
@@ -40,7 +40,7 @@ function engineOf(id: DraftEngineId, config: PolyglotsConfig, secrets: Secrets):
 export function engineFlag(value: unknown, services: Services): string[] {
   const config = readConfig(services)
   const id = (value ?? config.defaultDraftEngine) as DraftEngineId
-  if (!ENGINES.includes(id)) throw new ApiError(400, 'There is no such draft engine.')
+  if (!DRAFT_ENGINES.includes(id)) throw new ApiError(400, 'There is no such draft engine.')
   const { needs } = engineOf(id, config, id === 'deepl' || id === 'openai' ? secretsOf(services) : {})
   if (needs === 'key') throw new ApiError(409, `${NAMES[id]} needs an API key. Add it in the settings, or choose another engine for the drafts.`)
   if (needs === 'model') throw new ApiError(409, 'No local model is chosen. Choose one in the settings, or another engine for the drafts.')
@@ -54,7 +54,7 @@ export const draftEngineRoutes: Route[] = [
     handler: ({ services }): DraftEngines => {
       const config = readConfig(services)
       const secrets = secretsOf(services)
-      return { chosen: config.defaultDraftEngine, engines: ENGINES.map((id) => engineOf(id, config, secrets)) }
+      return { chosen: config.defaultDraftEngine, engines: DRAFT_ENGINES.map((id) => engineOf(id, config, secrets)) }
     },
   },
 ]

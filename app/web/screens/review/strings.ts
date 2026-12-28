@@ -1,4 +1,4 @@
-import { count, timeLeft } from '../../runs/index.js'
+import { batchesDone, batchOf, count, timeLeft } from '../../runs/index.js'
 import { numberText } from '../../ui/index.js'
 
 const entryCount = (n: number): string => count(n, 'string', 'strings')
@@ -36,9 +36,9 @@ export const strings = {
   starting: 'Starting',
   startingAgain: 'Starting where the last review stopped',
   checkingRules: 'Checking the rules',
-  batchOf: (n: number, of: number) => `Batch ${numberText(n)} of ${numberText(of)}`,
+  batchOf,
   pausedAfter: (n: number, of: number) => `Paused after batch ${numberText(n)} of ${numberText(of)}`,
-  batchesDone: (n: number, of: number) => `${numberText(n)} of ${numberText(of)} batches`,
+  batchesDone,
   left: timeLeft,
   pausedFirst: 'Paused before the first batch',
   willPauseFirst: 'pauses before the first batch',

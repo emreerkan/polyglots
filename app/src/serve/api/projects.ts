@@ -5,6 +5,7 @@ import { arrangeResults, searchKey, suggestProjects } from '../../commands/proje
 import { configuredLocale } from '../../config.js'
 import { parseProjectLines } from '../../wporg/projects.js'
 import type { FetchGet, ProjectSearchAnswer, ProjectsAnswer, ProjectWork } from '../api-types.js'
+import { fieldsOf } from '../fields.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
@@ -14,8 +15,6 @@ import { isProject, issueFound, issueProject, MAX_PROJECTS, projectOf, projectsO
 // Owner: Fetch, and Translate.
 // The search for projects and the waiting lists.
 // It is registered in index.ts already, so that work needs no other file here.
-
-const fieldsOf = (body: unknown): Record<string, unknown> => (typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {})
 
 /** Aborts when the page does not wait for the answer any more. Without it, requests to WordPress.org would go on for nobody. */
 function untilGone(res: ServerResponse): AbortSignal {

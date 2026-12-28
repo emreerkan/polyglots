@@ -7,6 +7,12 @@ const ENDED: Partial<Record<JobInfo['state'], string>> = { stopped: 'stopped', f
 /** "1 string", "1,359 strings". */
 export const count = (n: number, one: string, many: string): string => `${numberText(n)} ${n === 1 ? one : many}`
 
+/** "Batch 5 of 14". */
+export const batchOf = (n: number, of: number): string => `Batch ${numberText(n)} of ${numberText(of)}`
+
+/** "4 of 14 batches". */
+export const batchesDone = (n: number, of: number): string => `${numberText(n)} of ${numberText(of)} batches`
+
 /** "about 6 minutes left". */
 export const timeLeft = (ms: number): string => `${aboutText(ms)} left`
 

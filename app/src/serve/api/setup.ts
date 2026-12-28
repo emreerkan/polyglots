@@ -3,12 +3,14 @@ import { findRulesEntry, findTmEntry, type Manifest } from '../../data/manifest.
 import { rulesPublished, tmListed } from '../../tui/setup.js'
 import { recordStep, type SetupStep } from '../../tui/state.js'
 import type { Locale } from '../../types.js'
-import type { DraftEngine, PublishedAnswer, SetupAnswer, SetupWorks } from '../api-types.js'
+import type { PublishedAnswer, SetupAnswer, SetupWorks } from '../api-types.js'
 import { pastedKey } from '../api-key.js'
+import { fieldsOf } from '../fields.js'
 import { importFile } from '../import-file.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
+import { DRAFT_ENGINES } from './draft-engines.js'
 import { takeUpload } from './files.js'
 import { changeTuiState, infoOf } from './locales.js'
 import { checkCatalogue, checkCsv } from './setup-files.js'
@@ -40,8 +42,6 @@ async function answer(services: Services): Promise<SetupAnswer> {
   }
 }
 
-const asked = (body: unknown): Record<string, unknown> => (typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {})
-
 /** The value when it is one of these. A value of the page is never used otherwise. */
 function oneOf<T extends string>(value: unknown, list: readonly T[], name: string): T {
   const found = list.find((one) => one === value)
@@ -55,7 +55,7 @@ const change =
   async ({ services, body }: RequestContext): Promise<SetupAnswer> => {
     // First, as a save into a file with a mistake in it would quote the file.
     if (what === 'settings') readConfig(services)
-    await work(services, asked(body))
+    await work(services, fieldsOf(body))
     if (what === 'settings') services.changes.tell('settings')
     services.changes.tell('setup')
     return answer(services)
@@ -154,7 +154,7 @@ function withFile(services: Services, body: Record<string, unknown>, endings: re
 
 function glossary({ services, body }: RequestContext): SetupWorks {
   const locale = localeOf(services)
-  const given = asked(body)
+  const given = fieldsOf(body)
   const from = oneOf(given.from, ['wporg', 'file'] as const, 'from')
   const about = { locale, from }
   if (from === 'wporg') {
@@ -196,7 +196,7 @@ const letOthers = (): Promise<void> => new Promise((resolve) => setImmediate(res
 
 function memory({ services, body }: RequestContext): SetupWorks {
   const locale = localeOf(services)
-  const given = asked(body)
+  const given = fieldsOf(body)
   const from = oneOf(given.from, ['published', 'file'] as const, 'from')
   const about = { locale, from }
   if (from === 'published') {
@@ -245,7 +245,6 @@ function rules({ services }: RequestContext): SetupWorks {
 
 // --- The drafts ---
 
-const ENGINES: readonly DraftEngine[] = ['deepl', 'openai', 'local', 'none']
 const KEYS = { deepl: 'DEEPL_API_KEY', openai: 'OPENAI_API_KEY' } as const
 
 function saveKey(services: Services, body: Record<string, unknown>): void {
@@ -270,7 +269,7 @@ export const routes: Route[] = [
     method: 'POST',
     path: '/api/setup/reviewers/connect',
     handler: async ({ services, body }) => {
-      await connectReviewer(services, asked(body), () => {
+      await connectReviewer(services, fieldsOf(body), () => {
         record(services, undefined, 'confirmed', 'provider')
         services.changes.tell('settings')
       })
@@ -290,7 +289,7 @@ export const routes: Route[] = [
     method: 'PUT',
     path: '/api/setup/drafts',
     handler: change('settings', (services, { engine }) => {
-      services.saveConfig({ defaultDraftEngine: oneOf(engine, ENGINES, 'engine') })
+      services.saveConfig({ defaultDraftEngine: oneOf(engine, DRAFT_ENGINES, 'engine') })
       record(services, undefined, 'confirmed', 'keys')
     }),
   },
@@ -303,7 +302,7 @@ export const routes: Route[] = [
     method: 'POST',
     path: '/api/setup/cancel',
     handler: ({ services, body }) => {
-      cancelWork(services, oneOf(asked(body).work, ['reviewer', 'glossary', 'memory'] as const, 'work'))
+      cancelWork(services, oneOf(fieldsOf(body).work, ['reviewer', 'glossary', 'memory'] as const, 'work'))
       return worksOf(services)
     },
   },
