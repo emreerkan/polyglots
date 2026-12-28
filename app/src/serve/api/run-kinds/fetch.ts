@@ -12,7 +12,6 @@ import { getOf, localeOf } from '../projects.js'
 import { choice } from './choices.js'
 import type { RunKind } from './index.js'
 
-// Owner: Fetch, and Translate.
 
 /**
  * The names that the exports of a project can have. Which of them it will be is

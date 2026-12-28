@@ -13,7 +13,11 @@ import { isNewer } from '../update/index.js'
 // flags, and a patch like "the entry table is no longer written" is right
 // there and noise here.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
-  unreleased: ['The glossary cannot be changed during a run', 'A reply without a link says why'],
+  unreleased: [
+    'Work in your browser: polyglots serve --open',
+    'The shortcut opens polyglots in your browser',
+    'The glossary cannot be changed during a run',
+  ],
   '1.15.0': ['Find a project by name in Fetch', 'Locale rules: review old approved strings'],
   '1.14.0': [
     'Setup installs and connects your AI for you',

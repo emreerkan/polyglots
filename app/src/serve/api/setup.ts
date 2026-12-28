@@ -21,7 +21,6 @@ import { cancelWork, forgetFailure, SetupFailure, startWork, worksOf } from './s
 import { readSetup } from './system.js'
 import { changeTuiState, localeNow } from './tui-state.js'
 
-// Owner: Setup.
 // The wizard's steps.
 // It is registered in index.ts already, so that work needs no other file here.
 //

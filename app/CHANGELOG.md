@@ -12,11 +12,18 @@ Entries say what changed. For why and how, read the commit.
 
 ### Added
 
+- The web interface: `polyglots serve --open` sets up, reviews, translates and fetches in your browser, with statistics, the glossary editor and the settings. Its guide is `docs/web.md`.
+- The web interface installs as an app from Chrome and Edge, and can start when you sign in to the computer.
+- `claude.model` and `antigravity.model` choose the model that reviews; without them the agent's own default does.
+- `--json-events` and `--control-file` for `review`, `translate` and `fetch`, for a program that starts them.
 - Fetch records the project path in the `X-Polyglots-Project` header of downloaded .po files.
 - `polyglots glossary edit` exports the glossary as a CSV that it can import again.
 
 ### Changed
 
+- The installers open the web interface, and so does the shortcut; `polyglots` in a terminal still opens the terminal app.
+- The default batch size is 100, not 25, and the terminal app offers 150; a size that you have chosen stays.
+- A review or translation that gives up after three failed batches in a row ends as failed, with exit code 1, and says why.
 - `polyglots glossary edit` refuses to save or discard while a run goes, and keeps the changes on the page.
 - `polyglots glossary edit` opens a cell with one click, and the arrow keys go from cell to cell while one is open.
 - `polyglots glossary edit` has icons with tooltips, a list for the part of speech, and the facts of a row in a line below the table.

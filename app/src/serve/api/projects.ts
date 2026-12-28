@@ -12,7 +12,6 @@ import type { Services } from '../services.js'
 import { draftEngineRoutes } from './draft-engines.js'
 import { isProject, issueFound, issueProject, MAX_PROJECTS, projectOf, projectsOf } from './project-ids.js'
 
-// Owner: Fetch, and Translate.
 // The search for projects and the waiting lists.
 // It is registered in index.ts already, so that work needs no other file here.
 

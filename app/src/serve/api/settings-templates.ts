@@ -7,7 +7,6 @@ import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
 
-// Owner: Settings and About.
 // The reply templates of the locale in the settings, as the terminal app has
 // them. The name of one becomes the name of a file, so it is never taken as it
 // comes: it is one of those that are there, or of the two starters.

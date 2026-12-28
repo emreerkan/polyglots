@@ -5,7 +5,6 @@ import { engineFlag } from '../draft-engines.js'
 import { choice } from './choices.js'
 import type { RunKind } from './index.js'
 
-// Owner: Fetch, and Translate.
 
 export const translate: RunKind = async (body, services) => {
   const { mode } = body

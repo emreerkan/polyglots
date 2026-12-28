@@ -15,7 +15,6 @@ import { infoOf } from './locales.js'
 import { comingFor, isRunGoing } from './setup-parts.js'
 import { worksOf } from './setup-works.js'
 
-// Owner: Statistics and Glossary in the shared design.
 // The glossary editor inside the page: the routes that its document
 // (web/embed/glossary/) reads and writes with, for the locale of the settings.
 // What they do to the glossary is in src/glossary/editor/store.ts, which the

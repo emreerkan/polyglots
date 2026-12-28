@@ -14,7 +14,6 @@ import type { StepProps } from './Step.js'
 import { firstLeft, isStepDone, MOVED, ORDER, pathOf, type StepId } from './steps.js'
 import { strings } from './strings.js'
 
-// Owner: Setup.
 
 const SCREENS: Record<StepId, ComponentType<StepProps>> = {
   locale: LocaleStep,

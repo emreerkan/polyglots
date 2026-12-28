@@ -89,13 +89,11 @@ and they install whatever version npm has.
 
 ## The web interface
 
-`polyglots serve` and its page, being built in parts for #110. The branch `web`
-is where the parts meet: branch from it, merge into it, and merge nothing of it
-into `main` until the interface is complete. Half of a page would ship with the
-next release.
+`polyglots serve` and its page, on 127.0.0.1 and for the person who started it.
+The terminal app and the commands do the same work with the same settings.
 
 **The page.** `web/` is built by esbuild into `dist/web/` during `npm run build`
-and never committed, unlike the two bundles above: seven branches would conflict
+and never committed, unlike the two bundles above: every two branches would conflict
 in one minified line. `npm run web` watches, but a server keeps the files it
 started with, so start it again to see a change. The build also writes
 `dist/web/THIRD-PARTY-NOTICES.txt`, with the licence of every package in the
@@ -149,54 +147,25 @@ is made of components and needs no frame.
 - **Writes to the glossary** are refused with 409 while a run, a file or a fetch
   is at work with it, and with 412 when it has changed since it was loaded.
 
-**What a workstream owns**: every file with a line `// Owner: <workstream>.` that
-names it, in `web/screens/` and in `src/serve/api/` (`run-kinds/` included), the
-rest of such a screen's folder, and the tests of these. The line decides, not
-the file name: `api/projects.ts` is Fetch and Translate's, `api/locales.ts` is
-Setup's. It stays when the file is filled, for as long as #110 is open, and
-`test/scripts/web-owners.test.ts` holds it. These files are registered already.
+**A change that others hold you to:**
 
-The files a workstream adds beside those it owns are its own too: a second
-component of its screen, a helper of its route, a document in `web/embed/`. Two
-kinds are not: a new component goes into `web/ui/` and a new reducer into
-`src/progress/`, and both are shared from the moment they exist.
-
-Everything else in `web/`, `src/serve/` and `src/progress/` is shared, whether
-it looks like yours or not, because every other branch builds on it. When you
-need a change in a shared file, make it in a commit of its own that says the
-reason, and name it in your report, so the order of the merges can account for
-it. These are expected:
-
-- `src/serve/api-types.ts`: every workstream with a route adds its types in a
-  section of its own, so a conflict there is no more than two sections to keep.
 - `src/progress/`: a new reducer also goes into the list in
   `test/scripts/web-typecheck.test.ts` before the page can import it.
 - `test/serve/api/system.test.ts`: the closed list of routes that answer without
   the session. A new line there is a decision for the maintainer.
-- `web/app/notices.ts`: a line for each notice of the whole page. The installed
-  app has the ones about a new version ("the update takes effect when the runs
-  end") and about polyglots stopping, and Home has what is new.
+- `web/app/notices.ts`: a line for each notice of the whole page.
 - `test/web/fake-runs.ts` and `test/page-and-server/fake.test.ts`: when the
   server's answers about files or runs change, both do.
 
 **The security of the server** is in `fences.ts`, `session.ts`, `sign-in.ts`, the
 order of the checks and the policy in `server.ts`, `open` and `local` in
-`router.ts`, and `working-folder.ts`. Loosen nothing there for a screen. A
-workstream that thinks it must stops, and says so in its report.
+`router.ts`, and `working-folder.ts`. Loosen nothing there for a screen: that
+is a decision for the maintainer.
 
-**The installed app** owns no file here to start from. It is expected to change
-these shared ones: `src/serve/server.ts` (the idle stop, and nothing of the
-above), `src/commands/serve.ts` (the handover to a newer version) and its flags
-in `src/cli.ts`, `scripts/web-build.mjs`, `src/serve/assets.ts` and
-`web/index.html` for the manifest, the icons and the service worker,
-`web/main.tsx` to register that one, and `website/public/install.sh`,
-`install.ps1` and the two `.github/installer-check.*` for the shortcut.
-
-**The user guide and website workstream** owns no file here either. It works in
-`docs/` (a new `web.md`, and `install.md`, `getting-started.md`,
-`interactive.md` and `agents.md`), in the README at the root, and in `website/`,
-whose install page is made from `docs/install.md`. The two install scripts in
-`website/public/` are the installed app's.
+**The installed app** is `web/installed/` (manifest, icons, service worker), the
+handover to a newer version in `src/commands/serve.ts`, the login item in
+`src/serve/login-item.ts`, and the shortcut that the two installers make.
+`.github/installer-check.sh` and its Windows half check that one.
 
 **A run over several files**, as every fetch is, gives the events of all of them
 in one list, and files can go side by side. `item-start` and `item-end` frame
@@ -216,12 +185,7 @@ can be handed in: `test/serve/fake-network.ts` answers in the place of its
 those of the DeepL client do: no such test chooses that engine. It would be
 refused, and fail the test: see "Testing".
 
-**Two things have two halves.** "Start polyglots when I sign in": the switch is
-Settings', the login item that it writes is the installed app's. Notifications:
-the button that asks for the permission stands on the screen of a run, in
-`web/runs/`, and it and the notification itself are Home's.
-
-**What a route of yours owes the rest.**
+**What a route owes the rest.**
 
 - After it has changed a setting or a part of the setup, it calls
   `services.changes.tell('settings')` or `('setup')`. Without it the sidebar and
@@ -234,10 +198,10 @@ the button that asks for the permission stands on the screen of a run, in
 - A kind of run gives `writes` in its `RunPlan` for the files it writes beside
   those it reads, so that no other run gets one of them.
 
-**Before you report**, run your own tests, and `test/serve/api`, `test/web/app`,
-`test/page-and-server`, `test/scripts` and the typecheck: they hold what the workstreams share. Two more
-are there for you. `test/serve/full-server.ts` says how to test a whole run
-against the real command line, which Translate and Fetch each want once.
+**After a change** in `web/` or `src/serve/`, run `test/serve/api`, `test/web/app`,
+`test/page-and-server`, `test/scripts` and the typecheck: they hold what the
+screens share. `test/serve/full-server.ts` says how to test a whole run against
+the real command line.
 `test/serve/job-contract.test.ts` holds the fake job manager to the real one:
 extend it with every change to `JobManager`.
 

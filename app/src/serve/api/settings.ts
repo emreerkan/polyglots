@@ -18,7 +18,6 @@ import { routes as folderRoutes } from './settings-folders.js'
 import { routes as resetRoutes } from './settings-reset.js'
 import { routes as templateRoutes } from './settings-templates.js'
 
-// Owner: Settings and About.
 // The config, the API keys, and what the About page says.
 //
 // Two rules hold for every answer from here. An API key is never in one: the page

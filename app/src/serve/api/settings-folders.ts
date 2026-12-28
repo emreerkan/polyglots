@@ -10,7 +10,6 @@ import { readConfig, unsetInConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
 import { workingFolder } from '../working-folder.js'
 
-// Owner: Settings and About.
 // Which folder the files are in.
 //
 // The setting is a path, and the page sends no path: what it could be made to

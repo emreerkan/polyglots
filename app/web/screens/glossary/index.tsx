@@ -5,7 +5,6 @@ import { useApi } from '../../lib/use-api.js'
 import { Actions, Button, Embedded, EmptyState, Loaded, PageHeader, ProgressBar } from '../../ui/index.js'
 import { strings } from './strings.js'
 
-// Owner: Statistics and Glossary in the shared design.
 // The editor is a document of its own, web/embed/glossary/, which reads and
 // saves by src/serve/api/glossary.ts, for the locale in the settings. So the
 // frame has the locale for its key. It keeps what is not saved by itself when

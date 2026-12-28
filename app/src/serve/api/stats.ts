@@ -9,7 +9,6 @@ import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import { infoOf } from './locales.js'
 
-// Owner: Statistics and Glossary in the shared design.
 // The statistics inside the page: the numbers that `polyglots stats` shows, of
 // the locale that the page works in. The document that draws them is a file
 // with no data in it, web/embed/stats/, served at /embed/stats/ for a frame

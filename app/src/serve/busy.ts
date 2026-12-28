@@ -3,8 +3,7 @@
  * import of a memory, the setup of an agent, a sync of the glossary. Not a
  * run, which has a process of its own and outlives the server.
  *
- * Whoever writes such a route, the Setup workstream before all, does its work
- * inside busy.while. As long as there is any, the server does not stop for
+ * A route that starts such work does it inside busy.while. As long as there is any, the server does not stop for
  * being idle, and refuses `polyglots serve --stop` and a newer version that
  * wants its place. Not for a request that only reads: it is over in a moment.
  */

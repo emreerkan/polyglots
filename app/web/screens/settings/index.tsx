@@ -13,7 +13,6 @@ import { Replies, type Drafts } from './Replies.js'
 import { strings } from './strings.js'
 import type { SettingsProps } from './use-setting.js'
 
-// Owner: Settings and About.
 
 const TABS = ['locale', 'ai', 'files', 'replies', 'app', 'about'] as const
 type TabId = (typeof TABS)[number]

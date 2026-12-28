@@ -4,7 +4,6 @@ import { useApi } from '../../lib/use-api.js'
 import { Button, Embedded, EmptyState, Loaded, PageHeader } from '../../ui/index.js'
 import { strings } from './strings.js'
 
-// Owner: Statistics and Glossary in the shared design.
 // The statistics are a document of their own, web/embed/stats/, with their
 // numbers from src/serve/api/stats.ts. They are those of the locale in the
 // settings, so the frame has the locale for its key: with another one it is

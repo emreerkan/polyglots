@@ -7,7 +7,7 @@ import { useWhatsNew } from './whats-new.js'
 // version is there, that polyglots is stopping, what is new. Not what belongs
 // to one screen, which has a Callout, nor what may pass, which is a toast.
 //
-// A workstream writes its source in a file of its own, a hook that gives the
+// Each has its source in a file of its own, a hook that gives the
 // notice while there is one, and adds it to NOTICES. Nothing else has to know:
 //
 //   // web/app/new-version.ts

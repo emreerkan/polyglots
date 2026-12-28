@@ -9,7 +9,6 @@ import type { Services } from '../services.js'
 import { getMissing } from './setup-parts.js'
 import { changeTuiState, localeNow } from './tui-state.js'
 
-// Owner: Setup.
 // The list of locales and the change from one to another, for the setup and
 // for the settings. An id of the list is all it takes, so every value has passed
 // what `config set` checks.

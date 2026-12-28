@@ -10,7 +10,6 @@ import { RecentRuns } from './RecentRuns.js'
 import { RunningNow } from './RunningNow.js'
 import { strings } from './strings.js'
 
-// Owner: Home, the runs list and notifications.
 
 // Without these a review cannot start, or fails at once.
 const NEEDED: ReadonlyArray<SetupStepName> = ['locale', 'provider', 'glossary']

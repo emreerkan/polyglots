@@ -7,7 +7,6 @@ import type { Services } from '../services.js'
 import { isRunGoing } from './setup-parts.js'
 import { changeTuiState } from './tui-state.js'
 
-// Owner: Settings and About.
 // The way out of a settings file that cannot be read. Every route that wants a
 // setting refuses then, the ones that change a setting included, so without
 // this a person who has never seen the file would have to repair it by hand.
