@@ -737,6 +737,34 @@ export interface DraftEngines {
   }>
 }
 
+// --- Statistics and Glossary ---
+
+/**
+ * GET /api/stats/status: whether there is a finished run to count, of the
+ * locale of the settings, or of any while there is none. The numbers
+ * themselves, GET /api/stats?range=30d, 90d, 1y or all, are for the document in
+ * the frame alone: their type is StatsPayload (src/stats/page/model.ts), and a
+ * screen that imported it would have Node's types.
+ */
+export interface StatsStatus {
+  locale?: LocaleInfo
+  hasRuns: boolean
+}
+
+/**
+ * GET /api/glossary/status, for the locale of the settings. hasTerms: whether
+ * there is anything to edit, a term of translate.wordpress.org or one of the
+ * person's own. isComing: it is fetched or added now, or will be next.
+ *
+ * What the editor in the frame reads and sends is with its code, in
+ * src/glossary/editor/page/session-host.ts, for the same reason as above.
+ */
+export interface GlossaryStatus {
+  locale?: LocaleInfo
+  hasTerms: boolean
+  isComing: boolean
+}
+
 // --- The event stream ---
 
 /**
