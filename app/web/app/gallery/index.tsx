@@ -128,7 +128,7 @@ function FieldStatePart() {
       <Panel title="Fields with an error">
         <Form onSubmit={nothing}>
           <TextField label="User name" value="" onChange={nothing} error="Enter your WordPress.org user name." />
-          <Select label="Review AI" options={REVIEWERS} value={null} onChange={nothing} error="Choose a reviewer." />
+          <Select label="Review AI" options={REVIEWERS} value={null} onChange={nothing} error="Choose a review AI." />
           <ComboBox label="Locale" options={LOCALES} value={null} onChange={nothing} error="Choose a locale." />
           <RadioGroup label="Machine translation" options={REVIEWERS} value={null} onChange={nothing} error="Choose an engine." />
           <NumberField label="Batch size" value={null} onChange={nothing} error="Enter a number." />
@@ -237,7 +237,7 @@ function StatePart() {
             { id: 'glossary', label: 'Glossary', state: '513 terms', tone: 'success' },
             { id: 'memory', label: 'Memory', state: '5,000 of 69,302 strings', isWorking: true },
             { id: 'rules', label: 'Rules', state: 'Not downloaded', tone: 'warn', detail: 'There was no answer. Check your internet connection, then try again.', action: <Button onPress={() => {}}>Try again</Button> },
-            { id: 'more', label: 'Drafts', state: 'Not available for this locale yet' },
+            { id: 'more', label: 'Something else', state: 'Not available for this locale yet' },
           ]}
         />
         <Digits value="482913" />

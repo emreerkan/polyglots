@@ -96,7 +96,7 @@ export function fakeRuns(): FakeRuns {
 
   function engineProblem(id: unknown = fake.engines.chosen): Response | undefined {
     const engine = fake.engines.engines.find((one) => one.id === id)
-    if (!engine) return refuse(400, 'There is no such draft engine.')
+    if (!engine) return refuse(400, 'There is no such service for machine translation.')
     return engine.needs === 'key' ? refuse(409, `${engine.id === 'deepl' ? 'DeepL' : 'OpenAI'} needs an API key. Add it in the settings, or choose another service for machine translation.`) : undefined
   }
 

@@ -168,6 +168,13 @@ function envelope(payload, extra) {
 }
 
 async function main() {
+  // As polyglots asks it whether it starts at all. Before anything is written
+  // down for a test, which wants the run and not the question before it.
+  if (argv.length === 1 && argv[0] === '--version') {
+    process.stdout.write('2.1.292 (Claude Code)\n')
+    return
+  }
+
   const fs = await import('node:fs')
 
   if (process.env.FAKE_CLAUDE_ARGS_OUT) fs.writeFileSync(process.env.FAKE_CLAUDE_ARGS_OUT, JSON.stringify(argv))

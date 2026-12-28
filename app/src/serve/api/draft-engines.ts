@@ -40,7 +40,7 @@ function engineOf(id: DraftEngineId, config: PolyglotsConfig, secrets: Secrets):
 export function engineFlag(value: unknown, services: Services): string[] {
   const config = readConfig(services)
   const id = (value ?? config.defaultDraftEngine) as DraftEngineId
-  if (!DRAFT_ENGINES.includes(id)) throw new ApiError(400, 'There is no such draft engine.')
+  if (!DRAFT_ENGINES.includes(id)) throw new ApiError(400, 'There is no such service for machine translation.')
   const { needs } = engineOf(id, config, id === 'deepl' || id === 'openai' ? secretsOf(services) : {})
   if (needs === 'key') throw new ApiError(409, `${NAMES[id]} needs an API key. Add it in the settings, or choose another service for machine translation.`)
   if (needs === 'model') throw new ApiError(409, 'No local model is chosen. Choose one in the settings, or another service for machine translation.')
