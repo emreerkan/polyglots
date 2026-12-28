@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -81,6 +81,16 @@ it('holds the files it is going to write from every other run', async () => {
   const file = ((await api.get('/api/files')).value as FileInfo[])[0]!
   expect((await api.post('/api/runs', { kind: 'review', fileId: file.id })).status).toBe(200)
   expect((await start({ projectIds: [core], get: 'waiting' })).status).toBe(409)
+})
+
+// Windows has no such folder.
+it.skipIf(process.platform === 'win32')('names the file that is taken, also in a folder with a * in its name', async () => {
+  const odd = join(folder, 'my * work')
+  mkdirSync(odd)
+  saveConfig({ fetchDir: odd, defaultLocale: 'tr' })
+  const projectIds = await idsOf('wp-themes/koji')
+  expect((await start({ projectIds, get: 'waiting' })).status).toBe(200)
+  expect(await start({ projectIds, get: 'waiting' })).toMatchObject({ status: 409, value: { message: expect.stringContaining('wp-themes-koji-tr.po') } })
 })
 
 // Only the lookup names the parts of a release, so all that can be one is held.

@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { uptime } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { batchTimeLimitMs } from '../agent/providers.js'
 import { openJobsDb } from '../jobs/db.js'
@@ -28,7 +28,7 @@ export type { JobEvent, JobInfo, JobKind, JobState }
 export interface StartOptions {
   /** The real paths of the files the job works on. */
   files?: string[]
-  /** Those of the files it will write beside them. In a name, a `*` stands for what only the run will learn: see holds. */
+  /** Those of the files it will write beside them. In a name, a `*` stands for what only the run will learn: see heldBy. */
   writes?: string[]
   /** The folder it runs in, which is where a fetch saves when the settings name none. Default: the server's own, which is any. */
   cwd?: string
@@ -147,6 +147,8 @@ interface SavedJob extends Omit<JobInfo, 'state' | 'files'> {
 
 interface Job {
   saved: SavedJob
+  /** Whether it works on this file or will write it. */
+  holds: (file: string) => boolean
   // The process that was started. The one that writes the events can be a child
   // of it, as with tsx, and saved.pid is that one once it has said so.
   launchedPid: number
@@ -198,6 +200,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
   function newJob(saved: SavedJob): Job {
     return {
       saved,
+      holds: heldBy([...(saved.files ?? []), ...(saved.writes ?? [])]),
       launchedPid: saved.pid,
       log: createEventLog(join(folderOf(saved.id), EVENTS_FILE), onError),
       hasBegun: false,
@@ -580,7 +583,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     },
 
     holderOf(file) {
-      const holder = going().find(({ saved }) => [...(saved.files ?? []), ...(saved.writes ?? [])].some((held) => holds(held, file)))
+      const holder = going().find((job) => job.holds(file))
       return holder && infoOf(holder)
     },
 
@@ -650,22 +653,46 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
  */
 const fileKey = (path: string): string => path.normalize('NFC').toLowerCase()
 
-/** Whether the name with one `*` in it stands for the other. */
-function covers(pattern: string, path: string): boolean {
-  const [before, after, ...more] = pattern.split('*')
+/** A path as it is compared. Only the name of a file is ever a pattern: a folder can have a `*` in its own, and stands for nothing but itself. */
+interface Compared {
+  key: string
+  folder: string
+  name: string
+  isPattern: boolean
+}
+
+function comparedOf(path: string): Compared {
+  const key = fileKey(path)
+  const name = basename(key)
+  return { key, folder: dirname(key), name, isPattern: name.includes('*') }
+}
+
+/** Whether the first, with one `*` in its name, stands for the other. */
+function covers(pattern: Compared, { folder, name }: Compared): boolean {
+  const [before, after, ...more] = pattern.name.split('*')
   if (before === undefined || after === undefined || more.length > 0) return false
-  return path.length > before.length + after.length && path.startsWith(before) && path.endsWith(after) && !/[\\/]/.test(path.slice(before.length, path.length - after.length))
+  return folder === pattern.folder && name.length > before.length + after.length && name.startsWith(before) && name.endsWith(after)
 }
 
 /**
- * Whether two paths can be one file. Either can have a `*` for a part of its
- * name: a fetch of a release of WordPress writes a file for each of its parts,
- * and learns their names from WordPress.org after it has started. No run gets
- * a file with such a name to work on, so none is taken for a pattern.
+ * Asks of a file whether it can be one of these. Either can have a `*` for a
+ * part of its name: a fetch of a release of WordPress writes a file for each of
+ * its parts, and learns their names from WordPress.org after it has started. No
+ * run gets a file with such a name to work on, so none is taken for a pattern.
+ *
+ * A function that is made once for a job, and not a comparison of two paths: a
+ * fetch of a hundred projects holds over a thousand names and asks for as many,
+ * and to compare each with each kept the server from everything else for more
+ * than a second. Only the patterns, which are few, are gone through.
  */
-export function holds(held: string, file: string): boolean {
-  const [a, b] = [fileKey(held), fileKey(file)]
-  return a === b || covers(a, b) || covers(b, a)
+export function heldBy(paths: ReadonlyArray<string>): (file: string) => boolean {
+  const held = paths.map(comparedOf)
+  const keys = new Set(held.map(({ key }) => key))
+  const patterns = held.filter(({ isPattern }) => isPattern)
+  return (path) => {
+    const file = comparedOf(path)
+    return keys.has(file.key) || patterns.some((pattern) => covers(pattern, file)) || (file.isPattern && held.some((one) => covers(file, one)))
+  }
 }
 
 const asError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)))

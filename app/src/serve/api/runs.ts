@@ -71,7 +71,7 @@ function start({ body, services }: RequestContext): JobInfo {
   for (const file of [...files, ...writes]) {
     const holder = services.jobs.holderOf(file)
     // A name with a `*` in it is no name to a reader.
-    if (holder) throw new ApiError(409, `A run already works on ${file.includes('*') ? holder.title : basename(file)}. Wait for it to end, or stop it.`)
+    if (holder) throw new ApiError(409, `A run already works on ${basename(file).includes('*') ? holder.title : basename(file)}. Wait for it to end, or stop it.`)
   }
   try {
     return told(services.jobs.start(kind as keyof typeof runKinds, args, title, { files, writes, cwd: services.workingFolder() }), services)

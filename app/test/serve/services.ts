@@ -1,6 +1,6 @@
 import { createBusy } from '../../src/serve/busy.js'
 import { createChanges } from '../../src/serve/changes.js'
-import { holds, JobsClosedError, type JobEvent, type JobInfo, type JobManager } from '../../src/serve/jobs.js'
+import { heldBy, JobsClosedError, type JobEvent, type JobInfo, type JobManager } from '../../src/serve/jobs.js'
 import { startServe, type ServeHandle } from '../../src/serve/server.js'
 import { routes } from '../../src/serve/api/index.js'
 import type { Services } from '../../src/serve/services.js'
@@ -39,7 +39,7 @@ export function fakeJobs(): FakeJobs {
     return job
   }
   const held = new Map<string, string[]>()
-  const written = new Map<string, string[]>()
+  const holds = new Map<string, (file: string) => boolean>()
   let closed = false
   const tell = (info: JobInfo): void => onChange.forEach((listener) => listener({ ...info }))
   const fake: FakeJobs = {
@@ -49,6 +49,7 @@ export function fakeJobs(): FakeJobs {
     listeners: () => onEvent.size + onChange.size,
     put(info, events = [], paths = []) {
       held.set(info.id, paths)
+      holds.set(info.id, heldBy(paths))
       jobs.set(info.id, {
         info: { kind: 'review', title: 'a.po', state: 'running', startedAt: 1000, pid: 4242, runIds: [], ...info },
         events: events.map((event, seq) => ({ seq, event: { t: seq, ...event } as JobEvent['event'] })),
@@ -71,11 +72,11 @@ export function fakeJobs(): FakeJobs {
       fake.started.push({ kind, args, title, ...(cwd === undefined ? {} : { cwd }) })
       const id = `job${fake.started.length}`
       fake.put({ id, kind, title }, [], files)
-      written.set(id, writes)
+      holds.set(id, heldBy([...files, ...writes]))
       tell(of(id).info)
       return { ...of(id).info }
     },
-    holderOf: (file) => fake.list().find((job) => job.endedAt === undefined && [...(held.get(job.id) ?? []), ...(written.get(job.id) ?? [])].some((one) => holds(one, file))),
+    holderOf: (file) => fake.list().find((job) => job.endedAt === undefined && holds.get(job.id)!(file)),
     pathsOf: (id) => [...(held.get(id) ?? [])],
     list: () => [...jobs.values()].map(({ info }) => ({ ...info })).sort((a, b) => b.startedAt - a.startedAt),
     events(id, after = -1, limit) {

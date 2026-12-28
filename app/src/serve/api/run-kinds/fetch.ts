@@ -18,7 +18,7 @@ import type { RunKind } from './index.js'
  * The names that the exports of a project can have. Which of them it will be is
  * known after the lookup: a name alone can be a theme or a plugin, and a plugin
  * is fetched from the branch with more to do. A release of WordPress brings its
- * parts, and only the lookup names those: a `*` stands for them (holds in
+ * parts, and only the lookup names those: a `*` stands for them (heldBy in
  * src/serve/jobs.ts).
  */
 function exportsOf(ref: ProjectRef, locale: string, get: FetchGet): string[] {
