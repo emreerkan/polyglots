@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { chmod, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { openJobsDb } from '../../src/jobs/db.js'
+import { endCause, limitedBatches } from '../../src/jobs/runs.js'
 
 async function tempDb(): Promise<{ path: string; cleanup: () => Promise<void> }> {
   const dir = await mkdtemp(join(tmpdir(), 'polyglots-jobs-'))
@@ -65,6 +66,52 @@ describe('openJobsDb', () => {
     const { path, cleanup } = await tempDb()
     const nested = join(path, '..', 'deeper', 'jobs.db')
     expect(() => openJobsDb(nested).close()).not.toThrow()
+    await cleanup()
+  })
+})
+
+describe('a file from before a column was added', () => {
+  const older = (path: string): void => {
+    const db = openJobsDb(path)
+    db.exec('ALTER TABLE run DROP COLUMN ended_by')
+    db.exec('ALTER TABLE batch_failure DROP COLUMN limited')
+    db.close()
+  }
+
+  // Two windows, or a window and a scheduled job, right after an update. The one
+  // that comes second finds the column missing, waits, and finds it there.
+  it('takes the columns once, though another process adds them meanwhile', async () => {
+    const { path, cleanup } = await tempDb()
+    older(path)
+    const real = Database.prototype.pragma
+    let raced = false
+    Database.prototype.pragma = function (this: Database.Database, ...args: Parameters<typeof real>) {
+      const answer = real.apply(this, args)
+      if (!raced && !this.inTransaction && args[0] === 'table_info(batch_failure)') {
+        raced = true
+        openJobsDb(path).close()
+      }
+      return answer
+    } as typeof real
+    try {
+      const db = openJobsDb(path)
+      expect(raced).toBe(true)
+      expect(limitedBatches(db, 1)).toEqual(new Set())
+      db.close()
+    } finally {
+      Database.prototype.pragma = real
+    }
+    await cleanup()
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('can still be read when nothing may write to it', async () => {
+    const { path, cleanup } = await tempDb()
+    older(path)
+    await chmod(path, 0o444)
+    const db = openJobsDb(path)
+    expect(endCause(db, 1)).toBeUndefined()
+    expect(limitedBatches(db, 1)).toEqual(new Set())
+    db.close()
     await cleanup()
   })
 })

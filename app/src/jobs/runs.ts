@@ -3,6 +3,7 @@ import { uptime } from 'node:os'
 import Database from 'better-sqlite3'
 import { jobsDbFile } from '../paths.js'
 import type { Locale } from '../types.js'
+import { hasColumn } from './db.js'
 import { parseTally, type Clock } from './json.js'
 
 // The first three mirror RunState in run-control.ts exactly, so the pause key
@@ -156,6 +157,7 @@ const CAUSES: ReadonlySet<string> = new Set<EndCause>(['breaker', 'limit', 'prov
  * into a problem report as it is.
  */
 export function endCause(db: Database.Database, runId: number): EndCause | undefined {
+  if (!hasColumn(db, 'run', 'ended_by')) return undefined
   const cause = db.prepare<[number], { ended_by: string | null }>('SELECT ended_by FROM run WHERE id = ?').get(runId)?.ended_by ?? null
   return cause !== null && CAUSES.has(cause) ? (cause as EndCause) : undefined
 }
@@ -446,6 +448,7 @@ export function markUsageLimit(db: Database.Database, runId: number, batches: re
 
 /** The batches that are marked so. Apart from batchFailures, whose rows go into a problem report as they are. */
 export function limitedBatches(db: Database.Database, runId: number): Set<number> {
+  if (!hasColumn(db, 'batch_failure', 'limited')) return new Set()
   const rows = db.prepare<[number], { batch: number }>('SELECT DISTINCT batch FROM batch_failure WHERE run_id = ? AND limited = 1').all(runId)
   return new Set(rows.map(({ batch }) => batch))
 }

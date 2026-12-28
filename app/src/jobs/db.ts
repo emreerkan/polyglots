@@ -112,13 +112,30 @@ CREATE INDEX IF NOT EXISTS batch_failure_run ON batch_failure (run_id);
 // CREATE TABLE IF NOT EXISTS does nothing to a table that already exists, so a
 // database written before a column was added needs the column adding by hand.
 // Additive only: no data moves and nothing is dropped.
+const ADDED: ReadonlyArray<[table: string, column: string, type: string]> = [
+  ['run', 'pid', 'INTEGER'],
+  ['run', 'ended', 'TEXT'],
+  ['run', 'ended_by', 'TEXT'],
+  ['batch_failure', 'limited', 'INTEGER'],
+]
+
+/** Whether the file has the column. One that nothing may write to can be from before it. */
+export const hasColumn = (db: Database.Database, table: string, column: string): boolean =>
+  (db.pragma(`table_info(${table})`) as Array<{ name: string }>).some((c) => c.name === column)
+
 function addMissingColumns(db: Database.Database): void {
-  const has = (table: string, column: string): boolean =>
-    (db.pragma(`table_info(${table})`) as Array<{ name: string }>).some((c) => c.name === column)
-  if (!has('run', 'pid')) db.exec('ALTER TABLE run ADD COLUMN pid INTEGER')
-  if (!has('run', 'ended')) db.exec('ALTER TABLE run ADD COLUMN ended TEXT')
-  if (!has('run', 'ended_by')) db.exec('ALTER TABLE run ADD COLUMN ended_by TEXT')
-  if (!has('batch_failure', 'limited')) db.exec('ALTER TABLE batch_failure ADD COLUMN limited INTEGER')
+  const missing = () => ADDED.filter(([table, column]) => !hasColumn(db, table, column))
+  if (missing().length === 0) return
+  try {
+    // Asked again under the lock: two processes that start right after an
+    // update both find a column missing, and the second would add it twice.
+    db.transaction(() => {
+      for (const [table, column, type] of missing()) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+    }).immediate()
+  } catch (error) {
+    // The history in it can be read all the same.
+    if ((error as { code?: string }).code?.startsWith('SQLITE_READONLY') !== true) throw error
+  }
 }
 
 // Until 0.32.0 a run listed its entries in an `entry` table, in order, so that
