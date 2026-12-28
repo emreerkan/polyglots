@@ -30,25 +30,57 @@ export type ReportAnswer =
 // id, which would have to be told from a later process with the same number.
 export const SENDING_MS = 60_000
 
+// The run is the key, which is what keeps a report from going out twice.
+// state is sending, sent, kept, lost or declined, and detail the rest of it as
+// JSON. Only the web interface writes here.
+//
+// Made with the first answer and not in openJobsDb, where the other tables
+// are: opening an older jobs.db would then write to it, and fail for a file
+// that can only be read, or that a run has locked for a while.
+const TABLE = `CREATE TABLE IF NOT EXISTS problem_report (
+  run_id INTEGER PRIMARY KEY,
+  state  TEXT NOT NULL,
+  detail TEXT,
+  at     INTEGER NOT NULL
+)`
+
 interface Row {
   state: string
   detail: string | null
   at: number
 }
 
-const rowOf = (db: Database.Database, runId: number): Row | undefined =>
-  db.prepare<[number], Row>('SELECT state, detail, at FROM problem_report WHERE run_id = ?').get(runId)
+const hasTable = (db: Database.Database): boolean => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'problem_report'").get() !== undefined
+
+/** Those of the runs that have an answer. None when nobody has ever given one. */
+function rowsOf(db: Database.Database, runIds: number[]): Map<number, Row> {
+  const rows = new Map<number, Row>()
+  if (runIds.length === 0 || !hasTable(db)) return rows
+  const read = db.prepare<[number], Row>('SELECT state, detail, at FROM problem_report WHERE run_id = ?')
+  for (const id of runIds) {
+    const row = read.get(id)
+    if (row !== undefined) rows.set(id, row)
+  }
+  return rows
+}
 
 /** Those of the runs that nobody has answered for. */
-export const unanswered = (db: Database.Database, runIds: number[]): number[] => runIds.filter((id) => rowOf(db, id) === undefined)
+export function unanswered(db: Database.Database, runIds: number[]): number[] {
+  const rows = rowsOf(db, runIds)
+  return runIds.filter((id) => !rows.has(id))
+}
 
 /** The last answer for these runs. There is more than one only where a run was answered for apart from the others. */
 export function answerFor(db: Database.Database, runIds: number[], now: Clock = () => Date.now()): ReportAnswer | undefined {
   let last: Row | undefined
-  for (const row of runIds.map((id) => rowOf(db, id))) if (row !== undefined && row.at >= (last?.at ?? 0)) last = row
+  for (const row of rowsOf(db, runIds).values()) if (last === undefined || row.at >= last.at) last = row
   if (last === undefined) return undefined
   if (last.state === 'declined') return { state: 'declined' }
-  if (last.state === 'sending') return { state: now() - last.at < SENDING_MS ? 'sending' : 'unknown' }
+  if (last.state === 'sending') {
+    const age = now() - last.at
+    // A clock that was set back would have it go on being sent for as long.
+    return { state: age >= 0 && age < SENDING_MS ? 'sending' : 'unknown' }
+  }
   try {
     return { ...(JSON.parse(last.detail ?? '') as object), state: last.state } as ReportEnd
   } catch {
@@ -64,6 +96,7 @@ export function answerFor(db: Database.Database, runIds: number[], now: Clock = 
  */
 export function claimReport(db: Database.Database, runIds: number[], state: 'sending' | 'declined', now: Clock = () => Date.now()): boolean {
   const claim = db.transaction((): boolean => {
+    db.exec(TABLE)
     if (runIds.length === 0 || unanswered(db, runIds).length < runIds.length) return false
     const insert = db.prepare('INSERT INTO problem_report (run_id, state, at) VALUES (?, ?, ?)')
     for (const id of runIds) insert.run(id, state, now())
@@ -74,6 +107,7 @@ export function claimReport(db: Database.Database, runIds: number[], state: 'sen
 
 /** Writes down how the sending ended. Only the rows that still say sending: nothing takes back another answer. */
 export function settleReport(db: Database.Database, runIds: number[], { state, ...detail }: ReportEnd): void {
+  if (!hasTable(db)) return
   const update = db.prepare("UPDATE problem_report SET state = ?, detail = ? WHERE run_id = ? AND state = 'sending'")
   for (const id of runIds) update.run(state, JSON.stringify(detail), id)
 }

@@ -100,20 +100,6 @@ CREATE TABLE IF NOT EXISTS batch_failure (
 );
 
 CREATE INDEX IF NOT EXISTS batch_failure_run ON batch_failure (run_id);
-
--- What became of the question whether to report a run that had a problem: one
--- row for each run that a report was sent for, or that was declined. The
--- primary key is what keeps a report from going out twice, since the row is
--- written before the request, by whichever process comes first. state is
--- sending, sent, kept, lost or declined, and detail the rest of it as JSON.
--- Only the web interface writes here: a terminal asks once, at the end of its
--- own run, and nobody can come back to that question.
-CREATE TABLE IF NOT EXISTS problem_report (
-  run_id INTEGER PRIMARY KEY,
-  state  TEXT NOT NULL,
-  detail TEXT,
-  at     INTEGER NOT NULL
-);
 `
 
 // CREATE TABLE IF NOT EXISTS does nothing to a table that already exists, so a

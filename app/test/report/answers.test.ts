@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
@@ -72,6 +72,8 @@ describe('the answer about a run', () => {
     claimReport(db, [run], 'sending', () => 1000)
     expect(answerFor(db, [run], () => 1000 + SENDING_MS - 1)).toEqual({ state: 'sending' })
     expect(answerFor(db, [run], () => 1000 + SENDING_MS)).toEqual({ state: 'unknown' })
+    // The clock was set back meanwhile.
+    expect(answerFor(db, [run], () => 999)).toEqual({ state: 'unknown' })
     expect(claimReport(db, [run], 'sending')).toBe(false)
   })
 
@@ -91,9 +93,43 @@ describe('the answer about a run', () => {
   })
 })
 
-it('a jobs.db from before has the table after it was opened', () => {
-  db.exec('DROP TABLE problem_report')
-  db.close()
-  db = openJobsDb(path)
-  expect(answerFor(db, [1])).toBeUndefined()
+// Opening it wrote the table, which failed for a file that can only be read and
+// waited for a run that had it locked. Nobody has to write to ask.
+describe('a jobs.db with no answer in it', () => {
+  const tables = () => db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'problem_report'").all()
+
+  it('has no table for one until there is one', () => {
+    const run = failedRun()
+    expect(answerFor(db, [run])).toBeUndefined()
+    expect(findProblems(db, [run]).runIds).toEqual([run])
+    expect(tables()).toEqual([])
+    claimReport(db, [run], 'declined')
+    expect(tables()).toHaveLength(1)
+  })
+
+  it('is read while another process writes to it', () => {
+    const run = failedRun()
+    const other = openJobsDb(path)
+    try {
+      other.exec('BEGIN IMMEDIATE')
+      const third = openJobsDb(path)
+      third.pragma('busy_timeout = 1')
+      expect(unanswered(third, [run])).toEqual([run])
+      third.close()
+      other.exec('ROLLBACK')
+    } finally {
+      other.close()
+    }
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('is read when it can only be read', () => {
+    const run = failedRun()
+    chmodSync(path, 0o400)
+    const read = openJobsDb(path)
+    try {
+      expect(unanswered(read, [run])).toEqual([run])
+    } finally {
+      read.close()
+    }
+  })
 })
