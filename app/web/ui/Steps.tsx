@@ -20,7 +20,7 @@ export interface StepsProps {
   onSelect?: (id: string) => void
 }
 
-/** Where a person is in something that has an order, two to about seven steps. For work of the computer, use ProgressBar. */
+/** Where a person is in something that has an order, two to about eight steps. For work of the computer, use ProgressBar. */
 export function Steps({ label, steps, current, onSelect }: StepsProps) {
   return (
     <ol className="ui-steps" aria-label={label}>
