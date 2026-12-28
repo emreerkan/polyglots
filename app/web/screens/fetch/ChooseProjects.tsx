@@ -1,5 +1,5 @@
 import Trash2 from 'lucide-react/icons/trash-2'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CheckRequest, DraftEngineId, FetchGet, FetchRequest, ProjectInfo, ProjectsAnswer, ProjectWork, SystemInfo } from '../../../src/serve/api-types.js'
 import { useRouter } from '../../app/router.js'
 import { api } from '../../lib/api.js'
@@ -34,6 +34,11 @@ export function ChooseProjects() {
 
   const [text, setText] = useState('')
   const asked = useSettled(text, TYPING_PAUSE_MS)
+  const field = useRef<HTMLInputElement>(null)
+  // With the text it was found for: Enter can come before the next search.
+  const [first, setFirst] = useState<{ text: string; project: ProjectInfo }>()
+  const onFirst = useCallback((project: ProjectInfo | undefined) => setFirst(project && { text: asked, project }), [asked])
+  const enters = first?.text === text ? first.project : undefined
   const [chosen, setChosen] = useState<ReadonlyArray<ProjectInfo>>([])
   const [unknown, setUnknown] = useState<string[]>([])
   const [isMissing, setMissing] = useState(false)
@@ -68,6 +73,12 @@ export function ChooseProjects() {
     // What is no project stays, to be put right.
     if ((await read(text)).length === 0) setText('')
   })
+  function addFirst(): void {
+    if (enters === undefined) return void addTyped.run()
+    put([enters])
+    setUnknown([])
+    setText('')
+  }
   const addPasted = useAction(async () => {
     await read(pasted ?? '')
     setPasted(undefined)
@@ -96,6 +107,11 @@ export function ChooseProjects() {
     await start(request)
   }
 
+  function remove({ id }: ProjectInfo): void {
+    setChosen(chosen.filter((project) => project.id !== id))
+    if (chosen.length === 1) field.current?.focus()
+  }
+
   const suggestions = (project: ProjectInfo): ReactNode =>
     workOf(project.id)?.suggestions.map((one) => (
       <Button key={one.id} onPress={() => setChosen((had) => had.flatMap((p) => (p.id === project.id ? (had.some(({ id }) => id === one.id) ? [] : [one]) : [p])))}>{strings.takeOne(nameOf(one))}</Button>
@@ -110,10 +126,11 @@ export function ChooseProjects() {
         <Callout tone="warn" title={strings.noLocale} action={<Button href="/setup">{strings.setUp}</Button>}>{strings.noLocaleWhat}</Callout>
       )}
       <Panel title={strings.projects}>
-        <Form onSubmit={() => void addTyped.run()}>
-          <TextField label={strings.project} description={strings.projectWhat} value={text} onChange={setText} {...(isMissing ? { error: strings.addFirst } : {})} />
+        <Form onSubmit={addFirst}>
+          <TextField label={strings.project} description={strings.projectWhat} value={text} onChange={setText} inputRef={field} {...(isMissing ? { error: strings.addFirst } : {})} />
           <Actions>
             <Button isSubmit isPending={addTyped.isPending}>{strings.add}</Button>
+            {enters !== undefined && <Button onPress={() => void addTyped.run()}>{strings.addTyped(text.trim())}</Button>}
             <Button onPress={() => setPasted('')}>{strings.pasteList}</Button>
           </Actions>
         </Form>
@@ -126,7 +143,10 @@ export function ChooseProjects() {
             onAdd={(project) => {
               put([project])
               setUnknown([])
+              // Its row goes, and the focus would go with it.
+              field.current?.focus()
             }}
+            onFirst={onFirst}
           />
         )}
         <Table
@@ -137,7 +157,7 @@ export function ChooseProjects() {
             { id: 'name', label: strings.columns.name, render: (project) => <ProjectName project={project} /> },
             { id: 'kind', label: strings.columns.kind, render: ({ kind }) => strings.kinds[kind] },
             { id: 'there', label: strings.columns.there, render: ({ id }) => { const one = workOf(id); return one === undefined ? '' : thereIs(one) } },
-            { id: 'remove', label: strings.columns.remove, align: 'end', render: (project) => <Button variant="quiet" icon={Trash2} isIconOnly onPress={() => setChosen((had) => had.filter(({ id }) => id !== project.id))}>{strings.removeOne(nameOf(project))}</Button> },
+            { id: 'remove', label: strings.columns.remove, align: 'end', render: (project) => <Button variant="quiet" icon={Trash2} isIconOnly onPress={() => remove(project)}>{strings.removeOne(nameOf(project))}</Button> },
           ]}
         />
         {hasSuggestions && chosen.filter(({ id }) => (workOf(id)?.suggestions.length ?? 0) > 0).map((project) => (

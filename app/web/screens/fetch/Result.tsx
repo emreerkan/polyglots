@@ -5,6 +5,7 @@ import { useApi } from '../../lib/use-api.js'
 import { Reply, RunFiles } from '../../runs/index.js'
 import { Button, Callout, Loaded, Panel } from '../../ui/index.js'
 import { listAddress } from './list-address.js'
+import { strings as runStrings } from '../../runs/strings.js'
 import { strings } from './strings.js'
 
 interface EndingProps {
@@ -28,6 +29,9 @@ export function Ending({ job, state: { projects, get }, isStopped, errors, isNew
   const failed = projects.filter(({ state }) => state === 'failed' || state === 'unreachable').length
   const done = projects.filter(({ state }) => state === 'done').length
   if (job.state === 'done') {
+    if (projects.length > 0 && projects.every(({ state }) => state === 'not-found')) {
+      return <Callout tone="warn" title={strings.noneThere} action={again} isAnnounced={isNews}>{strings.noneThereWhat}</Callout>
+    }
     if (done === 0) return <Callout tone="accent" title={strings.nothingToDo} action={again} isAnnounced={isNews}>{strings.nothingToDoWhat}</Callout>
     return <Callout tone="success" title={strings.finished} action={again} isAnnounced={isNews}>{get === 'waiting' ? strings.repliesBelow : strings.filesBelow}</Callout>
   }
@@ -75,7 +79,13 @@ function Replies({ id }: { id: string }) {
   const replies = useApi<RepliesAnswer>(`/api/runs/${encodeURIComponent(id)}/replies`)
   return (
     <Loaded from={replies} label={strings.looking}>
-      {({ replies }) => <>{replies.map(({ unit, inputs }) => <Reply key={unit} id={id} unit={unit} title={strings.replyFor(inputs)} isWhole />)}</>}
+      {({ replies }) => (
+        <>
+          {/* A fetch has one locale, so it is so for each of them. */}
+          {replies.some(({ answer }) => answer.templates.length === 0) && <Callout tone="accent">{runStrings.noTemplate}</Callout>}
+          {replies.map(({ unit, inputs, answer }) => <Reply key={unit} id={id} unit={unit} first={answer} title={strings.replyFor(inputs)} isWhole isTold />)}
+        </>
+      )}
     </Loaded>
   )
 }

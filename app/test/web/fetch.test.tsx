@@ -59,12 +59,58 @@ describe('choosing projects', () => {
     for (const value of ['w', 'wo', 'woo']) type(value)
     await waitFor(() => screen.getByRole('grid', { name: 'Found projects' }), { timeout: 3000 })
     expect(server.to('GET /api/projects/search').map(({ path }) => path.split('?')[1])).toEqual(['text=woo'])
-    expect(rows('Found projects').map((cells) => cells.slice(0, 3))).toEqual([['WooCommerce wp-plugins/woocommerce', 'Plugin', '7,000,000+'], ['Woo Extra wp-plugins/woo-extra', 'Plugin', '']])
+    // One column and a button, so that both are seen in a narrow window.
+    expect(rows('Found projects')).toEqual([['WooCommerce wp-plugins/woocommercePlugin · 7,000,000+ installsEnter adds it', ''], ['Woo Extra wp-plugins/woo-extraPlugin', '']])
     expect(text()).toContain('The theme search did not answer')
     fireEvent.click(button('Add WooCommerce'))
     await waitFor(() => expect(chosen()).toEqual(['WooCommerce wp-plugins/woocommerce']))
     // The next one is asked for without it.
     await waitFor(() => expect(server.to('GET /api/projects/search').at(-1)!.path).toContain('chosen=id-of-wp-plugins%2Fwoocommerce'))
+  })
+
+  it('adds the first one with Enter, as the terminal app does, or what was typed when that is asked for', async () => {
+    answerSearch({ projects: [woo, extra] })
+    await open()
+    type('woo')
+    await waitFor(() => screen.getByRole('grid', { name: 'Found projects' }), { timeout: 3000 })
+    fireEvent.submit(field().closest('form')!)
+    await waitFor(() => expect(chosen()).toEqual(['WooCommerce wp-plugins/woocommerce']))
+    expect(field().value).toBe('')
+    expect(server.to('POST /api/projects')).toEqual([])
+    type('woo')
+    await waitFor(() => button('Add “woo” as typed'), { timeout: 3000 })
+    fireEvent.click(button('Add “woo” as typed'))
+    await waitFor(() => expect(chosen()).toEqual(['WooCommerce wp-plugins/woocommerce', 'woo']))
+  })
+
+  // The rows are those of the text before until the next are there.
+  it('does not add with Enter what another text has found, nor one beside a project that is on the list', async () => {
+    answerSearch({ projects: [woo] })
+    await open()
+    type('woo')
+    await waitFor(() => screen.getByRole('grid', { name: 'Found projects' }), { timeout: 3000 })
+    type('astra')
+    fireEvent.submit(field().closest('form')!)
+    await waitFor(() => expect(chosen()).toEqual(['astra']))
+    answerSearch({ projects: [extra], isListed: true })
+    type('koji')
+    await says('It is on your list already')
+    fireEvent.submit(field().closest('form')!)
+    await waitFor(() => expect(chosen()).toEqual(['astra', 'koji']))
+  })
+
+  it('has the focus in the search field after one was added, or the last was removed', async () => {
+    answerSearch({ projects: [woo] })
+    await open()
+    type('woo')
+    const add = await screen.findByRole('button', { name: 'Add WooCommerce' }, { timeout: 3000 })
+    act(() => add.focus())
+    fireEvent.click(add)
+    await waitFor(() => expect(document.activeElement).toBe(field()))
+    const remove = button('Remove WooCommerce')
+    act(() => remove.focus())
+    fireEvent.click(remove)
+    await waitFor(() => expect(document.activeElement).toBe(field()))
   })
 
   it('says when nothing has the name, and when it is on the list', async () => {
@@ -216,7 +262,13 @@ const GOING = [
 ]
 const END = (...ends: Array<[string, object]>) => [{ type: 'batch-end', tally: {}, rows: ends.map(([input, end]) => ({ input, end })), replyUnits: [] }, { type: 'exit', code: 0 }]
 const put = (events: Array<Record<string, unknown>>, patch: object = {}) => server.put({ id: 'a', kind: 'fetch', title: 'koji and 2 more', ...patch }, events)
-const states = () => Object.fromEntries(rows('Projects').map(([name, state, what]) => [name, `${state}: ${what}`]))
+/** What each project says: its state, and what stands under it. */
+const states = () =>
+  Object.fromEntries(within(screen.getByRole('grid', { name: 'Projects' })).getAllByRole('row').slice(1).map((row) => {
+    const [name, state] = row.querySelectorAll('[role=rowheader],[role=gridcell]')
+    const tag = state!.querySelector('.ui-tag')!.textContent!
+    return [name!.textContent, `${tag}: ${state!.textContent!.slice(tag.length)}`]
+  }))
 
 describe('a fetch that goes on', () => {
   it('has every project of the list while they are looked up', async () => {
@@ -248,6 +300,19 @@ describe('a fetch that goes on', () => {
     expect(text()).toContain('wp-plugins/woo: the run log could not be opened')
   })
 
+  // Two rows with one name stopped the screen, and Pause and Stop with it.
+  it('stays when a line names what another line brings', async () => {
+    const admin = { input: 'wp/dev/admin', state: 'ready', type: 'wp', slug: 'dev/admin', count: 7 }
+    put([
+      { type: 'projects', get: 'waiting', locale: 'tr', parallel: 1, inputs: ['wp/dev', 'wp/dev/admin'] },
+      { type: 'check', input: 'wp/dev', state: 'checked', results: [{ input: 'wp/dev', state: 'ready', type: 'wp', slug: 'dev', count: 9 }, admin] },
+    ])
+    await open('/fetch/a')
+    await says('Looking up project 2 of 2')
+    expect(states()).toEqual({ 'wp/dev': 'Waiting: 9 strings', 'wp/dev/admin': 'Waiting: 7 strings' })
+    expect(button('Stop')).toBeDefined()
+  })
+
   it('is held by the person, and says so with no time left to tell', async () => {
     put(GOING)
     await open('/fetch/a')
@@ -276,12 +341,24 @@ describe('a fetch that is over', () => {
     await waitFor(() => expect(reply('Reply for koji')).toBe('<b>koji</b> for nobody'))
     const both = 'Reply for wp-plugins/woo and wp-plugins/woo/dev-readme'
     await waitFor(() => expect(reply(both)).toBe('<b>wp-plugins/woo</b> for nobody'))
+    // All in one answer, however many there are.
+    expect(server.to('GET /api/runs/a/replies')).toHaveLength(1)
+    expect(server.to('GET /api/runs/a/reply')).toHaveLength(0)
     // Its source, never HTML.
     expect(main().querySelector('.ui-field b')).toBeNull()
     fireEvent.change(panel(both).getByRole('textbox', { name: 'Requester' }), { target: { value: 'jane' } })
     await waitFor(() => expect(reply(both)).toBe('<b>wp-plugins/woo</b> for jane'), { timeout: 3000 })
     expect(reply('Reply for koji')).toBe('<b>koji</b> for nobody')
     expect(panel(both).getByRole('button', { name: 'Copy the reply' })).toBeDefined()
+  })
+
+  it('says once that there is no template', async () => {
+    put([...DONE, ...END()], { state: 'done', endedAt: T })
+    server.replies.set('a', ['koji', 'wp-plugins/woo'].map((unit) => ({ unit, inputs: [unit] })))
+    server.reply = () => ({ templates: [], message: 'I fixed 3 entries.' })
+    await open('/fetch/a')
+    await waitFor(() => expect(screen.getAllByRole('textbox', { name: 'Message for the requester' })).toHaveLength(2))
+    expect(text().match(/No reply template/g)).toHaveLength(1)
   })
 
   it('that the agent refused is a failure with its reason, and leads to the same list', async () => {
@@ -310,6 +387,13 @@ describe('a fetch that is over', () => {
     await open('/fetch/a')
     await says('There was nothing to do')
     expect(screen.queryByText('The fetch is finished')).toBeNull()
+  })
+
+  it('that found none of the projects says that, and not that they have no strings', async () => {
+    put([...LIST.slice(0, 2), ...['koji', 'wp-plugins/woo', 'yoast'].map((input) => checked(input, { state: 'not-found', reason: 'x' })), ...END()], { state: 'done', endedAt: T })
+    await open('/fetch/a')
+    await says('No project was found')
+    expect(text()).not.toContain('has strings of this kind')
   })
 
   it('that was stopped or broke off leaves no project going', async () => {

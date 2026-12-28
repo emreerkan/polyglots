@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import Plus from 'lucide-react/icons/plus'
+import { useEffect, useState } from 'react'
 import type { ProjectInfo, ProjectSearchAnswer } from '../../../src/serve/api-types.js'
 import { withQuery } from '../../lib/api.js'
 import { useApi } from '../../lib/use-api.js'
-import { Button, Callout, Loaded, Table } from '../../ui/index.js'
+import { Button, Callout, Loaded, Table, Tag } from '../../ui/index.js'
 import { strings } from './strings.js'
 
 /** A project by its name, and by the path that tells two of one name apart. */
@@ -17,15 +18,24 @@ interface FoundProps {
   text: string
   chosen: ReadonlyArray<ProjectInfo>
   onAdd: (project: ProjectInfo) => void
+  /** The one that Enter adds, whenever it is another. The same function at each render. */
+  onFirst: (project: ProjectInfo | undefined) => void
 }
 
 /** What the directories and the list of WordPress have by this name. The server keeps every answer, so an earlier text is there at once. */
-export function Found({ text, chosen, onAdd }: FoundProps) {
+export function Found({ text, chosen, onAdd, onFirst }: FoundProps) {
   const { data, error, reload } = useApi<ProjectSearchAnswer>(withQuery('/api/projects/search', { text, chosen: chosen.length === 0 ? undefined : chosen.map(({ id }) => id).join(',') }))
   // The last ones stay until the next are there, or the page would jump at
   // every pause in the typing.
   const [shown, setShown] = useState<ProjectSearchAnswer>()
   if (data !== undefined && data !== shown) setShown(data)
+  // Not one of the text before, nor one beside a project that is chosen and that
+  // the text names: that would be another than the one that was meant.
+  const first = data === undefined || data.isListed ? undefined : data.projects[0]
+  useEffect(() => {
+    onFirst(first)
+    return () => onFirst(undefined)
+  }, [first, onFirst])
   return (
     <Loaded from={{ data: shown, error, reload }} label={strings.searching}>
       {({ projects, isListed, failed }) => (
@@ -36,10 +46,18 @@ export function Found({ text, chosen, onAdd }: FoundProps) {
               label={strings.found}
               rows={projects}
               columns={[
-                { id: 'name', label: strings.columns.name, render: (project) => <ProjectName project={project} /> },
-                { id: 'kind', label: strings.columns.kind, render: ({ kind }) => strings.kinds[kind] },
-                { id: 'installs', label: strings.columns.installs, align: 'end', render: ({ installs }) => (installs ? strings.installs(installs) : '') },
-                { id: 'add', label: strings.columns.add, align: 'end', render: (project) => <Button onPress={() => onAdd(project)}>{strings.addOne(nameOf(project))}</Button> },
+                {
+                  id: 'name',
+                  label: strings.columns.name,
+                  render: (project) => (
+                    <>
+                      <ProjectName project={project} />
+                      <div>{[strings.kinds[project.kind], ...(project.installs ? [strings.installs(project.installs)] : [])].join(' · ')}</div>
+                      {project === first && <Tag tone="accent">{strings.enterAdds}</Tag>}
+                    </>
+                  ),
+                },
+                { id: 'add', label: strings.columns.add, align: 'end', render: (project) => <Button icon={Plus} isIconOnly onPress={() => onAdd(project)}>{strings.addOne(nameOf(project))}</Button> },
               ]}
             />
           )}

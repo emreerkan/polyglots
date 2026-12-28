@@ -53,8 +53,7 @@ export function ProjectTable({ state: { projects, get } }: { state: FetchProgres
         rows={projects.map((project) => ({ id: project.input, project }))}
         columns={[
           { id: 'name', label: strings.columns.name, render: ({ project }) => <bdi>{project.input}</bdi> },
-          { id: 'state', label: strings.columns.state, render: ({ project }) => <Tag tone={TONES[project.state] ?? 'neutral'}>{strings.states[project.state]}</Tag> },
-          { id: 'what', label: strings.columns.what, render: ({ project }) => sayOf(project) },
+          { id: 'state', label: strings.columns.state, render: ({ project }) => <><Tag tone={TONES[project.state] ?? 'neutral'}>{strings.states[project.state]}</Tag><div>{sayOf(project)}</div></> },
         ]}
       />
       {projects.filter(({ suggestions }) => suggestions.length > 0).map(({ input, suggestions }) => (
