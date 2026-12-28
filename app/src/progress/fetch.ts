@@ -108,7 +108,14 @@ export function reduceFetch(events: ReadonlyArray<FetchEvent>, { now, held, isOv
   let list: Extract<FetchEvent, { type: 'projects' }> | undefined
   let checked = 0
 
-  const find = (input: string): ProjectProgress | undefined => [...lines.values()].flat().find((project) => project.input === input)
+  // Each once: a release brings its parts and a plugin its readme, and another
+  // line of the list can name one of them. The first has its events.
+  const rows = (): ProjectProgress[] => {
+    const seen = new Map<string, ProjectProgress>()
+    for (const project of [...lines.values()].flat()) if (!seen.has(project.input)) seen.set(project.input, project)
+    return [...seen.values()]
+  }
+  const find = (input: string): ProjectProgress | undefined => rows().find((project) => project.input === input)
   const patch = (input: string, what: Partial<ProjectProgress>): void => {
     const project = find(input)
     if (project) Object.assign(project, what)
@@ -150,7 +157,7 @@ export function reduceFetch(events: ReadonlyArray<FetchEvent>, { now, held, isOv
   }
 
   const action = list?.get === 'untranslated' ? 'translate' : 'review'
-  const toDownload = [...lines.values()].flat().filter((project) => project.count !== undefined)
+  const toDownload = rows().filter((project) => project.count !== undefined)
   const downloaded = toDownload.filter(({ state }) => state !== 'ready' && state !== 'downloading').length
   const isChecking = list === undefined || checked < lines.size
 
@@ -179,7 +186,7 @@ export function reduceFetch(events: ReadonlyArray<FetchEvent>, { now, held, isOv
     else project.translate = reduceProgress(said as TranslateEvent[])
   }
 
-  const projects = [...lines.values()].flat()
+  const projects = rows()
   if (isOver) for (const project of projects) project.state = LEFT[project.state] ?? project.state
   const startedAt = Math.min(now, ...[...tracks.values()].flatMap((track) => track.startedAt ?? []))
   return {

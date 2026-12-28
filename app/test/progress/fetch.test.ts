@@ -91,6 +91,22 @@ describe('a fetch', () => {
     expect(states([{ ...PROJECTS, inputs }, checked('koji', ready('koji', 'koji', 5)), checked('wp-themes/koji', ready('wp-themes/koji', 'koji', 5))])).toEqual({ koji: 'ready' })
   })
 
+  // A release brings its parts, and a plugin its readme. Two rows with one name
+  // are one too many for a table.
+  it('has a project once that a line brings and another line names', () => {
+    const admin = { input: 'wp/dev/admin', state: 'ready', type: 'wp', slug: 'dev/admin', count: 7 } as const
+    const dev = { input: 'wp/dev', state: 'ready', type: 'wp', slug: 'dev', count: 9 } as const
+    const list = { ...PROJECTS, inputs: ['wp/dev', 'wp/dev/admin'] }
+    const names = (events: object[]) => reduce(events).projects.map((p) => [p.input, p.state])
+    const events = [list, checked('wp/dev', dev, admin)]
+    expect(names(events)).toEqual([['wp/dev', 'ready'], ['wp/dev/admin', 'ready']])
+    expect(reduce(events).toDownload).toBe(2)
+    const file = '/f/wp-dev-admin-tr.po'
+    expect(names([...events, checked('wp/dev/admin', admin), downloaded({ input: 'wp/dev/admin', file })])).toEqual([['wp/dev', 'ready'], ['wp/dev/admin', 'downloaded']])
+    const down = { input: 'wp/dev/admin', state: 'unreachable', reason: 'x' } as const
+    expect(names([list, checked('wp/dev', dev, down), checked('wp/dev/admin', down)])).toEqual([['wp/dev', 'ready'], ['wp/dev/admin', 'unreachable']])
+  })
+
   it('has a failed download apart, and goes on to the runs when all are over', () => {
     const failed = { type: 'download', input: 'koji', state: 'downloaded', result: { input: 'koji', state: 'failed', reason: 'export answered 500' } }
     const events = [...CHECKED, { type: 'download', input: 'koji', state: 'downloading' }]
