@@ -4,11 +4,11 @@ import { useRouter } from '../../app/router.js'
 import { api } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
 import { useApi } from '../../lib/use-api.js'
+import { Failed, Refused, Stop, useWasGoing, useWorks } from '../../locale-parts/index.js'
 import { Actions, Button, Callout, Dialog, Form, Loaded, Panel, ProgressBar, RadioGroup, Table } from '../../ui/index.js'
-import { Failed, Refused, StepNav, Stop, type StepProps } from './Step.js'
+import { StepNav, type StepProps } from './Step.js'
 import { pathOf } from './steps.js'
 import { strings } from './strings.js'
-import { useWasGoing, useWorks } from './use-works.js'
 
 type Id = ReviewersAnswer['chosen']
 type Agent = NonNullable<SetupWorks['reviewer']>['reviewer']

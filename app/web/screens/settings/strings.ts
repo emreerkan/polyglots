@@ -17,8 +17,6 @@ export const strings = {
   localeWhat: 'The language you translate into. Type its name, in English or in the language itself.',
   localePlaceholder: 'Type a part of its name',
   loadingLocales: 'Loading the locales',
-  notSetUp: 'This locale is not set up completely',
-  notSetUpWhat: 'Its glossary, translation memory or locale rules are still missing. Reviews find more with them.',
 
   // --- AI ---
   reviewerTitle: 'Review AI',

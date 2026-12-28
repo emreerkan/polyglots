@@ -17,14 +17,14 @@ export interface SettingsProps {
  * was chosen at once, since a switch that waits for the server seems stuck,
  * and goes back when the server refuses. What was chosen counts only over the
  * answer it was chosen over: the next one has the last word, whoever made the
- * change.
+ * change. `put` can give the words to say in the place of "Saved."
  */
 export function useSaved<V>({ now, answer, put, reload }: { now: V; answer: unknown; put: (value: V) => Promise<unknown>; reload: () => void }) {
   const toast = useToast()
   const [chosen, setChosen] = useState<{ value: V; over: unknown }>()
   const save = useAction(async (value: V) => {
-    await put(value)
-    toast(strings.saved, { tone: 'success' })
+    const said = await put(value)
+    toast(typeof said === 'string' ? said : strings.saved, { tone: 'success' })
   })
   return {
     value: chosen !== undefined && chosen.over === answer ? chosen.value : now,

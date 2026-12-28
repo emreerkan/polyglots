@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LocalesAnswer, PublishedAnswer, ReviewersAnswer, Settings, SetupAnswer, SetupProblem, SetupWorks, TemplateList } from '../../src/serve/api-types.js'
+import type { LocalesAnswer, PartsAnswer, ReviewersAnswer, Settings, SetupAnswer, SetupProblem, SetupWorks, TemplateList } from '../../src/serve/api-types.js'
 import { App } from '../../web/app/App.js'
 import { session, TOKEN_KEY } from '../../web/lib/session.js'
+import { strings as words } from '../../web/locale-parts/strings.js'
 import { strings } from '../../web/screens/setup/strings.js'
 import { fakeRuns, type FakeRuns } from './fake-runs.js'
 import { json } from './helpers.js'
+
+type Parts = NonNullable<PartsAnswer['parts']>
 
 // The setup in the whole page, against a server in memory: what it asks for,
 // what a person reads, and that no word of it is for a terminal.
@@ -15,7 +18,7 @@ let server: FakeRuns
 let setup: SetupAnswer
 let works: SetupWorks
 let reviewers: ReviewersAnswer
-let published: PublishedAnswer
+let parts: Parts | undefined
 let settings: Pick<Settings, 'wporgUsername' | 'keys'>
 let templates: Pick<TemplateList, 'locale' | 'starters'> & { templates: Array<{ name: string }> }
 // All that was shown in a test, for what must never be.
@@ -51,7 +54,7 @@ beforeEach(() => {
   setup = { setup: steps({}, 'missing'), glossaryTerms: 0, memoryStrings: 0, hasRules: false, draftEngine: 'deepl', keys: { deepl: false, openai: false }, replies: { user: false, template: false }, usageAnswered: true }
   works = {}
   reviewers = { chosen: 'claude', choices: [{ id: 'none', state: 'ready' }] }
-  published = { answered: true, rules: 'none', maintainers: [] }
+  parts = undefined
   settings = { wporgUsername: '', keys: { DEEPL_API_KEY: { state: 'missing' }, OPENAI_API_KEY: { state: 'missing' } } }
   templates = { locale: 'tr', templates: [], starters: ['approved', 'declined'] }
   server.on('GET /api/settings', () => settings)
@@ -71,7 +74,7 @@ beforeEach(() => {
   server.on('GET /api/setup', () => setup)
   server.on('GET /api/setup/works', () => works)
   server.on('GET /api/setup/reviewers', () => reviewers)
-  server.on('GET /api/setup/published', () => published)
+  server.on('GET /api/setup/parts', () => (parts === undefined ? {} : { locale: setup.locale, parts }))
   server.on('GET /api/locales', () => ({ locales: LOCALES, recent: [] }))
   for (const route of ['PUT /api/setup/reviewer', 'PUT /api/setup/drafts', 'PUT /api/setup/key', 'PUT /api/setup/usage', 'POST /api/setup/skip', 'POST /api/setup/finish']) server.on(route, () => setup)
   server.on('POST /api/setup/reviewers/check', () => reviewers)
@@ -134,11 +137,12 @@ describe('where it leads', () => {
   it.each<[string, Partial<SetupAnswer>, string]>([
     ['a new person', {}, 'locale'],
     ['one who has got as far as the AI', { setup: steps({ locale: 'done' }, 'missing') }, 'ai'],
-    ['one whose AI is still looked for', { setup: steps({ provider: 'unknown', glossary: 'missing' }) }, 'glossary'],
-    ['one who has not been asked about a memory', { setup: steps({ memory: 'unknown', rules: 'missing' }) }, 'memory'],
+    ['one whose AI is still looked for', { setup: steps({ provider: 'unknown', glossary: 'missing' }) }, 'done'],
+    ['one who has only no key', { setup: steps({ keys: 'missing', memory: 'unknown', rules: 'missing' }) }, 'drafts'],
+    ['one whose locale has no memory and no rules', { setup: steps({ memory: 'unknown', rules: 'missing' }) }, 'done'],
     ['one who has all of it, from the terminal app too', { setup: steps() }, 'done'],
     ['one who has been at the end and has no rules', { setup: { ...steps({ rules: 'missing', keys: 'missing', memory: 'unknown' }), finished: true } }, 'done'],
-    ['one who has been at the end and has no glossary', { setup: { ...steps({ glossary: 'missing' }), finished: true } }, 'glossary'],
+    ['one who has been at the end and has no glossary', { setup: { ...steps({ glossary: 'missing' }), finished: true } }, 'done'],
   ])('%s', async (_who, patch, step) => {
     setup = { ...setup, ...patch }
     await open()
@@ -183,12 +187,6 @@ describe('the locale', () => {
     fireEvent.click(button(strings.useLocale))
     await says('No.')
     expect(location.pathname).toBe('/setup/locale')
-  })
-
-  it.each(['glossary', 'memory', 'rules'])('is asked for by the step %s, which belongs to one', async (step) => {
-    await open(`/setup/${step}`)
-    await says(strings.needsLocale)
-    expect(link(strings.chooseLocale).getAttribute('href')).toBe('/setup/locale')
   })
 })
 
@@ -276,7 +274,7 @@ describe('the AI', () => {
     works = { reviewer: { startedAt: 1, state: 'running', reviewer: 'antigravity', installs: false, stage: 'sign-in' } }
     await open('/setup/ai')
     await says('Setting up Antigravity')
-    fireEvent.click(button(strings.stop))
+    fireEvent.click(button(words.stop))
     await waitFor(() => expect(server.to('POST /api/setup/cancel')).toHaveLength(1))
     expect(said('POST /api/setup/cancel')).toEqual({ work: 'reviewer' })
     works = {}
@@ -288,7 +286,7 @@ describe('the AI', () => {
     works = { reviewer: { startedAt: 1, state: 'failed', reviewer: 'codex', installs: true, problem } }
     await open('/setup/ai')
     await says('Codex is not ready')
-    expect(text()).toContain(strings.problems[problem])
+    expect(text()).toContain(words.problems[problem])
     fireEvent.click(button(strings.checkAgain))
     await waitFor(() => expect(server.to('POST /api/setup/reviewers/check')).toHaveLength(1))
   })
@@ -311,7 +309,7 @@ describe('the drafts', () => {
     expect(field.type).toBe('password')
     fireEvent.change(field, { target: { value: 'secret-key' } })
     fireEvent.click(button(strings.save))
-    await at('/setup/glossary')
+    await at('/setup/replies')
     expect([said('PUT /api/setup/key'), said('PUT /api/setup/drafts')]).toEqual([{ engine: 'deepl', key: 'secret-key' }, { engine: 'deepl' }])
     expect(document.body.innerHTML).not.toContain('secret-key')
   })
@@ -334,7 +332,7 @@ describe('the drafts', () => {
     await says(strings.keyThere)
     fireEvent.click(screen.getByRole('radio', { name: strings.engines.none }))
     fireEvent.click(button(strings.save))
-    await at('/setup/glossary')
+    await at('/setup/replies')
     expect(said('PUT /api/setup/drafts')).toEqual({ engine: 'none' })
     expect(server.to('PUT /api/setup/key')).toEqual([])
   })
@@ -358,151 +356,9 @@ describe('the drafts', () => {
   it('can be passed, which is written down', async () => {
     await open('/setup/drafts')
     fireEvent.click(await screen.findByRole('button', { name: strings.later }))
-    await at('/setup/glossary')
+    await at('/setup/replies')
     expect(said('POST /api/setup/skip')).toEqual({ step: 'keys' })
   })
-})
-
-describe('the glossary', () => {
-  beforeEach(() => {
-    setup = { ...setup, locale: TURKISH }
-  })
-
-  it('is fetched, and says so when it is here', async () => {
-    startsWork('POST /api/setup/glossary', 'glossary', ({ from }) => ({ from, locale: 'tr' }))
-    await open('/setup/glossary')
-    fireEvent.click(await screen.findByRole('button', { name: strings.getGlossary }))
-    await says(strings.gettingGlossary)
-    expect(within(main()).queryByRole('button', { name: strings.getGlossary })).toBeNull()
-    expect(said('POST /api/setup/glossary')).toEqual({ from: 'wporg' })
-    await ends(
-      { glossary: { startedAt: 1, state: 'done', locale: 'tr', from: 'wporg', terms: 1234, removed: [{ term: '<b>cart</b>', mine: 'araba', theirs: ['sepet'] }] } },
-      { glossaryTerms: 1234, setup: steps({ glossary: 'done' }, 'missing') },
-    )
-    await says('1,234 terms added.')
-    // A term is a text that other people wrote.
-    expect(text()).toContain('<b>cart</b>')
-    expect(link(strings.next).getAttribute('href')).toBe('/setup/memory')
-    isNextToPress()
-  })
-
-  it('has the way on beside it for who comes back, and does not call for it', async () => {
-    setup = { ...setup, glossaryTerms: 5, setup: steps({ glossary: 'done' }, 'missing') }
-    works = { glossary: { startedAt: 1, state: 'done', locale: 'tr', from: 'wporg', terms: 5, removed: [] } }
-    await open('/setup/glossary')
-    await says(strings.hasGlossary('Turkish'))
-    expect(link(strings.next).className).toContain('ui-button-primary')
-    expect(link(strings.next).className).not.toContain('pulsing')
-    expect(document.activeElement).not.toBe(link(strings.next))
-  })
-
-  it('has a way on for a locale that has none', async () => {
-    works = { glossary: { startedAt: 1, state: 'failed', locale: 'tr', from: 'wporg', problem: 'nothing-there' } }
-    await open('/setup/glossary')
-    await says(strings.noGlossaryThere('Turkish'))
-    expect(link(strings.writeTerms).getAttribute('href')).toBe('/glossary')
-  })
-
-  it('says every other problem in its own words', async () => {
-    works = { glossary: { startedAt: 1, state: 'failed', locale: 'tr', from: 'file', problem: 'other-locale' } }
-    await open('/setup/glossary')
-    await says(strings.problems['other-locale'])
-  })
-
-  it('says nothing of how it went for another locale', async () => {
-    works = { glossary: { startedAt: 1, state: 'done', locale: 'de', from: 'wporg', terms: 5, removed: [] } }
-    await open('/setup/glossary')
-    await says(strings.noGlossary('Turkish'))
-    expect(text()).not.toContain('5 terms added')
-  })
-
-  it('takes a file, which is sent first and named by its id', async () => {
-    startsWork('POST /api/setup/glossary', 'glossary', ({ from }) => ({ from, locale: 'tr' }))
-    await open('/setup/glossary')
-    await says(strings.glossaryFileWhat)
-    choose(new File(['en,tr'], 'terms.csv'))
-    await says(strings.readingGlossary)
-    expect(said('POST /api/setup/glossary')).toEqual({ from: 'file', fileId: 'id-of-terms.csv' })
-    // Marked, so that the server may remove it when it is refused.
-    expect(server.to('POST /api/files')[0]!.path).toBe('/api/files?name=terms.csv&for=setup')
-  })
-
-  it('shows why the server refuses', async () => {
-    server.refuse('POST /api/setup/glossary', 409, 'A run is going.')
-    await open('/setup/glossary')
-    fireEvent.click(await screen.findByRole('button', { name: strings.getGlossary }))
-    await says('A run is going.')
-  })
-})
-
-describe('the memory', () => {
-  beforeEach(() => {
-    setup = { ...setup, locale: TURKISH }
-    published = { answered: true, rules: 'none', maintainers: [], memory: { strings: 69_302, projects: 66, bytes: 9 * 1024 * 1024, builtAt: '2026-10-15T00:00:00Z' } }
-  })
-
-  it('is downloaded, and counts while it is read', async () => {
-    startsWork('POST /api/setup/memory', 'memory', ({ from }) => ({ from, locale: 'tr' }))
-    await open('/setup/memory')
-    await says('69,302 strings of 66 projects')
-    fireEvent.click(button('Get the memory (9 MB)'))
-    await says(strings.gettingMemory)
-    // Nobody tells of this: the page asks.
-    works = { memory: { startedAt: 1, state: 'running', locale: 'tr', from: 'published', done: 5000, total: 69_302 } }
-    await waitFor(() => expect(text()).toContain('5,000 of 69,302 strings'), { timeout: 3000 })
-    await ends({ memory: { startedAt: 1, state: 'done', locale: 'tr', from: 'published', strings: 69_302, added: 69_000 } }, { memoryStrings: 69_000, setup: steps({ memory: 'done' }, 'missing') })
-    await says('69,000 strings added.')
-    isNextToPress()
-    const count = server.to('GET /api/setup/works').length
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 1200)))
-    expect(server.to('GET /api/setup/works')).toHaveLength(count)
-  })
-
-  it('does not call for the next step when a second download has failed', async () => {
-    setup = { ...setup, memoryStrings: 9, setup: steps({ memory: 'done' }, 'missing') }
-    works = { memory: { startedAt: 1, state: 'running', locale: 'tr', from: 'published' } }
-    await open('/setup/memory')
-    await says(strings.gettingMemory)
-    await ends({ memory: { startedAt: 1, state: 'failed', locale: 'tr', from: 'published', problem: 'no-answer' } })
-    await says(strings.problems['no-answer'])
-    expect(link(strings.next).className).not.toContain('pulsing')
-  })
-
-  it('can be passed for good when there is one', async () => {
-    await open('/setup/memory')
-    fireEvent.click(await screen.findByRole('button', { name: strings.later }))
-    await at('/setup/rules')
-    expect(said('POST /api/setup/skip')).toEqual({ step: 'memory' })
-  })
-
-  it('is passed for now when nobody has answered', async () => {
-    published = { answered: false }
-    setup = { ...setup, setup: steps({ memory: 'unknown' }) }
-    await open('/setup/memory')
-    await says(strings.notAnswered)
-    fireEvent.click(link(strings.skip))
-    await at('/setup/rules')
-    expect(server.to('POST /api/setup/skip')).toEqual([])
-  })
-
-  it('says that there is none', async () => {
-    published = { answered: true, rules: 'none', maintainers: [] }
-    await open('/setup/memory')
-    await says(strings.noMemory('Turkish'))
-  })
-})
-
-it.each(['glossary', 'memory'] as const)('can stop the reading of a file, and not a download: %s', async (kind) => {
-  setup = { ...setup, locale: TURKISH }
-  works = { [kind]: { startedAt: 1, state: 'running', locale: 'tr', from: 'file' } }
-  await open(`/setup/${kind}`)
-  await says(strings[kind === 'memory' ? 'readingMemory' : 'readingGlossary'])
-  fireEvent.click(button(strings.stop))
-  await waitFor(() => expect(server.to('POST /api/setup/cancel')).toHaveLength(1))
-  expect(said('POST /api/setup/cancel')).toEqual({ work: kind })
-  works = { [kind]: { startedAt: 1, state: 'running', locale: 'tr', from: kind === 'memory' ? 'published' : 'wporg' } }
-  await act(async () => server.tell('setup'))
-  await waitFor(() => expect(within(main()).queryByRole('button', { name: strings.stop })).toBeNull())
 })
 
 it('says what the server says of a broken config', async () => {
@@ -511,37 +367,115 @@ it('says what the server says of a broken config', async () => {
   await says('The file with your settings has a mistake in it: /home/me/config.json')
 })
 
-describe('the rules', () => {
+describe('what belongs to the locale', () => {
+  const HERE: Parts = { glossary: { state: 'here', count: 513 }, memory: { state: 'here', count: 69_302 }, rules: { state: 'here' } }
+  const row = async (name: string) => (await screen.findAllByRole('listitem')).find((one) => one.closest('ul')?.getAttribute('aria-label') === words.partsOf('Turkish') && one.textContent!.startsWith(name))!
+  const now = async (patch: Partial<Parts>, tell = true) => {
+    parts = { ...parts!, ...patch }
+    if (tell) await act(async () => server.tell('setup'))
+  }
   beforeEach(() => {
     setup = { ...setup, locale: TURKISH }
+    parts = { glossary: { state: 'running' }, memory: { state: 'running' }, rules: { state: 'waiting' } }
   })
 
-  it('are fetched, with the names of who looks after them', async () => {
-    published = { answered: true, rules: 'maintained', maintainers: ['somebody'] }
-    startsWork('POST /api/setup/rules', 'rules', () => ({ locale: 'tr' }))
-    await open('/setup/rules')
-    await says('Looked after by somebody')
-    fireEvent.click(button(strings.getRules))
-    await says(strings.gettingRules)
-    await ends({ rules: { startedAt: 1, state: 'done', locale: 'tr' } }, { hasRules: true })
-    await says(strings.hasRules('Turkish'))
-    isNextToPress()
-    // Nothing that had the words before is left to say them.
-    expect(document.querySelector('.ui-hidden[aria-live]')!.textContent).toContain(strings.hasRules('Turkish'))
+  it('is told of before the button, and begins with it while the person goes on', async () => {
+    setup = { ...setup, locale: undefined as never }
+    parts = undefined
+    server.on('PUT /api/locale', () => {
+      setup = { ...setup, locale: TURKISH }
+      parts = { glossary: { state: 'running' }, memory: { state: 'running' }, rules: { state: 'running' } }
+      server.tell('setup')
+      return { locales: LOCALES, current: 'tr', recent: ['tr'], getting: ['glossary', 'memory', 'rules'] }
+    })
+    await open('/setup/locale')
+    await says(words.gets)
+    for (const word of ['glossary', 'memory', 'rules', 'translate.wordpress.org', 'polyglots-data']) expect(words.gets).toContain(word)
+    expect(button(strings.useLocale).compareDocumentPosition(screen.getByText(words.gets)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await pickLocale('Turkish')
+    fireEvent.click(button(strings.useLocale))
+    await at('/setup/ai')
+    expect((await row('Glossary')).textContent).toContain(words.states.running)
   })
 
-  it('that are too new say so', async () => {
-    published = { answered: true, rules: 'draft', maintainers: [] }
-    works = { rules: { startedAt: 1, state: 'failed', locale: 'tr', problem: 'too-new' } }
-    await open('/setup/rules')
-    await says(strings.problems['too-new'])
-    await says(strings.rules.draft('Turkish'))
+  it('is asked for again when the same locale is confirmed, as one that was chosen in the terminal app can lack all of it', async () => {
+    server.on('PUT /api/locale', () => ({ locales: LOCALES, current: 'tr', recent: ['tr'] }))
+    await open('/setup/locale')
+    await screen.findByRole('combobox', { name: strings.locale })
+    fireEvent.click(button(strings.useLocale))
+    await at('/setup/ai')
+    expect(said('PUT /api/locale')).toEqual({ locale: 'tr' })
   })
 
-  it('are not missed where there are none', async () => {
-    await open('/setup/rules')
-    await says(strings.rules.none('Turkish'))
-    expect(within(main()).queryByRole('button', { name: strings.getRules })).toBeNull()
+  it.each(['ai', 'drafts', 'replies', 'done'])('shows how each part stands on the step %s, with the way to files of one’s own', async (step) => {
+    await open(`/setup/${step}`)
+    expect((await row('Glossary')).textContent).toBe(`Glossary${words.states.running}`)
+    expect((await row('Rules')).textContent).toContain(words.states.waiting)
+    expect(link(words.ownFiles).getAttribute('href')).toBe('/settings?tab=locale')
+  })
+
+  it('counts while the memory is read, and says what each came to, on whichever step', async () => {
+    await open('/setup/ai')
+    expect((await row('Memory')).textContent).toContain(words.states.running)
+    // Nobody tells of this: the page asks.
+    await now({ memory: { state: 'running', done: 5000, total: 69_302 } }, false)
+    await waitFor(async () => expect((await row('Memory')).textContent).toBe('Memory5,000 of 69,302 strings'), { timeout: 3000 })
+    await act(async () => fireEvent.click(link(strings.skip)))
+    await at('/setup/drafts')
+    await now(HERE)
+    await waitFor(async () => expect((await row('Glossary')).textContent).toBe('Glossary513 terms'))
+    expect([(await row('Memory')).textContent, (await row('Rules')).textContent]).toEqual(['Memory69,302 strings', `Rules${words.states.here}`])
+    expect(document.querySelector('.ui-hidden[aria-live]')!.textContent).toContain('Glossary: 513 terms')
+    const asked = server.to('GET /api/setup/parts').length
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 1200)))
+    expect(server.to('GET /api/setup/parts')).toHaveLength(asked)
+  })
+
+  it('has no alarm about what is not published', async () => {
+    parts = { glossary: { state: 'none' }, memory: { state: 'none' }, rules: { state: 'none', hasDraft: true } }
+    await open('/setup/ai')
+    expect((await row('Glossary')).textContent).toBe(`Glossary${words.states.none}`)
+    expect((await row('Rules')).textContent).toBe(`Rules${words.states.draft}${words.draftWhat}`)
+    for (const name of ['Glossary', 'Memory', 'Rules']) expect((await row(name)).querySelector('.ui-tone-warn, .ui-tone-danger, button')).toBeNull()
+  })
+
+  it('says what failed in plain words, and tries that one again', async () => {
+    parts = { ...HERE, memory: { state: 'failed', problem: 'no-answer' } }
+    server.on('POST /api/setup/parts', () => {
+      parts = { ...HERE, memory: { state: 'running' } }
+      server.tell('setup')
+      return { locale: TURKISH, parts }
+    })
+    await open('/setup/ai')
+    expect((await row('Memory')).textContent).toContain(words.problems['no-answer'])
+    fireEvent.click(within(await row('Memory')).getByRole('button', { name: words.tryAgain }))
+    await waitFor(async () => expect((await row('Memory')).textContent).toBe(`Memory${words.states.running}`))
+    expect(said('POST /api/setup/parts')).toEqual({ part: 'memory' })
+    // And the way on is there all the time.
+    expect(link(strings.skip).getAttribute('href')).toBe('/setup/drafts')
+  })
+
+  it.each([['missing', 'download'], ['declined', 'download']] as const)('can be fetched when it is %s', async (state, name) => {
+    parts = { ...HERE, memory: { state } }
+    server.on('POST /api/setup/parts', () => ({ locale: TURKISH, parts }))
+    await open('/setup/ai')
+    fireEvent.click(within(await row('Memory')).getByRole('button', { name: words[name] }))
+    await waitFor(() => expect(server.to('POST /api/setup/parts')).toHaveLength(1))
+  })
+
+  it.each(['glossary', 'memory', 'rules'])('has the old address of its step lead to where it stands now: %s', async (step) => {
+    const before = history.length
+    await open(`/setup/${step}`)
+    await at('/setup/ai')
+    expect(history.length).toBe(before)
+  })
+
+  it('has it lead to the locale while there is none', async () => {
+    setup = { ...setup, locale: undefined as never }
+    parts = undefined
+    await open('/setup/glossary')
+    await at('/setup/locale')
+    expect(text()).not.toContain(words.ownFiles)
   })
 })
 
@@ -550,9 +484,10 @@ describe('the replies', () => {
     setup = { ...setup, locale: TURKISH }
   })
 
-  it('come after the rules, which belong to a locale as they do, and can be passed', async () => {
-    await open('/setup/rules')
-    fireEvent.click(await screen.findByRole('link', { name: strings.skip }))
+  it('come after the machine translation, and can be passed', async () => {
+    setup = { ...setup, setup: steps({ keys: 'done' }, 'missing') }
+    await open('/setup/drafts')
+    fireEvent.click(await screen.findByRole('link', { name: strings.next }))
     await at('/setup/replies')
     await says(strings.userWhat)
     expect(link(strings.skip).getAttribute('href')).toBe('/setup/done')
@@ -596,7 +531,7 @@ describe('the replies', () => {
     expect(document.querySelector('.ui-hidden[aria-live]')!.textContent).toContain(strings.hasTemplate('Turkish'))
   })
 
-  it.each([['skip', '/setup/done'], ['back', '/setup/rules']] as const)('save a user name that was only typed on the way out: %s', async (way, path) => {
+  it.each([['skip', '/setup/done'], ['back', '/setup/drafts']] as const)('save a user name that was only typed on the way out: %s', async (way, path) => {
     await open('/setup/replies')
     fireEvent.change(await screen.findByLabelText(strings.user), { target: { value: 'somebody' } })
     fireEvent.click(button(strings[way]))
@@ -637,7 +572,7 @@ describe('the replies', () => {
 
 describe('the end', () => {
   it('leads to a first review, and is written down once', async () => {
-    setup = { ...setup, locale: TURKISH, setup: steps({ rules: 'missing' }) }
+    setup = { ...setup, locale: TURKISH, setup: steps({ keys: 'missing' }) }
     await open('/setup/done')
     await says(strings.isComplete)
     expect([link(strings.review).getAttribute('href'), link(strings.fetch).getAttribute('href')]).toEqual(['/review', '/fetch'])
@@ -661,11 +596,22 @@ describe('the end', () => {
     expect(text()).not.toContain(strings.isComplete)
   })
 
-  it('shows what still goes on', async () => {
-    setup = { ...setup, locale: TURKISH, setup: steps({ memory: 'missing' }) }
-    works = { memory: { startedAt: 1, state: 'running', locale: 'tr', from: 'published' } }
+  it('leads to the locale in the settings when only the glossary is missing', async () => {
+    setup = { ...setup, locale: TURKISH, setup: steps({ glossary: 'missing' }) }
     await open('/setup/done')
-    await says(strings.stepStates.running)
+    await says('Still missing: Glossary.')
+    expect(link(strings.goThere).getAttribute('href')).toBe('/settings?tab=locale')
+  })
+
+  it('does not warn of a glossary that is on its way', async () => {
+    setup = { ...setup, locale: TURKISH, setup: { ...steps({ glossary: 'missing' }), coming: ['glossary'] } }
+    await open('/setup/done')
+    await says(strings.almostReady)
+    expect(text()).not.toContain(strings.isNotComplete)
+    expect(within(main()).queryByRole('link', { name: strings.goThere })).toBeNull()
+    setup = { ...setup, setup: steps() }
+    await act(async () => server.tell('setup'))
+    await says(strings.isComplete)
   })
 
   it('asks about the totals before the way out, and takes no answer for no yes', async () => {
@@ -784,6 +730,7 @@ it('has no command for a terminal in any of its words', () => {
     } else if (typeof value === 'object' && value !== null) Object.values(value).forEach(walk)
   }
   walk(strings)
+  walk(words)
   expect(all.length).toBeGreaterThan(120)
   expect(all.filter((words) => COMMAND.test(words))).toEqual([])
   expect(COMMAND.test('Set it up with: polyglots setup --locale tr')).toBe(true)

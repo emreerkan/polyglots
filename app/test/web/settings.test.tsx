@@ -43,6 +43,8 @@ beforeEach(() => {
     locale = (sent as { locale: string }).locale
     return { locales: LOCALES, recent: [locale], current: locale }
   })
+  server.on('GET /api/setup/parts', () => ({}))
+  server.on('GET /api/setup/works', () => ({}))
   server.on('GET /api/settings/local-model', () => localModel)
   server.on('PUT /api/settings/keys/:name', ({ params }) => (settings = { ...settings, keys: { ...settings.keys, [params.name as KeyName]: { state: 'saved', hint: 'sk-…6789' } } }))
   server.on('DELETE /api/settings/keys/:name', ({ params }) => (settings = { ...settings, keys: { ...settings.keys, [params.name as KeyName]: { state: 'missing' } } }))
@@ -140,13 +142,6 @@ describe('the locale', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     await says('has a mistake in it: /c.json')
     expect(input.value).toBe('Türkçe')
-  })
-
-  it('leads to the setup when the locale lacks something', async () => {
-    server.info = { ...server.info, setup: { ...server.info.setup, steps: { ...server.info.setup.steps, glossary: 'missing' } } }
-    await open()
-    await says('This locale is not set up completely')
-    expect(within(main()).getByRole('link', { name: 'Go to setup' }).getAttribute('href')).toBe('/setup')
   })
 })
 

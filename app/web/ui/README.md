@@ -112,6 +112,10 @@ the button has no letter, as "Start the review" has none.
 - `useNow(isGoing)` from `web/lib/use-now.ts`: the time, once a second. Only in
   the small component that shows it.
 - What every run needs, from `web/runs/`: see below.
+- The glossary, the memory and the rules of a locale, from `web/locale-parts/`:
+  `useParts()` and `PartsStatus` for how each stands, `OwnParts` for what a
+  person does with them by hand. The server fetches them by itself when a
+  locale is chosen.
 - `useRouter()` from `web/app/router.tsx`: `segments` for what follows the
   section in the address, `query` for what follows the question mark,
   `navigate` after something was done. A link to a place in the page is a plain
@@ -310,7 +314,7 @@ is open. Both only
 for news. On a page that is opened with the work long done, neither.
 
 ```tsx
-<Button variant="primary" href="/setup/memory" isPulsing={isAdding} takesFocus={isAdding}>Next</Button>
+<Button variant="primary" href="/setup/replies" isPulsing={isAdding} takesFocus={isAdding}>Next</Button>
 ```
 
 **CopyButton**: copies a text and says so.

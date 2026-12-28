@@ -234,6 +234,22 @@ describe('what to do next', () => {
     expect(text()).toContain('Missing: glossary.')
   })
 
+  it('is to wait a moment, while what is missing is on its way', async () => {
+    setup(['glossary', 'rules'])
+    server.info.setup.coming = ['glossary', 'rules']
+    await open()
+    await says('Still being fetched: glossary, locale rules.')
+    expect(text()).not.toContain('Missing')
+    expect(text()).not.toContain('Set polyglots up first')
+    await act(async () => {
+      setup(['glossary', 'rules'])
+      delete server.info.setup.coming
+      server.tell('setup')
+    })
+    await says('Missing: glossary, locale rules.')
+    expect(text()).not.toContain('Still being fetched')
+  })
+
   it('says what is wrong with the settings', async () => {
     server.info.problem = 'The folder cannot be made.'
     await open()

@@ -5,8 +5,9 @@ import { api } from '../../lib/api.js'
 import { localeOptions } from '../../lib/locale.js'
 import { useAction } from '../../lib/use-action.js'
 import { useApi } from '../../lib/use-api.js'
+import { partsStrings, Refused } from '../../locale-parts/index.js'
 import { Actions, Button, ComboBox, Form, Loaded, Panel } from '../../ui/index.js'
-import { Refused, StepNav, type StepProps } from './Step.js'
+import { StepNav, type StepProps } from './Step.js'
 import { pathOf } from './steps.js'
 import { strings } from './strings.js'
 
@@ -20,7 +21,9 @@ export function LocaleStep({ setup }: StepProps) {
   const value = picked ?? setup.locale?.id ?? null
 
   const save = useAction(async () => {
-    if (value !== setup.locale?.id) await api.put('/api/locale', { locale: value })
+    // Also when it is the one of before: the server fetches what the locale has
+    // none of here, which one that was chosen in the terminal app can lack.
+    await api.put('/api/locale', { locale: value })
     navigate(pathOf('ai'))
   })
 
@@ -44,6 +47,7 @@ export function LocaleStep({ setup }: StepProps) {
               />
               <Refused why={save.problem} />
               <Actions><Button isSubmit variant="primary" isPending={save.isPending}>{strings.useLocale}</Button></Actions>
+              <p>{partsStrings.gets}</p>
             </Form>
           )}
         </Loaded>
