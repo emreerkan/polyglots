@@ -1,13 +1,14 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import type Database from 'better-sqlite3'
 import { PROVIDERS } from '../../agent/providers.js'
 import { getRun, openJobsDb } from '../../jobs/index.js'
 import { logsDir, runLogStem } from '../../logs/paths.js'
 import { answerFor, claimReport, settleReport, unanswered, type ReportEnd } from '../../report/answers.js'
 import { CONTACT_MAX, decodeReport, encodeReport, oneLine, REPORT_LIMIT_BYTES, reportParts, ReportTooLarge, withContact, type RedactOptions, type Report } from '../../report/build.js'
-import { boundedVersion, buildFor, contactLine, deliverEncoded, reportModel, type ReportFacts } from '../../report/offer.js'
+import { boundedVersion, buildFor, contactLine, deliverEncoded, findProblems, reportModel, type ReportFacts } from '../../report/offer.js'
 import { problemRuns, shouldOffer, type SendResult } from '../../report/send.js'
 import type { PolyglotsConfig } from '../../types.js'
 import type { JobInfo, ReportPartText, ReportPreview, ReportStatus, RevealAnswer } from '../api-types.js'
@@ -72,7 +73,9 @@ function find(services: Services, job: JobInfo, id: unknown): Held | undefined {
   return found?.job === job.id ? found : undefined
 }
 
-const notHeld = () => new ApiError(410, 'polyglots does not hold this report any more, so nothing was sent. Look at what is sent once more, or press Send again.')
+// Never made anew in its place: whoever has read a report has agreed to that
+// one. What to do now is the page's to say, which knows whether they have.
+const notHeld = () => new ApiError(410, 'polyglots does not hold this report any more. Nothing was sent.')
 
 function existing(services: Services, job: JobInfo, id: unknown): Held {
   const found = find(services, job, id)
@@ -113,7 +116,18 @@ function openRuns(db: Database.Database, job: JobInfo, config: PolyglotsConfig):
 
 function statusOf(job: JobInfo, services: Services): ReportStatus {
   const config = readConfig(services)
-  return inDb((db) => (openRuns(db, job, config).length > 0 ? { state: 'open', contact: config.wporgUsername.trim() } : (answerFor(db, problemsOf(db, job)) ?? { state: 'none' })))
+  return inDb((db) => {
+    const runs = openRuns(db, job, config)
+    if (runs.length === 0) return answerFor(db, problemsOf(db, job)) ?? { state: 'none' }
+    const { files, isDebug } = findProblems(db, runs)
+    const name = config.wporgUsername.trim()
+    return {
+      state: 'open',
+      ...(name === '' ? {} : { name }),
+      files,
+      ...(isDebug ? { isDebug } : {}),
+    }
+  })
 }
 
 /**
@@ -161,21 +175,36 @@ async function build(ctx: RequestContext, job: JobInfo, contact: string | undefi
   return { report: inDb((db) => buildFor(db, runIds, { ...facts, ...(version === undefined ? {} : { version }) }, contact, redactOf(ctx))), runIds }
 }
 
-async function preview(ctx: RequestContext): Promise<ReportPreview> {
+// A large one holds the server up while it is redacted and compressed. Two that
+// are asked for at once, by two windows or by impatience, take turns, so that
+// others are answered in between.
+const lastBuild = new WeakMap<Services, Promise<unknown>>()
+
+function preview(ctx: RequestContext): Promise<ReportPreview> {
+  const next = (lastBuild.get(ctx.services) ?? Promise.resolve()).then(() => nextTurn()).then(() => prepare(ctx))
+  lastBuild.set(ctx.services, next.catch(() => {}))
+  return next
+}
+
+async function prepare(ctx: RequestContext): Promise<ReportPreview> {
+  // The page went away while this one waited.
+  if (ctx.res.destroyed) throw notHeld()
   const { params, body, services } = ctx
   const job = jobOf(services.jobs, params.id)
   const { contact: typed, from } = fieldsOf(body)
   const contact = contactOf(typed)
-  const last = find(services, job, from)
-  const { report, runIds } = last === undefined ? await build(ctx, job, contact) : { report: withContact(decodeReport(last.body), contact, redactOf(ctx)), runIds: last.runIds }
+  const last = from === undefined ? undefined : existing(services, job, from)
   let encoded: { body: Buffer; cut: string[] }
+  let made: { report: Report; runIds: number[] }
   try {
-    encoded = encodeReport(report)
+    made = last === undefined ? await build(ctx, job, contact) : { report: withContact(decodeReport(last.body), contact, redactOf(ctx)), runIds: last.runIds }
+    encoded = encodeReport(made.report)
   } catch (err) {
     // Its own words are of the logs, for whoever reads those.
     if (err instanceof ReportTooLarge) throw new ApiError(413, 'The report of this run is larger than the 1 MB that can be sent, also without what debug mode has kept. It cannot be sent.')
     throw err
   }
+  const { report, runIds } = made
   const first = report.runs[0]!.row as { id: number; startedAt: number }
   const id = hold(services, { ...encoded, job: job.id, runIds, stem: runLogStem(first.startedAt, first.id) })
   // Out of the bytes, as every part that is asked for.

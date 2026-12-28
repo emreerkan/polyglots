@@ -359,11 +359,13 @@ export const MAX_CONTACT_LENGTH = 200
 export type ReportStatus =
   // Nothing to report, no question wanted, or the person said no.
   | { state: 'none' | 'declined' }
-  // contact: what to begin the line with, which can be empty.
-  | { state: 'open'; contact: string }
+  // name: the person's on WordPress.org, to be offered for the contact line.
+  // files: how many the runs with a problem were over. isDebug: debug mode has
+  // kept the texts of one of them. Both are for the words that say what is in it.
+  | { state: 'open'; name?: string; files: number; isDebug?: true }
   // unknown: polyglots ended while it was being sent. It can have arrived.
   | { state: 'sending' | 'unknown' }
-  // cut: what was shortened to fit into the size limit, by the names of the parts.
+  // cut: what was shortened or left out to fit into the size limit, by the names of the parts.
   | { state: 'sent'; id: string; cut: string[] }
   // Not sent. file: saved under this name in the folder with the logs.
   | { state: 'kept'; message: string; file: string; cut: string[] }
@@ -373,7 +375,9 @@ export type ReportStatus =
 /**
  * POST /api/runs/:id/report/preview, which answers a ReportPreview and sends
  * nothing. from: the id of the last one, to change its contact line and
- * nothing else.
+ * nothing else. A 410 when the server does not hold that one any more: it
+ * makes another only when it is asked for one without a from, since the logs
+ * can say more by then than what the person has read.
  */
 export interface PreviewRequest {
   contact?: string

@@ -31,6 +31,9 @@ export const ruleName = (id: string): string => findingLabel(id)?.name ?? id
 /** What a reply template is called. One that the person has named keeps that name. */
 export const templateName = (name: string): string => ({ approved: 'Approved', declined: 'Declined' } as Partial<Record<string, string>>)[name] ?? name
 
+// How many names of parts one sentence has.
+const MOST_NAMES = 5
+
 /** "412 bytes", "12 kB", "1.4 MB", in the thousands that the limit of a report counts in. */
 export const sizeText = (bytes: number): string =>
   bytes < 1000 ? count(bytes, 'byte', 'bytes') : bytes < 1_000_000 ? `${numberText(Math.ceil(bytes / 1000))} kB` : `${numberText(Math.round(bytes / 100_000) / 10)} MB`
@@ -127,9 +130,10 @@ export const strings = {
 
   // --- The problem report ---
   reportTitle: 'Report this problem?',
-  reportWhat: 'polyglots can send a report about this run to its maintainer, to help find the reason. It can have texts from your file in it. Nothing is sent before you press Send.',
+  reportWhat: 'polyglots can send a report to its maintainer, to help find the reason. Nothing is sent before you press Send.',
   contact: 'How can the maintainer reach you?',
   contactWhat: 'One line, and it is sent with the report. You can leave it empty.',
+  useName: 'Use my WordPress.org name',
   contactTooLong: (most: number) => `At most ${numberText(most)} characters.`,
   sendReport: 'Send',
   seeReport: 'See what is sent',
@@ -149,8 +153,13 @@ export const strings = {
   reportUnknown: 'The report may not have arrived',
   reportUnknownWhat: 'polyglots was closed while it was being sent. It is not sent again, so that the maintainer does not get it twice.',
   reportPreview: 'What is sent',
-  reportSize: (bytes: number, limit: number) => `This is all of it: ${sizeText(bytes)} when it is compressed. A report can have ${sizeText(limit)}. Keys are replaced with [redacted], and your home folder with ~.`,
-  reportCut: (names: readonly string[]) => `Shortened to fit the size limit: ${names.join(', ')}`,
+  reportGoneUnread: 'Press Send again.',
+  reportGoneRead: 'The report that you have read is gone. A new one can have more in it, so press “See what is sent” first.',
+  reportSize: (bytes: number, limit: number) => `This is all of it: ${sizeText(bytes)} when it is compressed. A report can have ${sizeText(limit)}. Keys that polyglots knows are replaced. Look before you send.`,
+  // A long run in debug mode has hundreds. The list of the parts marks each.
+  reportCut: (names: readonly string[]) => `Shortened or left out to fit the size limit: ${names.slice(0, MOST_NAMES).join(', ')}${names.length > MOST_NAMES ? ` and ${numberText(names.length - MOST_NAMES)} more` : ''}`,
+  shortened: (size: string) => `${size}, shortened`,
+  leftOut: 'Left out',
   reportParts: 'Parts of the report',
   partName: 'Part',
   partSize: 'Size',

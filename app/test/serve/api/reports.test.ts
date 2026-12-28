@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { homedir } from 'node:os'
@@ -94,9 +94,12 @@ const part = async (id: string, index: number | string) => api.get(`/api/runs/a/
 const press = (id: unknown) => api.post('/api/runs/a/report/send', { preview: id })
 
 describe('whether there is something to report', () => {
-  it('is said of a run that has ended with a problem, with the name to begin the contact line with', async () => {
+  it('is said of a run that has ended with a problem, with the name to offer for the contact line', async () => {
     failedJob()
-    expect(await status()).toEqual({ state: 'open', contact: 'reviewer' })
+    expect(await status()).toEqual({ state: 'open', name: 'reviewer', files: 1, isDebug: true })
+    saveConfig({ wporgUsername: '' })
+    for (const name of readdirSync(logsDir())) if (!name.includes('.')) rmSync(join(logsDir(), name), { recursive: true })
+    expect(await status()).toEqual({ state: 'open', files: 1 })
   })
 
   it('is not while it goes on, after a run without one, nor for one that wrote no record', async () => {
@@ -166,6 +169,39 @@ describe('what is shown', () => {
     expect((await part(second.id, second.parts.length - 1)).value).toEqual({ name: 'contact line', text: 'you' })
     const none = await preview({ from: second.id })
     expect(none.parts.map(({ name }) => name)).not.toContain('contact line')
+  })
+
+  // It would have what was logged since, which the person has not read.
+  it('is not made anew in the place of one that was read and is gone', async () => {
+    const run = failedJob()
+    const { id } = await preview()
+    for (let i = 0; i < 10; i++) await preview()
+    appendFileSync(join(logsDir(), `${runLogStem(5000, run)}.jsonl`), '{"t":5001,"kind":"later"}\n')
+    expect((await press(id)).status).toBe(410)
+    for (const from of [id, 'nope', null, 7]) expect((await api.post('/api/runs/a/report/preview', { contact: 'me', from })).status).toBe(410)
+    expect(sent).toEqual([])
+    expect(await status()).toMatchObject({ state: 'open' })
+    // Asked for one without it, the server makes another, to be read.
+    const next = await preview({ contact: 'me' })
+    expect((await part(next.id, 1)).value.text).toContain('later')
+  })
+
+  it('is made one at a time, and each is right', async () => {
+    failedJob()
+    let going = 0
+    let most = 0
+    services.discoverAgents = async () => {
+      most = Math.max(most, (going += 1))
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      going -= 1
+      return []
+    }
+    const made = await Promise.all(['a', 'b', 'c'].map((contact) => preview({ contact })))
+    expect(most).toBe(1)
+    for (const [i, contact] of ['a', 'b', 'c'].entries()) expect((await part(made[i]!.id, made[i]!.parts.length - 1)).value.text).toBe(contact)
+    // One that fails does not hold up the next.
+    expect((await api.post('/api/runs/a/report/preview', { contact: 7 })).status).toBe(400)
+    await preview()
   })
 
   it('names the AI and the model that the run had, and not those of the settings', async () => {
@@ -362,7 +398,7 @@ describe('Don’t send', () => {
     inDb((db) => claimReport(db, [a], 'declined'))
     expect((await press(id)).status).toBe(410)
     expect(sent).toEqual([])
-    await press((await preview({ from: id })).id)
+    await press((await preview()).id)
     expect(sent[0]!.runs).toHaveLength(1)
   })
 })

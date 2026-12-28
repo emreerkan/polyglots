@@ -41,6 +41,7 @@ describe('the typecheck of the page', () => {
       'src/progress/review.ts',
       'src/progress/time.ts',
       'src/progress/translate.ts',
+      'src/report/words.ts',
       'src/rules/names.ts',
       'src/serve/api-types.ts',
     ])

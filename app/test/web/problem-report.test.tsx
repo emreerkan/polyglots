@@ -20,7 +20,7 @@ let made: Array<{ contact?: string; from?: string }>
 beforeEach(() => {
   localStorage.setItem(TOKEN_KEY, 'T1')
   server = fakeRuns()
-  status = { state: 'open', contact: 'reviewer' }
+  status = { state: 'open', name: 'reviewer', files: 1 }
   texts = ['{}', '<img src=x onerror=alert(1)>\n{"t":1}']
   made = []
   server.on('GET /api/runs/:id/report', () => status)
@@ -63,7 +63,7 @@ describe('the question', () => {
     await says('Report this problem?')
     expect(text().indexOf('Claude did not answer.')).toBeLessThan(text().indexOf('Report this problem?'))
     expect(text()).toContain('Nothing is sent before you press Send.')
-    expect(contact().value).toBe('reviewer')
+    expect(contact().value).toBe('')
     expect(server.asked.filter(({ method, path }) => method === 'POST' && path.includes('/report'))).toEqual([])
     expect(text()).not.toMatch(COMMAND)
   })
@@ -95,7 +95,7 @@ describe('the question', () => {
     expect(server.to(SEND)).toEqual([])
     expect(server.to(PREVIEW)).toEqual([])
     cleanup()
-    status = { state: 'open', contact: '' }
+    status = { state: 'open', files: 1 }
     await open()
     await says('Report this problem?')
     status = { state: 'declined' }
@@ -104,7 +104,51 @@ describe('the question', () => {
   })
 })
 
+describe('what the person agrees to', () => {
+  const ALWAYS = 'The report has the log of this run, the name and place of your file, and what the AI or the translation service answered when it failed, which can quote your file.'
+  const DEBUG = 'Debug mode was on, so it also has strings of your file with their translations, what was sent to the AI, and its answers.'
+
+  it('is said before anything is pressed, and more of it after a run in debug mode', async () => {
+    await open()
+    await says(ALWAYS)
+    expect(text()).not.toContain('Debug mode')
+    cleanup()
+    status = { state: 'open', files: 1, isDebug: true }
+    await open()
+    await says(`${ALWAYS} ${DEBUG}`)
+  })
+
+  it('names all the files of a fetch', async () => {
+    status = { state: 'open', files: 3 }
+    await open('fetch')
+    await says('The report has the logs of the runs with a problem, the names and places of their files,')
+  })
+
+  it('has no name in it that the person has not put there', async () => {
+    await open()
+    await says('Report this problem?')
+    fireEvent.click(button('Use my WordPress.org name'))
+    expect(contact().value).toBe('reviewer')
+    expect(within(main()).queryByRole('button', { name: 'Use my WordPress.org name' })).toBeNull()
+    cleanup()
+    status = { state: 'open', files: 1 }
+    await open()
+    await says('Report this problem?')
+    expect(within(main()).queryByRole('button', { name: 'Use my WordPress.org name' })).toBeNull()
+  })
+})
+
 describe('"See what is sent"', () => {
+  it('writes out what cannot be seen, or would turn the text around', async () => {
+    texts[1] = 'a\u202eb\u200bc\u0000d\re\r\nf\tg \u{e0041}h ığ'
+    await open()
+    await says('Report this problem?')
+    fireEvent.click(button('See what is sent'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Read x-run7.jsonl' }))
+    const field = (await screen.findByRole('textbox', { name: 'part 1 of p1' })) as HTMLTextAreaElement
+    expect(field.value.replaceAll('\r\n', '\n')).toBe('a\\u202eb\\u200bc\\u0000d\\u000de\nf\tg \\u{e0041}h ığ')
+  })
+
   it('has every part with its size, and the text of each as text', async () => {
     await open()
     await says('Report this problem?')
@@ -121,11 +165,13 @@ describe('"See what is sent"', () => {
   })
 
   it('says what was shortened', async () => {
-    server.on('POST /api/runs/:id/report/preview', () => ({ id: 'p1', bytes: 999_000, limit: 1_000_000, cut: ['x/a.txt'], parts: [] }))
+    server.on('POST /api/runs/:id/report/preview', () => ({ id: 'p1', bytes: 999_000, limit: 1_000_000, cut: ['x/a.txt', 'x/b.txt', 'c', 'd', 'e', 'f', 'g'], parts: [{ name: 'x/a.txt', bytes: 2000 }, { name: 'x/b.txt', bytes: 0 }, { name: 'x/z.txt', bytes: 0 }] }))
     await open()
     await says('Report this problem?')
     fireEvent.click(button('See what is sent'))
-    expect((await screen.findByRole('dialog')).textContent).toContain('Shortened to fit the size limit: x/a.txt')
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.textContent).toContain('Shortened or left out to fit the size limit: x/a.txt, x/b.txt, c, d, e and 2 more')
+    expect(within(dialog).getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual(['x/a.txt2 kB, shortened', 'x/b.txtLeft out', 'x/z.txt0 bytes'])
   })
 
   it('is what goes out, and with another contact line it is made of the same', async () => {
@@ -140,7 +186,7 @@ describe('"See what is sent"', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     fireEvent.click(button('Send'))
     await says('The report is sent')
-    expect(made).toEqual([{ contact: 'reviewer' }, { contact: 'slack: me', from: 'p1' }])
+    expect(made).toEqual([{ contact: '' }, { contact: 'slack: me', from: 'p1' }])
     expect(bodies(SEND)).toEqual([{ preview: 'p2' }])
   })
 })
@@ -152,10 +198,10 @@ describe('"Send"', () => {
     fireEvent.click(button('See what is sent'))
     fireEvent.click(within(await screen.findByRole('dialog')).getAllByRole('button', { name: 'Close' }).at(-1)!)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    fireEvent.change(contact(), { target: { value: '' } })
+    fireEvent.change(contact(), { target: { value: 'me' } })
     fireEvent.click(button('Send'))
     await says('The report is sent')
-    expect(made.at(-1)).toEqual({ contact: '', from: 'p1' })
+    expect(made.at(-1)).toEqual({ contact: 'me', from: 'p1' })
     expect(bodies(SEND)).toEqual([{ preview: 'p2' }])
   })
 
@@ -163,7 +209,6 @@ describe('"Send"', () => {
     await open()
     await says('Report this problem?')
     server.answersAfterMs = 20
-    fireEvent.change(contact(), { target: { value: '' } })
     for (let i = 0; i < 3; i++) fireEvent.click(button('Send'))
     await says('The maintainer has it under r1.')
     expect(made).toEqual([{ contact: '' }])
@@ -187,7 +232,7 @@ describe('"Send"', () => {
     fireEvent.click(button('Send'))
     await says('The reason: could not reach ada.tools.')
     expect(text()).toContain('report-x-run7.json.gz')
-    expect(text()).toContain('Shortened to fit the size limit: x/a.txt')
+    expect(text()).toContain('Shortened or left out to fit the size limit: x/a.txt')
     expect(text()).not.toMatch(COMMAND)
     fireEvent.click(button('Show in folder'))
     await waitFor(() => expect(document.body.textContent).toContain('The folder could not be opened on this computer.'))
@@ -210,17 +255,55 @@ describe('"Send"', () => {
     expect(server.to(SEND)).toHaveLength(1)
   })
 
-  it('makes the report anew when the server holds it no more', async () => {
+  // The next one can have lines in it that nobody has read.
+  it('wants a report read again when the one that was read is gone', async () => {
+    let isGone = true
+    const gone = () => json({ message: 'polyglots does not hold this report any more. Nothing was sent.' }, 410)
+    server.on('POST /api/runs/:id/report/send', () => (isGone ? gone() : (status = { state: 'sent', id: 'r1', cut: [] })))
+    server.on('POST /api/runs/:id/report/preview', ({ sent }) => {
+      made.push(sent as { contact?: string })
+      return (sent as { from?: string }).from === undefined ? { id: `p${made.length}`, bytes: 1, limit: 1_000_000, cut: [], parts: [] } : gone()
+    })
+    await open()
+    await says('Report this problem?')
+    const look = async () => {
+      fireEvent.click(button('See what is sent'))
+      fireEvent.click(within(await screen.findByRole('dialog')).getAllByRole('button', { name: 'Close' }).at(-1)!)
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+    await look()
+    fireEvent.click(button('Send'))
+    await says('The report that you have read is gone. A new one can have more in it, so press “See what is sent” first.')
+    expect(text()).not.toContain('Press Send again.')
+    expect((button('Send') as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(button('Send'))
+    expect(server.to(SEND)).toHaveLength(1)
+    await look()
+    // The same when only the line has changed, whose report is made of the one that is gone.
+    fireEvent.change(contact(), { target: { value: 'me' } })
+    fireEvent.click(button('Send'))
+    await says('The report that you have read is gone.')
+    expect(server.to(SEND)).toHaveLength(1)
+    isGone = false
+    await look()
+    await waitFor(() => expect((button('Send') as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(button('Send'))
+    await says('The report is sent')
+    expect(server.to(SEND)).toHaveLength(2)
+  })
+
+  it('of somebody who has read none makes another at the next press', async () => {
     let isGone = true
     server.on('POST /api/runs/:id/report/send', () => (isGone ? json({ message: 'polyglots does not hold this report any more.' }, 410) : (status = { state: 'sent', id: 'r1', cut: [] })))
     await open()
     await says('Report this problem?')
     fireEvent.click(button('Send'))
     await says('polyglots does not hold this report any more.')
+    await says('Press Send again.')
     isGone = false
     fireEvent.click(button('Send'))
     await says('The report is sent')
-    expect(made).toEqual([{ contact: 'reviewer' }, { contact: 'reviewer' }])
+    expect(made).toEqual([{ contact: '' }, { contact: '' }])
   })
 
   it('says that nothing went out when somebody else has said no', async () => {

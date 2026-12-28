@@ -93,7 +93,7 @@ export function Runs() {
       <ChosenFile />
       <LatestStrings events={STRINGS} locale="tr" note="4 of 1,359" />
       <Reply id="sample" title="Reply to the requester" isWhole first={{ templates: ['approved'], template: 'approved', reply: 'Hello @{username},\n\nI have reviewed your translations.', caution: '2 strings are flagged for you. Check the verdict sentence before you post.' }} />
-      <ProblemReport job={run({ state: 'failed' })} first={{ state: 'open', contact: 'reviewer' }} />
+      <ProblemReport job={run({ state: 'failed' })} first={{ state: 'open', name: 'reviewer', files: 1, isDebug: true }} />
       <ProblemReport job={run({ state: 'failed' })} first={{ state: 'sent', id: '1a2b3c', cut: [] }} />
       <ProblemReport job={run({ state: 'failed' })} first={{ state: 'kept', message: 'could not reach ada.tools', file: 'report-2026-12-29T10-00-00-000Z-run7.json.gz', cut: [] }} />
       <RecentRuns kind="review" title="Recent runs of a kind" empty="No review yet." />
