@@ -22,7 +22,7 @@ export const strings = {
   problemTitle: 'Something is wrong with your settings',
 
   // --- The steps ---
-  steps: { locale: 'Locale', ai: 'AI', drafts: 'Drafts', glossary: 'Glossary', memory: 'Memory', rules: 'Rules', done: 'Ready' },
+  steps: { locale: 'Locale', ai: 'AI', drafts: 'Drafts', glossary: 'Glossary', memory: 'Memory', rules: 'Rules', replies: 'Replies', done: 'Ready' },
   titles: {
     locale: 'Your locale',
     ai: 'Your AI reviewer',
@@ -30,6 +30,7 @@ export const strings = {
     glossary: 'Your glossary',
     memory: 'Translation memory',
     rules: 'Rules of your locale',
+    replies: 'Your replies',
     done: 'Your setup',
   },
   about: {
@@ -39,6 +40,7 @@ export const strings = {
     glossary: 'A review checks that each term is translated as your team has agreed. It cannot start without.',
     memory: 'What was translated before, so that the same words are used again. Reviews work without it too.',
     rules: 'What your team has agreed beyond the glossary: how to address the reader, dates, common mistakes.',
+    replies: 'After a review, polyglots writes the reply to the person who asked for it. Reviews work without both of these.',
     done: 'What is set up. You can come back here at any time.',
   },
   back: 'Back',
@@ -188,6 +190,20 @@ export const strings = {
   maintainers: 'Looked after by',
   getRules: 'Get the rules',
   gettingRules: 'Getting the rules',
+
+  // --- Replies ---
+  userTitle: 'Your name on WordPress.org',
+  user: 'WordPress.org user name',
+  userWhat: 'For the link to your translations in the reply. Without it the reply has no link.',
+  loadingUser: 'Looking for your user name',
+  saveUser: 'Save the user name',
+  userSaved: 'The user name is saved.',
+  templateTitle: 'Reply template',
+  loadingTemplate: 'Looking for your template',
+  templateWhat: (locale: string) => `The text around the result, which you post to the forum. There is none for ${locale} yet.`,
+  makeTemplate: 'Make a reply template from the starter text',
+  hasTemplate: (locale: string) => `There is a reply template for ${locale}.`,
+  changeTemplate: 'Read and change it in the settings',
 
   // --- The end ---
   isComplete: 'You can review your first translation now.',

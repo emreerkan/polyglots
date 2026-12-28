@@ -98,6 +98,16 @@ describe('GET /api/setup', () => {
     expect(said).not.toContain('sk-very-secret')
   })
 
+  it('says whether a reply has what it needs, for the locale of now', async () => {
+    const replies = async () => (await ask<SetupAnswer>('GET', '/api/setup')).value.replies
+    expect(await replies()).toEqual({ user: false, template: false })
+    expect((await ask('PUT', '/api/settings', { wporgUsername: 'somebody' })).status).toBe(200)
+    expect((await ask('POST', '/api/settings/templates/approved', { locale: 'tr' })).status).toBe(200)
+    expect(await replies()).toEqual({ user: true, template: true })
+    saveConfig({ defaultLocale: 'de' })
+    expect(await replies()).toEqual({ user: true, template: false })
+  })
+
   it('is complete for a person who has done it in the terminal app', async () => {
     await start({ ...memoryTuiState({ ...DEFAULT_TUI_STATE, wizard: { ...DEFAULT_TUI_STATE.wizard, dismissed: true } }), glossaryCount: () => 5, memoryCount: () => 9, hasLocaleRules: () => true })
     services.saveConfig({ defaultDraftEngine: 'none' })

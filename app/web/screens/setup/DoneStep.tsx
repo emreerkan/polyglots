@@ -4,7 +4,7 @@ import { api } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
 import { Actions, Button, Callout, Panel, RadioGroup, Table, Tag } from '../../ui/index.js'
 import { Refused, type StepProps } from './Step.js'
-import { pathOf, REQUIRED, STEPS, type StepId } from './steps.js'
+import { isStepDone, pathOf, REQUIRED, STEPS, type StepId } from './steps.js'
 import { strings } from './strings.js'
 import { useWorks } from './use-works.js'
 
@@ -36,7 +36,10 @@ export function DoneStep({ setup }: StepProps) {
     if (!isFinished) void run()
   }, [isFinished, run])
 
-  const rows = STEPS.map((step) => ({ ...step, state: stateOf(setup, works.data ?? {}, step) }))
+  const rows: Array<{ id: StepId; state: State }> = [
+    ...STEPS.map((step) => ({ id: step.id, state: stateOf(setup, works.data ?? {}, step) })),
+    { id: 'replies', state: isStepDone(setup, 'replies') ? 'done' : 'optional' },
+  ]
   const missing = rows.filter(({ id, state }) => REQUIRED.includes(id) && (state === 'missing' || state === 'running'))
   return (
     <>

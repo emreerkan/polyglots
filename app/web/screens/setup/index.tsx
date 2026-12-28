@@ -8,10 +8,11 @@ import { DraftsStep } from './DraftsStep.js'
 import { GlossaryStep } from './GlossaryStep.js'
 import { LocaleStep } from './LocaleStep.js'
 import { MemoryStep } from './MemoryStep.js'
+import { RepliesStep } from './RepliesStep.js'
 import { ReviewerStep } from './ReviewerStep.js'
 import { RulesStep } from './RulesStep.js'
 import type { StepProps } from './Step.js'
-import { firstLeft, ORDER, pathOf, STEPS, type StepId } from './steps.js'
+import { firstLeft, isStepDone, ORDER, pathOf, type StepId } from './steps.js'
 import { strings } from './strings.js'
 
 // Owner: Setup.
@@ -23,6 +24,7 @@ const SCREENS: Record<StepId, ComponentType<StepProps>> = {
   glossary: GlossaryStep,
   memory: MemoryStep,
   rules: RulesStep,
+  replies: RepliesStep,
   done: DoneStep,
 }
 
@@ -58,10 +60,7 @@ export default function SetupScreen() {
               label={strings.section}
               current={step}
               onSelect={(id) => navigate(pathOf(id as StepId))}
-              steps={ORDER.map((id) => {
-                const name = STEPS.find((one) => one.id === id)?.name
-                return { id, label: strings.steps[id], isDone: name !== undefined && answer.setup.steps[name] === 'done' }
-              })}
+              steps={ORDER.map((id) => ({ id, label: strings.steps[id], isDone: isStepDone(answer, id) }))}
             />
             {answer.problem !== undefined && <Callout tone="danger" title={strings.problemTitle}>{answer.problem}</Callout>}
             <Screen setup={answer} />

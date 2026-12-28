@@ -490,6 +490,9 @@ export interface SetupAnswer {
   draftEngine: DraftEngineId
   // Whether there is a key. A key itself is never sent.
   keys: { deepl: boolean; openai: boolean }
+  // What a reply is made of: the WordPress.org user name, and a template for the
+  // locale. Both are changed by the routes of the settings.
+  replies: { user: boolean; template: boolean }
   // Whether the person has said yes or no to sharing totals.
   usageAnswered: boolean
   // What is wrong with the config, in words to show.

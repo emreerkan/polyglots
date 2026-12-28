@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LocalesAnswer, PublishedAnswer, ReviewersAnswer, SetupAnswer, SetupProblem, SetupWorks } from '../../src/serve/api-types.js'
+import type { LocalesAnswer, PublishedAnswer, ReviewersAnswer, Settings, SetupAnswer, SetupProblem, SetupWorks, TemplateList } from '../../src/serve/api-types.js'
 import { App } from '../../web/app/App.js'
 import { session, TOKEN_KEY } from '../../web/lib/session.js'
 import { strings } from '../../web/screens/setup/strings.js'
@@ -16,6 +16,8 @@ let setup: SetupAnswer
 let works: SetupWorks
 let reviewers: ReviewersAnswer
 let published: PublishedAnswer
+let settings: Pick<Settings, 'wporgUsername'>
+let templates: Pick<TemplateList, 'locale' | 'starters'> & { templates: Array<{ name: string }> }
 // All that was shown in a test, for what must never be.
 let shown: string
 
@@ -46,10 +48,26 @@ beforeEach(() => {
   shown = ''
   localStorage.setItem(TOKEN_KEY, 'T1')
   server = fakeRuns()
-  setup = { setup: steps({}, 'missing'), glossaryTerms: 0, memoryStrings: 0, hasRules: false, draftEngine: 'deepl', keys: { deepl: false, openai: false }, usageAnswered: true }
+  setup = { setup: steps({}, 'missing'), glossaryTerms: 0, memoryStrings: 0, hasRules: false, draftEngine: 'deepl', keys: { deepl: false, openai: false }, replies: { user: false, template: false }, usageAnswered: true }
   works = {}
   reviewers = { chosen: 'claude', choices: [{ id: 'none', state: 'ready' }] }
   published = { answered: true, rules: 'none', maintainers: [] }
+  settings = { wporgUsername: '' }
+  templates = { locale: 'tr', templates: [], starters: ['approved', 'declined'] }
+  server.on('GET /api/settings', () => settings)
+  server.on('PUT /api/settings', ({ sent }) => {
+    settings = { ...settings, ...(sent as object) }
+    setup = { ...setup, replies: { ...setup.replies, user: settings.wporgUsername !== '' } }
+    server.tell('settings')
+    return settings
+  })
+  server.on('GET /api/settings/templates', () => templates)
+  server.on('POST /api/settings/templates/:name', ({ params }) => {
+    templates = { ...templates, templates: [{ name: params.name! }], starters: ['declined'] }
+    setup = { ...setup, replies: { ...setup.replies, template: true } }
+    server.tell('settings')
+    return templates
+  })
   server.on('GET /api/setup', () => setup)
   server.on('GET /api/setup/works', () => works)
   server.on('GET /api/setup/reviewers', () => reviewers)
@@ -485,6 +503,62 @@ describe('the rules', () => {
     await open('/setup/rules')
     await says(strings.rules.none('Turkish'))
     expect(within(main()).queryByRole('button', { name: strings.getRules })).toBeNull()
+  })
+})
+
+describe('the replies', () => {
+  beforeEach(() => {
+    setup = { ...setup, locale: TURKISH }
+  })
+
+  it('come after the rules, which belong to a locale as they do, and can be passed', async () => {
+    await open('/setup/rules')
+    fireEvent.click(await screen.findByRole('link', { name: strings.skip }))
+    await at('/setup/replies')
+    await says(strings.userWhat)
+    expect(link(strings.skip).getAttribute('href')).toBe('/setup/done')
+    expect([server.to('PUT /api/settings'), server.to('POST /api/settings/templates/approved')]).toEqual([[], []])
+  })
+
+  it('take the user name, by the check of the settings', async () => {
+    await open('/setup/replies')
+    const field = await screen.findByLabelText<HTMLInputElement>(strings.user)
+    server.refuse('PUT /api/settings', 400, 'A WordPress.org user name has only letters, digits, hyphens and underscores.')
+    fireEvent.change(field, { target: { value: 'a b' } })
+    fireEvent.click(button(strings.saveUser))
+    await says('A WordPress.org user name has only letters')
+    expect(field.value).toBe('a b')
+    server.allow('PUT /api/settings')
+    fireEvent.change(field, { target: { value: ' somebody ' } })
+    fireEvent.click(button(strings.saveUser))
+    await waitFor(() => expect(said('PUT /api/settings')).toEqual({ wporgUsername: 'somebody' }))
+    await waitFor(() => expect(link(strings.next).getAttribute('href')).toBe('/setup/done'))
+    expect(field.value).toBe('somebody')
+  })
+
+  it('make a template from the starter text, and lead to where it is changed', async () => {
+    await open('/setup/replies')
+    fireEvent.click(await screen.findByRole('button', { name: strings.makeTemplate }))
+    await says(strings.hasTemplate('Turkish'))
+    expect(said('POST /api/settings/templates/approved')).toEqual({ locale: 'tr' })
+    expect(link(strings.changeTemplate).getAttribute('href')).toBe('/settings?tab=replies')
+    expect(within(main()).queryByRole('button', { name: strings.makeTemplate })).toBeNull()
+    expect(main().querySelectorAll('.ui-button-primary')).toHaveLength(1)
+  })
+
+  it('have the user name asked for without a locale, and a template with one', async () => {
+    setup = { ...setup, locale: undefined as never }
+    await open('/setup/replies')
+    await says(strings.needsLocale)
+    expect(screen.getByLabelText(strings.user)).toBeDefined()
+    expect(within(main()).queryByRole('button', { name: strings.makeTemplate })).toBeNull()
+  })
+
+  it.each([[true, true, strings.stepStates.done], [true, false, strings.stepStates.optional], [false, true, strings.stepStates.optional]])('are done with both, as the last step says: %s, %s', async (user, template, state) => {
+    setup = { ...setup, setup: steps(), replies: { user, template } }
+    await open('/setup/done')
+    await says(strings.isComplete)
+    expect(within(main()).getByRole('row', { name: new RegExp(strings.titles.replies) }).textContent).toContain(state)
   })
 })
 

@@ -10,9 +10,18 @@ export const STEPS = [
   { id: 'rules', name: 'rules' },
 ] as const satisfies ReadonlyArray<{ id: string; name: SetupStepName }>
 
-export type StepId = (typeof STEPS)[number]['id'] | 'done'
+// Replies are no step of the server's, which counts what a review works with, for
+// the terminal app too. So nobody is led there who has finished without them.
+export type StepId = (typeof STEPS)[number]['id'] | 'replies' | 'done'
 
-export const ORDER: readonly StepId[] = [...STEPS.map(({ id }) => id), 'done']
+export const ORDER: readonly StepId[] = [...STEPS.map(({ id }) => id), 'replies', 'done']
+
+/** Whether a step has all that it can have. */
+export function isStepDone({ setup, replies }: SetupAnswer, id: StepId): boolean {
+  if (id === 'replies') return replies.user && replies.template
+  const name = STEPS.find((one) => one.id === id)?.name
+  return name !== undefined && setup.steps[name] === 'done'
+}
 
 /** Without these a review does not start. The others make it better. */
 export const REQUIRED: readonly StepId[] = ['locale', 'ai', 'glossary']

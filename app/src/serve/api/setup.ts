@@ -1,5 +1,6 @@
 import { extname } from 'node:path'
 import { findRulesEntry, findTmEntry, type Manifest } from '../../data/manifest.js'
+import { listTemplates } from '../../reply/templates.js'
 import { rulesPublished, tmListed } from '../../tui/setup.js'
 import { recordStep, type SetupStep } from '../../tui/state.js'
 import type { Locale } from '../../types.js'
@@ -36,6 +37,7 @@ async function answer(services: Services): Promise<SetupAnswer> {
     hasRules,
     draftEngine: config.defaultDraftEngine,
     keys: { deepl: Boolean(secrets.DEEPL_API_KEY), openai: Boolean(secrets.OPENAI_API_KEY) },
+    replies: { user: config.wporgUsername !== '', template: locale !== undefined && listTemplates(locale).length > 0 },
     usageAnswered: config.usageStats !== undefined,
     ...(locale === undefined ? {} : { locale: infoOf(locale) }),
     ...(problem === undefined ? {} : { problem }),
