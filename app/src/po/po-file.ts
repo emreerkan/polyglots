@@ -194,6 +194,9 @@ export class PoFile {
     readonly raw: GetTextTranslations,
     readonly order: Map<string, number> = new Map(),
   ) {
+    // gettext-parser omits headers entirely for a headerless catalogue. Do not
+    // guess its metadata; unlike a blank header entry, this is an invalid file.
+    if (!raw.headers) throw new Error(`${path} has no header entry (msgid ""); add one before loading the catalogue`)
     const header = raw.headers['Plural-Forms']?.trim()
     this.pluralForms = header ? header : undefined
     this.declaredNplurals = declaredNplurals(header)

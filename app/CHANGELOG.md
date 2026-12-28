@@ -10,6 +10,10 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+### Fixed
+
+- Files with no PO header entry are refused with a clear error instead of a TypeError.
+
 ## [1.16.0] - 2026-12-28
 
 ### Added
