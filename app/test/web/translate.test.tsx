@@ -139,7 +139,7 @@ describe('choosing a file to translate', () => {
   it('says when nothing runs the local model that is chosen', async () => {
     server.engines = { chosen: 'local', engines: [{ id: 'local', model: 'qwen3:8b', needs: 'program' }, { id: 'none' }] }
     await open('/translate?file=f1')
-    await says('A model on this computer: The program for local models does not answer. Start it, or choose another service.')
+    await says('Local model: The program for local models does not answer. Start it, or choose another service.')
   })
 
   it('says that drafts are not reviewed when no reviewer is set up', async () => {

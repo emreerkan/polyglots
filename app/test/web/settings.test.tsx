@@ -171,16 +171,16 @@ describe('the AI', () => {
   it('offers a local model only where the server does', async () => {
     await open('ai')
     await screen.findByRole('radio', { name: 'Google' })
-    expect(screen.queryByRole('radio', { name: 'A model on this computer' })).toBeNull()
+    expect(screen.queryByRole('radio', { name: 'Local model' })).toBeNull()
     settings = { ...settings, reviewProvider: 'local', batchLimit: 10 }
     localModel = { ...localModel, isOffered: { reviewer: true, engine: false } }
     server.tell('settings')
     await says('The program for local models does not answer.')
-    expect(text()).toContain('gets 10 at a time')
-    expect(screen.getAllByRole('radio', { name: 'A model on this computer' })).toHaveLength(1)
+    expect(text()).toContain('The local model gets 10 at a time')
+    expect(screen.getAllByRole('radio', { name: 'Local model' })).toHaveLength(1)
     localModel = { state: 'installed', model: 'qwen3:8b', isOffered: { reviewer: true, engine: true } }
     server.tell('settings')
-    await waitFor(() => expect(screen.getAllByRole('radio', { name: 'A model on this computer' })).toHaveLength(2))
+    await waitFor(() => expect(screen.getAllByRole('radio', { name: 'Local model' })).toHaveLength(2))
   })
 
   const HYDROGEN = { id: 'gemini-4-hydrogen-low', name: 'Gemini 4 Hydrogen (Low)' }

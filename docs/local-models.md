@@ -13,7 +13,8 @@ Two kinds of server work:
 
 `polyglots models` lists the servers that are running and the models each one
 holds, without loading any. The **Local models** screen in the menu does the
-same and lets you pick one.
+same and lets you pick one. In the web interface, **Local model** stands for the
+one you picked, both for the first draft and for the review.
 
 ## Drafting with a local model
 
@@ -171,8 +172,11 @@ What polyglots does about it:
 polyglots config set reviewProvider local
 ```
 
-That command is the only way to turn it on. It is never the default, the menu
-never selects it for you, and every run with it says it is experimental.
+You can also choose **Local model (experimental)** as the review AI in Setup, in
+the terminal app or in the [web interface](web.md), and in the web interface
+**Local model** under **Settings › AI**. The choice is there when the server
+answers; the web interface also wants the server to have the model. It is never
+the default, and every run in a terminal says it is experimental.
 
 It is experimental because, measured against Claude on a real Turkish
 submission with the same glossary and rules, a 27-billion-parameter local

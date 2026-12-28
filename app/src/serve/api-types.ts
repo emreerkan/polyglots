@@ -438,7 +438,7 @@ export interface KeyRequest {
   value: string
 }
 
-/** GET /api/settings/local-model: whether the model server on this computer has the model of the config. */
+/** GET /api/settings/local-model: whether the server for local models has the model of the config. */
 export interface LocalModelInfo {
   // none: the config names no model.
   state: 'installed' | 'missing' | 'unreachable' | 'none'

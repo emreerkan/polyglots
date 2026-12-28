@@ -4,7 +4,7 @@ import type { LocalModelInfo } from '../api-types.js'
 import type { Services } from '../services.js'
 
 /**
- * The model of this computer, and where the page offers it. The one place that
+ * The local model, and where the page offers it. The one place that
  * decides, for the setup, the settings and the machine translation of a run.
  *
  * The config names a model from the start, so a name alone says nothing of a

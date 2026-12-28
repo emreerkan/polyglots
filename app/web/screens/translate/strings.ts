@@ -32,8 +32,8 @@ export const strings = {
   // --- Machine translation ---
   engine: 'Machine translation',
   loadingEngines: 'Looking for what can translate',
-  engines: { deepl: 'DeepL', openai: 'OpenAI', local: 'A model on this computer', none: 'Translation memory only' } satisfies Record<DraftEngineId, string>,
-  localModel: (model: string) => model,
+  engines: { deepl: 'DeepL', openai: 'OpenAI', local: 'Local model', none: 'Translation memory only' } satisfies Record<DraftEngineId, string>,
+  localModel: (model: string) => `${model}, on your computer or in your network`,
   noneWhat: 'What the memory does not have stays as it is. No AI is asked.',
   needs: {
     key: 'It needs an API key first.',

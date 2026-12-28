@@ -348,8 +348,12 @@ table.
 The terminal app and the commands use the same settings, except for light and
 dark, which your browser keeps.
 Some things are only there: to edit [locale rules](locale-rules.md), to split a
-file, to export a translation memory, and to choose a
+file, to export a translation memory, and to choose which model is the
 [local model](local-models.md).
+
+**Local model** is among the choices for the review AI and for machine translation as
+soon as polyglots finds that model. It runs on your computer or in your network, and
+has nothing to do with your locale. As a review AI it is an experiment.
 
 ### When the settings cannot be read
 
