@@ -39,6 +39,20 @@ describe('StatusList', () => {
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the focus in the row whose button is gone once it was pressed', () => {
+    const list = (isWorking: boolean) => <StatusList label="Turkish" items={[{ id: 'a', label: 'Glossary', state: 'Done' }, { id: 'memory', label: 'Memory', state: 'x', isWorking, ...(isWorking ? {} : { action: <Button onPress={() => {}}>Try again</Button> }) }]} />
+    const { rerender } = render(list(false))
+    act(() => screen.getByRole('button').focus())
+    rerender(list(true))
+    expect(document.activeElement).toBe(screen.getAllByRole('listitem')[1])
+    // Not for one that the person has left.
+    rerender(list(false))
+    act(() => screen.getByRole('button').focus())
+    act(() => screen.getByRole('button').blur())
+    rerender(list(true))
+    expect(document.activeElement).toBe(document.body)
+  })
+
   it('reads out how a thing ended, and neither how it stood at first nor each number on the way', () => {
     const list = (state: string, isWorking: boolean) => <><LiveRegion /><StatusList label="Turkish" items={[{ id: 'memory', label: 'Memory', state, isWorking }]} /></>
     const { rerender } = render(list('In progress', true))

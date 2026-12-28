@@ -48,10 +48,20 @@ export function StatusList({ label, items }: StatusListProps) {
       known.current.set(id, state)
     }
   })
+  // A button that has begun something is gone with the next drawing, and the
+  // focus with it. A blur is told of only when the person leaves it.
+  const list = useRef<HTMLUListElement>(null)
+  const row = useRef<string>(undefined)
+  useEffect(() => {
+    if (row.current === undefined || document.activeElement !== document.body) return
+    const at = items.findIndex(({ id }) => id === row.current)
+    row.current = undefined
+    ;(list.current!.children[at] as HTMLElement | undefined)?.focus()
+  })
   return (
-    <ul className="ui-status" aria-label={label}>
+    <ul className="ui-status" aria-label={label} ref={list}>
       {items.map(({ id, label, state, tone = 'neutral', isWorking = false, detail, action }) => (
-        <li key={id} className="ui-status-row">
+        <li key={id} className="ui-status-row" tabIndex={-1} onFocus={() => (row.current = id)} onBlur={() => (row.current = undefined)}>
           <strong className="ui-status-name">{label}</strong>
           <span className={`ui-status-state ${toneClass(isWorking ? 'accent' : tone)}${isWorking ? ' ui-status-working' : ''}`}><Icon of={isWorking ? LoaderCircle : ICONS[tone]} />{state}</span>
           {detail !== undefined && <span className="ui-status-detail">{detail}</span>}

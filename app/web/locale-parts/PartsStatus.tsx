@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { LocalePart, PartsAnswer, PartState } from '../../src/serve/api-types.js'
 import { api } from '../lib/api.js'
 import { useAction } from '../lib/use-action.js'
@@ -27,7 +28,9 @@ function look(part: LocalePart, now: PartState): Pick<StatusItem, 'state' | 'ton
  * hasWayOut: with the link to the settings, for who has files of their own.
  */
 export function PartsStatus({ from, hasWayOut = false }: { from: LoadedApi<PartsAnswer>; hasWayOut?: boolean }) {
+  const [asked, setAsked] = useState<LocalePart>()
   const get = useAction(async (part: LocalePart) => {
+    setAsked(part)
     await api.post<PartsAnswer>('/api/setup/parts', { part })
     from.reload()
   })
@@ -44,7 +47,7 @@ export function PartsStatus({ from, hasWayOut = false }: { from: LoadedApi<Parts
               const words = state === 'failed' ? strings.tryAgain : state === 'missing' || state === 'declined' ? strings.download : undefined
               return {
                 id: part, label: strings.names[part], ...look(part, parts[part]),
-                ...(words === undefined ? {} : { action: <Button isDisabled={get.isPending} onPress={() => void get.run(part)}>{words}</Button> }),
+                ...(words === undefined ? {} : { action: <Button isPending={get.isPending && asked === part} onPress={() => void get.run(part)}>{words}</Button> }),
               }
             })}
           />

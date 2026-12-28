@@ -13,7 +13,7 @@ const listed = (parts: readonly LocalePart[]): string => listOf(parts.map((part)
 export const strings = {
   names: { glossary: 'Glossary', memory: 'Memory', rules: 'Rules' } satisfies Record<LocalePart, string>,
   /** Under what chooses a locale. Each from where it is published: the glossary is the team's own, on translate.wordpress.org. */
-  gets: 'This downloads the glossary of the locale from translate.wordpress.org, and its translation memory and rules from polyglots-data.',
+  gets: 'Choosing a locale downloads its glossary from translate.wordpress.org, and its translation memory and rules from polyglots-data.',
   getting: (parts: readonly LocalePart[], locale: string) => `Saved. ${listed(parts).replace(/^t/, 'T')} for ${locale} ${parts.length > 1 || parts[0] === 'rules' ? 'are' : 'is'} being fetched.`,
 
   // --- How each stands ---

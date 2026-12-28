@@ -7,4 +7,7 @@
 .ui-status-state > .ui-icon { color: var(--tone); }
 .ui-status-working > .ui-icon { animation: ui-turn 1s linear infinite; }
 /* Read before the button and drawn below it, where there is room for a sentence. */
+.ui-status-row:focus:not(:focus-visible) { outline: none; }
 .ui-status-detail { order: 1; flex: 1 0 100%; color: var(--muted); font-size: var(--text-sm); }
+/* There the button has a line of its own, below what it is about. */
+@media (width < 40rem) { .ui-status-action { order: 1; } }
