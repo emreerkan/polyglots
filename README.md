@@ -77,8 +77,8 @@ On Windows, in PowerShell or Command Prompt:
 powershell -ExecutionPolicy ByPass -c "irm https://ada.tools/polyglots/install.ps1 | iex"
 ```
 
-Either brings the Node.js that polyglots runs on, and opens polyglots when it is
-done. The same line updates it.
+Either brings the Node.js that polyglots runs on, and opens polyglots in your
+browser when it is done. The same line updates it.
 [Install](https://ada.tools/polyglots/docs/install/) has the steps, and how to
 remove it. With Node.js 24 or newer, npm works too:
 

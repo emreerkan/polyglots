@@ -19,8 +19,8 @@ work in the terminal, [the terminal app](interactive.md) does the same.
    powershell -ExecutionPolicy ByPass -c "irm https://ada.tools/polyglots/install.ps1 | iex"
    ```
 
-3. After a few minutes, polyglots opens. Next time, open it from the Start
-   menu.
+3. After a few minutes, polyglots opens in your browser. Next time, open it from
+   the Start menu.
 
 ## macOS
 
@@ -31,8 +31,8 @@ work in the terminal, [the terminal app](interactive.md) does the same.
    curl -fsSL https://ada.tools/polyglots/install.sh | sh
    ```
 
-3. After about a minute, polyglots opens. Next time, press `⌘ space` and type
-   `polyglots`.
+3. After about a minute, polyglots opens in your browser. Next time, press
+   `⌘ space` and type `polyglots`.
 
 It needs macOS 13.5 or later.
 
@@ -45,7 +45,8 @@ curl -fsSL https://ada.tools/polyglots/install.sh | sh
 ```
 
 It uses `wget` when there is no `curl`: `wget -qO- https://ada.tools/polyglots/install.sh | sh`.
-On a desktop, polyglots is then in your applications menu.
+On a desktop, polyglots then opens in your browser and is in your applications
+menu. Over SSH, or without a desktop, the terminal app opens instead.
 
 ## The shortcut and the command
 
@@ -69,8 +70,9 @@ The command starts in the folder you are in, and Fetch saves there.
 
 ## Update
 
-polyglots says when a newer version is out. Wait for your runs to end, close
-polyglots, and run the line you installed it with again. Your settings and data are not touched, and if a
+polyglots says when a newer version is out. Wait until your runs have ended, and
+run the line you installed it with again. It stops the web interface by itself; if
+the terminal app is open, close it first. Then the new version opens. Your settings and data are not touched, and if a
 download fails, the version you have keeps working.
 
 ## Remove
@@ -87,8 +89,8 @@ On Windows:
 powershell -ExecutionPolicy ByPass -c "& ([scriptblock]::Create((irm https://ada.tools/polyglots/install.ps1))) -Uninstall"
 ```
 
-This removes the program, its shortcut and its command, and polyglots no longer
-starts when you sign in. Your settings, your
+This removes the program, its shortcut and its command, and the start at sign-in
+if you turned that on. It refuses while a run is going. Your settings, your
 translation memory, your glossary and the `polyglots` folder with your files
 stay. [Where your data lives](getting-started.md#where-your-data-lives) says
 where they are, should you want to delete them too.
