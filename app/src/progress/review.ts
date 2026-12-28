@@ -110,7 +110,7 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
 
   // The entries of the batches that failed last, one after the other. They are
   // problems in the summary, unless the review gives up on them and takes them
-  // back, so they count when the next batch works or when there is none.
+  // back, so they count when the next batch works or when there will be none.
   let failedInRow = 0
   let failedEntries = 0
 
@@ -200,7 +200,9 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
     }
   }
 
-  if (state.batchesDone === state.batchesTotal && failedInRow < MAX_FAILED_BATCHES) state.problems += failedEntries
+  // None comes after a stop either, once the batch it waited for is closed.
+  const isLast = state.batchesDone === state.batchesTotal || ((state.intent === 'stop' || isLeaving) && !state.inFlight)
+  if (isLast && failedInRow < MAX_FAILED_BATCHES) state.problems += failedEntries
 
   state.remainingMs = estimateRemainingMs(state.batchDurations, state.batchesTotal - state.batchesDone, batchSize)
 

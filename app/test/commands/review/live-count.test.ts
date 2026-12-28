@@ -51,15 +51,19 @@ const judge = async (batch: Batch) =>
 async function run(options: Partial<ReviewOptions> = {}) {
   const events: ReviewEvent[] = []
   const counts: number[] = []
+  const hear = (e: ReviewEvent): void => {
+    if (e.type === 'done') return
+    events.push(e)
+    counts.push(reduceReviewProgress(events).problems)
+  }
+  // The stop is told by whoever has the keys, and not by the run.
+  const leave = options.control?.subscribe((state) => state === 'stopping' && hear({ type: 'stopping', at: Date.now() }))
   const summary = await reviewFile({
     file: join(home, 'a-tr.po'), locale: 'tr', db, batchSize: 2, mcpConfigPath: join(home, 'mcp.json'), adjudicate: judge,
-    onProgress: (e) => {
-      if (e.type === 'done') return
-      events.push(e)
-      counts.push(reduceReviewProgress(events).problems)
-    },
+    onProgress: hear,
     ...options,
   })
+  leave?.()
   expect(Math.max(...counts), 'the most it ever said').toBeLessThanOrEqual(summary.problems)
   return { summary, counts, last: counts.at(-1), events }
 }
@@ -112,3 +116,23 @@ it('never counts them either when the last batch of all is the one it gives up o
   expect(summary).toMatchObject({ failed: expect.any(String), pending: 6 })
   expect(last).toBe(summary.problems)
 })
+
+// Batches fail and the person stops at any moment, over and over: the count is
+// never above the summary's, and is the same at the last word before it.
+it('agrees with the summary at the end of any run', async () => {
+  let seed = 1
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+  for (let i = 0; i < 60; i++) {
+    const control = createRunControl()
+    const [fails, stops] = [random() * 0.9, random() * 0.3]
+    const { summary, last } = await run({
+      control, fresh: true, batchSize: 1 + Math.floor(random() * 3),
+      adjudicate: async (batch: Batch) => {
+        if (random() < stops) control.stop()
+        if (random() < fails) throw new Error('no')
+        return judge(batch)
+      },
+    })
+    expect(last, `run ${i}: ${JSON.stringify(summary)}`).toBe(summary.problems)
+  }
+}, 60_000)
