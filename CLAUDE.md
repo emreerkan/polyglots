@@ -361,7 +361,9 @@ frame rather than a raw substring that spans a wrap.
 connection that leaves the computer, in the test and in each node process it
 starts, and fails the test that tried. Most of what asks here takes a failure
 for an answer and says nothing, so the refusal alone would hide it. Hand in a
-stand-in: `main()` on a terminal wants `checkUpdate` and `checkGlossary`.
+stand-in: `main()` on a terminal wants `checkUpdate` and `checkGlossary`. It
+does not see programs that are not node, worker threads, UDP, or a child whose
+`NODE_OPTIONS` the test replaces; its header has the list.
 
 Write the failing test first and run it to see it fail. A test added after the
 code, that passes on its first run, has proved nothing.
