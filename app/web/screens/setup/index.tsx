@@ -66,7 +66,8 @@ export default function SetupScreen() {
                 person goes on. Not where the locale is chosen: it is about
                 the one of before then. */}
             {step !== 'locale' && answer.locale !== undefined && <PartsStatus from={parts} hasWayOut />}
-            <Screen setup={answer} />
+            {/* With a file that cannot be read no step could save, and each would say that something is missing which may be in it. */}
+            {answer.hasBrokenSettings !== true && <Screen setup={answer} />}
           </>
         )}
       </Loaded>

@@ -91,6 +91,17 @@ describe.each(['/', '/review', '/translate', '/fetch', '/setup/locale', '/settin
   })
 })
 
+// The locale can well be in the file, and no setup could save another.
+it.each(['/', '/review', '/translate', '/fetch', '/setup/locale', '/setup/ai', '/setup/drafts', '/setup/replies', '/setup/done'])('says nothing of a missing locale or setup beside it, on %s', async (path) => {
+  server.on('GET /api/setup/reviewers', () => ({ chosen: 'claude', reviewers: [] }))
+  await open(path)
+  await button()
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(main().textContent).not.toMatch(/No locale yet|Choose your locale|not complete|Still missing|cannot start yet|Set polyglots up first/)
+  expect(within(main()).queryByRole('link', { name: /^(Set up|Choose a locale|Set it up)$/ })).toBeNull()
+  expect(within(main()).queryByRole('button', { name: 'Use this locale' })).toBeNull()
+})
+
 it('says it when the file was a link', async () => {
   answer = () => (repair(), { state: 'reset', copy: COPY, wasLink: true })
   await open('/')

@@ -126,7 +126,8 @@ export function ChooseProjects() {
     <>
       <PageHeader title={strings.title}>{strings.what}</PageHeader>
       <SettingsProblem from={info} reload={system.reload} />
-      {info !== undefined && info.locale === undefined && (
+      {/* With a file that cannot be read nobody knows, and the setup could save none. */}
+      {info !== undefined && info.locale === undefined && info.hasBrokenSettings !== true && (
         <Callout tone="warn" title={strings.noLocale} action={<Button href="/setup">{strings.setUp}</Button>}>{strings.noLocaleWhat}</Callout>
       )}
       <Panel title={strings.projects}>
