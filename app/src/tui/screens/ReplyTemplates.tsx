@@ -37,7 +37,7 @@ type Stage = 'list' | 'name' | 'delete' | 'edit' | 'unsaved'
 // message for the requester in the shape buildReport writes, so the preview
 // shows where each placeholder lands without a review having been run.
 const SAMPLE_REQUESTER = 'requester'
-const SAMPLE_RESULTS = 'I fixed 3 entries, which you can see <a href="">here</a>. They included ~2 glossary issues.'
+const SAMPLE_RESULTS = 'I fixed 3 entries, which you can see <a href="https://translate.wordpress.org/projects/wp-plugins/example/">here</a>. They included ~2 glossary issues.'
 
 function read(locale: Locale): { templates: Template[]; error?: string } {
   try {

@@ -164,6 +164,10 @@ press **Copy the reply**. The text is HTML, as the WordPress.org forum takes
 it. Read it before you post it: the template for an approval says that you have
 given the person their rights, and polyglots does not do that for you.
 
+The reply links to your translations when your WordPress.org user name is in
+**Settings › Replies** and polyglots knows the project of the file. Without one
+of them it has no link, and the page says why.
+
 Without a template, you get a shorter message about what was repaired.
 **Settings › Replies** has the templates, and a preview of each.
 

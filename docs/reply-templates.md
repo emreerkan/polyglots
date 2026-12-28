@@ -52,7 +52,7 @@ links, so `<a href="…">our Slack</a>` works.
 | Placeholder | Becomes |
 |---|---|
 | `{username}` | The requester's wp.org username. Left as `{username}` when you did not give one, so you can fill it in. |
-| `{results}` | The message for the requester, unchanged. Empty when the review repaired nothing; a line holding only this placeholder is then removed. `{results_copy}` works the same way. |
+| `{results}` | The message for the requester, unchanged. Empty when the review repaired nothing; a line holding only this placeholder is then removed. `{results_copy}` works the same way. It has a link to your translations when polyglots knows your username and the project ([the output of a review](review.md#the-output)), so do not write a sentence that needs the link. |
 | `{no problems text\|some problems text}` | The first text when the review repaired nothing and flagged nothing for you, the second otherwise. |
 
 The choice is braces with exactly one `|` inside. Any other text in braces,

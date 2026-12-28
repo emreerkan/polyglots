@@ -71,6 +71,16 @@ describe('reviewFile', () => {
     expect(await readdir(home)).not.toContain('plugin-tr-report.md')
   })
 
+  it('knows the project by the header of a fetched file, unless the file is for another language', async () => {
+    expect((await run()).projectPath).toBe('wp/dev/admin')
+    await writeFile(file, PO.replace('wp/dev/admin', 'wp/dev/"><b>/x').replace('/"', '/\\"'), 'utf8')
+    expect((await run()).projectPath).toBeUndefined()
+    await writeFile(file, PO.replace('Language: tr', 'Language: de_DE'), 'utf8')
+    expect((await run()).projectPath).toBeUndefined()
+    await writeFile(file, PO.replace(/"X-Polyglots.*\n/, ''), 'utf8')
+    expect(await run()).not.toHaveProperty('projectPath')
+  })
+
   it('honours outDir while keeping the derived name', async () => {
     const outDir = join(home, 'out')
     const summary = await run({ outDir })

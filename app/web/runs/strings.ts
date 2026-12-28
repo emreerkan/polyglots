@@ -115,6 +115,11 @@ export const strings = {
   requesterWhat: 'Their WordPress.org user name, for the greeting. You can leave it empty.',
   message: 'Message for the requester',
   replyWhat: 'HTML, ready to paste into a post in the WordPress.org forum.',
+  noLink: {
+    user: 'It has no link to your translations, because your WordPress.org user name is not set.',
+    project: 'It has no link to your translations, because neither the name of the file nor its header says which WordPress.org project it is from.',
+  },
+  setUser: 'Set your user name',
   copyReply: 'Copy the reply',
   copyMessage: 'Copy the message',
   noTemplate: 'No reply template for this locale yet.',

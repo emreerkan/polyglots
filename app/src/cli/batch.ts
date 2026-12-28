@@ -14,7 +14,8 @@ import { UsageError, parsePositiveInt } from './args.js'
 import { watchKeys, type KeyStream } from './keys.js'
 import { replyCaution } from '../reply/templates.js'
 import { fetchTally, tallyCell } from './summaries.js'
-import { errorLine, warnLine } from '../ui/messages.js'
+import { errorLine, hintLine, warnLine } from '../ui/messages.js'
+import { noLinkLine } from '../review/message.js'
 import { countEntries } from '../po/count.js'
 import { formatDuration } from './progress.js'
 import { eventReporter, eventsOfItem, reviewAgent, runEvent, translateAgent, type JsonEvents } from './json-events.js'
@@ -331,7 +332,8 @@ export function printBatchEnd(
 ): number {
   cli.out('')
   for (const line of table(rows.map((r) => [r.input, tallyCell(cli.ui.out, r.end.tally), r.end.detail]), { indent: 2 })) cli.out(line)
-  for (const unit of replyUnits(rows, wporgUsername)) {
+  const units = replyUnits(rows, wporgUsername)
+  for (const unit of units) {
     const inputs = unit.inputs.join(' + ')
     const reply = replyOf(unit)
     if (reply) {
@@ -348,6 +350,11 @@ export function printBatchEnd(
     cli.out(`Message for the requester (${inputs}):`)
     cli.out(unit.message)
   }
+  // The user name is one for all of them, so it is said once.
+  const linkless = units.filter(({ noLink }) => noLink === 'project').map(({ inputs }) => noLinkLine('project', inputs.join(' + ')))
+  if (units.some(({ noLink }) => noLink === 'user')) linkless.push(noLinkLine('user'))
+  if (linkless.length > 0) cli.out('')
+  for (const line of linkless) cli.out(hintLine(cli.ui.out, line))
   const tally = tallyOf(rows.map((r) => r.end))
   cli.out('')
   for (const line of fetchTally(cli.ui.out, tally, verb)) cli.out(line)

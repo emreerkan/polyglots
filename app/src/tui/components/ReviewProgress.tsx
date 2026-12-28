@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { ReviewEntry, ReviewEntryOutcome, ReviewEvent } from '../../types.js'
 import type { Token } from '../../ui/tokens.js'
 import { RecentEntries, recentEntries, RECENT_LIMIT, type PanelRow } from './RecentEntries.js'
-import { buildReport } from '../../review/message.js'
+import { buildReport, noLinkLine, noLinkReason } from '../../review/message.js'
 import { fillTemplate, replyCaution, type Template } from '../../reply/templates.js'
 import { copyToClipboard } from '../clipboard.js'
 import { openInDefaultApp } from '../open-file.js'
@@ -83,6 +83,7 @@ export function ReviewProgress({ events, wporgUsername = '', templates = [], req
   const [templateIndex, setTemplateIndex] = useState(0)
   const [opened, setOpened] = useState(false)
   const report = state.summary === undefined ? undefined : buildReport(state.summary, wporgUsername)
+  const noLink = state.summary === undefined ? undefined : noLinkReason(state.summary, wporgUsername)
   // The whole reply, around the report. Unlike the report it is offered on a
   // clean run too, since "no problems, PTE approved" is exactly the reply a
   // clean run wants. Not on a run that stopped early: its unreached entries
@@ -235,6 +236,7 @@ export function ReviewProgress({ events, wporgUsername = '', templates = [], req
                 <Text dimColor>Message for the requester · </Text>
                 <Hint>c to copy</Hint>
               </Text>
+              {noLink !== undefined && <Text color="yellow">{noLinkLine(noLink)}</Text>}
               <Text>{report}</Text>
               {copied === 'yes' && <Text color="green">Copied to the clipboard.</Text>}
               {copied === 'no' && (
@@ -251,6 +253,7 @@ export function ReviewProgress({ events, wporgUsername = '', templates = [], req
                 <Hint>{`c to copy${templates.length > 1 ? ' · t for the next template' : ''}`}</Hint>
               </Text>
               {replyCaution(summary) !== undefined && <Text color="yellow">{replyCaution(summary)}</Text>}
+              {noLink !== undefined && <Text color="yellow">{noLinkLine(noLink)}</Text>}
               {/* Unstyled, and copied exactly as filled: Ink may wrap it to
                   the terminal on screen, but the clipboard gets the text with
                   its own line breaks and nothing else. */}

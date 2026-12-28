@@ -15,7 +15,7 @@ import type { Services } from '../services.js'
 // Made up, in the shape of the real thing, as the terminal app's preview has it.
 const SAMPLE = {
   username: 'requester',
-  results: 'I fixed 3 entries, which you can see <a href="">here</a>. They included ~2 glossary issues.',
+  results: 'I fixed 3 entries, which you can see <a href="https://translate.wordpress.org/projects/wp-plugins/example/">here</a>. They included ~2 glossary issues.',
 }
 
 // Far more than a post takes. A file that was pasted by mistake is not kept.

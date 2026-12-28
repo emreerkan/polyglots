@@ -886,9 +886,19 @@ describe('review', () => {
 
     expect(h.stdout.text).toContain('Message for the requester:')
     expect(h.stdout.text).toContain(
-      'I fixed 37 entries, which you can see <a href="">here</a>. They included ~25 glossary inconsistencies, ' +
+      'I fixed 37 entries. They included ~25 glossary inconsistencies, ' +
         '~10 meaning and fluency problems and ~5 title-case issues, plus a few smaller ones.',
     )
+  })
+
+  it('says beside the message, and not in it, why it has no link', async () => {
+    const h = harness()
+    await h.run(['review', file], { reviewFile: fakeReview(summary({ repaired: 3, byGroup: {} })).fn })
+    expect(h.stderr.text).toContain('A link is left out of the message: ')
+    expect(h.stdout.text).not.toContain('A link is left out')
+    const none = harness()
+    await none.run(['review', file], { reviewFile: fakeReview(summary({ repaired: 0, byGroup: {} })).fn })
+    expect(none.stderr.text).not.toContain('A link is left out')
   })
 
   // Nothing repaired is nothing to report, and printing a headline with no

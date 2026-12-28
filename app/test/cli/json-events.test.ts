@@ -439,6 +439,7 @@ describe('review --json-events', () => {
       ! Debug mode: prompts are saved
       Reviewing HOME/a-tr.po: 1 of 1 entries submitted
       ▰▰▰▰▰▰▰▰▰▰ batch 1/1  flagged 1
+        A link is left out of the message: polyglots cannot tell which WordPress.org project the file is from.
       "
     `)
     expect(r.stdout.replaceAll(home, 'HOME')).toMatchInlineSnapshot(`
@@ -450,7 +451,7 @@ describe('review --json-events', () => {
       ╰──────────────────────────────────╯
 
       Message for the requester:
-      I fixed 1 entry, which you can see <a href="">here</a>.
+      I fixed 1 entry.
 
       › Wrote HOME/a-tr-repaired.po
       "

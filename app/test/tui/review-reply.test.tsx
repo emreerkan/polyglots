@@ -103,6 +103,14 @@ describe('ReviewProgress reply', () => {
     expect(flat(lastFrame())).not.toContain('flagged for you')
   })
 
+  it('says above the reply, and above a message alone, why it has no link', () => {
+    const events = doneWith({ repaired: 4, byGroup: { glossary: 4 } })
+    expect(flat(render(<ReviewProgress events={events} templates={TEMPLATES} />).lastFrame())).toContain('A link is left out of the message:')
+    expect(flat(render(<ReviewProgress events={events} />).lastFrame())).toContain('A link is left out of the message:')
+    const linked = doneWith({ repaired: 4, byGroup: { glossary: 4 }, projectPath: 'wp-plugins/woo/dev' })
+    expect(flat(render(<ReviewProgress events={linked} wporgUsername="emre" templates={TEMPLATES} />).lastFrame())).not.toContain('A link is left out')
+  })
+
   it('copies the exact reply text with c', async () => {
     const { lastFrame, stdin } = render(
       <ReviewProgress events={doneWith({ repaired: 4, byGroup: { glossary: 4 } })} templates={TEMPLATES} />,
@@ -113,7 +121,7 @@ describe('ReviewProgress reply', () => {
     const copied = vi.mocked(copyToClipboard).mock.calls.at(-1)?.[0]
     expect(copied).toBe(
       'Hello @{username},\n\nI fixed a few.\n\n' +
-        'I fixed 4 entries, which you can see <a href="">here</a>. They included 4 glossary inconsistencies.\n\nCheers!',
+        'I fixed 4 entries. They included 4 glossary inconsistencies.\n\nCheers!',
     )
     expect(flat(lastFrame())).toMatch(/reply copied to the clipboard/i)
   })

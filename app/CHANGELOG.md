@@ -23,6 +23,8 @@ Entries say what changed. For why and how, read the commit.
 - `polyglots glossary sync` and `polyglots glossary import` refuse to write while a run goes.
 - When the glossary changed elsewhere, `polyglots glossary edit` can put the unsaved changes back on the reloaded one.
 - The statistics page says “strings” where it said “entries”.
+- The message for the requester leaves its link out when polyglots cannot build the address, instead of an empty one, and a line beside it says why.
+- The link in the message takes the project from the `X-Polyglots-Project` header of a fetched file, so a renamed file keeps it.
 - The first estimate of the time left goes by half a second a string, not four.
 - A translation that DeepL or OpenAI ends with a used quota or a rate limit fails with exit code 1 and the reason, instead of exit code 3; 3 now means that a person stopped it.
 

@@ -1,4 +1,4 @@
-import { buildPairReport, buildReport, pluginPart } from '../review/message.js'
+import { buildPairReport, buildReport, noLinkReason, pluginPart, type NoLinkReason } from '../review/message.js'
 import type { Locale, ReviewSummary } from '../types.js'
 import { isPathType, STATUS_WORDS, type FetchStatus } from '../wporg/projects.js'
 import type { ProjectOutcome } from './batch.js'
@@ -35,6 +35,8 @@ export interface ReviewedEnd {
   // The reviewed file and its repairs by report group, kept so a plugin's
   // code and readme can be written up together after the batch (replyUnits).
   file: string
+  // The project in the file's header, as a ReviewSummary has it.
+  projectPath?: string
   byGroup: Record<string, number>
 }
 
@@ -116,7 +118,7 @@ export function endOfJob(outcome: ProjectOutcome<BatchSummary>, wporgUsername: s
       tally: 'done',
       detail: `${counts}${written}`,
       ...(message ? { message } : {}),
-      review: { locale: s.locale, repaired: s.repaired, flagged: s.needsReview + s.unreviewed, file: s.file, byGroup: s.byGroup },
+      review: { locale: s.locale, repaired: s.repaired, flagged: s.needsReview + s.unreviewed, file: s.file, ...(s.projectPath === undefined ? {} : { projectPath: s.projectPath }), byGroup: s.byGroup },
     }
   }
   const fixed = s.fixedByRules === undefined ? '' : `, ${s.fixedByRules} fixed by locale rules`
@@ -173,12 +175,14 @@ export function tallyLine(t: Tally): string {
 export interface ReplyUnit {
   inputs: string[]
   message?: string
+  // Why a link is not in the message, when it should have one or two.
+  noLink?: NoLinkReason
   review?: ReviewedEnd
 }
 
 export function replyUnits(rows: Array<{ input: string; end: ProjectEnd }>, wporgUsername: string): ReplyUnit[] {
   const keyOf = (r: ReviewedEnd) => {
-    const part = pluginPart(r.file, r.locale)
+    const part = pluginPart(r.file, r.locale, r.projectPath)
     return part === undefined ? undefined : { key: `${part.slug}\0${r.locale}`, part: part.part }
   }
   const halves = new Map<string, { code: number[]; readme: number[] }>()
@@ -196,12 +200,18 @@ export function replyUnits(rows: Array<{ input: string; end: ProjectEnd }>, wpor
     partnerOf.set(readme[0]!, code[0]!)
   }
 
+  // Of a pair, either half can lack its own.
+  const linkless = (...reviews: ReviewedEnd[]): { noLink?: NoLinkReason } => {
+    const reason = reviews.map((r) => noLinkReason(r, wporgUsername)).find((one) => one !== undefined)
+    return reason === undefined ? {} : { noLink: reason }
+  }
+
   const units: ReplyUnit[] = []
   rows.forEach(({ input, end }, i) => {
     const partner = partnerOf.get(i)
     if (partner === undefined) {
       if (end.review !== undefined || end.message) {
-        units.push({ inputs: [input], ...(end.message ? { message: end.message } : {}), ...(end.review ? { review: end.review } : {}) })
+        units.push({ inputs: [input], ...(end.message ? { message: end.message } : {}), ...(end.message && end.review ? linkless(end.review) : {}), ...(end.review ? { review: end.review } : {}) })
       }
       return
     }
@@ -215,6 +225,7 @@ export function replyUnits(rows: Array<{ input: string; end: ProjectEnd }>, wpor
     units.push({
       inputs: [input, rows[partner]!.input],
       ...(message ? { message } : {}),
+      ...linkless(a, b),
       review: { locale: a.locale, file: keyOf(a)!.part === 'code' ? a.file : b.file, repaired: a.repaired + b.repaired, flagged: a.flagged + b.flagged, byGroup },
     })
   })

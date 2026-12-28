@@ -207,6 +207,21 @@ describe('review with several files', () => {
     expect(r.stdout.match(/Message for the requester/g)?.length).toBe(2)
   })
 
+  // The user name is one for all of them, and a project is each file's own.
+  it('says once that the links are left out for want of a user name, and for each file that names no project', async () => {
+    const reviewFile = async (opts: ReviewOptions) => reviewSummary(opts.file)
+    const named = await run(['review', a, b], { reviewFile })
+    expect(named.stdout).toContain(`A link is left out of the message (${a}): polyglots cannot tell which WordPress.org project the file is from.`)
+    expect(named.stdout).toContain(`A link is left out of the message (${b})`)
+    const x = join(home, 'wp-themes-x-tr.po')
+    const y = join(home, 'wp-themes-y-tr.po')
+    await writeFile(x, po('tr'))
+    await writeFile(y, po('tr'))
+    const user = await run(['review', x, y], { reviewFile })
+    expect(user.stdout.match(/A link is left out/g)?.length).toBe(1)
+    expect(user.stdout).toContain('polyglots config set wporgUsername')
+  })
+
   // A plugin request is its code and its readme, from one requester.
   describe('a plugin and its readme', () => {
     async function pair() {
@@ -222,7 +237,8 @@ describe('review with several files', () => {
       const r = await run(['review', code, readme], { reviewFile: async (opts) => reviewSummary(opts.file) })
       expect(r.stdout.match(/Message for the requester/g)?.length).toBe(1)
       expect(r.stdout).toContain(`Message for the requester (${code} + ${readme}):`)
-      expect(r.stdout).toContain('I fixed 2 entries in <a href="">plugin</a> and another 2 in <a href="">readme</a>.')
+      expect(r.stdout).toContain('I fixed 2 entries in the plugin and another 2 in the readme.')
+      expect(r.stdout.match(/A link is left out/g)?.length).toBe(1)
     })
 
     it('prints one reply for both, filled from the summed counts', async () => {

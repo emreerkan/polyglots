@@ -71,7 +71,7 @@ import { loadPo } from './po/po-file.js'
 import { headerLocaleNotice, localeDefaultHelp, requireLocale, resolveFileLocale } from './cli/locale.js'
 import { eventReporter, eventsOfItem, messagePainter, openJsonEvents, reviewAgent, runEvent, translateAgent, type JsonEvents } from './cli/json-events.js'
 import { batchExitCode, parseParallel, printBatchEnd, runBatchJobs, startProviderCheck, type BatchCli } from './cli/batch.js'
-import { buildReport } from './review/message.js'
+import { buildReport, noLinkLine, noLinkReason } from './review/message.js'
 import { addInstallDirs } from './agent/install-dirs.js'
 import { agentBinOverride, agentEngineLabel, agentModel, batchAdvice, codexBelowMinimum, codexHint, isReviewProvider, MIN_CODEX_VERSION } from './agent/providers.js'
 import { defaultExec, discoverAgents, type AgentStatus } from './agent/discover.js'
@@ -2003,6 +2003,8 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
         ...(replyText === undefined || replyTemplate === undefined ? {} : { reply: { name: replyTemplate, text: replyText } }),
       }
       for (const line of reviewSummary(cli.ui.out, summary, requesterMessage, summaryOpts)) cli.out(line)
+      const noLink = noLinkReason(summary, wporgUsername)
+      if (noLink !== undefined) cli.err(hintLine(cli.ui.err, noLinkLine(noLink)))
       if (summary.failed !== undefined) cli.err(errorLine(cli.ui.err, `Failed: ${summary.failed}`))
     })
   withControlFile(withJsonEvents(cli, reviewCommand))

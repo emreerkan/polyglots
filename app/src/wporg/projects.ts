@@ -219,6 +219,25 @@ export function projectPath(type: ProjectType, slug: string, branch: string | un
   return branch ? `${type}/${slug}/${branch}` : `${type}/${slug}`
 }
 
+// One name of a path. Nothing that could end an address or an attribute, as the
+// path below goes into a message that is posted.
+const PATH_NAME = '[A-Za-z0-9][A-Za-z0-9._-]*'
+const PROJECT_PATH = new RegExp(
+  `^(?:wp-plugins/${PATH_NAME}/(?:dev|stable)(?:-readme)?|wp-themes/${PATH_NAME}|(?:wp|meta|apps|patterns)(?:/${PATH_NAME})+)$`,
+)
+
+/** The header that a fetched file has its project in, since it can be renamed. */
+export const PROJECT_HEADER = 'X-Polyglots-Project'
+
+/**
+ * The project path that a file's header names, or undefined. Anybody can have
+ * written the file, so it is taken only in a shape that projectPath gives.
+ */
+export function readProjectPath(headers: Record<string, string>): string | undefined {
+  const path = headers[PROJECT_HEADER]?.trim() ?? ''
+  return PROJECT_PATH.test(path) ? path : undefined
+}
+
 export function exportUrl(
   type: ProjectType,
   slug: string,

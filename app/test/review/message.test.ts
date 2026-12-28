@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPairReport, buildReport, groupFor, OTHER_GROUP, pluginPart, REPORT_GROUPS, roundCount, translationsUrl } from '../../src/review/message.js'
+import { buildPairReport, buildReport, groupFor, noLinkReason, OTHER_GROUP, pluginPart, REPORT_GROUPS, roundCount, translationsUrl } from '../../src/review/message.js'
 
 describe('groupFor', () => {
   it('folds a rule and the model category that means the same thing together', () => {
@@ -72,21 +72,21 @@ describe('roundCount', () => {
 describe('buildReport', () => {
   it('writes the whole sentence for a run with every group', () => {
     expect(buildReport({ repaired: 37, byGroup: { glossary: 24, meaning: 11, 'title-case': 6, other: 5 } })).toBe(
-      'I fixed 37 entries, which you can see <a href="">here</a>. They included ~25 glossary inconsistencies, ' +
+      'I fixed 37 entries. They included ~25 glossary inconsistencies, ' +
         '~10 meaning and fluency problems and ~5 title-case issues, plus a few smaller ones.',
     )
   })
 
   it('drops the trailing clause when nothing fell outside the named groups', () => {
     expect(buildReport({ repaired: 30, byGroup: { glossary: 24, meaning: 11 } })).toBe(
-      'I fixed 30 entries, which you can see <a href="">here</a>. They included ~25 glossary inconsistencies ' +
+      'I fixed 30 entries. They included ~25 glossary inconsistencies ' +
         'and ~10 meaning and fluency problems.',
     )
   })
 
   it('needs no conjunction for a single group', () => {
     expect(buildReport({ repaired: 24, byGroup: { glossary: 24 } })).toBe(
-      'I fixed 24 entries, which you can see <a href="">here</a>. They included ~20 glossary inconsistencies.',
+      'I fixed 24 entries. They included ~20 glossary inconsistencies.',
     )
   })
 
@@ -94,19 +94,19 @@ describe('buildReport', () => {
   // printed as 1, so "1 glossary inconsistencies" would be visibly wrong.
   it('uses the singular noun for a group of one', () => {
     expect(buildReport({ repaired: 1, byGroup: { glossary: 1 } })).toBe(
-      'I fixed 1 entry, which you can see <a href="">here</a>. They included 1 glossary inconsistency.',
+      'I fixed 1 entry. They included 1 glossary inconsistency.',
     )
   })
 
   it('says only that the rest were small when no named group fired', () => {
     expect(buildReport({ repaired: 5, byGroup: { other: 5 } })).toBe(
-      'I fixed 5 entries, which you can see <a href="">here</a>. They were a mix of smaller issues.',
+      'I fixed 5 entries. They were a mix of smaller issues.',
     )
   })
 
   it('states the count alone when nothing was categorised', () => {
     expect(buildReport({ repaired: 3, byGroup: {} })).toBe(
-      'I fixed 3 entries, which you can see <a href="">here</a>.',
+      'I fixed 3 entries.',
     )
   })
 
@@ -117,9 +117,9 @@ describe('buildReport', () => {
     expect(buildReport({ repaired: 0, byGroup: { glossary: 4 } })).toBeUndefined()
   })
 
-  it('leaves the href empty so the link can be pasted in', () => {
+  it('has no link when nothing says where the file came from', () => {
     const report = buildReport({ repaired: 2, byGroup: { glossary: 2 } }) ?? ''
-    expect(report).toContain('<a href="">here</a>')
+    expect(report).not.toContain('<a')
   })
 })
 
@@ -213,11 +213,27 @@ describe('buildReport with a link it can build', () => {
     expect(buildReport(summary, 'emre')).toContain('filters[user_login]=emre')
   })
 
-  // Unchanged from before there was a URL to build: the sentence still stands
-  // and the reviewer pastes a link in by hand, as they always have.
-  it('leaves the href empty when it cannot be built', () => {
-    expect(buildReport({ ...summary, file: 'mystery.po' }, 'emre')).toContain('<a href="">here</a>')
-    expect(buildReport(summary, '')).toContain('<a href="">here</a>')
+  // An empty link would go to the page of the forum that it is posted on.
+  it('leaves the link out when it cannot be built, and says why', () => {
+    const plain = 'I fixed 24 entries. They included ~25 glossary inconsistencies.'
+    const named = { ...summary, repaired: 26 }
+    expect(buildReport({ ...named, repaired: 24, byGroup: {} }, '')).toBe('I fixed 24 entries.')
+    expect(buildReport({ ...named, byGroup: { glossary: 24 } }, '')).toBe(plain.replace('24', '26'))
+    expect(buildReport({ ...named, byGroup: { glossary: 24 }, file: 'mystery.po' }, 'emre')).toBe(plain.replace('24', '26'))
+    expect(noLinkReason(summary, 'emre')).toBeUndefined()
+    expect(noLinkReason(summary, '')).toBe('user')
+    // With both missing, the name of the person alone would not bring it.
+    expect(noLinkReason({ ...summary, file: 'mystery.po' }, '')).toBe('project')
+    expect(noLinkReason({ ...summary, file: 'mystery.po' }, 'emre')).toBe('project')
+    // Nothing repaired is no message, so there is nothing to miss in it.
+    expect(noLinkReason({ ...summary, repaired: 0 }, '')).toBeUndefined()
+  })
+
+  it('takes the project that a fetched file has in its header, whatever the file is called now', () => {
+    const renamed = { ...summary, file: 'mystery.po', projectPath: 'meta/new-one' }
+    expect(buildReport(renamed, 'emre')).toContain('href="https://translate.wordpress.org/projects/meta/new-one/tr/default/?')
+    expect(noLinkReason(renamed, 'emre')).toBeUndefined()
+    expect(translationsUrl('wp-dev-tr.po', 'tr', 'emre', 'wp/6.9.x')).toContain('/projects/wp/6.9.x/tr/default/?')
   })
 })
 
@@ -232,6 +248,11 @@ describe('pluginPart', () => {
       part: 'code',
     })
     expect(pluginPart('/x/wp-plugins-akismet-dev-readme-tr-repaired.po', 'tr')).toEqual({ slug: 'akismet', part: 'readme' })
+  })
+
+  it('knows a renamed file by the project in its header', () => {
+    expect(pluginPart('a.po', 'tr', 'wp-plugins/akismet/stable-readme')).toEqual({ slug: 'akismet', part: 'readme' })
+    expect(pluginPart('a.po', 'tr', 'wp-themes/akismet')).toBeUndefined()
   })
 
   it('has nothing to say about a theme, core or a name it cannot read', () => {
@@ -277,8 +298,8 @@ describe('buildPairReport', () => {
     expect(buildPairReport(code(1, { other: 1 }), readme(1, { other: 1 }), 'emre')).toMatch(/^I fixed 1 entry in <a .*>plugin<\/a> and another 1 in <a .*>readme<\/a>\./)
   })
 
-  it('leaves both links empty without a wp.org username', () => {
+  it('names both without a link when there is no wp.org username', () => {
     const text = buildPairReport(code(2, { other: 2 }), readme(2, { other: 2 }))
-    expect(text).toContain('in <a href="">plugin</a> and another 2 in <a href="">readme</a>.')
+    expect(text).toBe('I fixed 2 entries in the plugin and another 2 in the readme. They were a mix of smaller issues.')
   })
 })

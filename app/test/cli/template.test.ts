@@ -200,7 +200,7 @@ describe('review with a reply template', () => {
     await writeTemplate('tr', 'declined', 'Not yet, @{username}.')
     const r = await run(['review', file, '--no-ai', '--requester', 'ayse'], { reviewFile: reviewing(summary()).fn })
     expect(r.code).toBe(0)
-    const message = 'I fixed 9 entries, which you can see <a href="">here</a>. They included ~5 title-case issues.'
+    const message = 'I fixed 9 entries. They included ~5 title-case issues.'
     expect(r.stdout).toContain('Reply (approved template):')
     expect(r.stdout).toContain(`Hello @ayse,\n\nI fixed a few.\n\n${message}\n\nCheers!`)
     expect(r.stdout.indexOf('Message for the requester:')).toBeLessThan(r.stdout.indexOf('Reply (approved template):'))

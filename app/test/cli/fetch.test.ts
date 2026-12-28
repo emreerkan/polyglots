@@ -322,7 +322,7 @@ describe('fetch', () => {
     })
     expect(r.stdout.match(/Message for the requester/g)?.length).toBe(1)
     expect(r.stdout).toContain(`Message for the requester (hello-dolly + ${readmeInput}):`)
-    expect(r.stdout).toContain('in <a href="">plugin</a> and another')
+    expect(r.stdout).toContain('in the plugin and another')
   })
 
   it('saves in the current folder, then in fetchDir once set, and --out-dir wins', async () => {

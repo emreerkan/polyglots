@@ -43,7 +43,7 @@ export function Reply({ id, isWhole, unit, first, title = strings.replyTitle, is
 
   return (
     <Loaded from={{ data: shown, error, reload }} label={strings.loadingReply}>
-      {({ reply, message, templates, template: used, caution, canMakeTemplate }) => {
+      {({ reply, message, templates, template: used, caution, canMakeTemplate, noLink }) => {
         const hasNoTemplate = isWhole && !isTold && templates.length === 0
         if (reply === undefined && message === undefined && !hasNoTemplate) return null
         return (
@@ -55,6 +55,9 @@ export function Reply({ id, isWhole, unit, first, title = strings.replyTitle, is
               </>
             )}
             {caution !== undefined && <Callout tone="warn">{caution}</Callout>}
+            {noLink !== undefined && (
+              <Callout tone="accent" action={noLink === 'user' && <Button href="/settings?tab=replies">{strings.setUser}</Button>}>{strings.noLink[noLink]}</Callout>
+            )}
             {/* One or the other: the reply has the message in it. */}
             {(reply ?? message) !== undefined && (
               <>

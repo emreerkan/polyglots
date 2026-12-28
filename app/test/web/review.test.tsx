@@ -1054,6 +1054,18 @@ describe('the reply', () => {
     expect(requester.value).toBe('jane')
   })
 
+  it('says that it has no link and why, with the way to the user name', async () => {
+    server.reply = () => ({ templates: ['approved'], template: 'approved', reply: 'I fixed 60 entries.', noLink: 'user' })
+    await open('/review/a')
+    await says('It has no link to your translations, because your WordPress.org user name is not set.')
+    expect(within(main()).getByRole('link', { name: 'Set your user name' }).getAttribute('href')).toBe('/settings?tab=replies')
+    cleanup()
+    server.reply = () => ({ templates: ['approved'], template: 'approved', reply: 'I fixed 60 entries.', noLink: 'project' })
+    await open('/review/a')
+    await says('says which WordPress.org project it is from')
+    expect(within(main()).queryByRole('link', { name: 'Set your user name' })).toBeNull()
+  })
+
   it('leads nobody to the templates of another locale', async () => {
     server.reply = () => ({ templates: [], message: 'I fixed 60 entries.' })
     await open('/review/a')
@@ -1063,10 +1075,10 @@ describe('the reply', () => {
   })
 
   it('is the message alone where there is no template, and sends nobody to a terminal', async () => {
-    server.reply = () => ({ templates: [], canMakeTemplate: true, message: 'I fixed 60 entries, <a href="">here</a>.' })
+    server.reply = () => ({ templates: [], canMakeTemplate: true, message: 'I fixed 60 entries, <a href="https://x.test">here</a>.' })
     await open('/review/a')
     const message = (await screen.findByRole('textbox', { name: 'Message for the requester' })) as HTMLTextAreaElement
-    expect(message.value).toBe('I fixed 60 entries, <a href="">here</a>.')
+    expect(message.value).toBe('I fixed 60 entries, <a href="https://x.test">here</a>.')
     expect(text()).toContain('No reply template for this locale yet.')
     expect(within(main()).getByRole('link', { name: 'Make a template' }).getAttribute('href')).toBe('/settings?tab=replies')
     expect(text()).not.toMatch(/terminal app|Configuration/)

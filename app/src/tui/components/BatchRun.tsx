@@ -5,6 +5,7 @@ import { debugEnabled } from '../../logs/debug.js'
 import { endStateOf, MAX_PARALLEL, runFileBatch, type BatchItem } from '../../commands/batch.js'
 import { replyUnits, tallyLine, tallyOf, type ProjectEnd, type ReplyUnit } from '../../commands/fetch-report.js'
 import { resolveFileLocale } from '../../cli/locale.js'
+import { noLinkLine } from '../../review/message.js'
 import { fillBatchReply, listTemplateLocales, listTemplates, loadTemplates, normaliseRequester, replyCaution, type Template } from '../../reply/templates.js'
 import { createRunControl, type RunControl } from '../../run-control.js'
 import type { TranslateEvent } from '../../commands/translate.js'
@@ -685,6 +686,7 @@ export function BatchRun(props: BatchRunProps) {
                 {currentTemplate && current.unit.review && replyCaution({ needsReview: current.unit.review.flagged, unreviewed: 0 }) && (
                   <Text color="yellow">{replyCaution({ needsReview: current.unit.review.flagged, unreviewed: 0 })}</Text>
                 )}
+                {current.unit.noLink !== undefined && <Text color="yellow">{noLinkLine(current.unit.noLink)}</Text>}
                 {/* Unstyled, and copied exactly as filled, as for one file. */}
                 <Text>{currentText}</Text>
                 {copied === 'yes' && <Text color="green">{currentTemplate ? 'Reply' : 'Message'} copied to the clipboard.</Text>}

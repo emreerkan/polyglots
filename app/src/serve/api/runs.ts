@@ -9,7 +9,7 @@ import type { ProjectOutcome } from '../../commands/batch.js'
 import { liveRuns } from '../../jobs/runs.js'
 import { jobsDbFile } from '../../paths.js'
 import { chooseTemplate, fillBatchReply, listTemplates, normaliseRequester, replyCaution, templateFile } from '../../reply/templates.js'
-import { buildReport } from '../../review/message.js'
+import { buildReport, noLinkReason } from '../../review/message.js'
 import { readOnly } from '../../storage/read-only.js'
 import type { ReviewSummary } from '../../types.js'
 import type { ControlRequest, ElsewhereRun, FileInfo, JobInfo, RepliesAnswer, ReplyAnswer, RunDetail, RunInfo } from '../api-types.js'
@@ -197,11 +197,11 @@ function templateOf(locale: string, query: URLSearchParams): { templates: string
   return { templates, template }
 }
 
-function buildUnitReply({ message }: ReplyUnit, review: NonNullable<ReplyUnit['review']>, query: URLSearchParams, services: Services): ReplyAnswer {
+function buildUnitReply({ message, noLink }: ReplyUnit, review: NonNullable<ReplyUnit['review']>, query: URLSearchParams, services: Services): ReplyAnswer {
   const { templates, template } = templateOf(review.locale, query)
   // As in buildReply: the page offers to make a template only where the settings can.
   const canMake = templates.length === 0 && configuredLocale(readConfig(services)) === review.locale
-  const answer = { templates, ...(canMake ? { canMakeTemplate: true as const } : {}), ...(message === undefined ? {} : { message }) }
+  const answer = { templates, ...(canMake ? { canMakeTemplate: true as const } : {}), ...(message === undefined ? {} : { message }), ...(noLink === undefined ? {} : { noLink }) }
   if (template === undefined) return answer
   const text = readFileSync(templateFile(review.locale, template), 'utf8')
   const caution = replyCaution({ needsReview: review.flagged, unreviewed: 0 }, 'string')
@@ -218,6 +218,7 @@ function buildReply(summary: ReviewSummary, query: URLSearchParams, services: Se
   const { wporgUsername } = config
   const { templates, template } = templateOf(summary.locale, query)
   const message = buildReport(summary, wporgUsername)
+  const noLink = noLinkReason(summary, wporgUsername)
   const reply =
     template === undefined
       ? undefined
@@ -233,6 +234,7 @@ function buildReply(summary: ReviewSummary, query: URLSearchParams, services: Se
     ...(message === undefined ? {} : { message }),
     ...(reply === undefined || template === undefined ? {} : { reply, template }),
     ...(caution === undefined ? {} : { caution }),
+    ...(noLink === undefined ? {} : { noLink }),
   }
 }
 

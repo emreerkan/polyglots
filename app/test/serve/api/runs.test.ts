@@ -355,6 +355,15 @@ describe('GET /api/runs/:id/reply', () => {
     expect(value.reply).toContain('@<b>&,')
   })
 
+  it('says that the message has no link while there is no user name', async () => {
+    done('a')
+    expect((await api.get('/api/runs/a/reply')).value).not.toHaveProperty('noLink')
+    saveConfig({ wporgUsername: '' })
+    const { value } = await api.get('/api/runs/a/reply')
+    expect(value.noLink).toBe('user')
+    expect(value.message).not.toContain('<a')
+  })
+
   it('leaves out the message and the caution of a clean review, and still has a reply', async () => {
     const clean = { repaired: 0, needsReview: 0, unreviewed: 0, byGroup: {} }
     done('a', clean)
@@ -367,7 +376,7 @@ describe('GET /api/runs/:id/reply', () => {
     const { message } = shown(summary(), 'approved')
     expect((await api.get('/api/runs/a/reply')).value).toEqual({ message, templates: ['approved', 'aaa', 'declined'] })
     done('b', { locale: 'nl' })
-    expect((await api.get('/api/runs/b/reply')).value).toEqual({ message: buildReport(summary({ locale: 'nl' }), 'reviewer'), templates: [] })
+    expect((await api.get('/api/runs/b/reply')).value).toEqual({ message: buildReport(summary({ locale: 'nl' }), 'reviewer'), templates: [], noLink: 'project' })
     saveConfig({ defaultLocale: 'nl' })
     // The settings make templates for the locale they have, and for no other.
     expect((await api.get('/api/runs/b/reply')).value).toMatchObject({ templates: [], canMakeTemplate: true })
@@ -459,10 +468,11 @@ describe('the replies of a run over several files', () => {
 
   it('have the message alone without a template', async () => {
     jobs.put({ id: 'f', kind: 'fetch', state: 'done', endedAt: 2 }, [ends(theme, reviewed('wp-themes-koji-tr.po', { locale: 'nl' }))])
-    expect(await reply(theme.input)).toEqual({ templates: [], message: expect.any(String) })
+    // The name of the file is of another locale, so nothing says the project.
+    expect(await reply(theme.input)).toEqual({ templates: [], message: expect.any(String), noLink: 'project' })
     // The settings make templates for the locale they have, and for no other.
     saveConfig({ defaultLocale: 'nl' })
-    const answer = { templates: [], canMakeTemplate: true, message: expect.any(String) }
+    const answer = { templates: [], canMakeTemplate: true, message: expect.any(String), noLink: 'project' }
     expect(await reply(theme.input)).toEqual(answer)
     expect((await api.get('/api/runs/f/replies')).value.replies).toEqual([{ unit: theme.input, inputs: [theme.input], answer }])
   })

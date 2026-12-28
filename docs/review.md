@@ -144,6 +144,11 @@ strings:
 polyglots config set wporgUsername your-name
 ```
 
+The link also needs the project. polyglots reads it from the header of a file
+that it fetched, whatever the file is called now, or else from the name that
+translate.wordpress.org gave the export. When either is missing, the message
+has no link, and a line beside it says which one.
+
 To post a whole reply rather than the sentence alone, with a greeting, the PTE
 verdict and your team's links around it, write a [reply
 template](reply-templates.md). The review then prints the filled reply instead

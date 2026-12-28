@@ -6,13 +6,18 @@
  *
  * The link was left empty at first, on the reasoning that only the reviewer
  * knows which translations page they mean. They do, and so does the run:
- * GlotPress names its exports after the project path, so the file already
- * carries the project, the branch and the locale, and the reviewer's own
- * wp.org login is a standing setting rather than a per-run choice. What
- * survives of that reasoning is the refusal to guess, in translationsUrl
- * below: a file it cannot read gets no link rather than a plausible one, since
- * the message is bound for a public forum and a wrong link sends a contributor
- * to a 404 under the reviewer's name.
+ * GlotPress names its exports after the project path, polyglots writes that
+ * path into the header of the files it fetches, and the reviewer's own wp.org
+ * login is a standing setting rather than a per-run choice. What survives of
+ * that reasoning is the refusal to guess, in translationsUrl below: a file it
+ * cannot read gets no link rather than a plausible one, since the message is
+ * bound for a public forum and a wrong link sends a contributor to a 404 under
+ * the reviewer's name.
+ *
+ * No link used to be an empty one, `<a href="">here</a>`, for the reviewer to
+ * fill in. Nobody saw it in the source of a post, and posted it goes to the
+ * page it stands on. So the words of the link go too, and noLinkReason says
+ * what is missing, for the screen to say beside the message.
  */
 import { basename } from 'node:path'
 import { localeFileTag, splitLocale } from '../wporg/locales.js'
@@ -157,8 +162,7 @@ const PLUGIN_EXPORT = /^wp-plugins-(.+)-(dev-readme|stable-readme|dev|stable)$/
 /**
  * The export's name with this tool's own suffixes and the locale taken off,
  * or undefined when the name does not end in the run's locale and so has not
- * been understood. Shared by translationsUrl and pluginPart, so the link and
- * the pairing of a plugin with its readme read a name the same way.
+ * been understood.
  */
 function projectBody(file: string, locale: string): string | undefined {
   const name = basename(file).replace(/\.po$/i, '').replace(OWN_SUFFIX, '')
@@ -174,18 +178,17 @@ function projectBody(file: string, locale: string): string | undefined {
  * which go back to one requester in one reply. Themes and core have no
  * readme sub-project, so they are undefined, as is a name this cannot read.
  */
-export function pluginPart(file: string, locale: string): { slug: string; part: 'code' | 'readme' } | undefined {
-  const body = projectBody(file, locale)
-  const plugin = body === undefined ? null : PLUGIN_EXPORT.exec(body)
-  if (!plugin) return undefined
-  return { slug: plugin[1]!, part: plugin[2]!.endsWith('-readme') ? 'readme' : 'code' }
+export function pluginPart(file: string, locale: string, projectPath?: string): { slug: string; part: 'code' | 'readme' } | undefined {
+  const [type, slug, branch] = (projectPath ?? projectPathOf(file, locale))?.split('/') ?? []
+  if (type !== 'wp-plugins' || slug === undefined || branch === undefined) return undefined
+  return { slug, part: branch.endsWith('-readme') ? 'readme' : 'code' }
 }
 
 /**
- * The translations page the message should link to, or undefined.
+ * The project path read back out of the name GlotPress gave its own export, or
+ * undefined.
  *
- * Reads the project path back out of the name GlotPress gave its own export. A
- * plugin's name carries a branch and a theme's does not, and neither slug can
+ * A plugin's name carries a branch and a theme's does not, and neither slug can
  * be told from the locale by shape alone, since both may hold any number of
  * hyphens: twenty-twenty-four-pt-br splits either way. The run's own locale is
  * what settles it, which is why this takes one and insists the file agrees
@@ -194,37 +197,68 @@ export function pluginPart(file: string, locale: string): { slug: string; part: 
  *
  * Core projects take none of that and are looked up by name instead. Anything
  * in neither camp is undefined, which is the honest answer for a name this has
- * never been shown the page for. An empty username is undefined for the same
- * reason: an unfiltered page would show the whole project's translations and
- * claim them as the reviewer's own work.
+ * never been shown the page for.
  */
-export function translationsUrl(file: string, locale: string, username: string): string | undefined {
-  if (!username) return undefined
+function projectPathOf(file: string, locale: string): string | undefined {
   const body = projectBody(file, locale)
   if (body === undefined) return undefined
-  const { slug, set } = splitLocale(locale)
-  const at = `${slug}/${set}`
-
   const plugin = PLUGIN_EXPORT.exec(body)
-  if (plugin) return `${WPORG_BASE}/wp-plugins/${plugin[1]!}/${plugin[2]!}/${at}/?${FILTERS}${username}`
-
+  if (plugin) return `wp-plugins/${plugin[1]!}/${plugin[2]!}`
   const theme = /^wp-themes-(.+)$/.exec(body)
-  if (theme) return `${WPORG_BASE}/wp-themes/${theme[1]!}/${at}/?${FILTERS}${username}`
+  if (theme) return `wp-themes/${theme[1]!}`
+  return CORE_PROJECTS[body]
+}
 
-  const core = CORE_PROJECTS[body]
-  if (core) return `${WPORG_BASE}/${core}/${at}/?${FILTERS}${username}`
-
-  return undefined
+/**
+ * The translations page the message should link to, or undefined.
+ *
+ * `projectPath` is the one in the file's own header (readProjectPath), which
+ * polyglots wrote when it fetched the file and which outlives a new name.
+ * Without it the file's name has to say it. An empty username is undefined too:
+ * an unfiltered page would show the whole project's translations and claim them
+ * as the reviewer's own work.
+ */
+export function translationsUrl(file: string, locale: string, username: string, projectPath?: string): string | undefined {
+  const path = projectPath ?? projectPathOf(file, locale)
+  if (!username || path === undefined) return undefined
+  const { slug, set } = splitLocale(locale)
+  return `${WPORG_BASE}/${path}/${slug}/${set}/?${FILTERS}${username}`
 }
 
 export interface ReportInput {
   repaired: number
   byGroup: Record<string, number>
   // Where the reviewed catalogue came from, and the locale it was reviewed in.
-  // Both only feed the link, so both are optional: a caller that cannot say
-  // gets the sentence with the empty href it always had.
+  // These only feed the link, so they are optional: a caller that cannot say
+  // gets the sentence without one.
   file?: string
   locale?: string
+  projectPath?: string
+}
+
+const urlOf = ({ file, locale, projectPath }: ReportInput, username: string): string | undefined =>
+  file === undefined || locale === undefined ? undefined : translationsUrl(file, locale, username, projectPath)
+
+/** Why a message has no link: the reviewer's user name is not set, or nothing says which project the file is from. */
+export type NoLinkReason = 'user' | 'project'
+
+/**
+ * What the message of this review lacks for its link. Undefined when it has one,
+ * and when there is no message. The project comes first: without it, setting the
+ * user name would bring no link either.
+ */
+export function noLinkReason(input: ReportInput, username = ''): NoLinkReason | undefined {
+  if (input.repaired <= 0 || urlOf(input, username) !== undefined) return undefined
+  return urlOf(input, 'anybody') === undefined ? 'project' : 'user'
+}
+
+/** The same in words, for the terminal. `of` names the file, where there are several. */
+export function noLinkLine(reason: NoLinkReason, of?: string): string {
+  const why =
+    reason === 'user'
+      ? 'your WordPress.org user name is not set. Set it with: polyglots config set wporgUsername <name>'
+      : 'polyglots cannot tell which WordPress.org project the file is from.'
+  return `A link is left out of the message${of === undefined ? '' : ` (${of})`}: ${why}`
 }
 
 /**
@@ -240,11 +274,9 @@ export function buildReport(input: ReportInput, username = ''): string | undefin
   const { repaired, byGroup } = input
   if (repaired <= 0) return undefined
 
-  const href =
-    input.file === undefined || input.locale === undefined
-      ? undefined
-      : translationsUrl(input.file, input.locale, username)
-  const opening = `I fixed ${repaired} ${repaired === 1 ? 'entry' : 'entries'}, which you can see <a href="${href ?? ''}">here</a>.`
+  const href = urlOf(input, username)
+  const link = href === undefined ? '' : `, which you can see <a href="${href}">here</a>`
+  const opening = `I fixed ${repaired} ${repaired === 1 ? 'entry' : 'entries'}${link}.`
 
   return opening + breakdown(byGroup, repaired)
 }
@@ -280,16 +312,18 @@ function breakdown(byGroup: Record<string, number>, cap: number): string {
  */
 export function buildPairReport(a: ReportInput, b: ReportInput, username = ''): string | undefined {
   const isReadme = (r: ReportInput) =>
-    r.file !== undefined && r.locale !== undefined && pluginPart(r.file, r.locale)?.part === 'readme'
+    r.file !== undefined && r.locale !== undefined && pluginPart(r.file, r.locale, r.projectPath)?.part === 'readme'
   const [code, readme] = isReadme(a) ? [b, a] : [a, b]
   if (code.repaired <= 0) return buildReport(readme, username)
   if (readme.repaired <= 0) return buildReport(code, username)
 
-  const href = (r: ReportInput) =>
-    (r.file === undefined || r.locale === undefined ? undefined : translationsUrl(r.file, r.locale, username)) ?? ''
+  const named = (r: ReportInput, name: string) => {
+    const href = urlOf(r, username)
+    return href === undefined ? `the ${name}` : `<a href="${href}">${name}</a>`
+  }
   const opening =
-    `I fixed ${code.repaired} ${code.repaired === 1 ? 'entry' : 'entries'} in <a href="${href(code)}">plugin</a>` +
-    ` and another ${readme.repaired} in <a href="${href(readme)}">readme</a>.`
+    `I fixed ${code.repaired} ${code.repaired === 1 ? 'entry' : 'entries'} in ${named(code, 'plugin')}` +
+    ` and another ${readme.repaired} in ${named(readme, 'readme')}.`
   const summed: Record<string, number> = { ...code.byGroup }
   for (const [key, n] of Object.entries(readme.byGroup)) summed[key] = (summed[key] ?? 0) + n
   return opening + breakdown(summed, code.repaired + readme.repaired)

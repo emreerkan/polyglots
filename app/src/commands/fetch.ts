@@ -21,6 +21,7 @@ import {
   type ProjectRef,
   type ProjectType,
   type SubProject,
+  PROJECT_HEADER,
 } from '../wporg/projects.js'
 
 export type Resolution =
@@ -406,7 +407,7 @@ const exists = (path: string) =>
 // Recompiling the catalogue would also reformat the translations. GlotPress
 // puts each field on its own quoted line after the empty header msgstr.
 function withProject(body: string, path: string): string {
-  const field = JSON.stringify(`X-Polyglots-Project: ${path}\n`)
+  const field = JSON.stringify(`${PROJECT_HEADER}: ${path}\n`)
   return body.replace(/^msgid ""\r?\nmsgstr ""(\r?\n)/m, (header, newline: string) => header + field + newline)
 }
 

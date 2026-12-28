@@ -45,7 +45,8 @@ import { VERSION } from '../version.js'
 import { loadPo, type Annotation } from '../po/po-file.js'
 import type { RunControl } from '../run-control.js'
 import { loadConfig } from '../config.js'
-import { languageOf } from '../wporg/locales.js'
+import { languageOf, resolveLocale, splitLocale } from '../wporg/locales.js'
+import { readProjectPath } from '../wporg/projects.js'
 import { tmKey } from '../audit/rules/index.js'
 import { FIX_SUSPECT_RULE } from '../audit/repair.js'
 import { effectiveEntries, findMemory, openDb } from '../storage/index.js'
@@ -384,6 +385,11 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
   const pluralDistribution = po.pluralDistribution()
   const all = po.auditEntries()
   const reviewable = all.filter(submitted)
+  // Not of a file for another language than this run's: the project would be
+  // right, and the page of this locale would have none of the strings.
+  const language = resolveLocale(po.headers['Language']?.trim() ?? '')
+  const isForeign = language !== undefined && language.slug !== splitLocale(opts.locale).slug
+  const projectPath = isForeign ? undefined : readProjectPath(po.headers)
   const project = displayLine(po.headers['Project-Id-Version'] ?? '', TEXT_DISPLAY_MAX)
   // Every event reaches the run log before the caller's handler, so an event
   // whose handler throws is still on record, and the run log cannot drift from
@@ -745,6 +751,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
       const result: ReviewSummary = {
         file: opts.file,
         locale: opts.locale,
+        ...(projectPath === undefined ? {} : { projectPath }),
         total: all.length,
         skipped: all.length - reviewable.length,
         reviewed: reviewable.length,

@@ -335,6 +335,10 @@ export interface ReplyAnswer {
   template?: string
   // What to check before the reply is posted.
   caution?: string
+  // The message has no link to the reviewer's translations, or a plugin and its
+  // readme lack one of the two: the user name is not in the settings, or nothing
+  // says which project the file is from.
+  noLink?: 'user' | 'project'
 }
 
 // --- Settings and About ---

@@ -125,6 +125,19 @@ describe('replyUnits', () => {
     expect(units[0]!.review).toMatchObject({ locale: 'tr', repaired: 20, flagged: 3 })
   })
 
+  it('pairs a plugin and its readme that were renamed, by the project in their headers', () => {
+    const units = replyUnits([row('a.po', { projectPath: `wp-plugins/${slug}/stable` }), row('b.po', { projectPath: `wp-plugins/${slug}/stable-readme` })], 'emre')
+    expect(units.map((u) => u.inputs)).toEqual([['a.po', 'b.po']])
+    expect(units[0]!.message).toContain(`/projects/wp-plugins/${slug}/stable-readme/tr/default/?`)
+    expect(units[0]).not.toHaveProperty('noLink')
+  })
+
+  it('says why a link is missing, and nothing of a review that has no message', () => {
+    expect(replyUnits([row('a.po'), row(code), row(readme, { repaired: 0 })], 'emre').map((u) => u.noLink)).toEqual(['project', undefined])
+    expect(replyUnits([row(code), row(readme)], '')[0]!.noLink).toBe('user')
+    expect(replyUnits([row('a.po', { repaired: 0 })], 'emre')[0]).not.toHaveProperty('noLink')
+  })
+
   it('keeps the readme’s place when it comes first, and still names the plugin first', () => {
     const units = replyUnits([row('wp-themes-foo-tr.po'), row(readme), row(code)], 'emre')
     expect(units.map((u) => u.inputs)).toEqual([['wp-themes-foo-tr.po'], [readme, code]])

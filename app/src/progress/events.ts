@@ -15,6 +15,10 @@ export interface ReviewSummary {
   // tell a project's slug from the locale in the export's file name, which is
   // otherwise ambiguous for any slug holding a hyphen.
   locale: string
+  // The project on translate.wordpress.org, from the header that a fetched file
+  // has: `wp-plugins/woo/dev`. For the link in the requester message, where the
+  // file's name says it only until somebody renames it. Absent when it has none.
+  projectPath?: string
   total: number
   skipped: number
   reviewed: number
