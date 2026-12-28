@@ -40,6 +40,8 @@ async function answersOf(ask: Ask, end: (id: string) => Promise<void>): Promise<
   const file = (await note('an upload', 'POST', `/api/files?name=${EXPORT}`)) as { id: string; name: string }
   await note('the files', 'GET', '/api/files')
   await note('a file that is not there', 'GET', '/api/files/nope')
+  await note('how many strings the file has', 'GET', `/api/files/${file.id}/strings`)
+  await note('how many a file that is not there has', 'GET', '/api/files/nope/strings')
   await note('a path that is not there', 'GET', '/api/nope')
   await note('a kind that is not there', 'POST', '/api/runs', { kind: 'nope' })
   await note('the draft engines', 'GET', '/api/draft-engines')

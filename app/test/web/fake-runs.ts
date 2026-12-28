@@ -31,6 +31,8 @@ export interface FakeRuns {
   to(route: string): Asked[]
   info: SystemInfo
   files: FileInfo[]
+  /** How many strings a file has, by its id. */
+  strings: (id: string) => number | Response
   elsewhere: RunInfo[]
   /** What a run wrote, by its id. */
   results: Map<string, FileInfo[]>
@@ -190,10 +192,14 @@ export function fakeRuns(): FakeRuns {
       fake.files = [saved, ...fake.files]
       return json(saved)
     }
-    const file = /^\/api\/files\/([^/]+)(\/reveal)?$/.exec(pathname)
+    const file = /^\/api\/files\/([^/]+)(\/reveal|\/strings)?$/.exec(pathname)
     if (file) {
       const id = decodeURIComponent(file[1]!)
       if (![...fake.files, ...[...fake.results.values()].flat()].some((f) => f.id === id)) return refuse(404, 'No such file. Choose it again.')
+      if (file[2] === '/strings') {
+        const strings = fake.strings(id)
+        return typeof strings === 'number' ? json({ strings }) : strings
+      }
       return file[2] ? json({ opened: fake.opensFolder }) : new Response(`bytes of ${id}`)
     }
     if (pathname === '/api/runs') {
@@ -243,6 +249,7 @@ export function fakeRuns(): FakeRuns {
       setup: { steps: { locale: 'done', provider: 'done', keys: 'done', glossary: 'done', memory: 'done', rules: 'done' }, done: 6, total: 6 },
     },
     files: [],
+    strings: () => 1359,
     elsewhere: [],
     results: new Map(),
     replies: new Map(),

@@ -3,7 +3,8 @@ import { open } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
 import { basename, dirname } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import { MAX_UPLOAD_BYTES, type FileInfo, type RevealAnswer } from '../api-types.js'
+import { countEntries } from '../../po/count.js'
+import { MAX_UPLOAD_BYTES, type FileInfo, type FileStrings, type RevealAnswer } from '../api-types.js'
 import { mediaType } from '../fences.js'
 import { reveal } from '../reveal.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
@@ -101,6 +102,15 @@ export const routes: Route[] = [
   { method: 'POST', path: '/api/files', handler: upload },
   { method: 'GET', path: '/api/files', handler: ({ services }): FileInfo[] => services.files.list() },
   { method: 'GET', path: '/api/files/:id', handler: download },
+  {
+    method: 'GET',
+    path: '/api/files/:id/strings',
+    handler: ({ params, services }): FileStrings => {
+      const strings = countEntries(services.files.pathOf(params.id))
+      if (strings === undefined) throw new ApiError(400, 'The strings of this file cannot be counted. Choose a .po file that can be opened.')
+      return { strings }
+    },
+  },
   {
     method: 'POST',
     path: '/api/files/:id/reveal',

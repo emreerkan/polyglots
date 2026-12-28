@@ -63,6 +63,17 @@ const ended = (patch: Partial<TranslateSummary> = {}) => [...GOING, { type: 'don
 describe('choosing a file to translate', () => {
   beforeEach(() => void (server.files = [fileInfo('a.po', 'f1')]))
 
+  it('shows that the file is ready, and that the start comes next', async () => {
+    await open()
+    await screen.findByRole('combobox', { name: 'File' })
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'b.po')], configurable: true })
+    fireEvent.change(input)
+    await waitFor(() => expect(document.querySelector('.ui-file')?.textContent).toBe('b.po1,359 stringsReady'))
+    await waitFor(() => expect(document.activeElement).toBe(button('Start the translation')))
+    expect(button('Start the translation').className).toContain('ui-button-pulsing')
+  })
+
   // The one way in which a translate loses what a person wrote.
   it('says before the start that fuzzy strings are written over', async () => {
     await open('/translate?file=f1')

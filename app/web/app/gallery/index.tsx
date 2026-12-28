@@ -7,7 +7,7 @@ import Square from 'lucide-react/icons/square'
 import Sun from 'lucide-react/icons/sun'
 import { useState } from 'react'
 import {
-  Actions, Button, Callout, Checkbox, CheckboxGroup, ComboBox, CopyButton, Dialog, Digits, Embedded, EmptyState, EntryList, ExternalLink, FileDrop, Form, Icon,
+  Actions, Button, Callout, Checkbox, CheckboxGroup, ComboBox, CopyButton, Dialog, Digits, Embedded, EmptyState, EntryList, ExternalLink, FileDrop, FileRow, Form, Icon,
   aboutText, KeyHint, Loaded, NumberField, numberText, PageHeader, Panel, ProgressBar, RadioGroup, Segments, Select, Stack, StatGrid, StatTile, Steps, Switch, Table, Tabs,
   Tag, TextField, timeText, useToast, type Entry,
 } from '../../ui/index.js'
@@ -297,6 +297,11 @@ function Components() {
       <Embedded name="sample" title="A sample document" />
       <Embedded name="sample" title="The same, filling the window" isFilling />
       <FileDrop label="Drop a .po file here" note={taken ?? 'up to 50 MB'} buttonLabel="Choose a file" accept={['.po']} maxBytes={50 * 1024 * 1024} onFile={(file) => setTaken(file.name)} />
+      <Panel title="A file that was chosen">
+        <FileRow name="wp-plugins-woocommerce-dev-tr.po" detail="1,359 strings" state="Ready" />
+        <FileRow name="photo.po" state="No strings in it" isWarning />
+        <FileRow name="wp-themes-twentytwentysix-tr.po" />
+      </Panel>
       <EmptyState icon={FileText} title="No file yet" action={<Button href="/fetch">Find a project</Button>}>Files you download or drop here stand in this list.</EmptyState>
     </>
   )

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { MAX_UPLOAD_BYTES, type FileInfo } from '../../src/serve/api-types.js'
+import { MAX_UPLOAD_BYTES, type FileInfo, type FileStrings } from '../../src/serve/api-types.js'
 import { useRouter } from '../app/router.js'
 import { api } from '../lib/api.js'
 import { useAction, type Action } from '../lib/use-action.js'
 import { useApi, type Loaded as LoadedApi } from '../lib/use-api.js'
-import { Callout, ComboBox, FileDrop, Loaded, ProgressBar, timeText } from '../ui/index.js'
+import { Callout, ComboBox, FileDrop, FileRow, Loaded, ProgressBar, timeText } from '../ui/index.js'
 import { strings } from './strings.js'
 
 /** What useFileChoice gives, for the two components below and the button that starts. */
@@ -15,6 +15,11 @@ export interface FileChoice {
   take: () => FileInfo | undefined
   /** A file is on its way to the server. */
   isAdding: boolean
+  /** The person has chosen one here and it is in order, so the start comes next: for the button's `isPulsing`. */
+  isNext: boolean
+  /** It was sent, by a button that is of no use any more: with `isNext`, for `takesFocus`. */
+  isSent: boolean
+  counted: LoadedApi<FileStrings>
   /** Looks into the folder again: after a refusal, which is mostly about the file. */
   reload: () => void
   files: LoadedApi<FileInfo[]>
@@ -64,8 +69,14 @@ export function useFileChoice(): FileChoice {
     files.reload()
   })
 
+  // On jobs, as a translate writes into the file that it was given.
+  const counted = useApi<FileStrings>(file === undefined ? undefined : `/api/files/${encodeURIComponent(file.id)}/strings`, { on: ['jobs'] })
+
   return {
     file,
+    isNext: picked !== null && !add.isPending && (counted.data?.strings ?? 0) > 0,
+    isSent: file !== undefined && added?.file.id === file.id,
+    counted,
     take: () => {
       if (file === undefined) setMissing(true)
       return file
@@ -103,20 +114,35 @@ export function FileUpload({ choice: { add, adding } }: { choice: FileChoice }) 
   )
 }
 
-/** The files of the working folder, to choose one. folder: where that is, when it is known. */
-export function FileField({ choice: { files, offered, file, pick, error }, folder }: { choice: FileChoice; folder: string | undefined }) {
+/** The files of the working folder, to choose one, and the one that is chosen. folder: where that is, when it is known. */
+export function FileField({ choice: { files, offered, file, pick, error, counted, isNext }, folder }: { choice: FileChoice; folder: string | undefined }) {
+  const n = counted.data?.strings
   return (
     <Loaded from={files} label={strings.loadingFiles}>
       {() => (
-        <ComboBox
-          label={strings.file}
-          description={offered.length === 0 ? strings.noFiles : strings.fileWhere(folder)}
-          placeholder={strings.filePlaceholder}
-          options={offered.map(({ id, name, modifiedAt }) => ({ id, label: name, description: timeText(modifiedAt) }))}
-          value={file?.id ?? null}
-          onChange={pick}
-          error={error}
-        />
+        <>
+          <ComboBox
+            label={strings.file}
+            description={offered.length === 0 ? strings.noFiles : strings.fileWhere(folder)}
+            placeholder={strings.filePlaceholder}
+            options={offered.map(({ id, name, modifiedAt }) => ({ id, label: name, description: timeText(modifiedAt) }))}
+            value={file?.id ?? null}
+            onChange={pick}
+            error={error}
+          />
+          {file !== undefined && (counted.error === undefined ? (
+            <FileRow
+              key={file.id}
+              name={file.name}
+              detail={n === undefined || n === 0 ? undefined : strings.strings(n)}
+              state={n === undefined ? undefined : n === 0 ? strings.noStrings : strings.ready}
+              isWarning={n === 0}
+              isAnnounced={isNext || n === 0}
+            />
+          ) : (
+            <Callout tone="danger" isAnnounced>{counted.error.message}</Callout>
+          ))}
+        </>
       )}
     </Loaded>
   )

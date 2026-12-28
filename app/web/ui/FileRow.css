@@ -1,0 +1,6 @@
+.ui-file { display: flex; align-items: center; gap: var(--gap-md); padding: 0.7rem 0.9rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--bg); }
+.ui-file > .ui-icon { color: var(--muted); }
+.ui-file-text { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--gap-md); min-inline-size: 0; }
+.ui-file-name { min-inline-size: 0; font-weight: 600; overflow-wrap: anywhere; }
+.ui-file-detail { color: var(--muted); font-size: var(--text-sm); }
+.ui-file-state { flex: none; display: inline-flex; align-items: center; gap: 0.35rem; color: var(--tone); font-size: var(--text-sm); font-weight: 600; }

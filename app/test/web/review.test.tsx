@@ -122,6 +122,62 @@ describe('choosing a file', () => {
     await says('Starting')
   })
 
+  /** The file that is chosen, as a row says it. */
+  const row = () => document.querySelector('.ui-file')?.textContent
+  const startsNext = () => [button('Start the review').className.includes('ui-button-pulsing'), document.activeElement === button('Start the review')]
+
+  it('shows that a file that was sent is ready, and that the review comes next', async () => {
+    await open()
+    await screen.findByRole('combobox', { name: 'File' })
+    expect(row()).toBeUndefined()
+    choose(new File(['x'], 'woo-tr.po'))
+    await waitFor(() => expect(row()).toBe('woo-tr.po1,359 stringsReady'))
+    expect(document.querySelector('.ui-file-state svg')).not.toBeNull()
+    await waitFor(() => expect(startsNext()).toEqual([true, true]))
+    expect(document.querySelector('.ui-hidden[aria-live]')!.textContent).toContain('woo-tr.po, 1,359 strings, Ready')
+  })
+
+  it('shows the same of one that was picked, and leaves the focus in the field', async () => {
+    server.files = [fileInfo('a.po')]
+    await open()
+    await pick('a.po')
+    await waitFor(() => expect(row()).toBe('a.po1,359 stringsReady'))
+    await waitFor(() => expect(startsNext()).toEqual([true, false]))
+  })
+
+  it('does not take the focus from an address that is typed meanwhile', async () => {
+    server.answersAfterMs = 20
+    await open()
+    const address = await within(main()).findByRole('textbox', { name: /translate\.wordpress\.org/ })
+    choose(new File(['x'], 'woo-tr.po'))
+    act(() => address.focus())
+    await waitFor(() => expect(startsNext()).toEqual([true, false]))
+    expect(document.activeElement).toBe(address)
+  })
+
+  it('shows the file of a link, and calls for nothing', async () => {
+    server.files = [fileInfo('a.po', 'f1')]
+    await open('/review?file=f1')
+    await waitFor(() => expect(row()).toBe('a.po1,359 stringsReady'))
+    expect(startsNext()).toEqual([false, false])
+  })
+
+  it('says of a file with nothing in it that it is not ready', async () => {
+    server.strings = () => 0
+    await open()
+    choose(new File(['x'], 'photo.po'))
+    await waitFor(() => expect(row()).toBe('photo.poNo strings in it'))
+    expect(startsNext()).toEqual([false, false])
+  })
+
+  it('says why a file cannot be read', async () => {
+    server.strings = () => json({ message: 'The file is no longer there.' }, 404)
+    await open()
+    choose(new File(['x'], 'a.po'))
+    await says('The file is no longer there.')
+    expect(row()).toBeUndefined()
+  })
+
   it('starts with the choices that were made', async () => {
     server.files = [fileInfo('a.po'), fileInfo('b.po')]
     await open()

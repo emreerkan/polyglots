@@ -124,6 +124,15 @@ export interface FileInfo {
   isReviewOutput?: true
 }
 
+/**
+ * GET /api/files/:id/strings: how many the file has, the header left out. 0 for
+ * one that is no catalogue whatever its name says. Not a part of FileInfo, as
+ * the server would read every file of the folder for each list of them.
+ */
+export interface FileStrings {
+  strings: number
+}
+
 /** POST /api/files/:id/reveal. Not opened: no desktop to open the folder on. */
 export interface RevealAnswer {
   opened: boolean

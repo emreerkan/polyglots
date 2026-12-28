@@ -43,6 +43,28 @@ async function upload(name: string, body: string | Buffer = 'msgid ""\n') {
 const list = async (): Promise<FileInfo[]> => (await api.get('/api/files')).value as FileInfo[]
 const inFolder = (): string[] => (existsSync(folder) ? readdirSync(folder).sort() : [])
 
+describe('the strings of a file', () => {
+  const PO = 'msgid ""\nmsgstr "Language: tr\\n"\n\nmsgid "Cart"\nmsgstr "Sepet"\n\nmsgid "Order"\nmsgid_plural "Orders"\nmsgstr[0] ""\n\n#~ msgid "Old"\n#~ msgstr "Eski"\n'
+
+  it('are counted when they are asked for, as the terminal app counts them', async () => {
+    const { value: file } = await upload('a.po', PO)
+    // Not in the list: a folder can have hundreds of files, and each would be read for it.
+    expect(file).not.toHaveProperty('strings')
+    expect(await api.get(`/api/files/${file.id}/strings`)).toMatchObject({ status: 200, value: { strings: 2 } })
+    writeFileSync(join(folder, 'a.po'), 'no catalogue at all')
+    expect((await api.get(`/api/files/${file.id}/strings`)).value).toEqual({ strings: 0 })
+  })
+
+  it('are refused for what is no catalogue, for a file that is gone, and for an id nobody gave out', async () => {
+    const { value: csv } = await upload('a.csv', 'en,tr')
+    expect((await api.get(`/api/files/${csv.id}/strings`)).status).toBe(400)
+    const { value: po } = await upload('a.po', PO)
+    rmSync(join(folder, 'a.po'))
+    expect((await api.get(`/api/files/${po.id}/strings`)).status).toBe(404)
+    expect((await api.get('/api/files/nope/strings')).status).toBe(404)
+  })
+})
+
 describe('an upload', () => {
   it('is saved as it came, under its own name, and answered with an id that opens it', async () => {
     const body = Buffer.from([0, 1, 2, 0xff, 0x0d, 0x0a])

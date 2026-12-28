@@ -209,12 +209,16 @@ const { start } = useStartRun()
 <FileUpload choice={choice} />
 <Form onSubmit={() => { const file = choice.take(); if (file) void start({ kind: 'review', fileId: file.id }) }}>
   <FileField choice={choice} folder="/home/me/polyglots" />
-  <Actions><Button isSubmit variant="primary" isPending={isStarting} isDisabled={choice.isAdding}>Start</Button></Actions></Form>
+  <Actions><Button isSubmit variant="primary" isPending={isStarting} isDisabled={choice.isAdding} isPulsing={choice.isNext} takesFocus={choice.isNext && choice.isSent}>Start</Button></Actions></Form>
 <RecentRuns kind="review" title="Recent reviews" empty="No review yet." />
 ```
 
 are the file a run works on, sent or taken from the folder, and the last runs of
-a kind. `take()` has the field ask for a file when there is none.
+a kind. `take()` has the field ask for a file when there is none. Under the
+field stands the chosen file with its number of strings, and that it is ready.
+`choice.isNext` says that the start is what comes next, and `choice.isSent` that
+the file was sent and not picked in the field, where the focus stays: they are
+for `isPulsing` and `takesFocus` of the button.
 
 ```tsx
 <LatestStrings events={events} locale={summary.locale} note="490 of 1,359" />
@@ -374,6 +378,13 @@ or the id.
 ```tsx
 <FileDrop label="Drop a .po file here" buttonLabel="Choose a file" accept={['.po']}
   maxBytes={MAX_UPLOAD_BYTES} onFile={upload} />
+```
+
+**FileRow**: the one file that is about to be worked on, and how it stands.
+
+```tsx
+<FileRow name="woo-tr.po" detail="1,359 strings" state="Ready" isAnnounced />
+<FileRow name="photo.po" state="No strings in it" isWarning />
 ```
 
 **Dialog**: asks before going on. `isWarning` when something is lost by it: then
