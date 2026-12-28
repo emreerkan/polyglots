@@ -13,6 +13,7 @@ import { reveal } from '../reveal.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
+import { modelPatch, routes as modelRoutes } from './agent-models.js'
 import { routes as folderRoutes } from './settings-folders.js'
 import { routes as templateRoutes } from './settings-templates.js'
 
@@ -71,9 +72,11 @@ function settingsOf(services: Services): Settings {
   const limit = reviewProvider === 'local' ? localReviewBatchSize(batchSize) : batchSize
   return {
     reviewProvider,
+    claudeModel: config.claude?.model ?? '',
+    antigravityModel: config.antigravity?.model ?? '',
+    codexModel: config.codex?.model ?? '',
     codexEffort: config.codex?.effort ?? '',
     efforts: [...CODEX_EFFORTS],
-    ...(config.codex?.model === undefined ? {} : { codexModel: config.codex.model }),
     defaultDraftEngine: config.defaultDraftEngine,
     batchSize,
     ...(limit < batchSize ? { batchLimit: limit } : {}),
@@ -102,8 +105,13 @@ interface Setting {
 
 const ON_OFF = 'This can only be on or off.'
 
-/** Everything PUT /api/settings takes. Not in it are fetchDir, a path, which is chosen in settings-folders.ts, and the locale, which locales.ts changes for the setup too. */
-const SETTINGS: Record<keyof SettingValues, Setting> = {
+/** Whose model a setting is. Not in SETTINGS, since what they can be is the agent's to say, who has to be asked. */
+const MODEL_OF = { claudeModel: 'claude', antigravityModel: 'antigravity', codexModel: 'codex' } as const
+type ModelSetting = keyof typeof MODEL_OF
+const isModelSetting = (name: string): name is ModelSetting => Object.hasOwn(MODEL_OF, name)
+
+/** Everything else that PUT /api/settings takes. Not in it are fetchDir, a path, which is chosen in settings-folders.ts, and the locale, which locales.ts changes for the setup too. */
+const SETTINGS: Record<Exclude<keyof SettingValues, ModelSetting>, Setting> = {
   reviewProvider: { kind: 'string', refusal: 'There is no such reviewer. Choose one from the list.' },
   codexEffort: {
     kind: 'string',
@@ -125,7 +133,7 @@ const SETTINGS: Record<keyof SettingValues, Setting> = {
 
 /** The change of the config for one value, checked as the command checks it. */
 function patchOf(name: string, value: unknown, config: () => PolyglotsConfig): Partial<PolyglotsConfig> {
-  const setting = Object.hasOwn(SETTINGS, name) ? SETTINGS[name as keyof SettingValues] : undefined
+  const setting = Object.hasOwn(SETTINGS, name) ? SETTINGS[name as keyof typeof SETTINGS] : undefined
   if (setting === undefined) throw new ApiError(400, 'There is no such setting.')
   const { kind, refusal, patch } = setting
   // The command reads words, and would take "yes" of one kind for another. A
@@ -148,7 +156,13 @@ async function change({ body, services }: RequestContext): Promise<Settings> {
   // that was refused.
   const config = readConfig(services)
   if (given.some(([name, value]) => isKey(name, value, services))) throw new ApiError(400, 'This is an API key. It belongs into the field for the key.')
-  const patch: Partial<PolyglotsConfig> = Object.assign({}, ...given.map(([name, value]) => patchOf(name, value, () => config)))
+  // One after the other, over what the one before has changed: the model and
+  // the effort of ChatGPT are two parts of one key.
+  let patch: Partial<PolyglotsConfig> = {}
+  for (const [name, value] of given) {
+    const now = { ...config, ...patch }
+    patch = { ...patch, ...(isModelSetting(name) ? await modelPatch(services, now, MODEL_OF[name], value) : patchOf(name, value, () => now)) }
+  }
   if (patch.startAtSignIn !== undefined) await services.setStartAtSignIn(patch.startAtSignIn)
   services.saveConfig(patch)
   services.changes.tell('settings')
@@ -221,6 +235,7 @@ export const routes: Route[] = [
     handler: ({ services }): AboutInfo => ({ version: services.version, settingsFolder: configDir(), dataFolder: dataDir() }),
   },
   { method: 'POST', path: '/api/settings/reveal', handler: show },
+  ...modelRoutes,
   ...folderRoutes,
   ...templateRoutes,
 ]

@@ -38,6 +38,15 @@ describe('GET /api/system/info', () => {
     })
   })
 
+  it('has the model that a review would use', async () => {
+    saveConfig({ reviewProvider: 'antigravity', antigravity: { model: 'gemini-4-hydrogen-low' } })
+    expect((await info(fakeServices())).model).toBe('Gemini 4 Hydrogen (Low)')
+    saveConfig({ reviewProvider: 'claude' })
+    expect(await info(fakeServices())).not.toHaveProperty('model')
+    saveConfig({ reviewProvider: 'none' })
+    expect(await info(fakeServices())).not.toHaveProperty('model')
+  })
+
   it('answers for a fresh install, with no locale', async () => {
     const value = await info(fakeServices())
     expect(value).not.toHaveProperty('locale')

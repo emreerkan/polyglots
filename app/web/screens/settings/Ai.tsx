@@ -51,7 +51,7 @@ export function Ai(props: SettingsProps) {
               onChange={(id) => void effort.change(id === OWN_EFFORT ? '' : id)}
               error={effort.problem}
             />
-            {settings.codexModel !== undefined && <p>{strings.codexModel(settings.codexModel)}</p>}
+            {settings.codexModel !== '' && <p>{strings.codexModel(settings.codexModel)}</p>}
           </>
         )}
         <p>{strings.judgedAgain}</p>

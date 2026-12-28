@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ANTIGRAVITY_MIN_BATCH } from '../../../src/agent/providers.js'
+import type { AgentModelList } from '../../../src/agent/models.js'
+import { ANTIGRAVITY_MIN_BATCH, antigravitySettingsFile } from '../../../src/agent/providers.js'
 import { loadConfig, loadSecrets, saveConfig, saveSecret } from '../../../src/config.js'
 import { configDir, configFile, dataDir, secretsFile, visibleDir } from '../../../src/paths.js'
 import { starterTemplate, templateFile } from '../../../src/reply/templates.js'
@@ -47,7 +49,7 @@ describe('GET /api/settings', () => {
     await start()
     const { value } = await ask('GET', '/api/settings')
     expect(value).toEqual({
-      reviewProvider: 'claude', codexEffort: '', efforts: expect.arrayContaining(['low', 'high']), defaultDraftEngine: 'deepl', batchSize: 100,
+      reviewProvider: 'claude', claudeModel: '', antigravityModel: '', codexModel: '', codexEffort: '', efforts: expect.arrayContaining(['low', 'high']), defaultDraftEngine: 'deepl', batchSize: 100,
       consistencyTtlDays: 30, wporgUsername: '', usageStats: false, problemReports: 'ask', updateCheck: true, autoSyncGlossary: false, debug: false,
       startAtSignIn: false, keys: { DEEPL_API_KEY: { state: 'missing' }, OPENAI_API_KEY: { state: 'missing' } },
     })
@@ -623,4 +625,78 @@ it('names no command in any refusal', async () => {
     expect(value.message).not.toMatch(COMMAND)
     expect(value.message).not.toMatch(ENGINE_WORDS)
   }
+})
+
+describe('the models of the reviewers', () => {
+  const HYDROGEN = { id: 'gemini-4-hydrogen-low', name: 'Gemini Hydrogen (Low)' }
+  const NEON = { id: 'gemini-4-neon-high', name: 'Gemini Neon (High)' }
+  /** The agents' lists, as src/agent/models.ts gives them. */
+  const has = (list: AgentModelList) => ({ agentModels: { list: vi.fn(async () => list), forget: vi.fn() } })
+  const list = (reviewer: string) => ask('GET', `/api/settings/models/${reviewer}`)
+
+  it('are what the agent has, with the one that is recommended', async () => {
+    await start(has({ models: [NEON, HYDROGEN] }))
+    // By the name under which their verdicts are kept, and which every other
+    // screen shows. The list of agy leaves the version out.
+    expect((await list('antigravity')).value).toEqual({
+      models: [{ id: NEON.id, name: 'Gemini 4 Neon (High)' }, { id: HYDROGEN.id, name: 'Gemini 4 Hydrogen (Low)' }],
+      recommended: HYDROGEN.id,
+    })
+  })
+
+  it('come with what the agent itself is set to', async () => {
+    const file = antigravitySettingsFile(homedir())
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, JSON.stringify({ model: 'Gemini 4 Neon (High)', trustedWorkspaces: ['/secret'] }))
+    await start(has({ models: [NEON, HYDROGEN] }))
+    const { value, text } = await list('antigravity')
+    expect(value.own).toBe('Gemini 4 Neon (High)')
+    expect(text).not.toContain('secret')
+  })
+
+  it('come with the one that is chosen, whether or not it is among them', async () => {
+    saveConfig({ antigravity: { model: 'gemini-4-gone-low' }, claude: { model: 'opus' } })
+    await start(has({ models: [NEON] }))
+    expect((await list('antigravity')).value.chosen).toEqual({ id: 'gemini-4-gone-low', name: 'Gemini 4 Gone (Low)' })
+    expect((await list('claude')).value.chosen).toEqual({ id: 'opus', name: 'opus' })
+  })
+
+  it('say why there are none', async () => {
+    await start(has({ models: [], missing: 'signed-out' }))
+    expect((await list('antigravity')).value).toEqual({ models: [], missing: 'signed-out' })
+  })
+
+  it.each(['local', 'none', 'nobody', '..%2Fx'])('are not there for %s', async (reviewer) => {
+    await start(has({ models: [HYDROGEN] }))
+    expect((await list(reviewer)).status).toBe(404)
+  })
+
+  it.each([['claudeModel', 'claude'], ['antigravityModel', 'antigravity'], ['codexModel', 'codex']] as const)('are chosen by an id of the list: %s', async (name, provider) => {
+    saveConfig({ codex: { effort: 'low' } })
+    await start(has({ models: [HYDROGEN] }))
+    const { status, value } = await put({ [name]: HYDROGEN.id })
+    expect([status, value[name]]).toEqual([200, HYDROGEN.id])
+    expect(loadConfig()[provider]?.model).toBe(HYDROGEN.id)
+    expect(told).toEqual(['settings'])
+    expect((await put({ [name]: '' })).value[name]).toBe('')
+    expect(loadConfig()[provider]).not.toHaveProperty('model')
+    expect(loadConfig().codex?.effort).toBe('low')
+  })
+
+  // What is saved goes on a command line. Neither a name, nor anything that
+  // only looks like an id, comes from the page.
+  it.each(['gemini-4-other-low', 'Gemini Hydrogen (Low)', '--evil', 'x; rm', 5, null, { id: HYDROGEN.id }])('refuse %j', async (value) => {
+    await start(has({ models: [HYDROGEN] }))
+    const { status } = await put({ antigravityModel: value })
+    expect(status).toBe(400)
+    expect(loadConfig().antigravity).toBeUndefined()
+  })
+
+  it('keep the saved one when the list is missing or has it no more', async () => {
+    saveConfig({ antigravity: { model: 'gemini-gone-low' } })
+    await start(has({ models: [], missing: 'signed-out' }))
+    expect((await put({ antigravityModel: 'gemini-gone-low' })).status).toBe(200)
+    expect((await put({ antigravityModel: HYDROGEN.id })).status).toBe(400)
+    expect(loadConfig().antigravity).toEqual({ model: 'gemini-gone-low' })
+  })
 })

@@ -34,6 +34,9 @@ export interface SystemInfo {
   // Absent until the person has chosen one.
   locale?: string
   reviewer: 'claude' | 'antigravity' | 'codex' | 'local' | 'none'
+  // The model it would use, as its verdicts are recorded under. Absent when it
+  // chooses one by itself and does not say which.
+  model?: string
   setup: SetupInfo
   // What is wrong with the config or the working folder, in words to show.
   problem?: string
@@ -318,6 +321,10 @@ export type DraftEngineId = 'deepl' | 'openai' | 'local' | 'none'
  */
 export interface SettingValues {
   reviewProvider: SystemInfo['reviewer']
+  // The id of a model, from AgentModelsAnswer, or '' to leave it to the agent.
+  claudeModel: string
+  antigravityModel: string
+  codexModel: string
   // One of `efforts`, or '' to leave it to the agent.
   codexEffort: string
   defaultDraftEngine: DraftEngineId
@@ -353,14 +360,31 @@ export interface KeyInfo {
 /** GET /api/settings */
 export interface Settings extends SettingValues {
   efforts: string[]
-  // The model that ChatGPT's agent is told to use, when the config names one.
-  // Not to be changed from here: it would be free text in a command line.
-  codexModel?: string
   keys: Record<KeyName, KeyInfo>
   // The most that the local reviewer takes in one batch, when batchSize is more.
   batchLimit?: number
   // A batch smaller than this costs the chosen reviewer more, and batchSize is.
   batchAdvised?: number
+}
+
+/**
+ * GET /api/settings/models/:reviewer, for claude, antigravity and codex: the
+ * models that can be chosen for it. It asks the agent's own program, which can
+ * take 15 seconds, and is kept for an hour.
+ */
+export interface AgentModelsAnswer {
+  // `name` and `description` are the agent's words. For Claude they are the
+  // names of kinds, of which the newest model is meant.
+  models: Array<{ id: string; name: string; description?: string }>
+  // One of them, when there is one that is known to suit reviews.
+  recommended?: string
+  // The one that polyglots names now. It need not be among them any more.
+  chosen?: { id: string; name: string }
+  // What the agent is set to in its own settings, by the name it has there.
+  own?: string
+  // Why there are no models. no-answer: the agent is not there, or took too
+  // long, or said something else.
+  missing?: 'signed-out' | 'no-answer'
 }
 
 /** PUT /api/settings/keys/:name, which answers the Settings, as DELETE does. */
@@ -517,7 +541,8 @@ export type ReviewerState = 'ready' | 'not-installed' | 'not-found' | 'broken' |
 /**
  * GET /api/setup/reviewers, which can take some seconds the first time.
  * POST /api/setup/reviewers/check looks again and asks each about its account.
- * PUT /api/setup/reviewer, with { reviewer }, chooses one that is ready.
+ * PUT /api/setup/reviewer, with { reviewer }, chooses one that is ready. With
+ * { model } beside it, the id of one of its AgentModelsAnswer or '', it is told to use that.
  */
 export interface ReviewersAnswer {
   // What the settings name, which is no choice of the person's at first.

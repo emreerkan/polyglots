@@ -27,7 +27,7 @@ const LOCALES: LocaleInfo[] = [
 beforeEach(() => {
   localStorage.setItem(TOKEN_KEY, 'T1')
   settings = {
-    reviewProvider: 'claude', codexEffort: '', efforts: ['low', 'high'], defaultDraftEngine: 'none', batchSize: 25, consistencyTtlDays: 30,
+    reviewProvider: 'claude', claudeModel: '', antigravityModel: '', codexModel: '', codexEffort: '', efforts: ['low', 'high'], defaultDraftEngine: 'none', batchSize: 25, consistencyTtlDays: 30,
     wporgUsername: 'me', usageStats: false, problemReports: 'ask', updateCheck: true, autoSyncGlossary: false, debug: false, startAtSignIn: false,
     keys: { DEEPL_API_KEY: { state: 'saved', hint: 'abc…' }, OPENAI_API_KEY: { state: 'missing' } },
   }

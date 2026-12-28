@@ -1,10 +1,12 @@
 import type { AgentStatus } from '../../agent/discover.js'
+import { isReviewProvider } from '../../agent/providers.js'
 import { aiChoices, needsConnecting } from '../../tui/agent-rows.js'
 import type { ReviewProvider } from '../../types.js'
 import type { ReviewersAnswer, ReviewerState } from '../api-types.js'
 import { ApiError } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
+import { modelPatch } from './agent-models.js'
 import { SetupCancelled, SetupFailure, startWork } from './setup-works.js'
 
 // Which AIs this computer has, and how one is made ready. The order and what
@@ -18,6 +20,8 @@ const looked = new WeakMap<Services, AgentStatus[]>()
 
 /** Looks again, for this screen and for everybody who asks discoverAgents after it. */
 async function lookAgain(services: Services): Promise<void> {
+  // Somebody may have signed in with another account, which has other models.
+  services.agentModels.forget()
   const [, sure] = await Promise.all([services.discoverAgents({ refresh: true }), services.discoverAgents({ refresh: true, account: true })])
   looked.set(services, sure)
 }
@@ -49,12 +53,14 @@ export async function checkReviewers(services: Services): Promise<ReviewersAnswe
   return reviewersOf(services)
 }
 
-/** Makes one that is ready the reviewer. */
-export async function chooseReviewer(services: Services, wanted: unknown): Promise<void> {
+/** Makes one that is ready the reviewer, with a model of its list where one is named. */
+export async function chooseReviewer(services: Services, wanted: unknown, model?: unknown): Promise<void> {
   const found = (await reviewersOf(services)).choices.find(({ id }) => id === wanted)
   if (found === undefined) throw new ApiError(400, 'There is no such AI on this computer.')
   if (found.state !== 'ready') throw new ApiError(409, 'This AI is not ready yet. Set it up first.')
-  services.saveConfig({ reviewProvider: found.id })
+  if (model !== undefined && !isReviewProvider(found.id)) throw new ApiError(400, 'This AI has no models to choose from.')
+  const own = model !== undefined && isReviewProvider(found.id) ? await modelPatch(services, readConfig(services), found.id, model) : {}
+  services.saveConfig({ ...own, reviewProvider: found.id })
 }
 
 /**

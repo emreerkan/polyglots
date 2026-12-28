@@ -1,4 +1,5 @@
 import type { AgentStatus } from '../../agent/discover.js'
+import { agentEngineLabel, agentModel, isReviewProvider } from '../../agent/providers.js'
 import { configuredLocale, DEFAULT_CONFIG } from '../../config.js'
 import { RELEASES_URL } from '../../docs-links.js'
 import { memoryState, setupStatus, tmListed } from '../../tui/setup.js'
@@ -115,9 +116,11 @@ async function info({ services }: RequestContext): Promise<SystemInfo> {
   const folder = reader()
   const workingFolder = folder.orElse(() => services.workingFolder(), undefined)
   const why = problem ?? folder.problem()
+  const model = isReviewProvider(config.reviewProvider) ? agentEngineLabel(config.reviewProvider, agentModel(config.reviewProvider, config)) : undefined
   return {
     version: services.version,
     reviewer: config.reviewProvider,
+    ...(model === undefined ? {} : { model }),
     setup,
     ...(workingFolder === undefined ? {} : { workingFolder }),
     ...(locale === undefined ? {} : { locale }),

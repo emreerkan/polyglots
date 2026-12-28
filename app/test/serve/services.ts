@@ -125,6 +125,8 @@ export function fakeServices(patch: Partial<Services> = {}): Services {
     workingFolder: folder,
     // Never the real one: it would open a window on the desktop of whoever runs the tests.
     showInFolder: async () => true,
+    // Nor the agents, which a test has none of.
+    agentModels: { list: async () => ({ models: [], missing: 'no-answer' }), forget: () => {} },
     setStartAtSignIn: async () => {},
     version: '9.9.9',
     ...patch,

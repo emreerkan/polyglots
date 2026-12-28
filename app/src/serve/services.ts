@@ -1,3 +1,4 @@
+import { createAgentModels, type AgentModels } from '../agent/models.js'
 import { defaultCommands, type TuiCommands } from '../tui/command-list.js'
 import { VERSION } from '../version.js'
 import { createBusy, type Busy } from './busy.js'
@@ -33,11 +34,13 @@ export type Services = TuiCommands & {
    * before there was a login item has none, and nothing else would write it.
    */
   setStartAtSignIn(isOn: boolean): Promise<void>
+  // Which models each agent has. Of the server alone: the terminal app has no such list.
+  agentModels: AgentModels
   version: string
 }
 
 export function defaultServices(own: Pick<Services, 'jobs' | 'sessions' | 'onError'>): Services {
   // Asked each time, since the settings can change while the server runs.
   const folder = (): string => workingFolder(readConfig(defaultCommands))
-  return { ...defaultCommands, ...own, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, showInFolder: (path, file) => showInFolder(path, file), setStartAtSignIn: async () => {}, version: VERSION }
+  return { ...defaultCommands, ...own, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, showInFolder: (path, file) => showInFolder(path, file), setStartAtSignIn: async () => {}, agentModels: createAgentModels(), version: VERSION }
 }

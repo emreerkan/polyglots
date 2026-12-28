@@ -154,6 +154,30 @@ describe('the AI', () => {
     expect(told.sort()).toEqual(['settings', 'setup'])
   })
 
+  it('takes a model of the list with it, and saves neither when there is no such model', async () => {
+    const agentModels = { list: async () => ({ models: [{ id: 'opus', name: 'Opus' }] }), forget: vi.fn() }
+    await start({ discoverAgents: async () => agents, discoverModels: async () => [], agentModels })
+    services.saveConfig({ reviewProvider: 'none' })
+    expect((await ask('PUT', '/api/setup/reviewer', { reviewer: 'claude', model: '--evil' })).status).toBe(400)
+    expect(loadConfig().reviewProvider).toBe('none')
+    expect((await ask('PUT', '/api/setup/reviewer', { reviewer: 'claude', model: 'opus' })).status).toBe(200)
+    expect(loadConfig()).toMatchObject({ reviewProvider: 'claude', claude: { model: 'opus' } })
+    // Without one it stays, and with an empty one it is the agent's own again.
+    await ask('PUT', '/api/setup/reviewer', { reviewer: 'claude' })
+    expect(loadConfig().claude).toEqual({ model: 'opus' })
+    await ask('PUT', '/api/setup/reviewer', { reviewer: 'claude', model: '' })
+    expect(loadConfig().claude).toEqual({})
+    expect((await ask('PUT', '/api/setup/reviewer', { reviewer: 'none', model: 'opus' })).status).toBe(400)
+  })
+
+  // Another account has other models.
+  it('forgets the models when it looks again', async () => {
+    const agentModels = { list: async () => ({ models: [] }), forget: vi.fn() }
+    await start({ discoverAgents: async () => agents, discoverModels: async () => [], agentModels })
+    await ask('POST', '/api/setup/reviewers/check', {})
+    expect(agentModels.forget).toHaveBeenCalled()
+  })
+
   it('installs only after a yes', async () => {
     const connectAgent = vi.fn(async (): Promise<ConnectResult> => ({ state: 'ready' }))
     await start({ discoverAgents: async () => agents, connectAgent })

@@ -281,8 +281,8 @@ export const routes: Route[] = [
   {
     method: 'PUT',
     path: '/api/setup/reviewer',
-    handler: change('settings', async (services, { reviewer }) => {
-      await chooseReviewer(services, reviewer)
+    handler: change('settings', async (services, { reviewer, model }) => {
+      await chooseReviewer(services, reviewer, model)
       record(services, undefined, 'confirmed', 'provider')
     }),
   },
