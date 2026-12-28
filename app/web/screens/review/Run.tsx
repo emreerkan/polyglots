@@ -4,7 +4,7 @@ import type { JobEvent, JobInfo } from '../../../src/serve/api-types.js'
 import type { ReviewEvent } from '../../../src/progress/events.js'
 import { reduceReviewProgress } from '../../../src/progress/review.js'
 import { useJob } from '../../lib/use-job.js'
-import { LatestStrings, messagesOf } from '../../runs/index.js'
+import { inWindow, LatestStrings, messagesOf } from '../../runs/index.js'
 import { Button, Callout, EmptyState, Loaded, PageHeader } from '../../ui/index.js'
 import { Progress } from './Progress.js'
 import { Result } from './Result.js'
@@ -39,7 +39,7 @@ function Review({ job, events, onControlled }: { job: JobInfo; events: ReadonlyA
   const state = useMemo(() => reduceReviewProgress(said), [said])
   const { project, reviewer, locale } = said.find((e) => e.type === 'start') ?? {}
   // Counted on from the batches of an earlier review, as the bar is.
-  const failures = said.flatMap((e) => (e.type === 'batch-failed' ? [strings.batchFailed(state.skippedBatches + e.index, e.size, e.reason)] : []))
+  const failures = said.flatMap((e) => (e.type === 'batch-failed' ? [strings.batchFailed(state.skippedBatches + e.index, e.size, inWindow(e.reason))] : []))
   const { approved, repaired, flagged, unreviewed } = state.outcomes
   // What the memory and an earlier review settled is decided as well.
   const decided = approved + repaired + flagged + unreviewed + state.memoryApproved + state.memoryRepaired + state.cachedEntries

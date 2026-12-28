@@ -53,7 +53,7 @@ const GOING = [
   { type: 'batch-done', index: 1, translated: 25, fuzzy: 5, at: T + 120_000 },
   { type: 'batch-start', index: 2, of: 4, size: 25, at: T + 120_000 },
   { type: 'entries', index: 2, entries: [{ key: 'c', msgid: 'Refund', outcome: 'skipped' }] },
-  { type: 'batch-skipped', index: 2, size: 25, reason: 'Claude did not answer', at: T + 240_000 },
+  { type: 'batch-skipped', index: 2, size: 25, reason: 'Claude did not answer (run: claude auth login)', at: T + 240_000 },
   { type: 'batch-start', index: 3, of: 4, size: 25, at: T + 240_000 },
   { type: 'batch-phase', index: 3, phase: 'reviewing', at: T + 250_000 },
 ]
@@ -137,7 +137,7 @@ describe('a translation that goes on', () => {
     const bar = within(main()).getByRole('progressbar')
     expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuemax')]).toEqual(['70', '120'])
     expect(text()).toContain('reviews the drafts · about 4 minutes left')
-    expect(text()).toContain('Batch 2 failed (25 strings): Claude did not answer')
+    expect(text()).toContain('Batch 2 failed (25 strings): Claude did not answer. Sign in to Claude')
   })
 
   it('shows the latest strings with their translations, in their language', async () => {
@@ -206,6 +206,13 @@ describe('a translation that is over', () => {
     expect(text()).toContain('Claude is not signed in.')
     expect(text()).toContain('What was translated is in the file')
     expect(within(main()).getByRole('link', { name: 'Try it again' })).toBeDefined()
+  })
+
+  it('that leaves out a rule names no command with it', async () => {
+    put('done', ended({ skippedRules: ['a slow rule. Edit it with: polyglots rules edit tr'] }))
+    await open('/translate/a')
+    await says('was left out: a slow rule.')
+    expect(text()).not.toContain('polyglots rules')
   })
 
   it('that broke off, with its file gone, offers no other try', async () => {

@@ -32,6 +32,12 @@ export const strings = {
   stopsItself: 'This run stops by itself',
   stopsItselfWhat: 'It ends after the batch in progress. What was finished is kept.',
   noReason: 'It gave no reason.',
+  // By the names of their programs, as a message has them.
+  signIn: {
+    claude: 'Sign in to Claude in its own app or terminal, then try again.',
+    codex: 'Sign in to ChatGPT in its own app or terminal, then try again.',
+    agy: 'Sign in to Google Antigravity in its own app or terminal, then try again.',
+  },
 
   looking: 'Looking for the file',
   gone: 'The file with the result is not in your folder any more.',

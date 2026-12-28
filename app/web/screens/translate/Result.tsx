@@ -28,7 +28,7 @@ export function Result({ job, state, errors, isNews }: ResultProps) {
           {state.fuzzy > 0 && <p>{strings.checkFuzzy(state.fuzzy)}</p>}
           {summary?.untranslated !== undefined && summary.untranslated > 0 && <p>{strings.untranslated(summary.untranslated)}</p>}
           {summary !== undefined && summary.skipped > 0 && <p>{strings.someSkipped(summary.skipped)}</p>}
-          {summary?.skippedRules?.map((rule, i) => <p key={i}>{strings.skippedRule(rule)}</p>)}
+          {summary?.skippedRules?.map((rule, i) => <p key={i}>{strings.skippedRule(inWindow(rule))}</p>)}
           {summary !== undefined && <RunFiles job={job} isMain={isWholeOf(job, state)} />}
           <p><a href="/translate">{strings.another}</a></p>
         </Panel>

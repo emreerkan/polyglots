@@ -4,7 +4,7 @@ import type { JobEvent, JobInfo } from '../../../src/serve/api-types.js'
 import type { TranslateEvent } from '../../../src/progress/events.js'
 import { reduceProgress } from '../../../src/progress/translate.js'
 import { useJob } from '../../lib/use-job.js'
-import { LatestStrings, messagesOf } from '../../runs/index.js'
+import { inWindow, LatestStrings, messagesOf } from '../../runs/index.js'
 import { Button, Callout, EmptyState, Loaded, PageHeader } from '../../ui/index.js'
 import { Progress } from './Progress.js'
 import { Result } from './Result.js'
@@ -36,7 +36,7 @@ function Translation({ job, events, onControlled }: { job: JobInfo; events: Read
   const said = useMemo(() => events.map(({ event }) => event as unknown as TranslateEvent), [events])
   const state = useMemo(() => reduceProgress(said), [said])
   const { project, locale } = said.find((e) => e.type === 'start') ?? {}
-  const skipped = said.flatMap((e) => (e.type === 'batch-skipped' ? [strings.batchSkipped(e.index, e.size, e.reason)] : []))
+  const skipped = said.flatMap((e) => (e.type === 'batch-skipped' ? [strings.batchSkipped(e.index, e.size, inWindow(e.reason))] : []))
   const warnings = messagesOf(events, 'warning')
   const isGoing = job.endedAt === undefined
   // An end that is seen to come is news. One that was there when the page was

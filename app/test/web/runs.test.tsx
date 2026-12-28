@@ -158,6 +158,10 @@ it.each([
   ["No locale rules for tr; only the universal checks run. Fetch your locale team's file with: polyglots rules fetch tr, or start one with: polyglots rules edit tr", 'No locale rules for tr; only the universal checks run.'],
   ['the server sent nothing for 180s, so the reply was abandoned (polyglots config set localIdleTimeout <seconds> if the model is only slow)', 'the server sent nothing for 180s, so the reply was abandoned'],
   ['Ollama is not reachable at http://localhost:11434. Start it with: ollama serve', 'Ollama is not reachable at http://localhost:11434.'],
+  ['codex is signed out. Run codex login, then start again.', 'codex is signed out. Sign in to ChatGPT in its own app or terminal, then try again.'],
+  ['antigravity is signed out. Run agy login to sign in, then start again.', 'antigravity is signed out. Sign in to Google Antigravity in its own app or terminal, then try again.'],
+  ['not logged in (run: claude auth login)', 'not logged in. Sign in to Claude in its own app or terminal, then try again.'],
+  ['The tools are not there. Run agy mcp list to see them.', 'The tools are not there.'],
   ['codex cannot use x: no. Choose one your plan has: polyglots config set codex.model <name>', 'codex cannot use x: no.'],
   ['The files declare de, not one locale polyglots can use.', 'The files declare de, not one locale polyglots can use.'],
   // Better with a command in it than without a word.

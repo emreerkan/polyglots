@@ -38,7 +38,7 @@ function sayOf({ state, reason, count, review, translate }: ProjectProgress): st
     return [
       strings.translated(translated, fromTm, translate.fuzzy),
       ...(skipped > 0 ? [strings.inFailedBatches(skipped)] : []),
-      ...(stopped === undefined ? [] : [stopped]),
+      ...(stopped === undefined ? [] : [inWindow(stopped)]),
     ].join(', ')
   }
   return count === undefined ? '' : strings.thereIs(count)

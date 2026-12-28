@@ -81,7 +81,7 @@ const GOING = [
   { type: 'batch-done', index: 1, problems: 2, at: T + 120_000 },
   { type: 'batch-start', index: 2, of: 4, size: 25, at: T + 120_000 },
   entries(2, 'approved', 'unreviewed'),
-  { type: 'batch-failed', index: 2, size: 25, reason: 'Claude did not answer', at: T + 240_000 },
+  { type: 'batch-failed', index: 2, size: 25, reason: 'Claude did not answer (run: claude auth login)', at: T + 240_000 },
   { type: 'batch-start', index: 3, of: 4, size: 25, at: T + 240_000 },
 ]
 const SUMMARY: ReviewSummary = {
@@ -327,7 +327,7 @@ describe('a review that goes on', () => {
     expect(text()).toContain('50 strings were judged in an earlier review')
     // 6 from the batches, 244 from the memory, 50 from before.
     expect(text()).toContain('300 of 1,200')
-    expect(text()).toContain('Batch 4 failed (25 strings): Claude did not answer')
+    expect(text()).toContain('Batch 4 failed (25 strings): Claude did not answer. Sign in to Claude')
   })
 
   it('shows the same after a reload in the middle, and when it was watched from the start', async () => {
