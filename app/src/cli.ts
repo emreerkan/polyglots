@@ -21,7 +21,7 @@ import { ignoreClosedPipe } from './closed-pipe.js'
 import { dataClient, type DataClient } from './data/download.js'
 import { loadProjectList } from './data/project-list.js'
 import { httpGet } from './wporg/http.js'
-import { coerceCodexValue, coerceConfigValue, coerceServerValue, CONFIG_KEYS, isCodexKey, isConfigKey, isServerKey, SETTABLE_KEYS, splitServerKey } from './cli/config-values.js'
+import { AGENT_KEYS, agentPatch, agentValue, coerceAgentValue, coerceConfigValue, coerceServerValue, CONFIG_KEYS, isAgentKey, isConfigKey, isServerKey, SETTABLE_KEYS, splitAgentKey, splitServerKey } from './cli/config-values.js'
 import { warnAboutLocalModel, warnAboutLocalReview, warnUniversalOnly } from './cli/run-notices.js'
 import { copyRules, describeRules, editRules, NO_SUCH_FILE, noRulesFileLines, openInEditor, renderRulesReport, rulesReport, type OpenEditor } from './cli/rules.js'
 import type { ReplyUnit } from './commands/fetch-report.js'
@@ -1058,7 +1058,19 @@ function configGet(cli: Cli, key: string | undefined): void {
   const config = cli.config()
   const secrets = loadSecrets()
   if (key === undefined) {
-    for (const k of CONFIG_KEYS) cli.out(`${k} = ${formatConfigValue(k, config[k])}`)
+    for (const k of CONFIG_KEYS) {
+      cli.out(`${k} = ${formatConfigValue(k, config[k])}`)
+      if (k !== 'reviewProvider') continue
+      // Beside the provider they belong to, and not with every key that there
+      // is: only what is set, and the chosen agent's model in any case, since
+      // whose choice that is decides how long a review takes.
+      for (const own of AGENT_KEYS) {
+        const [provider, field] = splitAgentKey(own)
+        const value = agentValue(config, own)
+        if (value !== undefined) cli.out(`${own} = ${value}`)
+        else if (provider === config.reviewProvider && field === 'model') cli.out(`${own} = (not set; ${provider} decides)`)
+      }
+    }
     cli.out(`DEEPL_API_KEY = ${maskSecret(secrets.DEEPL_API_KEY)}`)
     cli.out(`OPENAI_API_KEY = ${maskSecret(secrets.OPENAI_API_KEY)}`)
     return
@@ -1068,8 +1080,8 @@ function configGet(cli: Cli, key: string | undefined): void {
     cli.out(String(config[group][field] ?? ''))
     return
   }
-  if (isCodexKey(key)) {
-    cli.out(config.codex?.[key === 'codex.model' ? 'model' : 'effort'] ?? '')
+  if (isAgentKey(key)) {
+    cli.out(agentValue(config, key) ?? '')
     return
   }
   if (key === 'localModelServers') {
@@ -1117,11 +1129,9 @@ async function configSet(cli: Cli, key: string, raw: string): Promise<void> {
     }
     return
   }
-  if (isCodexKey(key)) {
-    const field = key === 'codex.model' ? 'model' : 'effort'
-    const value = coerceCodexValue(key, raw)
-    const { [field]: _previous, ...rest } = cli.config().codex ?? {}
-    saveConfig({ codex: value === undefined ? rest : { ...rest, [field]: value } } as Partial<PolyglotsConfig>)
+  if (isAgentKey(key)) {
+    const value = coerceAgentValue(key, raw)
+    saveConfig(agentPatch(cli.config(), key, value))
     cli.out(okLine(cli.ui.out, value === undefined ? `${key} unset` : `${key} = ${value}`))
     return
   }

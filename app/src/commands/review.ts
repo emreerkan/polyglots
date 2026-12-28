@@ -357,9 +357,9 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
   const localSettings = provider === 'local' && !noAi ? loadConfig() : undefined
   const local = localSettings ? resolveLocalTarget(localSettings, opts.model) : undefined
   const agent = provider === 'local' || provider === 'none' ? undefined : provider
-  // What the engine id records. An explicit --model settles it; otherwise ask
-  // the provider what it is configured to run, because antigravity chooses its
-  // own from its own settings file and a verdict Flash formed must not be
+  // What the engine id records. An explicit --model settles it, then the model
+  // chosen in polyglots config; otherwise ask the provider what it is
+  // configured to run, because antigravity chooses its own from its settings file and a verdict Flash formed must not be
   // served as Pro's. Undefined for claude, and for an antigravity whose
   // settings cannot be read, which records the bare provider name exactly as
   // every row written before this did. codex records its model and its effort
@@ -658,7 +658,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
         // Every field the spawn needs is named here: auditEntries builds its own
         // agent options field by field, so a field left out is dropped without a
         // word. For codex that is the resolved model and the effort.
-        ...(agent ? agentSpawnModel(agent, resolved, opts.model) : {}),
+        ...(agent ? agentSpawnModel(agent, resolved) : {}),
         onRules: (r) =>
           emit({
             type: 'rules-done',

@@ -2,6 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, wri
 import { dirname } from 'node:path'
 import { parse as parseDotenv } from 'dotenv'
 import { z } from 'zod'
+import { isModelId } from './agent/model-names.js'
 import { configFile, secretsFile } from './paths.js'
 import { DEFAULT_QWEN_BASE_URL, DEFAULT_QWEN_MODEL } from './draft/qwen.js'
 import { DEFAULT_LOCAL_IDLE_TIMEOUT_SECONDS } from './draft/local-chat.js'
@@ -64,6 +65,8 @@ export function isHttpUrl(value: string): boolean {
 // whole, because Ollama is sent it as num_ctx and anything else is a typo.
 const contextLength = z.number().int().positive().optional()
 
+const agentModelChoice = z.object({ model: z.string().refine(isModelId, { message: 'must be the id of a model' }).optional() }).optional()
+
 const configSchema = z.object({
   // Optional, so a config with no locale parses: a fresh install, and every
   // install that relied on the old implicit tr. Empty is still refused.
@@ -103,6 +106,10 @@ const configSchema = z.object({
       effort: z.enum(CODEX_EFFORTS).optional(),
     })
     .optional(),
+  // As codex: absent means the agent decides, and nothing is written for a
+  // person who has not chosen. What is there goes on a command line.
+  claude: agentModelChoice,
+  antigravity: agentModelChoice,
   // Defaulted rather than required, so a config written before the local
   // engine existed still parses.
   ollama: z

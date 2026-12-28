@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { findOnPath, killTree, spawnPlan } from '../spawn-plan.js'
-import type { ReviewProvider } from '../types.js'
+import { DEFAULT_CONFIG, loadConfig } from '../config.js'
+import type { PolyglotsConfig, ReviewProvider } from '../types.js'
 import {
   antigravityApprovesCommands,
-  configuredModel,
+  agentEngineLabel,
+  agentModel,
   PROVIDERS,
   providerSpec,
   resolveAgentBin,
@@ -40,7 +42,8 @@ export interface AgentStatus {
   version?: string
   auth: AuthStatus
   setup: SetupStatus
-  // From configuredModel itself, so the display is what the engine id records.
+  // As the engine id records it: the one chosen in polyglots, or the agent's
+  // own. Not for codex, whose model and effort codexHint says.
   model?: string
   usable: boolean
   // The one line the menu shows when the provider is not usable.
@@ -156,9 +159,19 @@ export function usableProviders(statuses: AgentStatus[]): ReviewProvider[] {
   return PROVIDERS.filter((p) => statuses.some((s) => s.provider === p && s.usable))
 }
 
+/** Discovery answers with a broken config too: doctor is where a person looks for what is wrong. */
+function readableConfig(): PolyglotsConfig {
+  try {
+    return loadConfig()
+  } catch {
+    return DEFAULT_CONFIG
+  }
+}
+
 async function probeAll(opts: DiscoverDeps & { account?: boolean }, live: boolean): Promise<AgentStatus[]> {
   const env = childEnv(opts.env ?? process.env)
   const ctx = {
+    config: readableConfig(),
     rawEnv: opts.env ?? process.env,
     env,
     home: opts.home ?? homedir(),
@@ -180,6 +193,7 @@ async function probeAll(opts: DiscoverDeps & { account?: boolean }, live: boolea
 }
 
 interface ProbeCtx {
+  config: PolyglotsConfig
   rawEnv: NodeJS.ProcessEnv
   env: NodeJS.ProcessEnv
   home: string
@@ -198,7 +212,7 @@ async function probeOne(provider: ReviewProvider, ctx: ProbeCtx, live: boolean):
   const notes: string[] = []
   if (source !== 'default') notes.push(`binary from ${source}`)
   const setup: SetupStatus = spec.checkSetup ? spec.checkSetup(ctx.home) : { state: 'ok' }
-  const model = configuredModel(provider, ctx.home)
+  const model = provider === 'codex' ? undefined : agentEngineLabel(provider, agentModel(provider, ctx.config, undefined, ctx.rawEnv, ctx.home))
   const base = {
     provider,
     bin,

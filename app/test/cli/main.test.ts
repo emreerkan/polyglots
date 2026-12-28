@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { parse as parseYaml } from 'yaml'
 import type { WebInterface } from '../../src/commands/serve.js'
 import { main, type CliDeps } from '../../src/cli.js'
+import { loadConfig, saveConfig } from '../../src/config.js'
 import type { RunTuiOptions } from '../../src/tui/index.js'
 import { displayWidth } from '../../src/ui/layout.js'
 import type { TranslateOptions, TranslateSummary } from '../../src/commands/translate.js'
@@ -1736,6 +1737,37 @@ describe('local models', () => {
       expect((await configJson()).codex).toEqual({ effort: 'high' })
       expect(await harness().run(['config', 'set', 'codex.effort', ''])).toBe(0)
       expect((await configJson()).codex).toEqual({})
+    })
+
+    it.each(['claude.model', 'antigravity.model'])('sets %s, and an empty value removes it again', async (key) => {
+      const [provider] = key.split('.') as ['claude' | 'antigravity']
+      expect(await harness().run(['config', 'set', key, ' gemini-4-hydrogen-low '])).toBe(0)
+      expect(loadConfig()[provider]).toEqual({ model: 'gemini-4-hydrogen-low' })
+      const read = harness()
+      await read.run(['config', 'get', key])
+      expect(read.stdout.text).toBe('gemini-4-hydrogen-low\n')
+      expect(await harness().run(['config', 'set', key, ''])).toBe(0)
+      expect(loadConfig()[provider]?.model).toBeUndefined()
+    })
+
+    // The name that agy shows has spaces, and --model does not take it.
+    it.each(['Gemini Hydrogen (Low)', '--evil', 'a;b'])('refuses %j for a model, and says where the ids are', async (value) => {
+      const h = harness()
+      expect(await h.run(['config', 'set', 'antigravity.model', '--', value])).toBe(2)
+      expect(h.stderr.text).toContain('agy models')
+      expect(loadConfig().antigravity).toBeUndefined()
+    })
+
+    it('lists the model beside the provider, and any other that is set', async () => {
+      saveConfig({ reviewProvider: 'antigravity', claude: { model: 'opus' } })
+      const unset = harness()
+      await unset.run(['config', 'get'])
+      expect(unset.stdout.text).toContain('reviewProvider = antigravity\nclaude.model = opus\nantigravity.model = (not set; antigravity decides)\n')
+      saveConfig({ antigravity: { model: 'gemini-4-hydrogen-low' } })
+      const set = harness()
+      await set.run(['config', 'get'])
+      expect(set.stdout.text).toContain('antigravity.model = gemini-4-hydrogen-low\n')
+      expect(set.stdout.text).not.toContain('codex.model')
     })
 
     it('refuses a codex.effort codex does not list, naming the eight', async () => {

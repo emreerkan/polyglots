@@ -5,6 +5,7 @@ import { isAbsolute, join } from 'node:path'
 import { docsUrl } from '../docs-links.js'
 import type { Locale, PolyglotsConfig, ReviewChoice, ReviewProvider } from '../types.js'
 import { excerpt } from '../logs/excerpt.js'
+import { agyModelLabel } from './model-names.js'
 import {
   CODEX_DISABLED_FEATURES,
   CODEX_NO_PROJECT_DOC,
@@ -759,8 +760,8 @@ export function agentBinOverride(provider: ReviewChoice, env: NodeJS.ProcessEnv)
 /**
  * The model a provider will actually use, when the choice is not ours.
  *
- * antigravity reads its model from its own settings file and polyglots passes
- * no --model, so every verdict it has ever formed was recorded under a bare
+ * antigravity reads its model from its own settings file, and without a choice
+ * made here polyglots passes no --model, so every verdict it has ever formed was recorded under a bare
  * `antigravity` whatever was behind it. Changing that setting from Flash to
  * Pro would then serve one engine's opinions as the other's, which is exactly
  * the failure that made every `antigravity` row before 0.9.8 Claude's work
@@ -804,9 +805,9 @@ export function flagModelOf(raw: string | undefined): string | undefined {
   return trimmed === undefined || trimmed === '' ? undefined : trimmed
 }
 
-/** Where a resolved codex model came from, for the hints that name it. */
-export type ModelSource = 'flag' | 'polyglots config' | 'codex config' | 'codex default'
-export type EffortSource = Exclude<ModelSource, 'flag'>
+/** Where a resolved model came from, for the hints that name codex's, and for agentSpawnModel. */
+export type ModelSource = 'flag' | 'polyglots config' | 'codex config' | 'codex default' | 'agent settings'
+export type EffortSource = Exclude<ModelSource, 'flag' | 'agent settings'>
 
 export interface AgentModel {
   model?: string
@@ -833,8 +834,9 @@ export interface AgentModel {
  * Nothing resolved is
  * 'codex default': no flag, and codex picks.
  *
- * antigravity's model is its settings file's, read only for the engine id;
- * claude takes the flag or picks its own.
+ * claude and antigravity take the flag, then polyglots config. Without either
+ * they pick for themselves: antigravity by its settings file, which is read
+ * only for the engine id, and claude in a way that cannot be asked about.
  */
 export function agentModel(
   provider: ReviewProvider,
@@ -844,10 +846,12 @@ export function agentModel(
   home: string = homedir(),
 ): AgentModel {
   const flagModel = flagModelOf(rawFlagModel)
-  if (provider === 'claude') return flagModel === undefined ? {} : { model: flagModel }
-  if (provider === 'antigravity') {
-    const model = flagModel ?? configuredModel('antigravity', home)
-    return model === undefined ? {} : { model }
+  if (provider !== 'codex') {
+    if (flagModel !== undefined) return { model: flagModel, modelFrom: 'flag' }
+    const chosen = config[provider]?.model
+    if (chosen !== undefined) return { model: chosen, modelFrom: 'polyglots config' }
+    const theirs = configuredModel(provider, home)
+    return theirs === undefined ? {} : { model: theirs, modelFrom: 'agent settings' }
   }
   const own = config.codex ?? {}
   const theirs = codexSettings(env, home)
@@ -931,31 +935,33 @@ export function codexEngineLabel(model?: string, effort?: string): string | unde
 
 /**
  * What an engine id records for a resolved agent model: codex names model and
- * effort, the others the model alone.
+ * effort, the others the model alone, and antigravity's by the one name that a
+ * model has there however it was chosen (agyModelLabel).
  */
 export function agentEngineLabel(provider: ReviewProvider, resolved: AgentModel): string | undefined {
-  return provider === 'codex' ? codexEngineLabel(resolved.model, resolved.effort) : resolved.model
+  if (provider === 'codex') return codexEngineLabel(resolved.model, resolved.effort)
+  return provider === 'antigravity' && resolved.model !== undefined ? agyModelLabel(resolved.model) : resolved.model
 }
 
 /**
  * The model and effort to put on the spawn. codex gets what resolved, since
  * --ignore-user-config stops it reading its own config.toml. The others get
- * the flag alone: antigravity keeps choosing from its own settings and only
- * the cache key learns what they say.
+ * what was chosen, by the flag or in polyglots config: a model out of
+ * antigravity's own settings is agy's to read again, and stands there by a
+ * name that --model does not take.
+ *
+ * It takes what agentModel gave and nothing beside it. When it was handed the
+ * flag as well, a choice added to one of the two alone would have had the
+ * engine id name one model while another ran.
  */
-export function agentSpawnModel(
-  provider: ReviewProvider,
-  resolved: AgentModel,
-  flagModel: string | undefined,
-): Pick<AgentRunOptions, 'model' | 'effort'> {
+export function agentSpawnModel(provider: ReviewProvider, resolved: AgentModel): Pick<AgentRunOptions, 'model' | 'effort'> {
   if (provider === 'codex') {
     return {
       ...(resolved.model === undefined ? {} : { model: resolved.model }),
       ...(resolved.effort === undefined ? {} : { effort: resolved.effort }),
     }
   }
-  const model = flagModelOf(flagModel)
-  return model === undefined ? {} : { model }
+  return resolved.model === undefined || resolved.modelFrom === 'agent settings' ? {} : { model: resolved.model }
 }
 
 export function providerSpec(name: ReviewProvider = DEFAULT_PROVIDER): ProviderSpec {

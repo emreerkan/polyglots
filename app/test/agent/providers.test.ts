@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   agentModel,
+  agentEngineLabel,
   agentSpawnModel,
   AgentError,
   codexEngineLabel,
@@ -433,12 +434,49 @@ describe('the model and effort codex will run', () => {
     })
   })
 
-  it('gives claude the flag and antigravity its own settings', () => {
-    const empty = mkdtempSync(join(tmpdir(), 'polyglots-agy-home-'))
-    expect(agentModel('claude', ours, 'opus', env)).toEqual({ model: 'opus' })
-    expect(agentModel('claude', ours, undefined, env)).toEqual({})
-    expect(agentModel('antigravity', ours, 'flash', env, empty)).toEqual({ model: 'flash' })
-    expect(agentModel('antigravity', ours, undefined, env, empty)).toEqual({})
+  const agyHome = (model?: string): string => {
+    const home = mkdtempSync(join(tmpdir(), 'polyglots-agy-home-'))
+    mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true })
+    if (model !== undefined) writeFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), JSON.stringify({ model }))
+    return home
+  }
+
+  it('gives claude and antigravity the flag first, our config next, then what the agent has', () => {
+    const chosen = { ...DEFAULT_CONFIG, claude: { model: 'sonnet' }, antigravity: { model: 'gemini-4-hydrogen-low' } }
+    const home = agyHome('Gemini 4 Neon (High)')
+    expect(agentModel('claude', chosen, 'opus', env, home)).toEqual({ model: 'opus', modelFrom: 'flag' })
+    expect(agentModel('claude', chosen, undefined, env, home)).toEqual({ model: 'sonnet', modelFrom: 'polyglots config' })
+    expect(agentModel('claude', ours, undefined, env, home)).toEqual({})
+    expect(agentModel('antigravity', chosen, 'flash', env, home)).toEqual({ model: 'flash', modelFrom: 'flag' })
+    expect(agentModel('antigravity', chosen, undefined, env, home)).toEqual({ model: 'gemini-4-hydrogen-low', modelFrom: 'polyglots config' })
+    expect(agentModel('antigravity', ours, undefined, env, home)).toEqual({ model: 'Gemini 4 Neon (High)', modelFrom: 'agent settings' })
+    expect(agentModel('antigravity', ours, undefined, env, agyHome())).toEqual({})
+  })
+
+  // The two are read from one place, or a run would record the verdicts of
+  // the model that it was told about and be done by another.
+  it('starts the agent with the model that the engine id names', () => {
+    const chosen = { ...DEFAULT_CONFIG, claude: { model: 'sonnet' }, antigravity: { model: 'gemini-4-hydrogen-low' } }
+    const home = agyHome('Gemini 4 Neon (High)')
+    for (const [provider, model, label] of [['claude', 'sonnet', 'sonnet'], ['antigravity', 'gemini-4-hydrogen-low', 'Gemini 4 Hydrogen (Low)']] as const) {
+      const resolved = agentModel(provider, chosen, undefined, env, home)
+      expect(agentSpawnModel(provider, resolved)).toEqual({ model })
+      expect(agentEngineLabel(provider, resolved)).toBe(label)
+    }
+  })
+
+  // A person who picks here the model that agy uses already must not pay for
+  // every verdict a second time.
+  it('names one engine for one model, whether it was chosen here or in agy', () => {
+    const inAgy = agentModel('antigravity', DEFAULT_CONFIG, undefined, env, agyHome('Gemini 4 Hydrogen (Low)'))
+    const here = agentModel('antigravity', { ...DEFAULT_CONFIG, antigravity: { model: 'gemini-4-hydrogen-low' } }, undefined, env, agyHome('Gemini 4 Neon (High)'))
+    const flag = agentModel('antigravity', DEFAULT_CONFIG, 'gemini-4-hydrogen-low', env, agyHome())
+    expect([here, flag].map((one) => agentEngineLabel('antigravity', one))).toEqual([agentEngineLabel('antigravity', inAgy), agentEngineLabel('antigravity', inAgy)])
+  })
+
+  // agy's settings hold a name, and what --model takes is an id.
+  it('never hands agy the name out of its own settings', () => {
+    expect(agentSpawnModel('antigravity', agentModel('antigravity', DEFAULT_CONFIG, undefined, env, agyHome('Gemini 4 Neon (High)')))).toEqual({})
   })
 
   // The home is passed through, so a caller never has to read the real one.
@@ -446,7 +484,7 @@ describe('the model and effort codex will run', () => {
     const home = mkdtempSync(join(tmpdir(), 'polyglots-agy-home-'))
     mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true })
     writeFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), JSON.stringify({ model: 'Gemini X (Low)' }))
-    expect(agentModel('antigravity', ours, undefined, {}, home)).toEqual({ model: 'Gemini X (Low)' })
+    expect(agentModel('antigravity', ours, undefined, {}, home)).toMatchObject({ model: 'Gemini X (Low)' })
     mkdirSync(join(home, '.codex'))
     writeFileSync(join(home, '.codex', 'config.toml'), 'model = "home-model"\n')
     expect(agentModel('codex', none, undefined, {}, home)).toMatchObject({ model: 'home-model', modelFrom: 'codex config' })
@@ -467,11 +505,11 @@ describe('the model and effort codex will run', () => {
   it('puts on the spawn exactly the flag the engine id names', () => {
     const empty = mkdtempSync(join(tmpdir(), 'polyglots-agy-home-'))
     for (const provider of ['claude', 'antigravity'] as const) {
-      expect(agentSpawnModel(provider, agentModel(provider, ours, '  ', env, empty), '  ')).toEqual({})
-      expect(agentSpawnModel(provider, agentModel(provider, ours, '', env, empty), '')).toEqual({})
+      expect(agentSpawnModel(provider, agentModel(provider, ours, '  ', env, empty))).toEqual({})
+      expect(agentSpawnModel(provider, agentModel(provider, ours, '', env, empty))).toEqual({})
       const padded = agentModel(provider, ours, ' opus ', env, empty)
-      expect(padded).toEqual({ model: 'opus' })
-      expect(agentSpawnModel(provider, padded, ' opus ')).toEqual({ model: 'opus' })
+      expect(padded).toEqual({ model: 'opus', modelFrom: 'flag' })
+      expect(agentSpawnModel(provider, padded)).toEqual({ model: 'opus' })
     }
   })
 

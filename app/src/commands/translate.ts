@@ -400,8 +400,7 @@ async function reviewDrafts(
   // cache key named the configured provider. Narrowing the type makes the
   // caller hand over what it resolved rather than what it was given.
   // `spawn` is the model and effort the review pass hands the agent, resolved
-  // by the caller: for codex that is its config's values, for the others the
-  // --model flag alone.
+  // by the caller (agentSpawnModel).
   opts: Pick<TranslateOptions, 'bin'> & { provider: ReviewChoice; spawn: Pick<AgentRunOptions, 'model' | 'effort'> },
   locale: Locale,
   nplurals: number,
@@ -617,12 +616,12 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
     // so the bare provider let a switch from Flash to Pro serve Flash's
     // verdicts as Pro's on every entry already seen. So the engine id is
     // built from what resolved (agentModel, the same reading review does),
-    // while the spawn takes what agentSpawnModel gives: the flag alone for
-    // claude and antigravity, which keep choosing for themselves, and for
-    // codex the resolved model and effort, both of which name its engine.
+    // while the spawn takes what agentSpawnModel gives: what was chosen here
+    // for claude and antigravity, which choose for themselves otherwise, and
+    // for codex the resolved model and effort, both of which name its engine.
     const reviewAgent = provider === 'local' || provider === 'none' ? undefined : provider
     const reviewResolved: AgentModel = reviewAgent ? agentModel(reviewAgent, settings, opts.model) : {}
-    const reviewSpawn = reviewAgent ? agentSpawnModel(reviewAgent, reviewResolved, opts.model) : {}
+    const reviewSpawn = reviewAgent ? agentSpawnModel(reviewAgent, reviewResolved) : {}
     const reviewModel = reviewAgent ? agentEngineLabel(reviewAgent, reviewResolved) : undefined
     const reviewEngine = localReview ? engineId(localModelId(localReview), 'local') : engineId(reviewModel, provider)
     const { draftCache, reviewCache } = buildCaches(jobs, {

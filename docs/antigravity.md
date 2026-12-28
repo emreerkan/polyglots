@@ -298,10 +298,19 @@ as a fault and offers no [problem report](usage-statistics.md#problem-reports).
 
 ## Good to know
 
-- **The model is antigravity's.** Choose it in antigravity's own
-  `settings.json`; polyglots reads that choice and records it with each
-  verdict, so changing model or effort reviews again rather than reusing the
-  previous model's verdicts.
+- **The model is antigravity's, unless you choose one.** Without a choice,
+  the model in antigravity's own `settings.json` applies. To choose one for
+  polyglots only, take an id from the first column of `agy models`:
+
+  ```
+  polyglots config set antigravity.model gemini-4-hydrogen-low
+  ```
+
+  An empty value removes the choice. The model decides how long a review
+  takes: a low effort can be ten times faster than a high one. It is recorded
+  with each verdict, so another model reviews again rather than reusing what
+  the previous one said. The model you used already keeps its verdicts,
+  whether you choose it here or in antigravity.
 - **Verdicts are kept per agent.** Switching between claude and antigravity
   reviews a file again. The two do not always agree, and each one's verdicts
   are kept separate.

@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import {
   discoverAgents,
   findOnPath,
@@ -11,6 +11,8 @@ import {
   type ProbeResult,
 } from '../../src/agent/discover.js'
 import { configuredModel, MCP_TOOLS, resolveAgentBin } from '../../src/agent/providers.js'
+import { saveConfig } from '../../src/config.js'
+import { configFile } from '../../src/paths.js'
 import { childEnv } from '../../src/agent/run.js'
 
 // Everything here runs against a temp directory of fake executables and an env
@@ -460,6 +462,21 @@ describe('the model shown', () => {
     expect(statusOf(statuses, 'antigravity').model).toBe(configuredModel('antigravity', home))
     expect(statusOf(statuses, 'antigravity').model).toBe('Gemini 3.8 Flash (Medium)')
     expect(statusOf(statuses, 'claude').model).toBeUndefined()
+  })
+
+  it('is the one that was chosen in polyglots, by the name the engine id has', async () => {
+    saveConfig({ antigravity: { model: 'gemini-4-hydrogen-low' }, claude: { model: 'sonnet' } })
+    onTestFinished(() => rmSync(configFile(), { force: true }))
+    const statuses = await discover(fakeExec())
+    expect(statusOf(statuses, 'antigravity').model).toBe('Gemini 4 Hydrogen (Low)')
+    expect(statusOf(statuses, 'claude').model).toBe('sonnet')
+  })
+
+  it('is left to the agent when the config cannot be read', async () => {
+    mkdirSync(dirname(configFile()), { recursive: true })
+    writeFileSync(configFile(), '{ broken')
+    onTestFinished(() => rmSync(configFile(), { force: true }))
+    expect(statusOf(await discover(fakeExec()), 'antigravity').model).toBe('Gemini 3.8 Flash (Medium)')
   })
 })
 

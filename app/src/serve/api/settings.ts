@@ -1,6 +1,6 @@
 import { ANTIGRAVITY_MIN_BATCH, batchAdvice } from '../../agent/providers.js'
 import { isSecretName, UsageError } from '../../cli/args.js'
-import { coerceCodexValue, coerceConfigValue } from '../../cli/config-values.js'
+import { agentPatch, coerceAgentValue, coerceConfigValue } from '../../cli/config-values.js'
 import { CODEX_EFFORTS, savedSecrets, SECRET_KEYS } from '../../config.js'
 import { resolveLocalTarget } from '../../draft/local-chat.js'
 import { configDir, dataDir } from '../../paths.js'
@@ -108,11 +108,7 @@ const SETTINGS: Record<keyof SettingValues, Setting> = {
   codexEffort: {
     kind: 'string',
     refusal: 'There is no such effort. Choose one from the list.',
-    patch: (value, config) => {
-      const { effort: _previous, ...rest } = config().codex ?? {}
-      const effort = coerceCodexValue('codex.effort', String(value))
-      return { codex: effort === undefined ? rest : { ...rest, effort } } as Partial<PolyglotsConfig>
-    },
+    patch: (value, config) => agentPatch(config(), 'codex.effort', coerceAgentValue('codex.effort', String(value))),
   },
   defaultDraftEngine: { kind: 'string', refusal: 'There is no such translation engine. Choose one from the list.' },
   batchSize: { kind: 'number', refusal: 'The batch size must be a whole number, 1 or more.' },

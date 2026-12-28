@@ -446,6 +446,19 @@ describe('loadConfig and the local engine', () => {
   })
 })
 
+describe('the models of claude and antigravity', () => {
+  it('are not there until one is chosen', () => {
+    expect(loadConfig().claude).toBeUndefined()
+    expect(loadConfig().antigravity).toBeUndefined()
+  })
+
+  // It goes on a command line, whoever wrote it into the file.
+  it.each(['--evil', 'a b', ''])('refuses %j in the file, naming the key', async (model) => {
+    await writeConfigRaw(JSON.stringify({ antigravity: { model } }))
+    expect(() => loadConfig()).toThrow(/antigravity\.model/)
+  })
+})
+
 describe('codex settings', () => {
   it('leaves codex undefined when the config has none, never defaulting it', () => {
     expect(loadConfig().codex).toBeUndefined()

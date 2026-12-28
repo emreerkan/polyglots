@@ -229,6 +229,10 @@ export interface PolyglotsConfig {
   // Absent means codex decides (its own config.toml). Overrides for the codex
   // review provider only; neither field is ever defaulted.
   codex?: { model?: string; effort?: CodexEffort }
+  // Absent means the agent decides, as it did before there was a choice here.
+  // An id that --model takes, never the name an agent shows for it.
+  claude?: { model?: string }
+  antigravity?: { model?: string }
 }
 
 export interface Secrets {

@@ -1,6 +1,7 @@
 import { fullPath } from '../commands/fetch.js'
 import { CODEX_EFFORTS, DEFAULT_CONFIG, isHttpUrl } from '../config.js'
-import type { PolyglotsConfig } from '../types.js'
+import { isModelId } from '../agent/model-names.js'
+import type { PolyglotsConfig, ReviewProvider } from '../types.js'
 import { parseDraftEngine, parseLocaleArg, parsePositiveInt, parseReviewProvider, UsageError } from './args.js'
 
 // What `polyglots config set` takes for each setting, and what it makes of it.
@@ -43,30 +44,51 @@ export function splitServerKey(key: ServerKey): [ServerGroup, ServerField] {
   return key.split('.') as [ServerGroup, ServerField]
 }
 
-// The codex provider's two overrides. Their own group rather than part of
-// SERVER_KEYS: there is no server, no URL and no model check to run after
-// saving, and an empty value removes the key instead of being refused.
-const CODEX_KEYS = ['codex.model', 'codex.effort'] as const
-type CodexKey = (typeof CODEX_KEYS)[number]
+// What a review agent is told instead of what it would choose. Their own group
+// rather than part of SERVER_KEYS: there is no server, no URL and no model
+// check to run after saving, and an empty value removes the key instead of
+// being refused.
+export const AGENT_KEYS = ['claude.model', 'antigravity.model', 'codex.model', 'codex.effort'] as const
+export type AgentKey = (typeof AGENT_KEYS)[number]
 
-export function isCodexKey(key: string): key is CodexKey {
-  return (CODEX_KEYS as readonly string[]).includes(key)
+export function isAgentKey(key: string): key is AgentKey {
+  return (AGENT_KEYS as readonly string[]).includes(key)
 }
 
-// undefined for an empty value, which removes the override: codex falls back
-// to its own config.toml, the same way an empty contextLength does above.
-export function coerceCodexValue(key: CodexKey, raw: string): string | undefined {
+export function splitAgentKey(key: AgentKey): [ReviewProvider, 'model' | 'effort'] {
+  return key.split('.') as [ReviewProvider, 'model' | 'effort']
+}
+
+/** What a config says for one of these keys. */
+export function agentValue(config: PolyglotsConfig, key: AgentKey): string | undefined {
+  const [provider, field] = splitAgentKey(key)
+  return (config[provider] as { model?: string; effort?: string } | undefined)?.[field]
+}
+
+/** The change of the config that sets one of them, or takes it away. */
+export function agentPatch(config: PolyglotsConfig, key: AgentKey, value: string | undefined): Partial<PolyglotsConfig> {
+  const [provider, field] = splitAgentKey(key)
+  const { [field]: _previous, ...rest } = (config[provider] ?? {}) as { model?: string; effort?: string }
+  return { [provider]: value === undefined ? rest : { ...rest, [field]: value } }
+}
+
+// undefined for an empty value, which removes the override: the agent chooses
+// for itself again, as an unset contextLength leaves it to the server.
+export function coerceAgentValue(key: AgentKey, raw: string): string | undefined {
   const value = raw.trim()
   if (value === '') return undefined
   if (key === 'codex.effort') {
     if ((CODEX_EFFORTS as readonly string[]).includes(value)) return value
     throw new UsageError(`${key} must be one of ${CODEX_EFFORTS.join(', ')}, got "${raw}"`)
   }
-  if (/\s/.test(value)) throw new UsageError(`${key} must be a model name without spaces, got "${raw}"`)
-  return value
+  if (isModelId(value)) return value
+  // agy shows a name with spaces everywhere but in one list, and --model wants
+  // the id. Refused here, since every batch would fail on it later.
+  const where = key === 'antigravity.model' ? '; agy models lists the ids, before the names' : ''
+  throw new UsageError(`${key} must be the id of a model, without spaces, got "${raw}"${where}`)
 }
 
-export const SETTABLE_KEYS = [...CONFIG_KEYS, ...SERVER_KEYS, ...CODEX_KEYS].join(', ')
+export const SETTABLE_KEYS = [...CONFIG_KEYS, ...SERVER_KEYS, ...AGENT_KEYS].join(', ')
 
 function parseHttpUrl(key: string, raw: string): string {
   const url = raw.trim()
