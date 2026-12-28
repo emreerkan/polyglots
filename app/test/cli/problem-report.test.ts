@@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { gunzipSync } from 'node:zlib'
+import { reportHolds } from '../../src/report/words.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { main, type CliDeps } from '../../src/cli.js'
 import { DraftQuotaError } from '../../src/draft/index.js'
@@ -161,6 +162,8 @@ describe('the problem report offer on the command line', () => {
     expect(sendReport).toHaveBeenCalledTimes(1)
     expect(sent()[0]!.contact).toBe('slack:emre')
     expect(sent()[0]!.runs).toHaveLength(1)
+    // What it holds is said before the question is answered.
+    expect(r.stderr.replace(/\s+/g, ' ')).toContain(reportHolds({ files: false, debug: false }))
     // The configured name is offered in brackets as the answer an empty line keeps.
     expect(t.asked[1]).toContain(`${CONTACT} [emre-test] `)
     expect(r.stderr).toContain('Sent. Report r1.')

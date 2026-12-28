@@ -29,12 +29,17 @@ Entries say what changed. For why and how, read the commit.
 - A translation that DeepL or OpenAI ends with a used quota or a rate limit fails with exit code 1 and the reason, instead of exit code 3; 3 now means that a person stopped it.
 - No problem report is offered when batches failed only because the usage limit of the Claude, Codex or Antigravity account is reached, and a run that Claude or Codex ends so names the limit and when it resets.
 - A review or translation that is refused because the agent is signed out or has no quota left is recorded as failed, not stopped.
+- The question after a run with a problem says what the report holds, also in debug mode.
+- A problem report follows no redirect; it is then saved as one that could not be sent.
+- A problem report reads at most 8 MB of debug files, of the failed batches and the newest first, and lists what was left out.
 
 ### Fixed
 
 - The link in the message for the requester takes nothing from a file's name but the path of a project, so no markup in a name gets into the message.
 - While a review runs, the app counts an entry that a rule flagged once, not twice, so the count ends on the number of the summary.
 - The stats share image downloads when a long project name is cut at an emoji.
+- A problem report masks more: secrets of the environment by their names, encoded or folded keys, known key shapes, and other people's home folders.
+- A problem report no longer names the folder behind a home folder that is a link.
 
 ## [1.15.0] - 2026-12-27
 

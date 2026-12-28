@@ -17,6 +17,7 @@ import {
   type Problems,
   type ReportFacts,
 } from '../../report/offer.js'
+import { reportHolds } from '../../report/words.js'
 import { markOfferHintShown, offerHintDue, shouldOffer } from '../../report/send.js'
 import { errorMessage, useCommands, useConfig } from '../commands.js'
 import { useKeys } from '../hooks/useKeys.js'
@@ -283,6 +284,8 @@ function ProblemReportOffer({ mode, batch, follow, offHint, onSend, onSee, onTyp
         <Text color="yellow">
           {problemHeadline(mode.problems, batch)} {OFFER_QUESTION}
         </Text>
+        {/* Also beside the contact line, which is the last thing before it goes. */}
+        {mode.kind !== 'list' && <Text>{reportHolds({ files: mode.problems.files > 1, debug: mode.problems.isDebug })}</Text>}
         {mode.kind === 'offer' && (
           <>
             <Hint>{OFFER_KEYS}</Hint>

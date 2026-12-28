@@ -245,6 +245,14 @@ once. The run is then **Failed**, and its page says why: most often the
 limit of your AI account is used up, or you are no longer signed in to the AI.
 Put that right and press **Try it again**. What was finished before is kept.
 
+Under the reason, polyglots asks whether to send a report about the problem to its
+maintainer. **See what is sent** shows all of the report, and you can read each
+part of it. Nothing leaves your computer before you press **Send**. With **Don't
+send** the question is gone for this run. If the report cannot be sent, the page
+says why, and that it is saved. To never be asked, turn off **Offer to report a
+problem** in **Settings › App**. See [Problem
+reports](usage-statistics.md#problem-reports).
+
 **Broke off** means that the run ended without a last word, for example because
 the computer was turned off. Start it again, and it goes on from there.
 

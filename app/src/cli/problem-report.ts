@@ -1,8 +1,9 @@
 import { formatBytes } from '../commands/tm-fetch.js'
 import { openJobsDb } from '../jobs/db.js'
 import { summarize, type Report } from '../report/build.js'
-import { boundedVersion, buildFor, contactLine, cutLine, deliverReport, deliveryLine, type ReportFacts } from '../report/offer.js'
-import { markOfferHintShown, offerHintDue, problemRuns, shouldOffer, type SendResult } from '../report/send.js'
+import { boundedVersion, buildFor, contactLine, cutLine, deliverReport, deliveryLine, findProblems, type ReportFacts } from '../report/offer.js'
+import { reportHolds } from '../report/words.js'
+import { markOfferHintShown, offerHintDue, shouldOffer, type SendResult } from '../report/send.js'
 import type { PolyglotsConfig } from '../types.js'
 import { table } from '../ui/layout.js'
 import { hintLine, okLine, warnLine } from '../ui/messages.js'
@@ -50,7 +51,7 @@ export async function offerProblemReport(cli: OfferCli, runIds: number[], ctx: R
   if (!ctx.interactive && !ctx.sendWithoutAsking) return
   const jobs = openJobsDb()
   try {
-    const problems = problemRuns(jobs, runIds)
+    const { runIds: problems, files, isDebug } = findProblems(jobs, runIds)
     if (!shouldOffer(config, problems)) return
     // Asked the first time a report is built (v, y or --send-report) and
     // reused after. It used to start beside the question, so the answer was
@@ -72,6 +73,7 @@ export async function offerProblemReport(cli: OfferCli, runIds: number[], ctx: R
       return
     }
     cli.err('')
+    cli.err(reportHolds({ files: files > 1, debug: isDebug }))
     const hint = offerHintDue()
     try {
       const contact = await askToSend(cli, build)

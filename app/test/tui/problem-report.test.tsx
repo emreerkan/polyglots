@@ -4,6 +4,7 @@ import { readdirSync } from 'node:fs'
 import { mkdir, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
+import { reportHolds } from '../../src/report/words.js'
 import React from 'react'
 import { saveConfig } from '../../src/config.js'
 import { reviewFile } from '../../src/commands/review.js'
@@ -122,6 +123,7 @@ describe('the problem report offer in the app', () => {
     await reviewA(view)
     await waitForText(() => frame(view), `1 batch failed. ${OFFER}`)
     expect(frame(view)).toContain(HINT)
+    expect(frame(view)).toContain(reportHolds({ files: false, debug: false }))
     // Said once, on the first offer ever, how to turn the offers off.
     expect(frame(view)).toContain('Turn these offers off')
 

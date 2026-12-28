@@ -1,4 +1,4 @@
-import type { Changed, DraftEngines, FileCheck, FileInfo, JobEvent, JobInfo, ProjectInfo, ReplyAnswer, RepliesAnswer, RunInfo, SystemInfo } from '../../src/serve/api-types.js'
+import type { Changed, DraftEngines, FileCheck, FileInfo, JobEvent, JobInfo, ProjectInfo, ReplyAnswer, RepliesAnswer, ReportStatus, RunInfo, SystemInfo } from '../../src/serve/api-types.js'
 import { json, notFound, openStream, serve, type Asked } from './helpers.js'
 
 // The server as a screen with runs sees it: the files, the runs with their
@@ -218,6 +218,8 @@ export function fakeRuns(): FakeRuns {
     const job = jobs.get(id)
     if (!job) return noRun()
     if (run[2] === '/files') return json(fake.results.get(id) ?? [])
+    // As of a run that has nothing to report. A test that asks has its own answers.
+    if (run[2] === '/report') return json({ state: 'none' } satisfies ReportStatus)
     if (run[2] === '/replies') return job.info.endedAt === undefined ? refuse(409, 'The run has no result yet.') : json({ replies: (fake.replies.get(id) ?? []).map((one) => ({ ...one, answer: fake.reply(new URLSearchParams({ unit: one.unit }), id) })) })
     if (run[2] === '/reply' && query.has('unit')) {
       if (job.info.endedAt === undefined) return refuse(409, 'The run has no result yet.')
