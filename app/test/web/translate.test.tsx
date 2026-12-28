@@ -160,6 +160,12 @@ describe('a translation that goes on', () => {
     expect(text()).toContain('Last sign of life: 1:00 ago')
   })
 
+  it('says how often the reviewer has looked something up', async () => {
+    server.put({ id: 'a', kind: 'translate' }, [...GOING, { type: 'activity', index: 3, lookups: 12, at: T + 300_000 }])
+    await open('/translate/a')
+    await says('12 lookups in the memory and glossary')
+  })
+
   it('makes no guess in its first batch', async () => {
     server.put({ id: 'a', kind: 'translate' }, [...START, { type: 'batch-start', index: 1, of: 4, size: 25, at: T }])
     await open('/translate/a')

@@ -312,12 +312,21 @@ describe('a fetch that goes on', () => {
     expect(text()).toContain('wp-plugins/woo: the run log could not be opened')
   })
 
+  it('has the lookups of each project in its own row', async () => {
+    const { item } = GOING.find((e) => 'item' in e && (e.item as { input: string }).input === 'wp-plugins/woo') as { item: object }
+    put([...GOING, { type: 'activity', index: 2, lookups: 12, at: T + 150_000, item }])
+    await open('/fetch/a')
+    await says('1 of 2 projects done')
+    expect(states()['wp-plugins/woo']).toContain('12 lookups in the memory and glossary')
+    expect(states().koji).not.toContain('lookups')
+  })
+
   it('has the time of each batch, and of the whole', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(T + 160_000)
     server.put({ id: 'a', kind: 'fetch', title: 'koji and 2 more', startedAt: T - 40_000 }, GOING)
     await open('/fetch/a')
     await says('Running for 3:20')
-    expect(states()['wp-plugins/woo']).toMatch(/^Working: Batch 2 of 6 · \d+:\d\d$/)
+    expect(states()['wp-plugins/woo']).toMatch(/^Working: Batch 2 of 6 · \d+:\d\d\s*$/)
     expect(document.querySelector('.ui-progress-working')).not.toBeNull()
   })
 

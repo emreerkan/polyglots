@@ -35,6 +35,8 @@ export const strings = {
   pausedAfter: (time: string) => `Paused after ${time} of work`,
   lastSign: (time: string) => `Last sign of life: ${time} ago`,
 
+  lookups: (n: number) => `${count(n, 'lookup', 'lookups')} in the memory and glossary`,
+
   pause: 'Pause',
   resume: 'Resume',
   stop: 'Stop',

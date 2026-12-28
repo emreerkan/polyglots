@@ -438,6 +438,22 @@ describe('a review that goes on', () => {
     expect(text()).not.toContain('Estimating')
   })
 
+  it('says how often the agent has looked something up in the batch in progress, and announces none of it', async () => {
+    server.put({ id: 'a', startedAt: T }, FIRST)
+    await openAt(T + 120_000)
+    // Its place is there from the start, so that nothing moves when it comes.
+    const lines = () => main().querySelectorAll('.ui-panel p').length
+    const before = lines()
+    await act(async () => server.emit('a', { type: 'activity', index: 1, lookups: 1, at: T + 121_000 }))
+    expect(text()).toContain('1 lookup in the memory and glossary')
+    await act(async () => server.emit('a', { type: 'activity', index: 1, lookups: 1200, at: T + 123_000 }))
+    expect(text()).toContain('1,200 lookups in the memory and glossary')
+    expect(lines()).toBe(before)
+    expect(screen.getByText(/lookups in the memory/).closest('[aria-live], [role="status"], [role="log"]')).toBeNull()
+    await act(async () => server.emit('a', { type: 'batch-done', index: 1, problems: 0, at: T + 124_000 }))
+    expect(text()).not.toContain('lookups')
+  })
+
   it('promises no estimate for a review of one batch', async () => {
     server.put({ id: 'a', startedAt: T }, [...START, { type: 'batch-start', index: 1, of: 1, size: 25, at: T }])
     await openAt(T + 10_000)

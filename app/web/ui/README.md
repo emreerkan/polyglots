@@ -239,6 +239,14 @@ what to say of the time that is left: nothing is guessed before a batch has
 ended.
 
 ```tsx
+<Lookups count={12} />
+```
+
+is how often the agent has looked something up in the batch in progress, by the
+reducer's `lookups`. Give it its place from the first batch on, with or without
+a number: it keeps the line.
+
+```tsx
 <LatestStrings events={events} locale={summary.locale} note="490 of 1,359" />
 <Reply id={job.id} isWhole />
 ```

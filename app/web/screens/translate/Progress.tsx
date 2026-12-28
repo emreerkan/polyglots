@@ -1,6 +1,6 @@
 import type { JobEvent, JobInfo } from '../../../src/serve/api-types.js'
 import type { ProgressState } from '../../../src/progress/translate.js'
-import { Elapsed, intentOf, RunControls, RunTime, timeNote } from '../../runs/index.js'
+import { Elapsed, intentOf, Lookups, RunControls, RunTime, timeNote } from '../../runs/index.js'
 import { Panel, ProgressBar, StatGrid, StatTile, type ProgressBarProps } from '../../ui/index.js'
 import { strings } from './strings.js'
 
@@ -51,6 +51,7 @@ export function Progress({ job, state, events, onControlled }: ProgressProps) {
   return (
     <Panel>
       <ProgressBar {...barOf(state, intentOf(job, events))} />
+      {state.batch !== undefined && <Lookups count={state.lookups} />}
       <RunTime job={job} events={events} lastSignAt={state.phase?.since} />
       <Counts state={state} />
       <RunControls job={job} events={events} stopTitle={strings.stopTitle} onControlled={onControlled}>{strings.stopWhat}</RunControls>

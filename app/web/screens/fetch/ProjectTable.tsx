@@ -1,6 +1,6 @@
 import type { FetchProgressState, ProjectProgress, ProjectState } from '../../../src/progress/fetch.js'
 import { barDone, barTotal } from '../../../src/progress/review.js'
-import { Elapsed, inWindow } from '../../runs/index.js'
+import { Elapsed, inWindow, Lookups } from '../../runs/index.js'
 import { Table, Tag, type Tone } from '../../ui/index.js'
 import { listAddress } from './list-address.js'
 import { strings } from './strings.js'
@@ -61,6 +61,12 @@ function BatchTime({ project: { state, review, translate } }: { project: Project
   return state === 'working' && run?.inFlight === true && run.openedAt !== undefined ? <> · <Elapsed since={run.openedAt} /></> : null
 }
 
+/** Under it, what its agent does. */
+function BatchLookups({ project: { state, review, translate } }: { project: ProjectProgress }) {
+  const run = review ?? translate
+  return state === 'working' && run?.inFlight === true ? <Lookups count={run.lookups} /> : null
+}
+
 /** Every project of the list, with what became of it so far. */
 export function ProjectTable({ state: { projects, get } }: { state: FetchProgressState }) {
   return (
@@ -70,7 +76,7 @@ export function ProjectTable({ state: { projects, get } }: { state: FetchProgres
         rows={projects.map((project) => ({ id: project.input, project }))}
         columns={[
           { id: 'name', label: strings.columns.name, render: ({ project }) => <bdi>{project.input}</bdi> },
-          { id: 'state', label: strings.columns.state, render: ({ project }) => <><Tag tone={TONES[project.state] ?? 'neutral'}>{strings.states[project.state]}</Tag><div>{sayOf(project)}<BatchTime project={project} /></div></> },
+          { id: 'state', label: strings.columns.state, render: ({ project }) => <><Tag tone={TONES[project.state] ?? 'neutral'}>{strings.states[project.state]}</Tag><div>{sayOf(project)}<BatchTime project={project} /></div><BatchLookups project={project} /></> },
         ]}
       />
       {projects.filter(({ suggestions }) => suggestions.length > 0).map(({ input, suggestions }) => (

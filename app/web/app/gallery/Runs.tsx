@@ -1,6 +1,6 @@
 import type { JobEvent, JobInfo, RunInfo } from '../../../src/serve/api-types.js'
 import { useApi } from '../../lib/use-api.js'
-import { Elapsed, FileField, FileUpload, LatestStrings, RecentRuns, Reply, RunControls, RunFiles, RunLink, runRow, RunTag, RunTime, useFileChoice } from '../../runs/index.js'
+import { Elapsed, FileField, FileUpload, LatestStrings, Lookups, RecentRuns, Reply, RunControls, RunFiles, RunLink, runRow, RunTag, RunTime, useFileChoice } from '../../runs/index.js'
 import { Button, Loaded, PageHeader, Panel, ProgressBar, Stack, Table, timeText } from '../../ui/index.js'
 
 // What web/runs/ has, at /_ui/runs. By itself, since `p` and `x` can be on a
@@ -73,6 +73,7 @@ export function Runs() {
       <PageHeader title="What a run has" actions={<Button href="/_ui">All components</Button>} />
       <Panel title="How long it goes on">
         <ProgressBar label="Batch 1 of 9" time={<Elapsed since={OPENED} />} note="Estimating after the first batch" value={0} max={9} isWorking />
+        <Lookups count={12} />
         <RunTime job={{ startedAt: OPENED - 65_000 }} events={[]} />
       </Panel>
       <Controls title="A run that goes on" job={run()} />
