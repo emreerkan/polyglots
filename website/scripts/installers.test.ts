@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -58,6 +59,21 @@ test('a download of install.sh that is cut short runs nothing', () => {
   const last = sh.trimEnd().split('\n').at(-1);
   assert.equal(last, 'main "$@"');
   assert.equal(sh.split('\n').filter((l) => l.startsWith('main ')).length, 1);
+});
+
+// The downloads take a minute, and somebody can open polyglots meanwhile.
+test('both installers look again for a running polyglots right before they replace it', () => {
+  assert.match(sh, /\n  install_app\n(?:  #.*\n)*  stop_web\n  if running; then die "\$refused"; fi\n(?:  #.*\n)*  if [^\n]*swap node; fi\n  swap app\n/);
+  assert.match(ps1, /\$version = Install-App \$node\n(?:\s*#.*\n)*\s*Assert-Closed\n\s*if [^\n]*Switch-Folder 'node' \}\n\s*Switch-Folder 'app'\n/);
+});
+
+test('install.sh finds a running polyglots in a home folder with any name', { skip: process.platform === 'win32' }, () => {
+  const running = /\nrunning\(\) \{\n[^]*?\n\}\n/.exec(sh)?.[0];
+  assert.ok(running);
+  for (const home of ['/Users/zeynep', '/home/a$b', '/home/x (old) [1]+*?{2}|^', '/home/back\\slash.d']) {
+    const pattern = execFileSync('sh', ['-c', `has() { :; }; pgrep() { printf %s "$2" >&3; }; ${running}\nrunning 3>&1`], { env: { PATH: process.env['PATH'], ROOT: home }, encoding: 'utf8' });
+    assert.match(`node ${home}/app/lib/node_modules/polyglots/dist/cli.js serve`, new RegExp(pattern), home);
+  }
 });
 
 test('the pages give the lines the scripts themselves name', () => {

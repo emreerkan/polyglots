@@ -60,6 +60,7 @@ echo "$out" | grep -q "polyglots $version is installed" || fail "$out"
 # Opens a database, so the native module has loaded.
 run "$bin" locale list >/dev/null || fail 'the database does not open'
 [ -d "$home/polyglots" ] || fail 'no working folder'
+case "$(ls -ld "$home/polyglots")" in drwx------*) ;; *) fail 'others can read the working folder' ;; esac
 # doctor exits 1 here, since there is no agent. Its last line is what counts.
 run "$bin" doctor 2>&1 | grep -q 'install.sh | sh' || fail 'doctor does not say how to update'
 [ "$(grep -c 'polyglots installer' "$home/.profile")" = 1 ] || fail 'the PATH line is missing'

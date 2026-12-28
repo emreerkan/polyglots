@@ -295,6 +295,9 @@ function Install-Polyglots {
   try {
     $node = Install-Node
     $version = Install-App $node
+    # Again, since the downloads take a minute and somebody can have opened it
+    # meanwhile. Nothing is replaced yet.
+    Assert-Closed
     if ($node -ne (Join-Path $Root 'node')) { Switch-Folder 'node' }
     Switch-Folder 'app'
   } finally {

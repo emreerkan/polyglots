@@ -95,7 +95,8 @@ system() {
 # The app and the command, not the tool server an agent keeps open for days:
 # that one has loaded what it needs, and the files under it may change.
 running() {
-  has pgrep && pgrep -f "$ROOT/app/lib/node_modules/polyglots/dist/(bin|cli)\.js" >/dev/null 2>&1
+  # A pattern to pgrep, and the name of a home folder can have a $ or a (.
+  has pgrep && pgrep -f "$(printf '%s' "$ROOT" | sed 's/[][\.*^$+?(){}|]/\\&/g')/app/lib/node_modules/polyglots/dist/(bin|cli)\.js" >/dev/null 2>&1
 }
 
 # Whether that version has the web interface. This script is live as soon as
@@ -182,7 +183,8 @@ write_command() {
 # files. In a terminal window, but for the web interface on Linux, whose
 # shortcut opens none: there a failure is a notification, or a text.
 write_shortcut() {
-  mkdir -p "$WORK"
+  # The person's translations, for them alone. One that is there stays as it is.
+  (umask 077 && mkdir -p "$WORK")
   web=
   if has_web "$version"; then web=' serve --open --background'; fi
   {
@@ -411,6 +413,10 @@ main() {
   trap 'exit 143' TERM
   install_node
   install_app
+  # Again, since the downloads take a minute and somebody can have opened it
+  # meanwhile. Nothing is replaced yet.
+  stop_web
+  if running; then die "$refused"; fi
   # The Node.js first: the installed version runs on a newer one of the same
   # line, and the new version may need it.
   if [ "$node_dir" != "$ROOT/node" ]; then swap node; fi
