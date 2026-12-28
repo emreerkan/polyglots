@@ -429,6 +429,8 @@ export interface LocalModelInfo {
   // none: the config names no model.
   state: 'installed' | 'missing' | 'unreachable' | 'none'
   model?: string
+  // Whether it is among the choices: where it works, or is chosen already.
+  isOffered: { reviewer: boolean; engine: boolean }
 }
 
 /** GET /api/settings/usage */
@@ -747,10 +749,12 @@ export interface ProjectWork {
 export interface DraftEngines {
   // The one of the settings.
   chosen: DraftEngineId
+  // Without the local model where that is not offered: see LocalModelInfo.
   engines: Array<{
     id: DraftEngineId
-    // What has to be set before it can be used.
-    needs?: 'key' | 'model'
+    // What is missing before it can be used. program: what runs the local
+    // model does not answer.
+    needs?: 'key' | 'model' | 'program'
     // Which local model it is.
     model?: string
   }>
@@ -789,11 +793,9 @@ export interface GlossaryStatus {
 /**
  * One message of GET /api/events, as the data of a server-sent event.
  *
- * Without parameters the stream has the new events of every job. With
- * ?job=<id>&after=<seq> it has the events of that one job, those after the
- * number first; a page that lost its connection asks with the last number it
- * has seen. The notices come in either case, and say only what to ask for
- * again.
+ * It has the new events of every job, and none of before: those are GET
+ * /api/runs/:id's, after the last number that the page has seen. The notices
+ * say only what to ask for again.
  */
 export type StreamMessage = { job: string; seq: number; event: JobEvent['event'] } | { changed: Changed } | { stopping: true }
 

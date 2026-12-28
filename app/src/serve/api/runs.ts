@@ -22,7 +22,7 @@ import { takeUpload } from './files.js'
 import { runKinds } from './run-kinds/index.js'
 
 /** How many events are read at a time. A long run has many thousands, and reading them all at once holds up every other request. */
-export const EVENTS_PAGE = 500
+const EVENTS_PAGE = 500
 
 const WORDS: readonly unknown[] = ['pause', 'resume', 'stop', 'end'] satisfies Array<ControlRequest['word']>
 
@@ -48,19 +48,21 @@ function told(job: JobInfo, { jobs, files }: Services): JobInfo {
 }
 
 /** The number of the last event a page has, or undefined when it has none. */
-export function afterOf(query: URLSearchParams): number | undefined {
+function afterOf(query: URLSearchParams): number | undefined {
   const after = query.get('after')
   if (after === null) return undefined
   if (!/^\d{1,15}$/.test(after)) throw new ApiError(400, 'after must be the number of an event.')
   return Number(after)
 }
 
-function start({ body, services }: RequestContext): JobInfo {
+async function start({ body, services }: RequestContext): Promise<JobInfo> {
   const fields = fieldsOf(body)
   const kind = fields.kind
   // By the registry's own keys: `constructor` is a name every object has.
   if (typeof kind !== 'string' || !Object.hasOwn(runKinds, kind)) throw new ApiError(400, 'There is no such kind of run.')
-  const { args, files, writes, title } = runKinds[kind as keyof typeof runKinds](fields, services)
+  const { args, files, writes, title } = await runKinds[kind as keyof typeof runKinds](fields, services)
+  // From here to the start nothing waits, or two requests could both find the
+  // file free.
   for (const file of files) {
     // An upload cannot have such a name, but a file somebody put in the folder
     // can. The command line takes a file that is there by its name, and one

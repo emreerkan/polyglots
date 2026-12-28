@@ -25,6 +25,6 @@ export interface RunPlan {
 }
 
 /** Turns the body of a request into a run, or throws an ApiError. */
-export type RunKind = (body: Record<string, unknown>, services: Services) => RunPlan
+export type RunKind = (body: Record<string, unknown>, services: Services) => RunPlan | Promise<RunPlan>
 
 export const runKinds: Record<JobKind, RunKind> = { review, translate, fetch }

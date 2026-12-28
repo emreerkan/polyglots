@@ -32,7 +32,7 @@ function exportsOf(ref: ProjectRef, locale: string, get: FetchGet): string[] {
   })
 }
 
-export const fetch: RunKind = (body, services) => {
+export const fetch: RunKind = async (body, services) => {
   const get = getOf(body.get)
   const readme = choice(body, 'readme', true)
   const fresh = choice(body, 'fresh')
@@ -44,7 +44,7 @@ export const fetch: RunKind = (body, services) => {
   const refs = projectsOf(services, body.projectIds)
   const locale = localeOf(services)
   // A review asks no engine, so nothing is said of one that is not set up.
-  const engine = get === 'untranslated' ? engineFlag(body.engine, services) : []
+  const engine = get === 'untranslated' ? await engineFlag(body.engine, services) : []
   const names = refs.map(projectInput)
   // As the ids of the files have it: a link in the way would be another path.
   const folder = realpathSync.native(services.workingFolder())

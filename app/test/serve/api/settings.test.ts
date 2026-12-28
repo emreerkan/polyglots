@@ -338,7 +338,7 @@ describe('GET /api/settings/local-model', () => {
     saveConfig({ ollama: { baseUrl: 'http://me:pw@127.0.0.1:1', model: 'qwen3:8b' } })
     await start({ checkLocalModel })
     const { value } = await ask('GET', '/api/settings/local-model')
-    expect(value).toEqual({ state: 'missing', model: 'qwen3:8b' })
+    expect(value).toEqual({ state: 'missing', model: 'qwen3:8b', isOffered: { reviewer: false, engine: false } })
     expect(checkLocalModel).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ollama', model: 'qwen3:8b' }))
   })
 
@@ -346,7 +346,7 @@ describe('GET /api/settings/local-model', () => {
     const checkLocalModel = vi.fn()
     saveConfig({ localServerKind: 'openai-compatible' })
     await start({ checkLocalModel })
-    expect((await ask('GET', '/api/settings/local-model')).value).toEqual({ state: 'none' })
+    expect((await ask('GET', '/api/settings/local-model')).value).toEqual({ state: 'none', isOffered: { reviewer: false, engine: false } })
     expect(checkLocalModel).not.toHaveBeenCalled()
   })
 })

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { DraftEngineId, ReviewersAnswer, Settings } from '../../../src/serve/api-types.js'
+import type { DraftEngineId, DraftEngines, Settings } from '../../../src/serve/api-types.js'
 import { useRouter } from '../../app/router.js'
 import { api } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
@@ -14,8 +14,8 @@ const KEYS = { deepl: 'DEEPL_API_KEY', openai: 'OPENAI_API_KEY' } as const
 const needsKey = (engine: DraftEngineId | null): engine is 'deepl' | 'openai' => engine === 'deepl' || engine === 'openai'
 
 export function DraftsStep({ setup }: StepProps) {
-  // It says whether a local model is there, which the drafts can use too.
-  const reviewers = useApi<ReviewersAnswer>('/api/setup/reviewers', { on: ['setup'] })
+  // It has the local model where that is offered.
+  const offered = useApi<DraftEngines>('/api/draft-engines', { on: ['setup', 'settings'] })
   // Which key it is that is there. Only the settings say anything of a key itself.
   const settings = useApi<Settings>('/api/settings', { on: ['settings'] })
   const { navigate } = useRouter()
@@ -26,7 +26,7 @@ export function DraftsStep({ setup }: StepProps) {
   const [picked, setPicked] = useState<DraftEngineId | null>(isChosen ? setup.draftEngine : null)
   const [key, setKey] = useState('')
   const [isMissing, setMissing] = useState(false)
-  const hasLocal = setup.draftEngine === 'local' || reviewers.data?.choices.some(({ id }) => id === 'local') === true
+  const hasLocal = offered.data?.engines.some(({ id }) => id === 'local') === true
   const engines = (['deepl', 'openai', ...(hasLocal ? ['local' as const] : []), 'none'] as const).map((id) => ({ id, label: strings.engines[id], description: strings.engineCosts[id] }))
   const hasKey = needsKey(picked) && setup.keys[picked]
   const found = needsKey(picked) ? settings.data?.keys[KEYS[picked]] : undefined

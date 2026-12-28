@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Settings } from '../../../src/serve/api-types.js'
 import { useRouter } from '../../app/router.js'
 import { useApi } from '../../lib/use-api.js'
-import { Loaded, PageHeader, Tabs } from '../../ui/index.js'
+import { Button, Loaded, PageHeader, Tabs } from '../../ui/index.js'
 import { About } from './About.js'
 import { Ai } from './Ai.js'
 import { AppTab } from './AppTab.js'
@@ -43,7 +43,7 @@ export default function SettingsScreen() {
   }
   return (
     <>
-      <PageHeader title={strings.title}>{strings.what}</PageHeader>
+      <PageHeader title={strings.title} actions={<Button href="/setup">{strings.setUp}</Button>}>{strings.what}</PageHeader>
       <Tabs
         label={strings.title}
         value={open}

@@ -92,9 +92,9 @@ it.each([
   }
   const params: Record<string, string> = { '/api/files/': file!.id, '/api/runs/': 'r', '/api/settings/keys/': 'DEEPL_API_KEY', '/api/settings/templates/': 'approved' }
   const answers: Array<[route: string, status: number, body: string, headers: string]> = []
-  // The two streams go on beside the rest, and hear what the others tell.
+  // The stream goes on beside the rest, and hears what the others tell.
   const leaving = new AbortController()
-  const streams = await Promise.all(['/api/events', '/api/events?job=r'].map(async (path) => {
+  const streams = await Promise.all(['/api/events'].map(async (path) => {
     const res = await fetch(`http://127.0.0.1:${api.port}${path}`, { headers: api.headers, signal: leaving.signal })
     const stream = { path, status: res.status, headers: JSON.stringify([...res.headers]), heard: '' }
     void (async () => {

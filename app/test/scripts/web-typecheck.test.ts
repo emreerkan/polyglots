@@ -31,6 +31,7 @@ describe('the typecheck of the page', () => {
   // and neither must anything it imports.
   it('has no other file of the app than these', () => {
     expect(program.filter((file) => file.startsWith('src/')).sort()).toEqual([
+      'src/audit/categories.ts',
       'src/commands/translate-counts.ts',
       'src/progress/batch.ts',
       'src/progress/clock.ts',
@@ -40,6 +41,7 @@ describe('the typecheck of the page', () => {
       'src/progress/review.ts',
       'src/progress/time.ts',
       'src/progress/translate.ts',
+      'src/rules/names.ts',
       'src/serve/api-types.ts',
     ])
   })

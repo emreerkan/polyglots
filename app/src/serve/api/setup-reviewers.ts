@@ -7,6 +7,7 @@ import { ApiError } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
 import { modelPatch } from './agent-models.js'
+import { localModelOf } from './local-model.js'
 import { SetupCancelled, SetupFailure, startWork } from './setup-works.js'
 
 // Which AIs this computer has, and how one is made ready. The order and what
@@ -36,14 +37,18 @@ function stateOf(agent: AgentStatus): ReviewerState {
 
 export async function reviewersOf(services: Services): Promise<ReviewersAnswer> {
   // Before the search, which takes seconds and starts programs.
-  const { reviewProvider } = readConfig(services)
-  const [agents, servers] = await Promise.all([agentsOf(services), services.discoverModels().catch(() => [])])
+  const config = readConfig(services)
+  const [agents, model] = await Promise.all([agentsOf(services), localModelOf(services, config)])
+  // The terminal app offers a local model for any server that answers, and
+  // helps to choose one of its models. Here nobody can, so it has to be the
+  // one that a run would ask.
+  const local = model.isOffered.reviewer ? [{ id: 'local' as const, state: model.state === 'installed' ? ('ready' as const) : ('broken' as const) }] : []
   return {
-    chosen: reviewProvider,
-    choices: aiChoices(agents, servers, (agent) => needsConnecting(agent, services.antigravityPlan)).map(({ id, ready, agent }) => ({
-      id,
-      state: ready || agent === undefined ? 'ready' : stateOf(agent),
-    })),
+    chosen: config.reviewProvider,
+    choices: aiChoices(agents, [], (agent) => needsConnecting(agent, services.antigravityPlan)).flatMap(({ id, ready, agent }) => {
+      const choice = { id, state: ready || agent === undefined ? ('ready' as const) : stateOf(agent) }
+      return id === 'none' ? [...local, choice] : [choice]
+    }),
   }
 }
 

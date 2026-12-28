@@ -55,7 +55,7 @@ function RunPart() {
   return (
     <>
       <PageHeader section="Review" title="WooCommerce, development" actions={<Button icon={Download} onPress={() => {}}>Download</Button>}>
-        <code>wp-plugins-woocommerce-dev-tr.po</code> · 1,359 strings · claude:sonnet
+        <code>wp-plugins-woocommerce-dev-tr.po</code> · 1,359 strings · Claude, sonnet
       </PageHeader>
       <Panel>
         <ProgressBar label="Batch 5 of 14" time="1:40" note={isPaused ? 'paused' : 'about 6 minutes left'} value={5} max={14} isWorking isPaused={isPaused} />

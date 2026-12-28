@@ -6,16 +6,13 @@ import { Panel, ProgressBar, Stack } from '../../ui/index.js'
 import { progressOf, titleOf } from './progress.js'
 import { strings } from './strings.js'
 
-// How many are followed. Each takes a stream for as long as it goes on, and a
-// browser has six connections to the server for all its windows together
-// (web/lib/events.ts). With two for each window that shows Home, three windows
-// had them all, and a Pause or a Stop could not be sent any more. The state of
-// the others is right all the same, as it comes with the list.
+// How many are followed. Each has a window ask for all the events of its run
+// so far, which can be thousands, again after each break of the stream. The
+// state of the others is right all the same, as it comes with the list.
 //
-// One stream for all runs is what would end this: the server sends the events
-// of every run on /api/events without a `job` already. That is a change of
-// events.ts, which every screen stands on, and it is made after the parts of
-// #110 are merged. Until then this stays at one.
+// It was one because each took a connection of its own. That is over, since
+// there is one stream for all runs and windows (web/lib/shared-stream.ts), so
+// how many to follow is now a question for this screen alone.
 const FOLLOWED = 1
 
 /** The runs that go on, those of a terminal included, as `runs` has them. */

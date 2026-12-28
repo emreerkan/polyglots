@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { afterEach, expect } from 'vitest'
 import { serve } from '../../src/commands/serve.js'
-import type { FileInfo, JobEvent, JobInfo, RunRequest, StreamMessage } from '../../src/serve/api-types.js'
+import type { FileInfo, JobEvent, JobInfo, RunDetail, RunRequest, StreamMessage } from '../../src/serve/api-types.js'
 import { startServe, type ServeHandle } from '../../src/serve/server.js'
 import { loadSecret, localCall } from '../../src/serve/session.js'
 import { samplePo } from '../integration/helpers.js'
@@ -138,33 +138,51 @@ export async function openPage(server: Server) {
 
 export type Page = Awaited<ReturnType<typeof openPage>>
 
-/** Reads the event stream of a job, the events after a number first. */
+/** Follows a job as the page does: the stream says that there is something new, and what it is is asked for by the last number. */
 export function follow(page: Page, job: string, after?: number) {
   const events: JobEvent[] = []
   const looks = new Set<() => void>()
   let end = false
   const look = (): void => looks.forEach((one) => one())
-  const query = after === undefined ? '' : `&after=${after}`
-  const req = request({ host: '127.0.0.1', port: page.port, path: `/api/events?job=${job}${query}`, headers: session(page.token), agent: false }, (res) => {
+  let asking = Promise.resolve()
+  let isAsking = false
+  let isAskedAgain = false
+  async function askAll(): Promise<void> {
+    while (isAskedAgain) {
+      isAskedAgain = false
+      const last = events.at(-1)?.seq ?? after
+      const detail = await page.get<RunDetail>(`/api/runs/${job}${last === undefined ? '' : `?after=${last}`}`)
+      events.push(...detail.events)
+      if (detail.more) isAskedAgain = true
+      look()
+    }
+    // In the same turn as the last look at isAskedAgain, or a word that comes between is lost.
+    isAsking = false
+  }
+  const ask = (): void => {
+    isAskedAgain = true
+    if (isAsking) return
+    isAsking = true
+    // A server that closes answers nothing more, and the stream says that.
+    asking = askAll().catch(() => {})
+  }
+  const over = (): void => void asking.then(() => ((end = true), look()))
+  const req = request({ host: '127.0.0.1', port: page.port, path: '/api/events', headers: session(page.token), agent: false }, (res) => {
     let rest = ''
     res.setEncoding('utf8')
+    // Those of before, now that none after them can be missed.
+    ask()
     res.on('data', (chunk: string) => {
       const blocks = (rest + chunk).split('\n\n')
       rest = blocks.pop()!
-      for (const block of blocks) {
-        if (!block.startsWith('data: ')) continue
-        const message = JSON.parse(block.slice('data: '.length)) as StreamMessage
-        if (!('job' in message)) continue
-        expect(message.job).toBe(job)
-        events.push({ seq: message.seq, event: message.event })
-      }
-      look()
+      const said = blocks.filter((block) => block.startsWith('data: ')).map((block) => JSON.parse(block.slice('data: '.length)) as StreamMessage)
+      if (said.some((message) => 'job' in message && message.job === job)) ask()
     })
     // The server drops the connection when it closes.
     res.on('error', () => {})
-    res.on('close', () => ((end = true), look()))
+    res.on('close', over)
   })
-  req.on('error', () => ((end = true), look()))
+  req.on('error', over)
   req.end()
 
   /** What find gives, once it gives something. Asked again after each event, and rejects when find throws or the time is up. */

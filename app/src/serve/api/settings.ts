@@ -2,7 +2,6 @@ import { ANTIGRAVITY_MIN_BATCH, batchAdvice } from '../../agent/providers.js'
 import { isSecretName, UsageError } from '../../cli/args.js'
 import { agentPatch, coerceAgentValue, coerceConfigValue } from '../../cli/config-values.js'
 import { CODEX_EFFORTS, savedSecrets, SECRET_KEYS } from '../../config.js'
-import { resolveLocalTarget } from '../../draft/local-chat.js'
 import { configDir, dataDir } from '../../paths.js'
 import { localReviewBatchSize } from '../../review/local.js'
 import type { PolyglotsConfig, Secrets } from '../../types.js'
@@ -12,6 +11,7 @@ import { keyHint, pastedKey } from '../api-key.js'
 import { reveal } from '../reveal.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
+import { localModelOf } from './local-model.js'
 import type { Services } from '../services.js'
 import { modelPatch, routes as modelRoutes } from './agent-models.js'
 import { routes as folderRoutes } from './settings-folders.js'
@@ -198,16 +198,6 @@ function removeKey({ params, services }: RequestContext): Settings {
 
 // --- What is only shown ---
 
-async function localModel({ services }: RequestContext): Promise<LocalModelInfo> {
-  const config = readConfig(services)
-  const { model } = config.localServerKind === 'openai-compatible' ? config.openaiCompatible : config.ollama
-  // Before resolveLocalTarget, which throws then, with a command to type.
-  if (model.trim() === '') return { state: 'none' }
-  // Its message names commands, and its address can have a password in it.
-  const { state } = await services.checkLocalModel(resolveLocalTarget(config))
-  return { state, model }
-}
-
 function usage({ services }: RequestContext): UsageInfo {
   const config = readConfig(services)
   return { status: usageStatus(config, process.env), payload: JSON.stringify(previewUsagePayload({ config, env: process.env }), null, 2) }
@@ -225,7 +215,7 @@ export const routes: Route[] = [
   { method: 'PUT', path: '/api/settings', handler: change },
   { method: 'PUT', path: '/api/settings/keys/:name', handler: saveKey },
   { method: 'DELETE', path: '/api/settings/keys/:name', handler: removeKey },
-  { method: 'GET', path: '/api/settings/local-model', handler: localModel },
+  { method: 'GET', path: '/api/settings/local-model', handler: ({ services }): Promise<LocalModelInfo> => localModelOf(services, readConfig(services)) },
   { method: 'GET', path: '/api/settings/usage', handler: usage },
   {
     method: 'GET',

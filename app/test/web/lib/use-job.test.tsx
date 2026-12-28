@@ -42,7 +42,7 @@ it('goes on with what comes, each event once', async () => {
   server.put({ id: 'a' }, [step(0)])
   const { result } = renderHook(() => useJob('a'))
   await waitFor(() => expect(result.current.data).toBeDefined())
-  await waitFor(() => expect(server.streams('a')).toBe(1))
+  await waitFor(() => expect(server.streams()).toBe(1))
   await act(async () => server.emit('a', step(1)))
   // The notice makes the page ask, and the answer can have an event that the
   // stream brings as well.
@@ -58,8 +58,9 @@ it('follows no run that has ended', async () => {
   server.put({ id: 'a', state: 'done', endedAt: 5 }, [step(0)])
   const { result } = renderHook(() => useJob('a'))
   await waitFor(() => expect(result.current.data).toBeDefined())
-  await act(async () => {})
-  expect(server.streams('a')).toBe(0)
+  await waitFor(() => expect(server.streams()).toBe(1))
+  await act(async () => server.emit('a', step(1)))
+  expect(seqs(result.current.data!.events)).toEqual([0])
 })
 
 it('says why there is none, and asks again when it is told to', async () => {
@@ -75,7 +76,7 @@ it('says why there is none, and asks again when it is told to', async () => {
 it('keeps what it has while a later question fails', async () => {
   server.put({ id: 'a' }, [step(0)])
   const { result } = renderHook(() => useJob('a'))
-  await waitFor(() => expect(server.streams('a')).toBe(1))
+  await waitFor(() => expect(server.streams()).toBe(1))
   server.refuse('GET /api/runs/a', 500, 'Broken.')
   await act(async () => server.tell('jobs'))
   await waitFor(() => expect(result.current.error?.message).toBe('Broken.'))

@@ -74,11 +74,22 @@ it('translates only a .po file', async () => {
   const services = fakeServices({ jobs })
   const { id } = services.files.issue(join(folder, 'a.pot'))
   const { translate } = await import('../../../../src/serve/api/run-kinds/translate.js')
-  expect(() => translate({ fileId: id, mode: 'pending' }, services)).toThrow('Only a .po file')
+  await expect(translate({ fileId: id, mode: 'pending' }, services)).rejects.toThrow('Only a .po file')
 })
 
 it('refuses a local model that is not chosen', async () => {
   saveConfig({ fetchDir: folder, localServerKind: 'openai-compatible' })
   const { status, value } = await start({ fileId: await idOf('a.po'), mode: 'pending', engine: 'local' })
   expect([status, value.message]).toEqual([409, expect.stringContaining('No local model is chosen')])
+})
+
+it.each([['missing', 409], ['unreachable', 200]] as const)('with a local model that is %s answers %i', async (state, status) => {
+  await api.server.close()
+  api = await startApi(fakeServices({ jobs, checkLocalModel: async (target) => ({ ...target, state, message: 'Run: ollama serve' }) }))
+  const answer = await start({ fileId: await idOf('a.po'), mode: 'pending', engine: 'local' })
+  expect(answer.status).toBe(status)
+  // The memory and the drafts of before can be all it takes, or the program is
+  // only slow to answer. The run says so itself when it needs it in vain.
+  expect(args()).toEqual(status === 200 ? [[join(folder, 'a.po'), '--draft-engine', 'local']] : [])
+  if (status === 409) expect(answer.value.message).toContain('does not have the model')
 })

@@ -59,8 +59,8 @@ checks this much:
 - of 6: icons from their own files, and no emoji (© ™ and arrows are text);
 - of 9, outside `web/ui`: no `<a>` with an address of another site written in
   it, `https://…` or `//…`. An address that comes from a variable it cannot see;
-- and that the page takes nothing from `src/` but the types of the API and
-  `src/progress/`. The documents for Statistics and Glossary may also take their
+- and that the page takes nothing from `src/` but the types of the API,
+  `src/progress/` and the names of the findings, `src/rules/names.ts`. The documents for Statistics and Glossary may also take their
   own code, as CLAUDE.md says.
 
 That text from a file has its own direction is for you to see to: no test knows
