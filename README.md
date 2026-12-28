@@ -28,6 +28,11 @@ Documentation: https://ada.tools/polyglots/docs/
   strings for themes and plugins and review or translate each project.
 - **See your work.** A statistics page served on your own machine: submissions
   reviewed, what was flagged, projects, and a share image.
+- **The web interface.** Open polyglots from its shortcut, or run
+  `polyglots serve --open`, to set it up, review, translate and fetch in your
+  browser, with no terminal. It runs on your own computer, and a run goes on when
+  you close the window. It is for a computer that one person uses. See
+  [the guide](https://ada.tools/polyglots/docs/web/).
 - **Interactive mode.** Run `polyglots` with no arguments for a full-screen
   menu with a setup wizard, help on every screen and live progress. Everything
   it does is also a command, for scripts and automation.
@@ -72,7 +77,7 @@ On Windows, in PowerShell or Command Prompt:
 powershell -ExecutionPolicy ByPass -c "irm https://ada.tools/polyglots/install.ps1 | iex"
 ```
 
-Either brings the Node.js that polyglots runs on, and opens the app when it is
+Either brings the Node.js that polyglots runs on, and opens polyglots when it is
 done. The same line updates it.
 [Install](https://ada.tools/polyglots/docs/install/) has the steps, and how to
 remove it. With Node.js 24 or newer, npm works too:
@@ -93,15 +98,23 @@ npm link
 
 ## First run
 
+In your browser, the same as the shortcut:
+
+```
+polyglots serve --open
+```
+
+Or in the terminal:
+
 ```
 polyglots
 ```
 
-The setup wizard asks for your locale, your review agent (or No AI), a draft
+Either way, the setup asks for your locale, your review agent (or No AI), a draft
 engine and its key. It can install the agent and open its sign-in for you. It
 then downloads your locale's glossary from translate.wordpress.org. Its last
 question is whether to share anonymous usage totals; the answer is no unless
-you say yes. Every step can be skipped and run again later from Configuration.
+you say yes. Every step can be skipped and changed later in the settings.
 
 The same from the command line:
 
@@ -133,7 +146,10 @@ Set `POLYGLOTS_HOME` to keep everything under one other directory.
 ## Network calls
 
 polyglots talks to translate.wordpress.org (glossaries, project downloads and
-approved translations for consistency checks) and to the services you choose:
+approved translations for consistency checks), to
+[polyglots-data](https://github.com/emreerkan/polyglots-data) on GitHub
+(published translation memories, locale rules and the list of projects), and to
+the services you choose:
 your review agent, and DeepL, OpenAI or your local model server for drafts.
 The name you type to find a project in Fetch goes to api.wordpress.org, and so
 does a name that `polyglots fetch` does not find, to suggest what you meant.
@@ -143,7 +159,8 @@ unless you turn it on. Once a day, polyglots asks registry.npmjs.org for its
 latest version number, to say when an update is out; turn that off with
 `polyglots config set updateCheck off` or `NO_UPDATE_NOTIFIER=1`.
 `polyglots lint` downloads WP-CLI from GitHub once, and only when no `wp`
-command is installed. Nothing else.
+command is installed. The setup downloads an agent from its maker when you ask it
+to, and a problem report is sent only when you say yes to it. Nothing else.
 
 ## Contributing
 

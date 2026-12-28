@@ -8,7 +8,8 @@ it has been used. It is off unless you turn it on.
 The last step of the setup wizard asks once: "Share anonymous totals (strings
 reviewed, number of projects) to show on the website? You can change this any
 time." The default answer is No. Leaving the step with `esc` also counts as
-No.
+No. The web interface asks on the last page of its setup, with neither answer
+chosen; if you leave it open, nothing is sent.
 
 ## What is sent
 

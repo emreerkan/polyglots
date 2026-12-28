@@ -24,6 +24,10 @@ keys move the cursor anywhere in the text and `enter` starts a new line.
 editor, and asks first when there are changes you have not saved, so `esc`
 then `n` also brings back the text you cleared.
 
+**In the [web interface](web.md):** **Settings › Replies** adds a template from
+a starter, edits it, and shows a preview. The one you choose under a result
+fills in the reply there.
+
 **On the command line:**
 
 ```

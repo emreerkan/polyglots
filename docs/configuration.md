@@ -2,8 +2,8 @@
 
 Settings live in `~/.config/polyglots/config.json` and API keys in
 `~/.config/polyglots/.env`, kept apart so the settings file can be shared or
-read without exposing a key. Change them with `polyglots config` or from the
-menu rather than by hand: every value is checked before it is saved.
+read without exposing a key. Change them with `polyglots config`, from the
+app's menu or in the [web interface](web.md#settings) rather than by hand: every value is checked before it is saved.
 
 ```
 polyglots config get                     # every setting, keys masked
@@ -24,7 +24,7 @@ polyglots config set batchSize 50
 | `codex.effort` | not set | Codex's reasoning effort: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` or `ultra`. Not every model takes every value. When unset, your codex config's `model_reasoning_effort` applies, as written, then codex's own default. An empty value removes it. |
 | `wporgUsername` | empty | Your translate.wordpress.org login. Used only to link the requester message to the contributor's strings. |
 | `batchSize` | `100` | Entries per batch sent to the reviewer or draft engine. A configuration saved before the default was 100 keeps the 25 that is in it. `--batch-size` overrides it for one run. Also under **Configuration › App settings** in the app. |
-| `fetchDir` | not set | The folder `fetch` saves in. When unset, the folder polyglots runs in. `--out-dir` overrides it for one run, and `config set fetchDir ""` unsets it. Also under **Configuration › App settings** in the app. |
+| `fetchDir` | not set | The folder `fetch` saves in. When unset, the folder polyglots runs in. The [web interface](web.md#your-files) keeps all its files there, and when it is unset uses `polyglots` in your home folder. `--out-dir` overrides it for one run, and `config set fetchDir ""` unsets it. Also under **Configuration › App settings** in the app. |
 | `consistencyTtlDays` | `30` | How long a translate.wordpress.org consistency lookup is cached before it is asked again. |
 | `localServerKind` | `ollama` | Which local server the `local` engine and reviewer use: `ollama` or `openai-compatible`. |
 | `ollama.baseUrl` | `http://localhost:11434` | Where Ollama listens. |

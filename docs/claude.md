@@ -72,6 +72,17 @@ else, see
 
 ## Good to know
 
+- **The model is Claude Code's own default, unless you choose one.** To choose
+  one for polyglots only:
+
+  ```
+  polyglots config set claude.model sonnet
+  ```
+
+  `opus`, `sonnet` and `haiku` each stand for the newest model of their kind; a
+  full model name works too. An empty value removes the choice. In the web
+  interface it is under **Settings › AI**. Another model reviews again rather
+  than reusing what the previous one said.
 - **Usage.** A review counts against your Claude plan's limits.
 - **Tools.** During a review the agent may use only three lookup tools:
   the glossary, your translation memory, and translate.wordpress.org's

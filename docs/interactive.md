@@ -6,7 +6,9 @@ translating a file, fetching from translate.wordpress.org, statistics, and all
 of the settings. You move with the arrow keys and enter, and every screen
 lists its own keys at the bottom. If you would rather type commands, or want
 to script the work, see [Getting started](getting-started.md): every screen
-has a command behind it.
+has a command behind it. If you would rather work in your browser, see [The web
+interface](web.md): it does most of the same work with the same settings, and
+you can use both.
 
 The window needs to be at least 60 columns wide and 20 rows tall. At 80 by 24
 or larger the home screen shows its cards in a grid; smaller, it shows a list.
@@ -175,7 +177,7 @@ Review and Translate work the same way, in four stages.
 1. **Pick a file.** The list shows the `.po` files in the folder you started
    polyglots from, newest first, with how many entries each holds. `..` goes
    up a folder, `s` changes the order.
-2. **Options.** How many entries go to the agent at a time,
+2. **Options.** How many entries go to the agent at a time, 10 to 150,
    for a review, whether to skip the AI and use the rules alone, and for a
    translation, the mode and the draft engine. **Start over** ignores what is
    cached and asks again: for a review, instead of carrying on where an
@@ -295,8 +297,8 @@ again once stopped.
 | `s` | App settings | Printing the last output path after you quit, syncing a changed glossary by itself (see [Home](#home); kept in the configuration as `autoSyncGlossary`), the default batch size every review and translation starts with (kept as `batchSize`; `←→` changes it), and the folder Fetch saves in (kept as `fetchDir`; the folder the app runs in unless you choose one). |
 | `u` | Usage statistics | Shows exactly what would be shared for the website's totals, and turns it on or off. Below it, whether to offer [problem reports](usage-statistics.md#problem-reports). See [Usage statistics](usage-statistics.md). |
 
-Everything set here is the same configuration the commands read; see
-[Configuration](configuration.md).
+Everything set here is the same configuration that the commands and the web
+interface read; see [Configuration](configuration.md).
 
 ## Terminals without Unicode
 

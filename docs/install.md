@@ -1,8 +1,12 @@
 # Install
 
 One line installs polyglots and opens it. You need no administrator password,
-and nothing else has to be there first. The setup wizard then asks for your
-locale, and installs the AI you choose.
+and nothing else has to be there first. The setup then asks for your locale,
+and installs the AI you choose.
+
+You need a terminal for this one line only. After that, polyglots opens from a
+shortcut, in your browser: see [The web interface](web.md). If you prefer to
+work in the terminal, [the terminal app](interactive.md) does the same.
 
 ## Windows
 
@@ -15,8 +19,8 @@ locale, and installs the AI you choose.
    powershell -ExecutionPolicy ByPass -c "irm https://ada.tools/polyglots/install.ps1 | iex"
    ```
 
-3. After a few minutes, polyglots opens in the same window. Next time, open it
-   from the Start menu.
+3. After a few minutes, polyglots opens. Next time, open it from the Start
+   menu.
 
 ## macOS
 
@@ -27,8 +31,8 @@ locale, and installs the AI you choose.
    curl -fsSL https://ada.tools/polyglots/install.sh | sh
    ```
 
-3. After about a minute, polyglots opens in the same window. Next time, press
-   `⌘ space` and type `polyglots`.
+3. After about a minute, polyglots opens. Next time, press `⌘ space` and type
+   `polyglots`.
 
 It needs macOS 13.5 or later.
 
@@ -43,21 +47,30 @@ curl -fsSL https://ada.tools/polyglots/install.sh | sh
 It uses `wget` when there is no `curl`: `wget -qO- https://ada.tools/polyglots/install.sh | sh`.
 On a desktop, polyglots is then in your applications menu.
 
-## The polyglots command
+## The shortcut and the command
 
-The shortcut and the command open the same app. The command works in a terminal
-window that you open after the install; on Linux, after you sign out and in
-again. Every screen of the app has a command too: see the
-[command reference](https://ada.tools/polyglots/docs/commands/).
+There are two ways to work with polyglots. They share your settings, your
+glossary and your translation memory.
 
-The shortcut starts in a `polyglots` folder in your home folder, and the files
-that Fetch downloads go there. The command starts in the folder you are in.
+- **The shortcut** opens [the web interface](web.md) in your browser, with no
+  terminal window. It is for a computer that only you use; the guide says
+  [why](web.md#one-persons-computer).
+- **The `polyglots` command** opens [the terminal app](interactive.md). It works
+  in a terminal window that you open after the install; on Linux, after you sign
+  out and in again. Every screen of the app has a command too: see the
+  [command reference](https://ada.tools/polyglots/docs/commands/).
+
+`polyglots serve --open` opens the web interface from a terminal, and is the way
+to it after an install with npm.
+
+The web interface keeps your files in a `polyglots` folder in your home folder.
+The command starts in the folder you are in, and Fetch saves there.
 [`fetchDir`](configuration.md) sets one folder for both.
 
 ## Update
 
-polyglots says when a newer version is out. Close it, and run the line you
-installed it with again. Your settings and data are not touched, and if a
+polyglots says when a newer version is out. Wait for your runs to end, close
+polyglots, and run the line you installed it with again. Your settings and data are not touched, and if a
 download fails, the version you have keeps working.
 
 ## Remove
@@ -74,7 +87,8 @@ On Windows:
 powershell -ExecutionPolicy ByPass -c "& ([scriptblock]::Create((irm https://ada.tools/polyglots/install.ps1))) -Uninstall"
 ```
 
-This removes the program, its shortcut and its command. Your settings, your
+This removes the program, its shortcut and its command, and polyglots no longer
+starts when you sign in. Your settings, your
 translation memory, your glossary and the `polyglots` folder with your files
 stay. [Where your data lives](getting-started.md#where-your-data-lives) says
 where they are, should you want to delete them too.
@@ -111,8 +125,9 @@ polyglots with npm instead:
 npm install -g polyglots
 ```
 
-Then run `polyglots`. To try it without installing, run `npx polyglots`. The
-same `npm install` line updates it.
+Then run `polyglots serve --open` for [the web interface](web.md), or `polyglots`
+for [the terminal app](interactive.md). To try the terminal app without
+installing, run `npx polyglots`. The same `npm install` line updates it.
 
 ### Install Node.js
 

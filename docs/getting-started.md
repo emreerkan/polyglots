@@ -25,6 +25,15 @@ powershell -ExecutionPolicy ByPass -c "irm https://ada.tools/polyglots/install.p
 polyglots opens when it is done. [Install](install.md) goes step by step from
 opening a terminal, and has updates, removal, and the way with npm.
 
+There are three ways to work with it, and all of them share your settings and
+your translation memory:
+
+- [The web interface](web.md), in your browser. Its guide starts from the
+  beginning and needs no terminal. If you are new to this, read that page
+  instead of this one.
+- [The terminal app](interactive.md), with the arrow keys and enter.
+- The commands, which this page goes through.
+
 That installs polyglots, and for a review it is half the job. A review is
 judged by an AI agent's command-line tool, which you install and sign in to
 yourself: Claude Code (`claude`) for a Claude account, the Antigravity CLI
@@ -34,16 +43,16 @@ include it, so having the app is not enough. Antigravity also needs its own
 [setup](antigravity.md), which polyglots can make for you. `--no-ai` and
 `polyglots lint` need no agent at all.
 
-You do not need to do these steps yourself. The app's setup wizard lists
-the AIs by account; choose yours, and it installs the agent after asking,
+You do not need to do these steps yourself. The setup, in the web interface
+and in the terminal app, lists the AIs by account; choose yours, and it installs the agent after asking,
 opens the sign-in in your browser and connects it. On the command line,
 `polyglots setup` says what is missing and `polyglots doctor` prints the
 commands for your reviewer. An agent's command works only in a terminal window
 opened after its install, so open a new one to sign in.
 
-Run `polyglots` with nothing after it, or open its shortcut, for the
-interactive app. It walks you through the setup below in a wizard and does
-everything else with the arrow keys and enter: see [The interactive app](interactive.md).
+Open polyglots from its shortcut, or run `polyglots serve --open`, for the web
+interface. Run `polyglots` with nothing after it for the terminal app. Each walks
+you through the setup below the first time.
 
 From the command line, one command does the wizard's work:
 
@@ -68,7 +77,9 @@ A review or a translation is judged by an AI agent that runs on your machine:
 the [Claude Code](https://claude.com/claude-code) CLI (`claude`, the default),
 the Antigravity CLI (`agy`) or the Codex CLI (`codex`). polyglots runs the
 agent for you. It does not call a model API itself, so the agent uses
-whichever account it is already signed in to.
+whichever account it is already signed in to. It reviews with its own default
+model unless you choose one, with `claude.model`, `antigravity.model` or
+`codex.model`: see [Configuration](configuration.md#settings).
 
 Check which agents are installed and ready:
 
@@ -223,6 +234,9 @@ review or translate is running, and when it cannot read `jobs.db` to tell.
 
 ## What leaves your machine
 
+The web interface has [a table of its own](web.md#what-leaves-your-computer),
+with every address.
+
 polyglots uploads nothing to translate.wordpress.org. Text does leave the
 machine in three ways:
 
@@ -291,6 +305,7 @@ fuzzy entries for you to check, since nothing reviewed them.
 
 ## Next
 
+- [The web interface](web.md): the same work in your browser.
 - [The interactive app](interactive.md): the screens and every key.
 - [Using polyglots without AI](#using-polyglots-without-ai): the rules alone.
 - [Configuration](configuration.md): every setting and key.

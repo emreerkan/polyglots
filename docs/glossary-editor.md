@@ -14,7 +14,8 @@ polyglots glossary edit [--locale <locale>]
 starts a small server on `127.0.0.1`, opens the glossary in your browser and
 prints the address, so it works over SSH too. Without `--locale`, it uses
 `defaultLocale`. The app's menu has the same screen as **Edit glossary**, beside
-**Sync WordPress.org glossary**.
+**Sync WordPress.org glossary**, and the [web interface](web.md) has it as
+**Glossary**.
 
 Add, change and delete rows in the table, then press **Save**. Save writes your
 changes to `polyglots.db`. Review and translate use them from the next run.
