@@ -38,14 +38,16 @@ describe.skipIf(process.platform === 'win32')('the PATH of a program that no ter
   it('is left as it is by a shell that fails, says nothing, or never ends', async () => {
     expect(await pathWith({ SHELL: shell('exit 1') })).toBe('/usr/bin:/own')
     expect(await pathWith({ SHELL: shell('echo hello') })).toBe('/usr/bin:/own')
+    // By its path: that of these tests has no /bin, and one that is not found ends at once.
     const began = performance.now()
-    expect(await pathWith({ SHELL: shell('sleep 20') }, 'darwin', 200)).toBe('/usr/bin:/own')
+    expect(await pathWith({ SHELL: shell('/bin/sleep 20') }, 'darwin', 200)).toBe('/usr/bin:/own')
+    expect(performance.now() - began).toBeGreaterThan(190)
     expect(performance.now() - began).toBeLessThan(5000)
   })
 
   it('leaves nothing of a shell that never ends, what that has started included', async () => {
     const pid = join(homedir(), 'pid')
-    await pathWith({ SHELL: shell(`sleep 20 & echo $! > '${pid}'; wait`) }, 'darwin', 500)
+    await pathWith({ SHELL: shell(`/bin/sleep 20 & echo $! > '${pid}'; wait`) }, 'darwin', 500)
     const started = Number(readFileSync(pid, 'utf8'))
     expect(started).toBeGreaterThan(0)
     await vi.waitFor(() => expect(() => process.kill(started, 0)).toThrow())
