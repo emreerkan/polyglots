@@ -20,6 +20,10 @@ it as **Glossary**.
 Add, change and delete rows in the table, then press **Save**. Save writes your
 changes to `polyglots.db`. Review and translate use them from the next run.
 
+While a run is going, **Save** and **Discard all local edits** are refused,
+because the run works with the glossary as it was when it began. Your changes
+stay on the page. Wait for the run to end, or stop it, and press **Try again**.
+
 Your changes are a layer on top of the synced glossary. They are not a copy of
 it:
 

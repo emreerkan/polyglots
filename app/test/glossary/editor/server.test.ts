@@ -13,6 +13,8 @@ import { openDb } from '../../../src/storage/db.js'
 import { countGlossaryEdits, effectiveGlossary, glossaryStamp } from '../../../src/storage/glossary-edits.js'
 import { replaceGlossary } from '../../../src/storage/glossary.js'
 import type { GlossaryDiff } from '../../../src/glossary/types.js'
+import { finishRun, openJobsDb, startRun } from '../../../src/jobs/index.js'
+import { jobsDbFile } from '../../../src/paths.js'
 
 let dir: string
 let db: Database.Database
@@ -355,6 +357,64 @@ describe('startGlossaryEditor: polyglots mode', () => {
     await server.close()
     server = undefined
     expect(db.open).toBe(true)
+  })
+})
+
+// A run keeps its verdicts under the glossary it began with, and its agent
+// looks terms up in the one of the moment.
+describe('startGlossaryEditor: during a run', () => {
+  const WAIT = 'and it works with the glossary as it was when it began. Wait for it to end, or stop it, and try again.'
+  const adding: GlossaryDiff = { added: [{ term: 'quiz', pos: 'noun', translation: 'sınav', notes: '' }], changed: [], deleted: [] }
+  /** Records a run of this process, which is alive, or of another. */
+  function record(command: 'review' | 'translate', pid = process.pid): () => void {
+    const jobs = openJobsDb()
+    const id = startRun(jobs, { file: '/work/a.po', command, locale: 'de', nplurals: 2, batchSize: 100, engine: 'claude' })
+    jobs.prepare('UPDATE run SET pid = ? WHERE id = ?').run(pid, id)
+    return () => {
+      finishRun(jobs, id, { entries: 0, flagged: 0, repaired: 0, unreviewed: 0, approvable: 0, byCategory: {} })
+      jobs.close()
+    }
+  }
+
+  it.each([['review', 'A review of a.po is going'], ['translate', 'A translation of a.po is going']] as const)(
+    'refuses a save and a discard while a %s goes, naming it, with a status that is not the one of a stale page',
+    async (command, which) => {
+      server = await startGlossaryEditor(dbSource())
+      const stamp = await stampOf(server)
+      const end = record(command)
+      for (const [path, body] of [['save', { diff: adding, stamp }], ['discard', { stamp }]] as const) {
+        const res = await post(server, path, body)
+        expect([path, res.status, JSON.parse(res.body)]).toEqual([path, 423, { message: `${which}, ${WAIT}` }])
+      }
+      expect(countGlossaryEdits(db, 'tr')).toBe(0)
+      // The same request, once the run has ended.
+      end()
+      expect((await post(server, 'save', { diff: adding, stamp })).status).toBe(200)
+    },
+  )
+
+  it('takes a run whose process is gone for none', async () => {
+    server = await startGlossaryEditor(dbSource())
+    // Above the highest pid of every system that polyglots runs on.
+    record('review', 2 ** 30)
+    expect((await post(server, 'save', { diff: adding, stamp: await stampOf(server) })).status).toBe(200)
+  })
+
+  it('takes a record of the runs that cannot be read for a run', async () => {
+    server = await startGlossaryEditor(dbSource())
+    openJobsDb().close()
+    writeFileSync(jobsDbFile(), 'not a database')
+    const res = await post(server, 'save', { diff: adding, stamp: await stampOf(server) })
+    expect([res.status, JSON.parse(res.body).message]).toEqual([423, `A run is going, ${WAIT}`])
+  })
+
+  it('lets a CSV be saved, which no run reads', async () => {
+    const file = join(dir, 'tr.csv')
+    writeFileSync(file, 'en,tr,pos,description\npost,yazı,noun,\n')
+    server = await startGlossaryEditor({ source: { kind: 'csv', file } })
+    record('review')
+    const rows = [{ term: 'post', pos: 'noun', translation: 'gönderi', notes: '' }]
+    expect((await post(server, 'save', { rows, stamp: await stampOf(server) })).status).toBe(200)
   })
 })
 

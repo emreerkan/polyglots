@@ -12,6 +12,7 @@ import { resolveLocale, splitLocale } from '../../wporg/locales.js'
 import { formatGlossaryCsv, GlossaryCsvError, readGlossaryCsv } from '../csv.js'
 import type { GlossaryRow } from '../types.js'
 import { renderEditorDocument } from './document.js'
+import { recordedRefusal } from './during-run.js'
 import { readSettings } from './settings.js'
 import { asRow, discardDb, FIX_FIRST, isObject, listOf, loadDb, loadSettings, NOT_A_SAVE, problemLines, Refusal, saveDb, saveSettings } from './store.js'
 // Type only: tsconfig.json leaves the page out of the Node build, and a value
@@ -416,6 +417,11 @@ export async function startGlossaryEditor(opts: GlossaryEditorOptions): Promise<
         sendJson(res, false, 200, saveCsv(source.file, body))
         return
       }
+      // Only here: no run reads the CSV of somebody's own. Not a 409, which
+      // the page takes for a glossary that it has to load again, where this
+      // very request will do once the run has ended.
+      const refusal = recordedRefusal()
+      if (refusal !== undefined) throw new Refusal(423, refusal)
       sendJson(res, false, 200, route === 'save' ? saveDb(db!, source.locale, body) : discardDb(db!, source.locale, body))
     } catch (err) {
       if (res.headersSent) {

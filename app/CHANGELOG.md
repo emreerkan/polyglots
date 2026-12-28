@@ -14,6 +14,10 @@ Entries say what changed. For why and how, read the commit.
 
 - Fetch records the project path in the `X-Polyglots-Project` header of downloaded .po files.
 
+### Changed
+
+- `polyglots glossary edit` refuses to save or discard while a run goes, and keeps the changes on the page.
+
 ## [1.15.0] - 2026-12-27
 
 ### Added

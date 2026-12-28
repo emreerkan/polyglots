@@ -84,6 +84,13 @@ describe('localHost', () => {
     expect(init!.body).toBe('{}')
   })
 
+  it('reads a 423 as a run that goes, after which the same request will do', async () => {
+    stubFetch(423, { message: 'A review of a.po is going. Wait for it to end.' })
+    expect(await localHost(PAGE).save(createModel([], 'db'), 's1')).toEqual({
+      ok: false, reason: 'busy', message: 'A review of a.po is going. Wait for it to end. Your changes stay on this page.',
+    })
+  })
+
   it('reads a 409 as stale and a 400 as problems', async () => {
     stubFetch(409, { message: 'The glossary was synced since this page loaded.' })
     expect(await localHost(PAGE).save(createModel([], 'db'), 's1')).toEqual({

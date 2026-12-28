@@ -146,6 +146,9 @@ async function send(request: () => Promise<Response>): Promise<SaveResult> {
   if (res.status === 409) {
     return { ok: false, reason: 'stale', message: text ?? 'The glossary changed since this page loaded.' }
   }
+  if (res.status === 423) {
+    return { ok: false, reason: 'busy', message: `${text ?? 'A run is going. Wait for it to end, and try again.'} Your changes stay on this page.` }
+  }
   if (res.status === 400) {
     return { ok: false, reason: 'problems', message: text ?? 'The server refused the glossary as it stands.' }
   }
