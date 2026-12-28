@@ -22,7 +22,9 @@ export type Services = TuiCommands & {
    * Has the web interface start when the person signs in to the computer, or
    * not. Called before the setting is saved, so one that throws leaves the
    * switch as it was. It does nothing yet: the login item belongs to the
-   * installed-app workstream of #110, and this is where it goes.
+   * installed-app workstream of #110, and this is where it goes. That one also
+   * has to look at the setting when the server starts: a yes that was saved
+   * before there was a login item has none, and nothing else would write it.
    */
   setStartAtSignIn(isOn: boolean): Promise<void>
   version: string

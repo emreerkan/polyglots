@@ -245,6 +245,14 @@ function nonEmpty(value: string | undefined): string | undefined {
   return value && value.length > 0 ? value : undefined
 }
 
+/** The keys of the file alone, those included that one in the environment goes before. For telling whether a text is one of them. */
+export function savedSecrets(): Secrets {
+  const fromFile = readSecretsFile()
+  const secrets: Secrets = {}
+  for (const key of SECRET_KEYS) secrets[key] = nonEmpty(fromFile[key])
+  return secrets
+}
+
 export function loadSecrets(): Secrets {
   const fromFile = readSecretsFile()
   const secrets: Secrets = {}
