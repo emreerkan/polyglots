@@ -155,6 +155,51 @@ describe('mountEditor', () => {
     expect(td.querySelector('input')!.value).toBe('x')
   })
 
+  describe('a click in a cell', () => {
+    const open = () => root.querySelector<HTMLInputElement | HTMLSelectElement>('.ge-editing input, .ge-editing select')
+    const click = (el: Element) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }))
+    afterEach(() => void delete (document as { caretPositionFromPoint?: unknown }).caretPositionFromPoint)
+
+    it('opens it at once, with the caret at the end, and the next one keeps what was typed', async () => {
+      await mountEditor(root, fakeHost())
+      click(cell(1, 'translation'))
+      expect(document.activeElement).toBe(open())
+      expect([open()!.value, (open() as HTMLInputElement).selectionStart]).toEqual(['kurs', 4])
+      open()!.value = 'eğitim'
+      click(open()!)
+      expect(open()!.value).toBe('eğitim')
+      click(cell(2, 'notes'))
+      expect([norm(cell(1, 'translation').textContent), open()!.closest('td')]).toEqual(['eğitim', cell(2, 'notes')])
+      click(cell(2, 'pos'))
+      expect(open()!.tagName).toBe('SELECT')
+    })
+
+    it('puts the caret where the click was, when the browser can say', async () => {
+      await mountEditor(root, fakeHost())
+      const text = cell(1, 'translation').firstChild
+      Object.assign(document, { caretPositionFromPoint: () => ({ offsetNode: text, offset: 2 }) })
+      click(cell(1, 'translation'))
+      expect((open() as HTMLInputElement).selectionStart).toBe(2)
+    })
+
+    it('opens none for a button in the row, a deleted row, or words that were marked to be copied', async () => {
+      await mountEditor(root, fakeHost())
+      edit(1, 'translation', 'eğitim')
+      click(byText('Revert'))
+      expect([open(), norm(cell(1, 'translation').textContent)]).toEqual([null, 'kurs'])
+      cell(3, 'term').focus()
+      byText('Delete row').click()
+      click(cell(3, 'translation'))
+      expect(open()).toBeNull()
+      getSelection()!.selectAllChildren(cell(2, 'translation'))
+      click(cell(2, 'translation'))
+      expect(open()).toBeNull()
+      getSelection()!.removeAllRanges()
+      click(cell(2, 'translation'))
+      expect(open()).not.toBeNull()
+    })
+  })
+
   it('moves focus between cells with the arrow keys and Tab', async () => {
     await mountEditor(root, fakeHost())
     const td = cell(1, 'term')

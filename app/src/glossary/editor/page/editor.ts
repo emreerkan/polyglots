@@ -482,7 +482,8 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     return { id: visible[ri]!, field: cols[fi]! }
   }
 
-  function startEdit(id: number, field: Field, typed?: string): void {
+  /** `caret`: where it stands in the text. At the end without it, as after a key that begins the text. */
+  function startEdit(id: number, field: Field, typed?: string, caret?: number): void {
     const r = row(id)
     const td = cellEl(id, field)
     if (!r || !td || r.deleted || busy) return
@@ -510,7 +511,10 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     td.append(control)
     editing = { id, field, control }
     control.focus()
-    if (control instanceof HTMLInputElement) control.setSelectionRange(control.value.length, control.value.length)
+    if (control instanceof HTMLInputElement) {
+      const at = Math.min(caret ?? control.value.length, control.value.length)
+      control.setSelectionRange(at, at)
+    }
   }
 
   /**
@@ -954,12 +958,46 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     changeSettings(readSettings(raw))
   })
 
-  root.addEventListener('dblclick', (ev) => {
-    const td = (ev.target as Element).closest<HTMLElement>('td[data-field]')
-    if (!td || editing) return
+  // One click opens a cell, as the person came here to type. The press of the
+  // mouse has moved the focus before, which has ended the edit of another cell.
+  root.addEventListener('click', (ev) => {
+    const { target, clientX, clientY } = ev as MouseEvent
+    const td = (target as Element).closest<HTMLElement>('td[data-field]')
+    if (!td || (target as Element).closest('[data-action]')) return
     const id = Number(td.closest('tr')?.dataset.id)
-    startEdit(id, td.dataset.field as Field)
+    const field = td.dataset.field as Field
+    if (editing?.id === id && editing.field === field) return
+    // The end of a drag over words, to copy them: a field would take them away.
+    const marked = doc.getSelection()
+    if (marked && !marked.isCollapsed && td.contains(marked.focusNode)) return
+    finishEdit(true, undefined, false)
+    const caret = caretAt(td, clientX, clientY)
+    focusCell(id, field)
+    startEdit(id, field, undefined, caret)
+    // One click and not two for the list as well. Where a browser has no way
+    // to, or does not take this for a click, the cell is open all the same.
+    if (editing?.control instanceof HTMLSelectElement) {
+      try {
+        editing.control.showPicker()
+      } catch {
+        // ignored: see above
+      }
+    }
   })
+
+  /** How far into the text of a cell the click was. Undefined beside the text, and where the browser cannot say. */
+  function caretAt(td: HTMLElement, x: number, y: number): number | undefined {
+    const from = doc as Document & { caretPositionFromPoint?(x: number, y: number): { offsetNode: Node; offset: number } | null }
+    const text = td.firstChild
+    if (text?.nodeType !== Node.TEXT_NODE) return undefined
+    if (from.caretPositionFromPoint) {
+      const at = from.caretPositionFromPoint(x, y)
+      return at?.offsetNode === text ? at.offset : undefined
+    }
+    // Safari before 26 has the older one alone.
+    const range = doc.caretRangeFromPoint?.(x, y)
+    return range?.startContainer === text ? range.startOffset : undefined
+  }
 
   root.addEventListener('focusin', (ev) => {
     const td = ev.target as HTMLElement

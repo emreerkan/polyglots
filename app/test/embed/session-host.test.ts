@@ -56,7 +56,7 @@ const press = async (action: string) => {
 }
 const cell = (id: number, field: string) => root.querySelector<HTMLElement>(`tr[data-id="${id}"] td[data-field="${field}"]`)!
 function edit(id: number, field: string, value: string): void {
-  cell(id, field).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+  cell(id, field).dispatchEvent(new MouseEvent('click', { bubbles: true }))
   const input = cell(id, field).querySelector('input')!
   input.value = value
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))

@@ -128,7 +128,7 @@ describe('markup in a glossary', () => {
       expect(root.textContent).toContain(evil('row-term'))
       expect(root.textContent).toContain(evil('notice'))
       // The part of speech is a list, with the value of the row in it.
-      root.querySelector('td[data-field="pos"]')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+      root.querySelector('td[data-field="pos"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
       expect([...root.querySelectorAll('option')].map((one) => one.value)).toContain(evil('row-pos'))
       check()
       press('changes')
