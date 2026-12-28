@@ -1,9 +1,13 @@
+import { basename } from 'node:path'
 import type Database from 'better-sqlite3'
 import { discardDb, loadDb, loadSettings, Refusal, saveDb, saveSettings } from '../../glossary/editor/store.js'
 import { readSettings } from '../../glossary/editor/settings.js'
+import { liveRuns } from '../../jobs/runs.js'
+import { jobsDbFile } from '../../paths.js'
 import { isBusy } from '../../stats/server.js'
 import { openDb } from '../../storage/db.js'
 import { StaleGlossaryError } from '../../storage/glossary-edits.js'
+import { readOnly } from '../../storage/read-only.js'
 import type { Locale } from '../../types.js'
 import type { GlossaryStatus } from '../api-types.js'
 import { fieldsOf } from '../fields.js'
@@ -11,7 +15,7 @@ import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
 import { infoOf } from './locales.js'
-import { comingFor } from './setup-parts.js'
+import { comingFor, isRunGoing } from './setup-parts.js'
 import { worksOf } from './setup-works.js'
 
 // Owner: Statistics and Glossary in the shared design.
@@ -26,7 +30,7 @@ import { worksOf } from './setup-works.js'
 //
 // The status of a refusal is what the document goes by:
 //   400  rows that cannot be saved as they are
-//   409  something else is at work on the glossary: the same again, later
+//   409  something else is at work on the glossary, or a run works with it: the same again, later
 //   412  the glossary is not the one that the page has: it has to be loaded again
 //   503  another program holds the database: the same again, later
 
@@ -82,12 +86,37 @@ function refuseDuringWork(services: Services, locale: Locale): void {
   }
 }
 
+const KINDS: Record<string, string> = { review: 'A review', translate: 'A translation', fetch: 'A fetch' }
+
+/** Which run goes: one of this page, or one that a terminal has started. Without a name when it cannot be told. */
+function runThatGoes({ jobs }: Services): string {
+  const own = jobs.list().find((job) => job.endedAt === undefined)
+  if (own !== undefined) return `${KINDS[own.kind] ?? 'A run'} of ${own.title} is going`
+  const [other] = readOnly(jobsDbFile(), liveRuns, [])
+  return other === undefined ? 'A run is going' : `${KINDS[other.command] ?? 'A run'} of ${basename(other.file)} is going in a terminal`
+}
+
+/**
+ * Refuses a write while any run goes. A run takes its key for the verdicts from
+ * the glossary at its start, and the AI looks terms up in the glossary as it is
+ * at that moment (glossary_lookup in src/mcp/tools.ts). So what it decides
+ * after a save would be made with the new terms and kept under the old ones,
+ * and be given out again for a glossary that it was not made with. The setup
+ * refuses a sync and a file for the same reason. An import into the editor
+ * comes here too: its rows are changes of the page until they are saved.
+ */
+function refuseDuringRun(services: Services): void {
+  if (!isRunGoing(services)) return
+  throw new ApiError(409, `${runThatGoes(services)}, and it works with the glossary as it was when it began. Wait for it to end, or stop it, and try again.`)
+}
+
 /** Nothing in here waits between the first look and the end of the write, so no other work of the server can come between. */
 const write =
   (work: (db: Database.Database, locale: Locale, body: unknown) => { stamp: string }) =>
   ({ services, body }: RequestContext): { stamp: string } => {
     const locale = localeOf(services)
     if (fieldsOf(body).locale !== locale) throw new ApiError(412, 'You work in another locale now than when you opened this glossary.')
+    refuseDuringRun(services)
     refuseDuringWork(services, locale)
     // With the right to write from the first look on. One that asks for it only
     // when it writes is refused at once while another writes, without a wait,

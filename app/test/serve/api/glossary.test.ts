@@ -4,6 +4,8 @@ import { once } from 'node:events'
 import { existsSync, readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { saveConfig, unsetConfig } from '../../../src/config.js'
+import { openJobsDb } from '../../../src/jobs/db.js'
+import { endRun, startRun } from '../../../src/jobs/runs.js'
 import type { GlossaryDiff, GlossaryRow } from '../../../src/glossary/types.js'
 import { dbFile, glossaryEditorSettingsFile } from '../../../src/paths.js'
 import { startWork } from '../../../src/serve/api/setup-works.js'
@@ -14,7 +16,7 @@ import { replaceGlossary } from '../../../src/storage/glossary.js'
 import { applyGlossarySync, previewGlossarySync } from '../../../src/commands/glossary-sync.js'
 import { glossaryCount, glossaryRows } from '../../../src/tui/setup.js'
 import { headOnly, own, send } from '../helpers.js'
-import { fakeServices, startApi, type Api } from '../services.js'
+import { fakeServices, startApi, type Api, type FakeJobs } from '../services.js'
 
 // The glossary editor of the web interface, against a database of the test's own.
 
@@ -260,6 +262,41 @@ it('writes no line break and no control character into a row, and finds one that
   expect((await save({ added: [row(' us\0er\r\nname ', 'kul\u001flanıcı')], changed: [{ from: old, to: row('new\nterm', 'y') }], deleted: [] })).status).toBe(200)
   expect(terms().slice(2)).toEqual([['new term', 'y', 'added'], ['user name', 'kullanıcı', 'added']])
   expect((await save(adding(row('\0', 'x')))).status).toBe(400)
+})
+
+// A run keeps its verdicts under the glossary that it began with.
+describe('during a run', () => {
+  const tried = async () => {
+    const { locale, stamp } = await load()
+    const answers = await Promise.all(PATHS.map((path) => api.post(path, { locale, stamp, diff: adding(row('user', 'kullanıcı')) })))
+    expect(terms()).toHaveLength(2)
+    return answers.map(({ status, value }) => [status, value.message])
+  }
+  const refused = (which: string) => PATHS.map(() => [409, `${which}, and it works with the glossary as it was when it began. Wait for it to end, or stop it, and try again.`])
+
+  it.each([['review', 'A review of a.po is going'], ['translate', 'A translation of a.po is going'], ['fetch', 'A fetch of a.po is going']] as const)('writes nothing, and names the %s that goes', async (kind, which) => {
+    const jobs = services.jobs as FakeJobs
+    jobs.put({ id: 'r', kind, title: 'a.po' })
+    expect(await tried()).toEqual(refused(which))
+    // To read it, and how it is shown, is no harm.
+    expect((await put('/api/glossary/settings', {})).status).toBe(200)
+    jobs.change('r', { state: 'done', endedAt: 2 })
+    expect((await save(adding(row('user', 'kullanıcı')))).status).toBe(200)
+  })
+
+  it('names one of a terminal, and says so of one that it cannot name', async () => {
+    let going: number | 'unknown' = 1
+    services.liveRunCount = () => going
+    const jobsDb = openJobsDb()
+    const id = startRun(jobsDb, { file: '/tmp/b.po', command: 'review', locale: 'de', nplurals: 2, batchSize: 25, engine: 'claude' })
+    expect(await tried()).toEqual(refused('A review of b.po is going in a terminal'))
+    endRun(jobsDb, id, 'stopped')
+    jobsDb.close()
+    going = 'unknown'
+    expect(await tried()).toEqual(refused('A run is going'))
+    going = 0
+    expect((await save(adding(row('user', 'kullanıcı')))).status).toBe(200)
+  })
 })
 
 describe('the settings of the editor', () => {

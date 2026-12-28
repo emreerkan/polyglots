@@ -90,6 +90,17 @@ describe('the editor in the web interface', () => {
     expect(text('.ge-status')).toBe('Saved.')
   })
 
+  // The way through a file ends at the same save.
+  it('gets no import past a refusal, and keeps its rows for the next try', async () => {
+    const model = await open({ pick: async () => ({ name: 'tr.csv', text: 'en,tr,pos,description\npage,sayfa,noun,\n' }) })
+    refuses = refusal(409, 'A review of <i>a.po</i> is going. Wait for it to end, or stop it, and try again.')
+    await press('import')
+    await press('save')
+    expect(text('.ge-status')).toBe('A review of <i>a.po</i> is going. Wait for it to end, or stop it, and try again. Your changes stay on this page. Try again')
+    expect(diffOf(model()).added).toHaveLength(1)
+    expect(posts()).toHaveLength(1)
+  })
+
   it('does the same for a database that another program holds', async () => {
     await open()
     edit(1, 'translation', 'ders')
