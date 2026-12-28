@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { createServer } from 'node:net'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -362,6 +362,8 @@ describe('serve --background', () => {
     // Of all the starts before.
     mkdirSync(serveDir(), { recursive: true })
     writeFileSync(join(serveDir(), 'server.log'), 'old line\n'.repeat(40_000), { mode: 0o600 })
+    // Whatever fails below: nobody else knows of this process.
+    onTestFinished(async () => void (await real().run({ port, stop: true })))
     expect(await h.run({ port, open: true, background: true }), h.all()).toBe(0)
     const found = await probeServer(port)
     expect(found).toMatchObject({ version: VERSION })
@@ -373,7 +375,11 @@ describe('serve --background', () => {
     expect(log).not.toContain('code=')
     expect(log).not.toContain('old line')
     expect(statSync(join(serveDir(), 'server.log')).mode & 0o777).toBe(0o600)
+    // Its end is heard here too, and finds no file any more.
+    rmSync(join(serveDir(), 'server.log'))
     expect(await real().run({ port, stop: true })).toBe(0)
+    await vi.waitFor(() => expect(() => process.kill((found as RunningServer).pid, 0)).toThrow(), { timeout: 5000 })
+    await wait(100)
   }, 60_000)
 })
 

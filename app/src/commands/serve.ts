@@ -309,12 +309,21 @@ function startApart(args: string[]): Promise<Ended> {
   // Not emptied: a server that was started at the same time may write to it.
   if (sizeOf() > KEEP_LOG_BYTES) rmSync(log, { force: true })
   const before = sizeOf()
+  // Asked for when that process ends, which can be long after the command has
+  // its answer, and the file gone by then.
+  const said = (): string => {
+    try {
+      return readFileSync(log).subarray(before).toString('utf8').trim()
+    } catch {
+      return ''
+    }
+  }
   const out = openSync(log, 'a', 0o600)
   return new Promise((resolve) => {
     const child = spawn(launch.command, [...launch.args, 'serve', ...args], { detached: true, stdio: ['ignore', out, out], windowsHide: true })
     closeSync(out)
     child.once('error', (err) => resolve({ code: EXIT_ERROR, said: err.message }))
-    child.once('exit', (code) => resolve({ code: code ?? EXIT_ERROR, said: readFileSync(log).subarray(before).toString('utf8').trim() }))
+    child.once('exit', (code) => resolve({ code: code ?? EXIT_ERROR, said: said() }))
     child.unref()
   })
 }
