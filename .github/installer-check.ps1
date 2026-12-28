@@ -89,15 +89,19 @@ if ((Get-Link $link).WindowStyle -ne 7) { Fail 'the window of 1.16.0 is not a sm
 '== runs the web interface without a window'
 # So that no browser opens.
 $env:SSH_CONNECTION = 'x'
-$shell = Start-Process -FilePath $link -PassThru
+# Without -PassThru: Windows need not give a process for a shortcut.
+Start-Process -FilePath $link
 $health = $null
 for ($i = 0; $i -lt 60 -and -not $health; $i++) {
   Start-Sleep 1
   try { $health = Invoke-RestMethod 'http://127.0.0.1:29118/api/health' -UserAgent 'ada-agent/1.0 (+ada.agency)' } catch { $health = $null }
 }
 if ($health.version -ne '1.16.0') { Fail "health: $health" }
-if ($shell -and -not $shell.WaitForExit(30000)) { Fail 'the window of the shortcut stays' }
-if ((Get-Process -Id $health.pid).MainWindowHandle -ne 0) { Fail 'the server has a window' }
+function Windows-Of { @(Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object { $_.CommandLine -like '*open.cmd*' }) }
+for ($i = 0; $i -lt 30 -and (Windows-Of).Count -gt 0; $i++) { Start-Sleep 1 }
+if ((Windows-Of).Count -gt 0) { Fail 'the window of the shortcut stays' }
+# A program with a console, seen or hidden, has a conhost of its own.
+if (@(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($health.pid)" | Where-Object { $_.Name -in 'conhost.exe', 'OpenConsole.exe' }).Count -gt 0) { Fail 'the server has a console' }
 
 '== starts with the sign-in when the settings say so'
 $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'polyglots.lnk'
@@ -105,7 +109,7 @@ $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'polyglots.lnk'
 if ($LASTEXITCODE -ne 0) { Fail 'it does not stop' }
 $config = "$env:USERPROFILE\.config\polyglots\config.json"
 $settings = Get-Content $config -Raw | ConvertFrom-Json
-$settings | Add-Member -Force startAtSignIn $true
+$settings | Add-Member -Force -NotePropertyName startAtSignIn -NotePropertyValue $true
 [IO.File]::WriteAllText($config, ($settings | ConvertTo-Json -Depth 9))
 & $bin serve --background
 if ($LASTEXITCODE -ne 0) { Fail 'it does not start again' }

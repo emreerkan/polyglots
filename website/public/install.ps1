@@ -89,8 +89,8 @@ function Install-Polyglots {
     $log = Join-Path $Root 'stop.log'
     try {
       if ((Invoke-Logged $log $Command @('--version')) -ne 0) { return '' }
-      if (-not (Test-Web "$(Get-Content -LiteralPath $log -TotalCount 1)")) { return '' }
-      if ((Invoke-Logged $log $Command @('serve', '--stop')) -ne 0) { return "$(Get-Content -LiteralPath $log -Raw)".Trim() }
+      if (-not (Test-Web "$(Get-Content -LiteralPath $log -Encoding UTF8 -TotalCount 1)")) { return '' }
+      if ((Invoke-Logged $log $Command @('serve', '--stop')) -ne 0) { return "$(Get-Content -LiteralPath $log -Encoding UTF8 -Raw)".Trim() }
       # It has let go of its port, and is gone a moment later.
       for ($i = 0; $i -lt 10 -and (Get-Open).Count -gt 0; $i++) { Start-Sleep -Milliseconds 500 }
       return ''
@@ -98,11 +98,20 @@ function Install-Polyglots {
   }
 
   # Runs a program with its output in a file. 5.1 turns each line a program
-  # writes to stderr into an error, which Stop would end the script on.
+  # writes to stderr into an error, which Stop would end the script on, and
+  # which it writes to a file as "At line:1 char:5" and four lines more. As a
+  # string it is the line alone. Node.js writes UTF-8, and 5.1 reads what the
+  # console is set to; without a console there is nothing to set.
   function Invoke-Logged([string]$log, [string]$program, [string[]]$arguments) {
     $ErrorActionPreference = 'Continue'
-    & $program @arguments *> $log
-    return $LASTEXITCODE
+    $encoding = $null
+    try { $encoding = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { $encoding = $null }
+    try {
+      & $program @arguments 2>&1 | ForEach-Object { "$_" } | Set-Content -LiteralPath $log -Encoding UTF8
+      return $LASTEXITCODE
+    } finally {
+      if ($encoding) { [Console]::OutputEncoding = $encoding }
+    }
   }
 
   # Two renames, so a failure before them leaves the installed version as it
@@ -185,7 +194,7 @@ function Install-Polyglots {
         '--no-audit', '--no-fund', '--no-update-notifier', '--loglevel=error', $package)
     } finally { $env:Path = $path }
     if ($code -ne 0) {
-      Get-Content -LiteralPath $log -Tail 20 | ForEach-Object { Write-Host $_ }
+      Get-Content -LiteralPath $log -Encoding UTF8 -Tail 20 | ForEach-Object { Write-Host $_ }
       throw 'npm could not install polyglots (above). Run the same line again.'
     }
     $version = & $exe (Join-Path $New 'app\node_modules\polyglots\dist\bin.js') --version
@@ -203,22 +212,25 @@ function Install-Polyglots {
       "rem $Mark, which replaces it on an update.",
       '"%~dp0node\node.exe" "%~dp0app\node_modules\polyglots\dist\bin.js" %*')
     # For the web interface its window is a small one, and gone once that runs.
-    # Only when it did not start is there a second one, to read why.
+    # Only when it did not start is there a second one, to read why. That one
+    # is started by its name in its folder: cmd takes a path with an & in it
+    # apart, whatever quotes it has. And "if errorlevel 1" is not true for a
+    # program that crashed, whose code is negative.
     $open = if ($web) { @(
       'if "%~1"=="again" goto again',
       'call "%~dp0polyglots.cmd" serve --open --background',
-      'if not errorlevel 1 exit /b 0',
-      'start "polyglots" "%~f0" again',
+      'if "%errorlevel%"=="0" exit /b 0',
+      'start "polyglots" /normal /d "%~dp0." cmd /c .\open.cmd again',
       'exit /b 1',
       ':again',
       'call "%~dp0polyglots.cmd" serve --open --background',
-      'if not errorlevel 1 exit',
+      'if "%errorlevel%"=="0" exit',
       'echo.',
       'echo polyglots did not start.',
       'pause',
       'exit') } else { @(
       'call "%~dp0polyglots.cmd"',
-      'if not errorlevel 1 exit /b 0',
+      'if "%errorlevel%"=="0" exit /b 0',
       'echo.',
       'echo polyglots stopped with an error.',
       'pause') }
@@ -306,8 +318,8 @@ function Install-Polyglots {
   }
   if (-not $NoOpen -and -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected) {
     Set-Location -LiteralPath $Work
-    # The same that the shortcut opens.
-    if ($web) {
+    # The same that the shortcut opens, but not over ssh, where no browser is.
+    if ($web -and -not $env:SSH_CONNECTION) {
       Write-Host 'Opening polyglots in your browser...'
       & $Command serve --open --background
     } else {

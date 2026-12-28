@@ -180,7 +180,7 @@ write_command() {
 # What the shortcut runs. A shortcut has no folder of its own, and Fetch saves
 # where polyglots starts: without this the home folder would fill with .po
 # files. In a terminal window, but for the web interface on Linux, whose
-# shortcut opens none: there a failure is a notification.
+# shortcut opens none: there a failure is a notification, or a text.
 write_shortcut() {
   mkdir -p "$WORK"
   web=
@@ -191,7 +191,13 @@ write_shortcut() {
     say "cd '$(quoted "$WORK")' 2>/dev/null || cd"
     if [ -n "$web" ] && [ "$os" = linux ]; then
       say "said=\"\$('$(quoted "$BIN")'$web 2>&1)\" && exit"
-      say "exec notify-send 'polyglots did not start' \"\$said\""
+      # Not every desktop has it. A text file opens on all of them, and the
+      # last line is for the log of the session.
+      say "notify-send 'polyglots did not start' \"\$said\" 2>/dev/null && exit 1"
+      say "printf 'polyglots did not start.\\n\\n%s\\n' \"\$said\" >'$(quoted "$ROOT")/not-started.txt'"
+      say "xdg-open '$(quoted "$ROOT")/not-started.txt' 2>/dev/null && exit 1"
+      say "printf 'polyglots did not start: %s\\n' \"\$said\" >&2"
+      say 'exit 1'
     else
       say "'$(quoted "$BIN")'$web && exit"
       say "printf '\\npolyglots stopped with an error. Press enter to close this window. '"
