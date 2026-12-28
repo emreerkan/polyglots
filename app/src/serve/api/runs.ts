@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { setImmediate as nextTurn } from 'node:timers/promises'
 import { GLOB_MAGIC } from '../../cli/args.js'
+import { configuredLocale } from '../../config.js'
 import { renderReply } from '../../cli/templates.js'
 import { liveRuns } from '../../jobs/runs.js'
 import { jobsDbFile } from '../../paths.js'
@@ -147,7 +148,8 @@ async function replyOf({ params, query, services }: RequestContext): Promise<Rep
 }
 
 function buildReply(summary: ReviewSummary, query: URLSearchParams, services: Services): ReplyAnswer {
-  const { wporgUsername } = services.loadConfig()
+  const config = services.loadConfig()
+  const { wporgUsername } = config
   const templates = listTemplates(summary.locale)
   // Empty is none: a page can send a field nobody filled in.
   const wanted = query.get('template') || undefined
@@ -165,6 +167,7 @@ function buildReply(summary: ReviewSummary, query: URLSearchParams, services: Se
   const caution = reply === undefined ? undefined : replyCaution(summary)
   return {
     templates,
+    ...(templates.length === 0 && configuredLocale(config) === summary.locale ? { canMakeTemplate: true as const } : {}),
     ...(message === undefined ? {} : { message }),
     ...(reply === undefined || template === undefined ? {} : { reply, template }),
     ...(caution === undefined ? {} : { caution }),

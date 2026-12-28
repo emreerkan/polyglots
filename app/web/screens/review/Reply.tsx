@@ -29,7 +29,7 @@ export function Reply({ id, isWhole }: { id: string; isWhole: boolean }) {
 
   return (
     <Loaded from={{ data: shown, error, reload }} label={strings.loadingReply}>
-      {({ reply, message, templates, template: used, caution }) => {
+      {({ reply, message, templates, template: used, caution, canMakeTemplate }) => {
         const hasNoTemplate = isWhole && templates.length === 0
         if (reply === undefined && message === undefined && !hasNoTemplate) return null
         return (
@@ -53,7 +53,9 @@ export function Reply({ id, isWhole }: { id: string; isWhole: boolean }) {
             {hasNoTemplate && (
               <>
                 <p>{strings.noTemplate}</p>
-                <Actions><Button href="/settings?tab=replies">{strings.makeTemplate}</Button></Actions>
+                {/* The settings have the templates of their own locale, and not
+                    of the one that this file is in. */}
+                {canMakeTemplate === true ? <Actions><Button href="/settings?tab=replies">{strings.makeTemplate}</Button></Actions> : <p>{strings.otherLocale}</p>}
               </>
             )}
           </Panel>

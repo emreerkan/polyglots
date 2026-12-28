@@ -133,5 +133,6 @@ export const strings = {
   copyReply: 'Copy the reply',
   copyMessage: 'Copy the message',
   noTemplate: 'No reply template for this locale yet.',
+  otherLocale: 'Choose this locale in the settings to make one.',
   makeTemplate: 'Make a template',
 }

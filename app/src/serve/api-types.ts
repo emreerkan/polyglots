@@ -225,6 +225,8 @@ export interface ReplyAnswer {
   reply?: string
   // The locale's templates, and the one that was used.
   templates: string[]
+  // There is none, and the settings can make one: they have the same locale as the run.
+  canMakeTemplate?: true
   template?: string
   // What to check before the reply is posted.
   caution?: string
@@ -331,6 +333,8 @@ export interface FolderList {
   path: string
   // The one it is in. Absent for the home folder.
   parent?: string
+  // There are more in it than the first 500, which are these.
+  isCut?: true
   folders: Array<{ id: string; name: string }>
 }
 

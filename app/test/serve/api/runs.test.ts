@@ -360,6 +360,9 @@ describe('GET /api/runs/:id/reply', () => {
     expect((await api.get('/api/runs/a/reply')).value).toEqual({ message, templates: ['approved', 'aaa', 'declined'] })
     done('b', { locale: 'nl' })
     expect((await api.get('/api/runs/b/reply')).value).toEqual({ message: buildReport(summary({ locale: 'nl' }), 'reviewer'), templates: [] })
+    saveConfig({ defaultLocale: 'nl' })
+    // The settings make templates for the locale they have, and for no other.
+    expect((await api.get('/api/runs/b/reply')).value).toMatchObject({ templates: [], canMakeTemplate: true })
   })
 
   it.each(['nope', '../secret', '/etc/passwd', 'approved.txt'])('answers 404 to the template %s, and reads no file for it', async (name) => {
