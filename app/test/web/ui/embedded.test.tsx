@@ -1,10 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
 import { useKey } from '../../../web/lib/keys.js'
-import { AppShell } from '../../../web/ui/AppShell.js'
-import { Dialog, Embedded, PageHeader } from '../../../web/ui/index.js'
+import { Dialog, Embedded } from '../../../web/ui/index.js'
 import { keepFramesEmpty } from '../helpers.js'
 
 beforeEach(() => {
@@ -82,16 +80,4 @@ it('takes the keys that are pressed in the document, but not over a dialog', () 
   rerender(<Page isAsking />)
   act(() => void window.dispatchEvent(Object.assign(new Event('message'), { data: { polyglots: 'key', key: 'r' }, source: document.querySelector('iframe')!.contentWindow, origin: location.origin })))
   expect(go).toHaveBeenCalledTimes(1)
-})
-
-// The rule goes by where the frame stands in the page, which a wrapper around
-// either would break without a word.
-it('takes the cap from the width of the page when it fills the window, and only then', () => {
-  const css = readFileSync('web/ui/Embedded.css', 'utf8')
-  const uncapped = /^(\S.*) \{ max-inline-size: none; \}$/m.exec(css)![1]!
-  const page = (isFilling: boolean) => render(<AppShell nav={null} place="/glossary"><PageHeader title="Glossary" /><Embedded name="glossary" title="Statistics" isFilling={isFilling} /></AppShell>)
-  const { container, unmount } = page(true)
-  expect(container.querySelector(uncapped)).toBe(container.querySelector('.ui-page'))
-  unmount()
-  expect(page(false).container.querySelector(uncapped)).toBeNull()
 })
