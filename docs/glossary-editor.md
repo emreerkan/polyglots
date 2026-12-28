@@ -20,6 +20,9 @@ it as **Glossary**.
 Add, change and delete rows in the table, then press **Save**. Save writes your
 changes to `polyglots.db`. Review and translate use them from the next run.
 
+The buttons above the table are icons. Point at one, or go to it with Tab, to see
+its name and its key.
+
 While a run is going, **Save** and **Discard all local edits** are refused,
 because the run works with the glossary as it was when it began. Your changes
 stay on the page. Wait for the run to end, or stop it, and press **Try again**.
@@ -40,6 +43,15 @@ it:
 - **Import CSV** loads a reviewed CSV into the table. Each term in the CSV
   replaces the same term in your glossary. The rows apply only when you press
   **Save**, unlike `polyglots glossary import`, which writes at once.
+- **Export CSV** downloads the table as `glossary-<locale>-<date>.csv`, for
+  example to have it reviewed. **Import CSV** and `polyglots glossary import` read
+  the file. It has the changes you have not saved too, and the page says so when
+  there are any. Every cell is written as it is: a spreadsheet can take one that
+  begins with `=`, `+`, `-` or `@` for a formula.
+
+The line below the table says where the row you are in comes from, what wp.org has
+when the row is a local edit, and what is wrong with it. **Show all** opens a line
+that is cut.
 
 The server stops on Ctrl+C, on **Close**, and after 30 minutes with no browser
 open on it. The page tells the server it is open every five minutes, so a tab
@@ -72,7 +84,30 @@ loads a CSV as local edits without opening the editor. It refuses a CSV with
 problems and names the rows. When `--locale` differs from the locale in the
 CSV's header, it says so after it imports.
 
+## Moving through the table
+
+Click a cell to edit it. What you typed is kept when you go to another cell, by a
+key or by a click.
+
+| Key | In an open cell |
+|---|---|
+| Up, Down | The cell above or below. |
+| Left, Right | Through the text. At its start or end, the cell before or after it, also from the end of a row to the next row. |
+| Tab, Shift+Tab | The next cell, or the one before. |
+| Enter | Closes the cell and moves down. |
+| Escape | Closes the cell and drops what you typed in it. |
+
+In a part of speech, Space or Alt+Down opens the list, and a letter chooses in it.
+The arrow keys leave the cell there too, and never change it.
+
+When a cell is selected but not open, the arrow keys move in the same way, Enter
+opens it, and typing replaces what is in it.
+
 ## Sorting and settings
+
+The list above the table shows one part of speech. **local edits**, or
+**changed** for a CSV file, shows only the rows you have changed. Press it again for
+all rows.
 
 Click the **Term** or **Translation** header to sort by it. Each click goes from
 A to Z, to Z to A, and back to the file's order. The sort follows your locale's

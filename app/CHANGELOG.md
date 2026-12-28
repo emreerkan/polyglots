@@ -13,10 +13,13 @@ Entries say what changed. For why and how, read the commit.
 ### Added
 
 - Fetch records the project path in the `X-Polyglots-Project` header of downloaded .po files.
+- `polyglots glossary edit` exports the glossary as a CSV that it can import again.
 
 ### Changed
 
 - `polyglots glossary edit` refuses to save or discard while a run goes, and keeps the changes on the page.
+- `polyglots glossary edit` opens a cell with one click, and the arrow keys go from cell to cell while one is open.
+- `polyglots glossary edit` has icons with tooltips, a list for the part of speech, and the facts of a row in a line below the table.
 - `polyglots glossary sync` and `polyglots glossary import` refuse to write while a run goes.
 - When the glossary changed elsewhere, `polyglots glossary edit` can put the unsaved changes back on the reloaded one.
 - The statistics page says “strings” where it said “entries”.

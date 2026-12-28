@@ -305,12 +305,14 @@ choose another locale.
 
 ## Glossary
 
-![The Glossary page for Turkish: a table with the term, part of speech, translation and comment, and the buttons above it.](images/web-glossary.webp)
+![The Glossary page for Turkish: a table with the term, part of speech, translation and comment, icons above it, and a line about the chosen row below it.](images/web-glossary.webp)
 
 **Glossary** shows the terms of your locale as a table. Add a term with **Add row**,
-click a cell to select it and type to change it, and press **Save**. Reviews and
-translations use your changes from the next run. The [glossary
-editor](glossary-editor.md) page explains the rest of the table.
+click a cell to change it, and press **Save**. The arrow keys go from cell to cell.
+Reviews and translations use your changes from the next run. Point at an icon to
+see its name. **Export CSV** downloads the table as a file, which **Import CSV**
+reads. The [glossary editor](glossary-editor.md) page explains the rest of the
+table.
 
 - **If a save is refused**, a run is working with the glossary, or terms are being
   added to it from a file or from translate.wordpress.org. Your changes stay on the
@@ -321,7 +323,7 @@ editor](glossary-editor.md) page explains the rest of the table.
   with what you typed.
 - **The letters of the sidebar** do not work while you are in the table or in its
   search field, because a letter is typed as text there. Click a button above the
-  table first, for example **all**.
+  table first, for example **local edits**.
 
 ## Settings
 
