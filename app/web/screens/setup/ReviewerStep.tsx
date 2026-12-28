@@ -16,6 +16,10 @@ type Row = { id: Agent; state: ReviewerState }
 
 const isAgent = (id: Id): id is Agent => id === 'claude' || id === 'antigravity' || id === 'codex'
 
+// What is done for these opens the agent's own page to sign in. Each of the
+// three signs in by a program for the terminal, so each page can end that way.
+const SIGNS_IN: readonly ReviewerState[] = ['not-installed', 'signed-out']
+
 const isAnAi = (id: Id): boolean => id !== 'none'
 
 export function ReviewerStep({ setup }: StepProps) {
@@ -54,6 +58,7 @@ export function ReviewerStep({ setup }: StepProps) {
           const othersPanel = others.length > 0 && (
             <Panel title={strings.others}>
               <p>{strings.othersWhat}</p>
+              {others.some(({ state }) => SIGNS_IN.includes(state)) && <p>{strings.signInEnds}</p>}
               <Table
                 label={strings.others}
                 rows={others}
@@ -95,6 +100,7 @@ export function ReviewerStep({ setup }: StepProps) {
           }
         >
           <p>{strings.installWhat(asking)}</p>
+          <p>{strings.signInEnds}</p>
           {asking === 'antigravity' && <p>{strings.connectWhat}</p>}
         </Dialog>
       )}
@@ -144,7 +150,7 @@ function Connecting({ work }: { work: Extract<NonNullable<SetupWorks['reviewer']
   return (
     <Panel title={strings.settingUp(work.reviewer)}>
       <ProgressBar label={strings.stages[work.stage](work.installs)} />
-      {work.stage === 'sign-in' && <p>{strings.signInHow}</p>}
+      {work.stage === 'sign-in' && <><p>{strings.signInHow}</p><p>{strings.signInEnds}</p></>}
       {work.stage === 'connect' && <p>{strings.connectWhat}</p>}
       <Stop work="reviewer">
         {work.signInUrl !== undefined && work.stage === 'sign-in' && <Button href={work.signInUrl}>{strings.openSignIn}</Button>}

@@ -113,6 +113,8 @@ export const strings = {
     connect: () => 'Connecting it to polyglots',
   },
   signInHow: 'A page has opened in your browser. Sign in there and come back. If no page has opened, open it here.',
+  // "may": the page is the agent's own, and polyglots never sees it.
+  signInEnds: 'At the end, the sign-in page may tell you to return to the terminal. Come back to this window instead.',
   openSignIn: 'Open the sign-in page',
   stop: 'Stop',
   isReady: (id: keyof typeof VENDORS) => `${PRODUCTS[id]} is ready, and checks your translations from now on.`,

@@ -227,6 +227,23 @@ describe('the AI', () => {
     await waitFor(() => expect(titles()).toEqual([strings.others, strings.ready]))
   })
 
+  it('says before a sign-in that its page may send the person to a terminal, and where to come back to', async () => {
+    await open('/setup/ai')
+    await says(strings.signInEnds)
+    // The one that is not installed signs in right after that.
+    fireEvent.click(await screen.findByRole('button', { name: 'Install Codex' }))
+    expect((await screen.findByRole('dialog')).textContent).toContain(strings.signInEnds)
+    // What the page of an agent says is not ours to know.
+    expect(strings.signInEnds).toMatch(/\bmay\b.*\bterminal\b.*\bthis window\b/)
+  })
+
+  it.each<ReviewersAnswer['choices'][number]['state']>(['not-connected', 'broken', 'not-found'])('says nothing of a sign-in where none comes: %s', async (state) => {
+    reviewers = { chosen: 'claude', choices: [{ id: 'antigravity', state }, { id: 'none', state: 'ready' }] }
+    await open('/setup/ai')
+    await says(strings.states[state])
+    expect(text()).not.toContain(strings.signInEnds)
+  })
+
   it('installs one after a yes, shows how far it is, and says when it is ready', async () => {
     startsWork('POST /api/setup/reviewers/connect', 'reviewer', ({ reviewer, install }) => ({ reviewer, installs: install, stage: 'install' }))
     await open('/setup/ai')
@@ -239,6 +256,7 @@ describe('the AI', () => {
     expect(said('POST /api/setup/reviewers/connect')).toEqual({ reviewer: 'codex', install: true })
     await ends({ reviewer: { startedAt: 1, state: 'running', reviewer: 'codex', installs: true, stage: 'sign-in', signInUrl: 'https://auth.example/x' } })
     await says(strings.signInHow)
+    expect(text()).toContain(strings.signInEnds)
     expect(link(new RegExp(strings.openSignIn)).getAttribute('href')).toBe('https://auth.example/x')
     reviewers = { chosen: 'codex', choices: [{ id: 'codex', state: 'ready' }] }
     await ends({ reviewer: { startedAt: 1, state: 'done', reviewer: 'codex', installs: true } })
