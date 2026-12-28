@@ -9,7 +9,6 @@ export const strings = {
 
   // --- Choosing a file ---
   what: 'Translates what is missing in a .po file, and writes it into the file.',
-  problemTitle: 'Something is wrong with your settings',
   noLocale: 'No locale yet',
   noLocaleWhat: 'polyglots takes it from the file, where the file names one.',
   setUp: 'Set up',
@@ -33,7 +32,7 @@ export const strings = {
   engine: 'Machine translation',
   loadingEngines: 'Looking for what can translate',
   engines: { deepl: 'DeepL', openai: 'OpenAI', local: 'Local model', none: 'Translation memory only' } satisfies Record<DraftEngineId, string>,
-  localModel: (model: string) => `${model}, on your computer or in your network`,
+  localModel: (model: string) => `${model}. Uses the model server that you set up, such as Ollama.`,
   noneWhat: 'What the memory does not have stays as it is. No AI is asked.',
   needs: {
     key: 'It needs an API key first.',

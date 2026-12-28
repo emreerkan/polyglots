@@ -1,6 +1,6 @@
 import History from 'lucide-react/icons/history'
 import SlidersHorizontal from 'lucide-react/icons/sliders-horizontal'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { JobInfo, RunInfo, SetupInfo, SetupStepName, SystemInfo } from '../../../src/serve/api-types.js'
 import { SettingsProblem } from '../../broken-settings/index.js'
 import { events } from '../../lib/events.js'
@@ -45,10 +45,52 @@ function useElsewhere(reload: () => void): void {
   }, [reload])
 }
 
+/**
+ * Has the focus go with a run that ends. Its link leaves the list of those that
+ * go on, and the focus would fall to the page, from where Tab begins at the top.
+ */
+function useFocusOfEnded(runs: RunInfo[] | undefined): void {
+  const href = useRef<string>(null)
+  useEffect(() => {
+    let looking: ReturnType<typeof setTimeout> | undefined
+    const come = ({ target }: FocusEvent): void => {
+      clearTimeout(looking)
+      href.current = (target as Element).closest('.ui-works a')?.getAttribute('href') ?? null
+    }
+    // A press on nothing takes the focus from a link that stays. A link that is
+    // taken away can say the same, and a window that goes to the back does, so
+    // it is looked at a moment later what has become of it.
+    const go = ({ target }: FocusEvent): void => {
+      clearTimeout(looking)
+      looking = setTimeout(() => {
+        if ((target as Element).isConnected && document.activeElement === document.body) href.current = null
+      })
+    }
+    document.addEventListener('focusin', come)
+    document.addEventListener('focusout', go)
+    return () => {
+      clearTimeout(looking)
+      document.removeEventListener('focusin', come)
+      document.removeEventListener('focusout', go)
+    }
+  }, [])
+  useEffect(() => {
+    if (href.current === null) return
+    // The table draws its rows after this.
+    const frame = requestAnimationFrame(() => {
+      if (href.current === null || document.activeElement !== document.body) return
+      const link = [...document.querySelectorAll<HTMLElement>('main a')].find((a) => a.getAttribute('href') === href.current)
+      link?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [runs])
+}
+
 /** What runs, what has ended and how, and what to do next. */
 export default function HomeScreen() {
   const runs = useApi<RunInfo[]>('/api/runs', { on: ['jobs'] })
   useElsewhere(runs.reload)
+  useFocusOfEnded(runs.data)
   const system = useApi<SystemInfo>('/api/system/info', { on: ['setup', 'settings'] })
   // Everything seems to be missing then, and no step of the setup could save.
   const isBroken = system.data?.hasBrokenSettings === true

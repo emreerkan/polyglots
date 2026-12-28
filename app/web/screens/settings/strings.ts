@@ -25,7 +25,7 @@ export const strings = {
     claude: { label: 'Claude', description: 'Uses your Claude subscription or API credits.' },
     antigravity: { label: 'Google', description: 'Uses the Antigravity quota of your Google account.' },
     codex: { label: 'ChatGPT', description: 'Uses the Codex limits of your ChatGPT plan.' },
-    local: { label: 'Local model', description: 'Free. Runs on your computer or in your network. An experiment: slower, and less thorough than the others.' },
+    local: { label: 'Local model', description: 'Usually free. Uses the model server that you set up, such as Ollama. An experiment: slower, and less thorough than the others.' },
     none: { label: 'No AI', description: 'Only the built-in checks. Meaning and tone are yours to judge.' },
   } satisfies Record<SystemInfo['reviewer'], Choice>,
   judgedAgain: 'After a change of the review AI, the model or the effort, the next review judges again what was judged before.',
@@ -59,7 +59,7 @@ export const strings = {
   engines: {
     deepl: { label: 'DeepL', description: 'Needs a key from DeepL.' },
     openai: { label: 'OpenAI', description: 'Needs a key from OpenAI, which bills for what you use.' },
-    local: { label: 'Local model', description: 'Free. Runs on your computer or in your network.' },
+    local: { label: 'Local model', description: 'Usually free. Uses the model server that you set up, such as Ollama.' },
     none: { label: 'Translation memory only', description: 'Free. Fills in what the memory has, and leaves the rest to you.' },
   } satisfies Record<DraftEngineId, Choice>,
   engineNeedsKey: (label: string) => `${label} cannot translate without a key. Add it below.`,

@@ -99,6 +99,28 @@ describe('the runs that go on', () => {
     expect(links(now)).toEqual([['Akismet and Jetpack', '/fetch/f']])
   })
 
+  it('say of how many files, once the fetch has looked up its projects', async () => {
+    const item = (file: string) => ({ item: { input: file, file } })
+    const ready = (slug: string) => ({ type: 'check', input: slug, state: 'checked', results: [{ input: slug, state: 'ready', type: 'wp-themes', slug, count: 5 }] })
+    server.put({ id: 'f', kind: 'fetch', title: 'a and 3 more' }, [
+      { type: 'projects', get: 'waiting', locale: 'tr', parallel: 2, inputs: ['a', 'b', 'c', 'd'] },
+      ready('a'), ready('b'), ready('c'), { type: 'check', input: 'd', state: 'checked', results: [{ input: 'd', state: 'empty', reason: 'nothing' }] },
+      ...['a', 'b', 'c'].map((input) => ({ type: 'download', input, state: 'downloaded', result: { state: 'fetched', file: input } })),
+      { type: 'item-start', ...item('a') }, { type: 'item-end', ...item('a'), outcome: { state: 'done', summary: { reviewed: 5, pending: 0 } } },
+      { type: 'item-start', ...item('b') }, { ...START[0], ...item('b') }, { ...batch('batch-start', 1, T), ...item('b') },
+    ])
+    await open()
+    const now = await panel('Running now')
+    // The one with no string to work on is no file.
+    await waitFor(() => expect(now.textContent).toContain('1 of 3 files'))
+    const bar = within(now).getByRole('progressbar')
+    expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuemax')]).toEqual(['1', '3'])
+    await act(async () => server.emit('f', { type: 'paused', at: T }))
+    await waitFor(() => expect(now.textContent).toContain('pauses after this batch'))
+    await act(async () => server.emit('f', { ...batch('batch-done', 1, T), ...item('b') }))
+    await waitFor(() => expect(now.textContent).not.toContain('pauses after this batch'))
+  })
+
   const ofRuns = () => server.asked.filter(({ path }) => /^\/api\/runs\/\w/.test(path))
   const items = (now: HTMLElement) => within(now).getAllByRole('listitem')
   const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
@@ -162,6 +184,56 @@ describe('the runs that go on', () => {
     await waitFor(() => expect(items(now)).toHaveLength(2))
     expect(now.textContent).toContain('Paused after 1:00')
     await waitFor(() => expect(items(now)[1]!.textContent).toMatch(/Running for 12:3\d/))
+  })
+
+  describe('with the focus on one that ends', () => {
+    const frame = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    const focused = () => document.activeElement!.getAttribute('href')
+    async function focusOn(href: string) {
+      for (const id of ['a', 'b']) server.put({ id, title: `${id}.po` }, START.map((e) => ({ ...e, project: undefined })))
+      await open()
+      const now = await panel('Running now')
+      await waitFor(() => expect(within(now).getAllByRole('progressbar')).toHaveLength(2))
+      act(() => within(now).getAllByRole('link').find((a) => a.getAttribute('href') === href)!.focus())
+    }
+    const end = async (id: string) => {
+      await act(async () => server.change(id, { state: 'done', endedAt: T + 50 }))
+      await waitFor(async () => expect(links(await panel('Recent runs')).map(([, href]) => href)).toContain(`/review/${id}`))
+      await frame()
+    }
+
+    it('has it on the same run in the recent ones, and does not scroll for it', async () => {
+      await focusOn('/review/a')
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+      await end('a')
+      // The table gives it to the row with the link in it.
+      const row = document.activeElement!.closest('tr')!
+      expect(row.querySelector('a')!.getAttribute('href')).toBe('/review/a')
+      expect((await panel('Recent runs')).contains(row)).toBe(true)
+      expect(focus.mock.calls).toContainEqual([{ preventScroll: true }])
+    })
+
+    it('leaves it on the other when that goes on', async () => {
+      await focusOn('/review/b')
+      await end('a')
+      expect((await panel('Running now')).contains(document.activeElement)).toBe(true)
+      expect(focused()).toBe('/review/b')
+    })
+
+    it('takes nothing from a person who has gone elsewhere', async () => {
+      await focusOn('/review/a')
+      act(() => within(main()).getByRole('link', { name: 'Review a file' }).focus())
+      await end('a')
+      expect(focused()).toBe('/review')
+    })
+
+    it('leaves it nowhere for a person who has clicked on nothing', async () => {
+      await focusOn('/review/a')
+      act(() => (document.activeElement as HTMLElement).blur())
+      await frame()
+      await end('a')
+      expect(document.activeElement).toBe(document.body)
+    })
   })
 
   // `p` and `x` mean the run of the screen, and here is none that they could mean.

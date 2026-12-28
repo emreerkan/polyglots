@@ -92,7 +92,13 @@ async function reset({ services }: RequestContext): Promise<ResetAnswer> {
   try {
     services.saveConfig({})
   } catch {
-    renameSync(kept.copy, file)
+    try {
+      renameSync(kept.copy, file)
+    } catch {
+      // Without a file the defaults count, so the pages have something to show.
+      services.changes.tell('settings')
+      throw new ApiError(500, `The new settings could not be written. The old file is now called ${kept.copy}`)
+    }
     throw new ApiError(500, `The new settings could not be written. ${NOTHING_CHANGED} See whether the disk is full.`)
   }
   // Or the setup would pass over the locale, which was chosen once, and the

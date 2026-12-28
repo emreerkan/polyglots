@@ -30,6 +30,13 @@ export function SettingsProblem({ from, reload }: SettingsProblemProps) {
     else toast(strings.isReadable)
     reload()
   })
+  // What it finds is said in words: with the file still broken nothing on the
+  // page would change, as if the button did nothing.
+  const check = useAction(async () => {
+    const { hasBrokenSettings } = await api.get<SystemInfo>('/api/system/info')
+    if (hasBrokenSettings === true) toast(strings.stillBroken, { tone: 'warn' })
+    reload()
+  })
   const close = (): void => setAsking(false)
   // As for a new person: the locale is gone with the settings.
   const goOn = (): void => {
@@ -46,14 +53,13 @@ export function SettingsProblem({ from, reload }: SettingsProblemProps) {
         </Callout>
       )}
       {from?.hasBrokenSettings === true && (
-        <>
-          <Actions>
-            <Button onPress={reload}>{strings.checkAgain}</Button>
-            <Button variant="danger" isPending={reset.isPending} onPress={() => setAsking(true)}>{strings.reset}</Button>
-          </Actions>
-          {reset.problem !== undefined && <Callout tone="danger" isAnnounced>{reset.problem}</Callout>}
-        </>
+        <Actions>
+          <Button isPending={check.isPending} onPress={() => void check.run()}>{strings.checkAgain}</Button>
+          <Button variant="danger" isPending={reset.isPending} onPress={() => setAsking(true)}>{strings.reset}</Button>
+        </Actions>
       )}
+      {/* Also without the buttons: a reset that failed half way has taken the broken file away. */}
+      {[check.problem, reset.problem].map((one, i) => one !== undefined && <Callout key={i} tone="danger" isAnnounced>{one}</Callout>)}
       <Dialog
         title={strings.resetAsk}
         isWarning

@@ -26,12 +26,13 @@ it('says what machine translation is, and that the AI comes after it', () => {
 
 // As in src/tui/providers.ts, which the page and its tests cannot import.
 // "Local" can be read as "of the locale", so what stands beside the name says
-// where it runs. Not "on this computer" alone: the settings take the address of
-// a server, which can be another machine.
-it('has one name for the local model, the terminal app\'s, and says beside it where it runs', () => {
+// what it is. Not where it runs: the settings take any address, and Ollama has
+// models that run in its cloud, which are not all free either.
+it('has one name for the local model, the terminal app\'s, and says beside it what it uses', () => {
   expect([setup.reviewers.local, setup.engines.local, settings.reviewers.local.label, settings.engines.local.label, translate.engines.local]).toEqual([
     'Local model (experimental)', 'Local model', 'Local model', 'Local model', 'Local model',
   ])
-  for (const words of [setup.costs.local, setup.engineCosts.local, settings.reviewers.local.description, settings.engines.local.description, translate.localModel('qwen3:8b')]) expect(words).toMatch(/on your computer or in your network/)
+  for (const words of [setup.costs.local, setup.engineCosts.local, settings.reviewers.local.description, settings.engines.local.description, translate.localModel('qwen3:8b')]) expect(words).toMatch(/the model server that you set up, such as Ollama/)
+  for (const words of [setup.costs.local, setup.engineCosts.local, settings.reviewers.local.description, settings.engines.local.description]) expect(words).toMatch(/^Usually free\./)
   expect(translate.localModel('qwen3:8b')).toMatch(/^qwen3:8b/)
 })

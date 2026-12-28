@@ -11,7 +11,6 @@ export const strings = {
 
   // --- The list ---
   what: 'Gets strings from translate.wordpress.org, and reviews or translates them.',
-  problemTitle: 'Something is wrong with your settings',
   noLocale: 'Choose your locale first',
   noLocaleWhat: 'It says which translations are fetched.',
   setUp: 'Set up',

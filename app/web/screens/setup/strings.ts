@@ -64,7 +64,7 @@ export const strings = {
     claude: 'Uses your Claude subscription or API credits.',
     antigravity: "Uses your Google account's Antigravity quota.",
     codex: "Uses your ChatGPT plan's Codex limits.",
-    local: 'Free. Runs on your computer or in your network. Slower, and less thorough than the others.',
+    local: 'Usually free. Uses the model server that you set up, such as Ollama. Slower, and less thorough than the others.',
     none: 'Only the built-in checks. Meaning and tone are yours to judge. You can add an AI later.',
   } satisfies Record<Reviewer, string>,
   others: 'Can be set up',
@@ -113,7 +113,7 @@ export const strings = {
   engineCosts: {
     deepl: 'Needs a key from DeepL, which has a free plan.',
     openai: 'Needs a key from OpenAI, and is paid for by use.',
-    local: 'Free. Runs on your computer or in your network, while the program for it is open.',
+    local: 'Usually free. Uses the model server that you set up, such as Ollama, and works while that is open.',
     none: 'Free. What the memory does not know stays untranslated, for you.',
   } satisfies Record<DraftEngineId, string>,
   key: (engine: 'deepl' | 'openai') => `Key from ${engine === 'deepl' ? 'DeepL' : 'OpenAI'}`,

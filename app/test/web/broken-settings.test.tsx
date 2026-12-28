@@ -65,14 +65,14 @@ async function press() {
   fireEvent.click(within(question).getByRole('button', { name: 'Reset the settings' }))
 }
 
-describe.each(['/', '/setup/locale', '/settings', '/settings?tab=ai'])('with settings that cannot be read, on %s', (path) => {
+describe.each(['/', '/review', '/translate', '/fetch', '/setup/locale', '/settings', '/settings?tab=ai'])('with settings that cannot be read, on %s', (path) => {
   it('names the file once, and asks before it resets anything', async () => {
     await open(path)
     fireEvent.click(await button())
     expect(main().textContent!.split(PROBLEM)).toHaveLength(2)
     const question = await screen.findByRole('alertdialog')
     // What is lost, and what stays.
-    for (const words of ['your locale', 'the review AI and its model', 'API keys', 'glossary', 'translation memory', 'locale rules', 'reply templates', 'history of your runs']) expect(question.textContent).toContain(words)
+    for (const words of ['your locale', 'the review AI and its model', 'API keys', 'glossary', 'translation memory', 'locale rules', 'reply templates', 'history of your runs', 'when you sign in to the computer', 'The terminal app opens its setup again']) expect(question.textContent).toContain(words)
     fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(asked()).toEqual([])
@@ -123,6 +123,23 @@ it('looks again for a person who has repaired the file by hand', async () => {
   await waitFor(() => expect(main().textContent).not.toContain(PROBLEM))
   expect(within(main()).getAllByRole('tab').length).toBeGreaterThan(1)
   expect(asked()).toEqual([])
+})
+
+it('says it when the file is still broken after another look', async () => {
+  await open('/')
+  await button()
+  fireEvent.click(within(main()).getByRole('button', { name: 'Check again' }))
+  await screen.findByText('The file still cannot be read.')
+  expect(await button()).toBeDefined()
+})
+
+it('shows a refusal that has taken the broken file away too', async () => {
+  answer = () => (repair(), json({ message: `It is now called ${COPY}` }, 500))
+  await open('/')
+  await press()
+  act(() => server.tell('settings'))
+  await waitFor(() => expect(main().textContent).not.toContain(PROBLEM))
+  expect(main().textContent).toContain(`It is now called ${COPY}`)
 })
 
 it('has the button in another window go away when one has reset them', async () => {

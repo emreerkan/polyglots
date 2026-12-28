@@ -1,5 +1,6 @@
 import type { SetupStepName } from '../../../src/serve/api-types.js'
 import { batchesDone, batchOf, count } from '../../runs/index.js'
+import { numberText } from '../../ui/index.js'
 
 export const strings = {
   title: 'Home',
@@ -36,6 +37,7 @@ export const strings = {
   batchOf,
   batchesDone,
   filesDone: (n: number) => (n === 0 ? 'No file finished yet' : `${count(n, 'file', 'files')} finished`),
+  filesOf: (n: number, of: number) => `${numberText(n)} of ${count(of, 'file', 'files')}`,
   pauses: 'pauses after this batch',
   stops: 'stops after this batch',
   stopsItself: 'stops by itself',

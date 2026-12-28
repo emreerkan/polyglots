@@ -211,6 +211,21 @@ describe('POST /api/settings/reset', () => {
       expect(readFileSync(value.copy, 'utf8')).toBe(BROKEN)
     })
 
+    it.skipIf(process.getuid?.() === 0)('names the old file when neither the new one can be written nor the old one put back', async () => {
+      breakIt()
+      await start({ saveConfig: () => {
+        chmodSync(configDir(), 0o500)
+        throw Object.assign(new Error('ENOSPC: sk-secret-abcdef'), { code: 'ENOSPC' })
+      } })
+      const { status, value } = await reset()
+      const copy = join(configDir(), `config-broken-${today()}.json`)
+      expect([status, value.message]).toEqual([500, `The new settings could not be written. The old file is now called ${copy}`])
+      expect(readFileSync(copy, 'utf8')).toBe(BROKEN)
+      // It is gone from its place, so every window has to look again.
+      expect(told).toContain('settings')
+      expect(errors).toEqual([])
+    })
+
     it('says so when a folder has the name of the file', async () => {
       mkdirSync(configFile(), { recursive: true })
       await start()

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { DraftEngineId, SystemInfo, TranslateRequest } from '../../../src/serve/api-types.js'
+import { SettingsProblem } from '../../broken-settings/index.js'
 import { useApi } from '../../lib/use-api.js'
 import { FileField, FileUpload, RecentRuns, useFileChoice, useStartRun } from '../../runs/index.js'
 import { Actions, Button, Callout, Checkbox, Form, PageHeader, Panel, RadioGroup } from '../../ui/index.js'
@@ -7,7 +8,8 @@ import { EngineChoice, useEngine } from './EngineChoice.js'
 import { strings } from './strings.js'
 
 export function ChooseFile() {
-  const info = useApi<SystemInfo>('/api/system/info', { on: ['setup', 'settings'] }).data
+  const system = useApi<SystemInfo>('/api/system/info', { on: ['setup', 'settings'] })
+  const info = system.data
   const choice = useFileChoice()
   const { start, isStarting, problem } = useStartRun()
   const [mode, setMode] = useState<TranslateRequest['mode']>('pending')
@@ -30,7 +32,7 @@ export function ChooseFile() {
   return (
     <>
       <PageHeader title={strings.title}>{strings.what}</PageHeader>
-      {info?.problem !== undefined && <Callout tone="danger" title={strings.problemTitle}>{info.problem}</Callout>}
+      <SettingsProblem from={info} reload={system.reload} />
       {info !== undefined && info.locale === undefined && (
         <Callout tone="warn" title={strings.noLocale} action={<Button href="/setup">{strings.setUp}</Button>}>{strings.noLocaleWhat}</Callout>
       )}
