@@ -103,7 +103,7 @@ describe('choosing a file to translate', () => {
     await waitFor(() => radio(/^OpenAI/))
     fireEvent.click(radio(/^OpenAI/))
     await says('OpenAI: It needs an API key first.')
-    expect(within(main()).getByRole('link', { name: 'Open the settings' }).getAttribute('href')).toBe('/settings')
+    expect(within(main()).getByRole('link', { name: 'Open the settings' }).getAttribute('href')).toBe('/settings?tab=ai')
     fireEvent.click(button('Start the translation'))
     await says('OpenAI needs an API key. Add it in the settings')
     expect(location.pathname).toBe('/translate')

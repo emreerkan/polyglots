@@ -38,7 +38,7 @@ export function EngineChoice({ value, onChange, reviewer }: EngineChoiceProps) {
               onChange={onChange}
             />
             {engine?.needs !== undefined && (
-              <Callout tone="warn" action={<Button href="/settings">{strings.toSettings}</Button>}>{`${strings.engines[engine.id]}: ${helpOf(engine)}`}</Callout>
+              <Callout tone="warn" action={<Button href="/settings?tab=ai">{strings.toSettings}</Button>}>{`${strings.engines[engine.id]}: ${helpOf(engine)}`}</Callout>
             )}
             {engine !== undefined && engine.id !== 'none' && reviewer !== undefined && (
               <p>{reviewer === 'none' ? strings.reviewedByNone : strings.reviewedBy(strings.reviewers[reviewer])}</p>
