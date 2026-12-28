@@ -1,10 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { batchFailures, getRun } from '../jobs/index.js'
 import { logsDir, runLogStem } from '../logs/paths.js'
 import { dataDir } from '../paths.js'
 import type { PolyglotsConfig } from '../types.js'
+import { oneLine } from './build.js'
 
 export const DEFAULT_REPORTS_URL = 'https://ada.tools/polyglots/api/reports'
 
@@ -75,12 +77,31 @@ function hostOf(url: string): string {
   }
 }
 
+// An answer is an id or a sentence. Whoever sends more is not the endpoint, or
+// has something wrong with it: 400 MB of it took the memory of a small computer.
+const ANSWER_MAX_BYTES = 64 * 1024
+// Shown and kept, so it is as long as a line can be read.
+const WORDS_MAX = 200
+
+/** The JSON of an answer. Throws for one that is none, or is too long. */
+async function answerOf(res: Response): Promise<unknown> {
+  const chunks: Uint8Array[] = []
+  let size = 0
+  // Leaving the loop early ends the connection.
+  for await (const chunk of (res.body ?? []) as AsyncIterable<Uint8Array>) {
+    size += chunk.length
+    if (size > ANSWER_MAX_BYTES) throw new Error('The answer is too long.')
+    chunks.push(chunk)
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}
+
 async function errorFrom(res: Response): Promise<string> {
   try {
-    const body = (await res.json()) as { error?: unknown }
+    const body = (await answerOf(res)) as { error?: unknown }
     // Quoted inside "Not sent: <message>. Saved as ...", which has its own
     // full stop, so one the server ends with would print as two.
-    const message = typeof body.error === 'string' ? body.error.trim().replace(/[.\s]+$/, '') : ''
+    const message = typeof body.error === 'string' ? (oneLine(body.error, WORDS_MAX) ?? '').replace(/[.\s]+$/, '') : ''
     if (message !== '') return message
   } catch {
     // A proxy's HTML error page, or nothing at all: the status says enough.
@@ -107,10 +128,20 @@ export async function sendReport(
       method: 'POST',
       headers: { 'content-type': 'application/json', 'content-encoding': 'gzip' },
       body: new Uint8Array(body),
+      // Not followed: a 307 would have the whole report posted again to
+      // wherever it points, and the person agreed to one address. A 302 drops
+      // the body, and the page behind it would pass for a receipt. Handed back
+      // and not made an error, whose words are those of a server that is not
+      // there.
+      redirect: 'manual',
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     })
   } catch {
     return { ok: false, message: `could not reach ${hostOf(url)}` }
+  }
+  if (res.status >= 300 && res.status < 400) {
+    void res.body?.cancel().catch(() => {})
+    return { ok: false, message: `${hostOf(url)} points to another address, and a report goes to no other` }
   }
   if (!res.ok) {
     const message = await errorFrom(res)
@@ -120,8 +151,9 @@ export async function sendReport(
     return { ok: false, message }
   }
   try {
-    const answer = (await res.json()) as { id?: unknown }
-    if (typeof answer.id === 'string' && answer.id !== '') return { ok: true, id: answer.id }
+    const answer = (await answerOf(res)) as { id?: unknown }
+    const id = typeof answer.id === 'string' ? oneLine(answer.id, WORDS_MAX) : undefined
+    if (id !== undefined) return { ok: true, id }
   } catch {
     // Fall through: a 200 without an id is not a receipt.
   }
@@ -132,11 +164,22 @@ export async function sendReport(
  * Keeps a report that could not be sent, as `report-<stem>.json.gz` in the
  * logs folder, where the 14-day prune already knows the name. Private to the
  * person: it can hold a contact line and, from a debug run, catalogue text.
+ *
+ * As a new file that then takes the name. Written to the name itself, it went
+ * through a link that somebody had put there, and into a file that was there
+ * already with whatever mode that one had.
  */
 export function saveReport(body: Buffer, stem: string): string {
   mkdirSync(logsDir(), { recursive: true })
   const path = join(logsDir(), `report-${stem}.json.gz`)
-  writeFileSync(path, body, { mode: 0o600 })
+  const partial = `${path}.${randomBytes(6).toString('hex')}.tmp`
+  try {
+    writeFileSync(partial, body, { mode: 0o600, flag: 'wx' })
+    renameSync(partial, path)
+  } catch (err) {
+    rmSync(partial, { force: true })
+    throw err
+  }
   return path
 }
 
