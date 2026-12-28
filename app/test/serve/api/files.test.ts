@@ -557,6 +557,8 @@ describe('the working folder', () => {
     expect((await upload('a.po')).status).toBe(200)
     expect(readdirSync(visibleDir())).toEqual(['a.po'])
     expect(statSync(visibleDir()).mode & 0o777).toBe(0o700)
+    // The folder can have been there before, open to others.
+    expect(statSync(join(visibleDir(), 'a.po')).mode & 0o777).toBe(0o600)
   })
 
   // The server has no folder of its own to start from.

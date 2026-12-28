@@ -15,7 +15,8 @@ const tooLarge = () => new ApiError(413, `The file is larger than ${MAX_UPLOAD_B
 
 /** Writes the body to a new file, or throws. */
 async function receive(req: IncomingMessage, path: string): Promise<void> {
-  const file = await open(path, 'wx')
+  // For the person alone, in a folder that others may be able to read.
+  const file = await open(path, 'wx', 0o600)
   try {
     let size = 0
     // Not a plain `for await`, which ends the connection when it is left
