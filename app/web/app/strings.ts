@@ -25,6 +25,25 @@ export const strings = {
   moreNews: (n: number) => `And ${n} more.`,
   allReleases: 'Notes of every release',
 
+  stopping: 'polyglots is stopping',
+  stoppingWhat: 'Nothing new can be started here until it is open again.',
+  notRunning: 'polyglots is not running',
+  notRunningWhat: 'Open it from its shortcut, or the way you started it before. This window then goes on by itself.',
+
+  updated: (version: string) => `polyglots was updated to ${version}`,
+  updatedWhat: 'This window still has the page of the version before.',
+  installed: (version: string) => `polyglots ${version} is installed`,
+  installedWaits: {
+    runs: 'The update takes effect when the runs end and you open polyglots again.',
+    work: 'The update takes effect when polyglots has finished what it is doing and you open it again.',
+  },
+  installedReady: 'Open polyglots again, from its shortcut, to use it.',
+  // The words for W-19. The page names no command, so the line to run is on the
+  // install page, for the system that the person has.
+  update: (version: string) => `polyglots ${version} is out`,
+  updateWhat: (version: string) => `You have ${version}. An update takes a few minutes and keeps your settings and your files.`,
+  updateHow: 'How to update',
+
   allKeys: 'All keys',
   keys: 'Keys',
   keysSections: 'Sections',

@@ -15,7 +15,7 @@ function Source({ use }: { use: UseNotice }) {
       {...(tone === undefined ? {} : { tone })}
       action={
         <>
-          {action && <Button href={action.href}>{action.label}</Button>}
+          {action && ('href' in action ? <Button href={action.href}>{action.label}</Button> : <Button onPress={action.onPress}>{action.label}</Button>)}
           {onDismiss && <Button variant="quiet" icon={X} isIconOnly onPress={onDismiss}>{strings.closeNotice}</Button>}
         </>
       }
