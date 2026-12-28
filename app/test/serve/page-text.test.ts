@@ -36,6 +36,11 @@ describe('a path', () => {
     ['at file:///Users/jane/dist/bin.js:3:4', 'at bin.js:3:4'],
     ['at file:///C:/Users/Jane%20Doe/bin%20one.js', 'at bin one.js'],
     ['no folder /srv/jane/polyglots/', 'no folder polyglots'],
+    // Like an address, and none.
+    ['DELETE /Users/jane/a.po', 'DELETE a.po'],
+    ['/api/../Users/jane/a.po', 'a.po'],
+    ['/projects/jane/a.po and /work/jane/b.po', 'a.po and b.po'],
+    ['/wp-admin/x:/Users/jane/a.po', '/wp-admin/x:a.po'],
     // Cut before it came here: what is left of the last folder is no file name.
     ['open /srv/projects/jan…', 'open …'],
   ])('is cut to the name of the file: %s', (text, shown) => {
@@ -46,6 +51,10 @@ describe('a path', () => {
     expect(of(`${homedir()}/a.po is gone`)).toBe('a.po is gone')
     const file = '/Volumes/My Disk/of jane/a tr.po'
     expect(of(`${file}: bad po syntax`, [file])).toBe('a tr.po: bad po syntax')
+    expect(of('open /Volumes/My Disk/of jane/a tr-repaired.po and /Volumes/My Disk/of jane is full', [file])).toBe('open a tr-repaired.po and of jane is full')
+    // The folder is no part of an address that happens to go on like it.
+    expect(of('GET https://x.test/projects/a answered 500', ['/projects/a.po'])).toBe('GET https://x.test/projects/a answered 500')
+    expect(of('no rule for //x/a', ['/a.po'])).toBe('no rule for //x/a')
   })
 })
 
@@ -57,7 +66,17 @@ describe('a key', () => {
     expect(shown).toBe('used [redacted], [redacted], [redacted] and [redacted]…')
   })
 
+  it('that is stored is masked in another case, and without its dashes or its ending', () => {
+    store({ DEEPL_API_KEY: '0a1b2c3d-aaaa-2222-3333-444455556666:fx', OTHER_TOKEN: 'Hunter2Hunter2' })
+    expect(of('0A1B2C3D-AAAA-2222-3333-444455556666:FX and HUNTER2hunter2')).toBe('[redacted] and [redacted]')
+    expect(of('0a1b2c3daaaa22223333444455556666 and 0a1b2c3d-aaaa-2222-3333-444455556666')).toBe('[redacted] and [redacted]')
+  })
+
   it.each([
+    ['key 0a1b2c3d-1111-2222-3333-444455556666%3Afx&x', 'key [redacted]&x'],
+    ['authorization: BEARER abc.DEF-123', 'authorization: BEARER [redacted]'],
+    ['Authorization: Basic dXNlcjpwYXNz=', 'Authorization: Basic [redacted]'],
+    ['connect http://jane:s3cret@proxy.test:8080/x', 'connect http://[redacted]@proxy.test:8080/x'],
     ['Incorrect API key provided: sk-proj-Ab12Cd34Ef56Gh78Ij90.', 'Incorrect API key provided: [redacted].'],
     ['Incorrect API key provided: sk-ab12****************wxyz.', 'Incorrect API key provided: [redacted].'],
     ['key sk-proj-Ab1…', 'key [redacted]…'],
@@ -78,6 +97,9 @@ it.each([
   'The placeholder %1$s/%2$s is missing, and so is /%s/ of </strong>',
   '3 batches failed in a row: You are out of quota. It comes back on 05/12/2026 at 10:30, 5/hour and/or 3 / 4.',
   'Run agy -p /usage to see it.',
+  'POST /v2/translate answered 403, and GET /api/v2/usage 200',
+  'see /wp-admin/options.php, "/wp-json/wp/v2" or /projects/wp-plugins/woo/',
+  'Basic authentication is off',
   'sk-SK is no locale of sk-some-theme-with-a-long-name',
   'Bearer authentication failed',
   'a\\d+\\w is no pattern',

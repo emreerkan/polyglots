@@ -2,12 +2,14 @@ import type { AgentStatus } from '../../agent/discover.js'
 import { agentEngineLabel, agentModel, isReviewProvider } from '../../agent/providers.js'
 import { configuredLocale, DEFAULT_CONFIG } from '../../config.js'
 import { RELEASES_URL, SITE_URL } from '../../docs-links.js'
+import { configFile } from '../../paths.js'
 import { memoryState, setupStatus, tmListed } from '../../tui/setup.js'
 import { migrateTuiState } from '../../tui/state.js'
 import { laterVersion, whatsNewFor } from '../../tui/whats-new.js'
 import type { Locale, PolyglotsConfig, Secrets } from '../../types.js'
 import { isNewer } from '../../update/index.js'
 import type { SetupInfo, SystemInfo, UpdateAnswer, VersionInfo, WhatsNewAnswer } from '../api-types.js'
+import { textWithPath } from '../page-text.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
@@ -53,6 +55,9 @@ export interface SetupReading {
   problem?: string
 }
 
+/** What went wrong, with the path of the settings where that is what to look at. */
+const wordsOf = (err: unknown): string => textWithPath(configFile())(err instanceof Error ? err.message : String(err))
+
 /** Runs what can throw, and keeps the first reason in words to show. */
 function reader() {
   let problem: string | undefined
@@ -62,7 +67,7 @@ function reader() {
       try {
         return ask()
       } catch (err) {
-        problem ??= words ?? (err instanceof Error ? err.message : String(err))
+        problem ??= words ?? wordsOf(err)
         return instead
       }
     },

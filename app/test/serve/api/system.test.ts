@@ -126,6 +126,16 @@ describe('GET /api/system/info', () => {
     writeFileSync(visibleDir(), 'a file')
     expect(await info(fakeServices())).toMatchObject({ problem: expect.stringContaining(visibleDir()) })
   })
+
+  // The person has to find the file or the folder that is named, and nothing
+  // else of it is for them.
+  it('masks a key in what is wrong, and cuts every path but the one to look at', async () => {
+    const dir = '/srv/of jane/my files'
+    const workingFolder = () => {
+      throw new Error(`The folder for your files, ${dir}, cannot be used: EACCES, mkdir '${dir}' for '/srv/other/x' with sk-proj-Ab12Cd34Ef56Gh78Ij90`)
+    }
+    expect((await info(fakeServices({ workingFolder }))).problem).toBe(`The folder for your files, ${dir}, cannot be used: EACCES, mkdir '${dir}' for 'x' with [redacted]`)
+  })
 })
 
 describe('GET /api/system/whats-new', () => {

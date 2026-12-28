@@ -587,7 +587,28 @@ function redactor(home: string | undefined): Redactor {
  */
 export function textRedactor(): (text: string) => string {
   const { plain } = redactor(undefined)
-  return (text) => plain(text) as string
+  const keys = textKeyMasker()
+  return (text) => keys(plain(text) as string)
+}
+
+/**
+ * Its keys alone, for a text whose path is to stay. Beside what a report looks
+ * for, each key is found in another case, and one that is a UUID, as DeepL's
+ * are, without its dashes and its ending. A report has megabytes of logs in it,
+ * and this is one more pass over each.
+ */
+export function textKeyMasker(): (text: string) => string {
+  const secrets = secretValues()
+  const exact = keyMasker(secrets)
+  const forms = secrets.filter((secret) => secret.length >= OTHER_MIN_LENGTH).flatMap((secret) => {
+    const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/i.exec(secret)?.[0]
+    return uuid === undefined ? [secret] : [secret, uuid, secret.replaceAll('-', ''), uuid.replaceAll('-', '')]
+  })
+  const loose = forms.length === 0 ? undefined : new RegExp(alternatives(forms), 'gi')
+  return (text) => {
+    const out = exact ? exact(text) : text
+    return loose ? out.replace(loose, '[redacted]') : out
+  }
 }
 
 export function buildReport(jobs: Database.Database, runIds: number[], opts: BuildReportOptions): Report {
