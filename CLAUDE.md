@@ -209,8 +209,9 @@ a whole fetch together.
 command to type, and the page names none.
 
 **A run in a test that needs the network** is a process of its own, where no fake
-can be handed in: `test/serve/fake-network.ts` answers for it, and nothing it
-asks leaves the computer.
+can be handed in: `test/serve/fake-network.ts` answers in the place of its
+`fetch`, and in that of nothing else. A request by `node:http` gets past it, as
+those of the DeepL client do: no such test chooses that engine.
 
 **Two things have two halves.** "Start polyglots when I sign in": the switch is
 Settings', the login item that it writes is the installed app's. Notifications:
