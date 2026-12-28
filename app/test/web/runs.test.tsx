@@ -173,6 +173,7 @@ it.each([
   ['not logged in (run: claude auth login)', 'not logged in. Sign in to Claude in its own app or terminal, then try again.'],
   ['The tools are not there. Run agy mcp list to see them.', 'The tools are not there.'],
   ['codex cannot use x: no. Choose one your plan has: polyglots config set codex.model <name>', 'codex cannot use x: no.'],
+  ['antigravity no longer offers the model gemini-3.8-flash-low. Choose another model. List them with agy models, then: polyglots config set antigravity.model <id>', 'antigravity no longer offers the model gemini-3.8-flash-low. Choose another model.'],
   ['The files declare de, not one locale polyglots can use.', 'The files declare de, not one locale polyglots can use.'],
   // About a command, and none to type.
   ['codex login status exited 3', 'codex login status exited 3'],

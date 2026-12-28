@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import { hasProviderCheck, providerOf, quotaFor, type ProviderCheck } from '../agent/agy-check.js'
+import { chosenAgyModel, hasProviderCheck, providerOf, quotaFor, type ProviderCheck } from '../agent/agy-check.js'
 import type { AgentStatus } from '../agent/discover.js'
 import { agentModel } from '../agent/providers.js'
 import type { PolyglotsConfig } from '../types.js'
@@ -10,7 +10,7 @@ import type { PolyglotsConfig } from '../types.js'
 // translate and the batch screens all read the one answer.
 //
 // One answer per key, and the key names what the check asked: the provider,
-// and for codex the model and effort. antigravity's answer says nothing about
+// and the model polyglots names, with codex's effort. antigravity's answer says nothing about
 // codex, and codex's verdict on one model says nothing about another, so a
 // run started after a provider or model change is never handed the old one.
 
@@ -36,9 +36,12 @@ export interface ProviderCheckCache {
 
 /** The key an answer is kept under: what it asked about. */
 export function answerKey(check: ProviderCheck): string {
-  if (providerOf(check) === 'antigravity') return 'antigravity'
+  if (providerOf(check) === 'antigravity') return agyKey(check.asked?.model)
   return codexKey(check.asked?.model, check.asked?.effort)
 }
+
+// A model that polyglots names is looked for by the check. One that agy chooses is not.
+const agyKey = (model: string | undefined): string => (model === undefined ? 'antigravity' : `antigravity|${model}`)
 
 function codexKey(model: string | undefined, effort: string | undefined): string {
   return `codex|${model ?? ''}|${effort ?? ''}`
@@ -52,7 +55,7 @@ function codexKey(model: string | undefined, effort: string | undefined): string
 export function providerCheckKey(config: PolyglotsConfig, env: NodeJS.ProcessEnv = process.env): string | undefined {
   const provider = config.reviewProvider
   if (!hasProviderCheck(provider)) return undefined
-  if (provider === 'antigravity') return 'antigravity'
+  if (provider === 'antigravity') return agyKey(chosenAgyModel(config))
   const resolved = agentModel('codex', config, undefined, env)
   return codexKey(resolved.model, resolved.effort)
 }

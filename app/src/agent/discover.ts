@@ -17,7 +17,7 @@ import {
   type SetupStatus,
 } from './providers.js'
 import { childEnv } from './run.js'
-import { agyQuota, agySignIn, type Quota } from './agy-check.js'
+import { agyHasModel, agyModels, agyQuota, chosenAgyModel, type Quota } from './agy-check.js'
 import { excerpt } from '../logs/excerpt.js'
 
 export { findOnPath }
@@ -248,6 +248,9 @@ async function probeOne(provider: ReviewProvider, ctx: ProbeCtx, live: boolean):
   const auth =
     account?.auth ?? (await spec.checkAuth({ bin: path, home: ctx.home, env: ctx.env, exec: ctx.exec, timeoutMs: PROBE_TIMEOUT_MS }))
   if (auth.state === 'unknown') notes.push(`sign-in unknown: ${auth.detail ?? 'no answer'}`)
+  if (account?.gone !== undefined) {
+    notes.push(`antigravity no longer offers the model ${account.gone}; choose another with polyglots config set antigravity.model <id>`)
+  }
   if (setup.state === 'unknown') notes.push(`setup unknown: ${setup.detail ?? 'no answer'}`)
 
   const reason =
@@ -275,12 +278,14 @@ async function probeOne(provider: ReviewProvider, ctx: ProbeCtx, live: boolean):
  * cannot disagree. An unknown answer falls back to the token file (no `auth`
  * here), the check that needs no process and stays the quick one at launch.
  */
-async function askAgy(path: string, ctx: ProbeCtx): Promise<{ auth?: AuthStatus; quota?: Quota }> {
-  const signIn = await agySignIn(ctx.exec, path)
+async function askAgy(path: string, ctx: ProbeCtx): Promise<{ auth?: AuthStatus; quota?: Quota; gone?: string }> {
+  const { signIn, models } = await agyModels(ctx.exec, path)
   if (signIn.state === 'signed-out') return { auth: { state: 'signed-out', detail: 'is signed out: run agy login to sign in' } }
   if (signIn.state === 'unknown') return {}
   const quota = await agyQuota(ctx.exec, path)
-  return { auth: { state: 'signed-in' }, ...(quota === undefined ? {} : { quota }) }
+  const model = chosenAgyModel(ctx.config)
+  const gone = model !== undefined && agyHasModel(model, models, ctx.home) === false ? model : undefined
+  return { auth: { state: 'signed-in' }, ...(quota === undefined ? {} : { quota }), ...(gone === undefined ? {} : { gone }) }
 }
 
 async function liveProbe(provider: ReviewProvider, path: string, ctx: ProbeCtx): Promise<NonNullable<AgentStatus['live']>> {

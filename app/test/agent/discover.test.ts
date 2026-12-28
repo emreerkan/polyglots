@@ -472,6 +472,14 @@ describe('the model shown', () => {
     expect(statusOf(statuses, 'claude').model).toBe('sonnet')
   })
 
+  it('is said to be gone when agy, asked itself, does not list it', async () => {
+    saveConfig({ antigravity: { model: 'gemini-3-8-flash-low' } })
+    onTestFinished(() => rmSync(configFile(), { force: true }))
+    const exec = fakeExec({ agy: (args) => (args[0] === 'models' ? { stdout: 'gemini-4-argon-low\tGemini Argon (Low)\n' } : undefined) })
+    const agy = statusOf(await discoverAgents({ env, home, platform: 'darwin', exec, account: true }), 'antigravity')
+    expect(agy.notes).toContain('antigravity no longer offers the model gemini-3-8-flash-low; choose another with polyglots config set antigravity.model <id>')
+  })
+
   it('is left to the agent when the config cannot be read', async () => {
     mkdirSync(dirname(configFile()), { recursive: true })
     writeFileSync(configFile(), '{ broken')

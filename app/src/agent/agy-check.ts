@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { parseAgyModels, type NamedModel } from './model-names.js'
 import type { ProbeExec, ProbeResult } from './providers.js'
-import { agentModel, CODEX_DEFAULT_EFFORT, CODEX_DEFAULT_MODEL, resolveAgentBin } from './providers.js'
+import { agentModel, antigravitySettingsFile, CODEX_DEFAULT_EFFORT, CODEX_DEFAULT_MODEL, resolveAgentBin } from './providers.js'
 import { childEnv } from './run.js'
 import { CODEX_FAILED_PREFIX, codexAnswerText, codexProbeArgs, readLoginStatus } from './codex.js'
 import { excerpt as cut } from '../logs/excerpt.js'
@@ -46,7 +49,10 @@ export interface Quota {
   ms: number
 }
 
-/** codex's second step: whether the model a run will ask for answers at all. */
+/**
+ * Whether the model a run will ask for can be had: codex is asked with it, and
+ * antigravity's is looked for in the list that its first step prints.
+ */
 export interface ModelCheck {
   state: 'ok' | 'refused' | 'rate-limited' | 'unknown'
   // codex's own message on a failure, or what went wrong reading it.
@@ -65,9 +71,10 @@ export interface ProviderCheck {
   signIn: SignIn
   // antigravity's alone. codex prints no usage a check could read.
   quota?: Quota
-  // codex's alone, and only after a sign-in.
+  // Only after a sign-in. For antigravity only when polyglots names a model:
+  // one out of agy's own settings is agy's to look after.
   model?: ModelCheck
-  // The model and effort codex's check asked with, so a verdict about one
+  // The model, and codex's effort, that the check asked about, so a verdict about one
   // model is never read as one about another. A run with another --model, or
   // a cached answer from before a config change, asked about something else.
   asked?: { model?: string; effort?: string }
@@ -128,21 +135,29 @@ function excerpt(text: string): string | undefined {
 }
 
 export async function agySignIn(exec: ProbeExec, bin: string = defaultBin(), timeoutMs = STEP_TIMEOUT_MS): Promise<SignIn> {
+  return (await agyModels(exec, bin, timeoutMs)).signIn
+}
+
+/**
+ * The first step with what it prints: the models that the account has. Empty
+ * when it is not signed in, and when nothing in the output reads as a model.
+ */
+export async function agyModels(exec: ProbeExec, bin: string = defaultBin(), timeoutMs = STEP_TIMEOUT_MS): Promise<{ signIn: SignIn; models: NamedModel[] }> {
   const started = Date.now()
   const result = await run(exec, bin, ['models'], timeoutMs)
   const ms = Date.now() - started
-  if (result.code === 0) return { state: 'signed-in', ms }
+  if (result.code === 0) return { signIn: { state: 'signed-in', ms }, models: parseAgyModels(result.stdout) }
   const output = `${result.stdout}\n${result.stderr}`
   // Exit 1 alone is not enough: a network failure exits 1 too, and calling
   // that signed out would send someone to sign in again for nothing.
   if (result.code === 1 && /sign in/i.test(output)) {
     const detail = excerpt(output)
-    return { state: 'signed-out', ms, ...(detail === undefined ? {} : { detail }) }
+    return { signIn: { state: 'signed-out', ms, ...(detail === undefined ? {} : { detail }) }, models: [] }
   }
   const detail = result.timedOut
     ? `agy models did not answer within ${Math.round(timeoutMs / 1000)} s`
     : (excerpt(output) ?? (result.code === null ? 'agy models did not start' : `agy models exited ${result.code}`))
-  return { state: 'unknown', detail, ms }
+  return { signIn: { state: 'unknown', detail, ms }, models: [] }
 }
 
 /** Undefined when the quota cannot be read, which is unknown and never blocks. */
@@ -214,13 +229,47 @@ export function quotaFor(lines: QuotaLine[], model: string | undefined): QuotaLi
   return lowest
 }
 
-/** Never runs /usage unless agy said signed in. */
-export async function checkAgy(exec: ProbeExec, opts: { bin?: string; timeoutMs?: number } = {}): Promise<ProviderCheck> {
+/**
+ * Whether agy has the model that polyglots will name, or undefined when the
+ * list says nothing. Models are taken away: a saved one then fails every batch
+ * twice over with "invalid model selection", and the run gives up after three.
+ *
+ * agy also takes a model that a person has set up in its settings, which no
+ * list may show. Where that stands there is not known, so any mention of the
+ * id in the file is enough: a run that is let go on says by itself what is
+ * wrong, and one that is stopped for nothing cannot be started at all.
+ */
+export function agyHasModel(model: string, models: readonly NamedModel[], home: string = homedir()): boolean | undefined {
+  if (models.length === 0) return undefined
+  if (models.some(({ id, name }) => id === model || name === model)) return true
+  try {
+    return readFileSync(antigravitySettingsFile(home), 'utf8').includes(JSON.stringify(model))
+  } catch {
+    return false
+  }
+}
+
+/** Never runs /usage unless agy said signed in, nor for a model it does not have. */
+export async function checkAgy(exec: ProbeExec, opts: { bin?: string; timeoutMs?: number; model?: string; home?: string } = {}): Promise<ProviderCheck> {
   const bin = opts.bin ?? defaultBin()
   const timeoutMs = opts.timeoutMs ?? STEP_TIMEOUT_MS
-  const signIn = await agySignIn(exec, bin, timeoutMs)
-  const quota = signIn.state === 'signed-in' ? await agyQuota(exec, bin, timeoutMs) : undefined
-  return { provider: 'antigravity', signIn, ...(quota === undefined ? {} : { quota }), at: Date.now() }
+  const { signIn, models } = await agyModels(exec, bin, timeoutMs)
+  const has = opts.model === undefined ? undefined : agyHasModel(opts.model, models, opts.home)
+  const quota = signIn.state === 'signed-in' && has !== false ? await agyQuota(exec, bin, timeoutMs) : undefined
+  return {
+    provider: 'antigravity',
+    signIn,
+    ...(quota === undefined ? {} : { quota }),
+    ...(opts.model === undefined ? {} : { asked: { model: opts.model } }),
+    ...(has === undefined ? {} : { model: { state: has ? ('ok' as const) : ('refused' as const), ms: signIn.ms } }),
+    at: Date.now(),
+  }
+}
+
+/** The model of antigravity that polyglots itself names: the run's --model, or the one of its config. */
+export function chosenAgyModel(config: PolyglotsConfig, model?: string): string | undefined {
+  const resolved = agentModel('antigravity', config, model)
+  return resolved.modelFrom === 'agent settings' ? undefined : resolved.model
 }
 
 /*
@@ -340,7 +389,10 @@ export function checkFor(
   exec: ProbeExec,
   opts: { config?: PolyglotsConfig; model?: string; env?: NodeJS.ProcessEnv; home?: string } = {},
 ): Promise<ProviderCheck> {
-  if (provider === 'antigravity') return checkAgy(exec)
+  if (provider === 'antigravity') {
+    const model = chosenAgyModel(opts.config ?? loadConfig(), opts.model)
+    return checkAgy(exec, { ...(model === undefined ? {} : { model }), ...(opts.home === undefined ? {} : { home: opts.home }) })
+  }
   const env = opts.env ?? process.env
   const resolved = agentModel('codex', opts.config ?? loadConfig(), opts.model, env, ...(opts.home === undefined ? [] : [opts.home]))
   return checkCodex(exec, {
@@ -380,6 +432,9 @@ export function judge(check: ProviderCheck, model: string | undefined, effort?: 
   if (providerOf(check) === 'codex') return judgeCodex(check, model, effort)
   if (check.signIn.state === 'signed-out') {
     return { stop: 'antigravity is signed out. Run agy login to sign in, then start again.' }
+  }
+  if (check.model?.state === 'refused' && check.asked?.model !== undefined && check.asked.model === model) {
+    return { stop: `antigravity no longer offers the model ${model}. Choose another model. List them with agy models, then: polyglots config set antigravity.model <id>` }
   }
   if (check.quota === undefined || model === undefined) return {}
   const line = quotaFor(check.quota.lines, model)
@@ -492,7 +547,7 @@ export async function gateRun(opts: {
   opts.log('provider-check', {
     signIn: check?.signIn ?? null,
     quota: check?.quota ?? null,
-    ...(provider === 'codex' ? { provider, model: check?.model ?? null, asked: check?.asked ?? null } : {}),
+    ...(provider === 'codex' || check?.model !== undefined ? { provider, model: check?.model ?? null, asked: check?.asked ?? null } : {}),
     waitedMs: Date.now() - started,
   })
   if (check === undefined) return undefined

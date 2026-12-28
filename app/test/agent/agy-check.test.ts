@@ -4,7 +4,7 @@ import type { ProbeExec, ProbeResult } from '../../src/agent/discover.js'
 import { checkCodex, checkFor, gateRun, hasProviderCheck, CODEX_PREFLIGHT_WAIT_MS, PREFLIGHT_WAIT_MS, ProviderRefusal, type ProviderCheck } from '../../src/agent/agy-check.js'
 import { CODEX_DISABLED_FEATURES } from '../../src/agent/codex.js'
 import { DEFAULT_CONFIG } from '../../src/config.js'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -166,6 +166,59 @@ describe('judge', () => {
     expect(judge({ signIn: { state: 'signed-in', ms: 1 }, quota, at: 0 }, 'Gemini 4 Argon (Low)')).toEqual({})
     expect(judge({ signIn: { state: 'signed-in', ms: 1 }, at: 0 }, 'Claude Opus 5.5')).toEqual({})
     expect(judge({ signIn: { state: 'signed-in', ms: 1 }, quota, at: 0 }, undefined)).toEqual({})
+  })
+})
+
+describe('a chosen model that agy no longer has', () => {
+  const home = () => mkdtempSync(join(tmpdir(), 'polyglots-gone-'))
+  const chosen = (model: string) => ({ config: { ...DEFAULT_CONFIG, reviewProvider: 'antigravity' as const, antigravity: { model } } })
+
+  it('is known from the list, before a quota is asked for', async () => {
+    const exec = fakeExec({ models: MODELS_OK, usage: USAGE_OK })
+    const check = await checkFor('antigravity', exec, { ...chosen('gemini-3-8-flash-low'), home: home() })
+    expect(check).toMatchObject({ signIn: { state: 'signed-in' }, model: { state: 'refused' }, asked: { model: 'gemini-3-8-flash-low' } })
+    expect(exec.calls).toHaveLength(1)
+    expect(judge(check, 'gemini-3-8-flash-low').stop).toBe(
+      'antigravity no longer offers the model gemini-3-8-flash-low. Choose another model. List them with agy models, then: polyglots config set antigravity.model <id>',
+    )
+  })
+
+  // A check is kept for some minutes, and the choice can change under it.
+  it('says nothing about another model', async () => {
+    const check = await checkFor('antigravity', fakeExec({ models: MODELS_OK }), { ...chosen('gone-low'), home: home() })
+    expect(judge(check, 'gemini-4-argon-low')).toEqual({})
+    expect(judge(check, undefined)).toEqual({})
+  })
+
+  it('is no reason to stop for one that is in the list, nor without a choice', async () => {
+    const listed = await checkFor('antigravity', fakeExec({ models: MODELS_OK, usage: USAGE_OK }), { ...chosen('gemini-4-argon-low'), home: home() })
+    expect(listed).toMatchObject({ model: { state: 'ok' }, quota: expect.anything() })
+    expect(judge(listed, 'gemini-4-argon-low')).toEqual({})
+    const none = await checkFor('antigravity', fakeExec({ models: MODELS_OK, usage: USAGE_OK }), { config: { ...DEFAULT_CONFIG }, home: home() })
+    expect(none).not.toHaveProperty('model')
+  })
+
+  // --model of a run goes before the setting, and is what must be there.
+  it('goes by the model of the run', async () => {
+    const check = await checkFor('antigravity', fakeExec({ models: MODELS_OK }), { ...chosen('gemini-4-argon-low'), model: 'gone-low', home: home() })
+    expect(judge(check, 'gone-low').stop).toContain('gone-low')
+  })
+
+  // agy itself says "not recognized as a known model or custom model in
+  // settings": a person's own model is in no list, and works.
+  it('does not stop a model that stands in the settings of agy', async () => {
+    const at = home()
+    mkdirSync(join(at, '.gemini', 'antigravity-cli'), { recursive: true })
+    writeFileSync(join(at, '.gemini', 'antigravity-cli', 'settings.json'), JSON.stringify({ customModels: [{ id: 'my-own' }] }))
+    const check = await checkFor('antigravity', fakeExec({ models: MODELS_OK }), { ...chosen('my-own'), home: at })
+    expect(judge(check, 'my-own')).toEqual({})
+  })
+
+  it('stays unknown when no model can be read from the list', async () => {
+    const odd = { ...MODELS_OK, stdout: '{"models":[]}\n' }
+    const check = await checkFor('antigravity', fakeExec({ models: odd }), { ...chosen('gone-low'), home: home() })
+    expect(check.signIn.state).toBe('signed-in')
+    expect(judge(check, 'gone-low')).toEqual({})
   })
 })
 

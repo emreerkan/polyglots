@@ -6,7 +6,7 @@ import { App } from '../../src/tui/App.js'
 import { loadConfig, saveConfig } from '../../src/config.js'
 import { ProviderRefusal, type ProviderCheck } from '../../src/agent/agy-check.js'
 import type { ReviewFile } from '../../src/tui/commands.js'
-import { createProviderCheckCache, providerCheckKey, withSignIn } from '../../src/tui/provider-check.js'
+import { answerKey, createProviderCheckCache, providerCheckKey, withSignIn } from '../../src/tui/provider-check.js'
 import {
   agentStatus,
   cleanup,
@@ -247,6 +247,10 @@ describe('the provider check per provider', () => {
     const c = providerCheckKey({ ...loadConfig(), reviewProvider: 'codex', codex: { model: 'gpt-x', effort: 'high' } })
     expect(new Set([a, b, c, 'antigravity']).size).toBe(4)
     expect(providerCheckKey({ ...loadConfig(), reviewProvider: 'claude' })).toBeUndefined()
+    // A model that was chosen for antigravity is a part of what is asked.
+    const chosen = { ...loadConfig(), reviewProvider: 'antigravity' as const, antigravity: { model: 'gemini-4-argon-low' } }
+    expect(providerCheckKey(chosen)).not.toBe('antigravity')
+    expect(answerKey({ provider: 'antigravity', signIn: { state: 'signed-in', ms: 1 }, asked: { model: 'gemini-4-argon-low' }, at: 1 })).toBe(providerCheckKey(chosen))
   })
 
   it('never hands an antigravity answer to codex, nor a codex answer for another model or effort', async () => {

@@ -257,13 +257,14 @@ once for every attempt at every batch. A quota that has run out fails batches
 with nothing on screen to say why. So before the first batch, polyglots asks
 agy two things:
 
-1. `agy models`, which never prompts, says whether you are signed in.
+1. `agy models`, which never prompts, says whether you are signed in, and
+   whether the model you chose in polyglots is still there.
 2. Only when it said yes, `agy -p /usage` gives the quota left in each group
    of models. It is never run otherwise, because signed out it is the command
    that starts the sign-in.
 
-The quota is reported by group, not by model, so the model chosen in agy's
-settings is matched to its groups: a Claude or GPT model to "Claude and GPT
+The quota is reported by group, not by model, so the model of the
+run is matched to its groups: a Claude or GPT model to "Claude and GPT
 models", a Gemini model to "Gemini Models" and to any group that names its
 family, such as "Gemini 4 Argon". The lowest of those counts.
 
@@ -283,9 +284,13 @@ What the messages mean:
   Run `agy login` in a terminal and sign in. The run stopped
   before its first batch, so nothing was spent, and in a batch of files no
   further file was started. The exit code is 1.
+- **`antigravity no longer offers the model <model>.`** The model that
+  `antigravity.model` names is gone from `agy models`. The run stopped before
+  its first batch. Choose another, or remove the choice with
+  `polyglots config set antigravity.model ""`.
 - **`antigravity has no quota left for <model> (<group>: 0%, resets <time>).`**
   The run stopped before its first batch. Start it again after the reset
-  time, or choose a model from another group in agy's settings.
+  time, or choose a model from another group.
 - **`antigravity quota is low for <model>: <group> <n>% left.`** Below 10%.
   A warning only; the run goes on, and may still run out part way.
 - **No message.** Either agy answered and all is well, or its answer could not
