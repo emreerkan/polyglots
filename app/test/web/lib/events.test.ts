@@ -348,4 +348,16 @@ describe('whether there is a server', () => {
     expect(events.connection()).toBe('open')
     stops.forEach((stop) => stop())
   })
+
+  // Windows that share the stream of one of them hear of it from that one.
+  it('can be heard from another window', () => {
+    const seen: string[] = []
+    const stop = events.onConnection(() => seen.push(events.connection()))
+    events.hearStopping()
+    events.hearConnection('gone')
+    events.hearConnection('gone')
+    events.hearConnection('open')
+    expect(seen).toEqual(['stopping', 'gone', 'open'])
+    stop()
+  })
 })

@@ -45,6 +45,9 @@ export interface Events {
   /** Whether there is a server, as far as the streams know. The same until something changes, as React's useSyncExternalStore needs. */
   connection(): Connection
   onConnection(listener: () => void): () => void
+  /** For a window with no stream of its own, which hears of both from the one that has it. */
+  hearStopping(): void
+  hearConnection(connection: Connection): void
   /** Whether a change would be heard now. When not, every listener is told as soon as it would. */
   isListening(): boolean
 }
@@ -286,6 +289,8 @@ export function createEvents(session: Session): Events {
     isListening,
 
     connection: () => connection,
+    hearStopping: () => become('stopping'),
+    hearConnection: become,
 
     onConnection(listener) {
       connectionListeners.add(listener)
