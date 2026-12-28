@@ -124,7 +124,6 @@ export const strings = {
   noReason: 'It gave no reason.',
   putRight: 'Fix the problem above, then go on with the list.',
   stopped: 'The fetch was stopped',
-  gaveUp: 'The fetch stopped by itself',
   lost: 'The fetch broke off',
   lostWhy: 'It ended without a last word, as when the computer was turned off.',
   kept: 'What was done is kept. The same list goes on from there.',

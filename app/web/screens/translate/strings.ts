@@ -93,7 +93,6 @@ export const strings = {
   tryAgain: 'Try it again',
   gone: (name: string) => `${name} is not in your folder any more. Add it again to translate it.`,
   stopped: 'The translation was stopped',
-  gaveUp: 'The translation stopped by itself',
   kept: 'What was translated is in the file.',
   nothingKept: 'Nothing was translated before that.',
   failed: 'The translation failed',
