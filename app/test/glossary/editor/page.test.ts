@@ -252,6 +252,36 @@ describe('mountEditor', () => {
     expect(root.querySelector('[role="dialog"]')).toBeNull()
   })
 
+  // The server refuses the old stamp, so nothing is written twice.
+  it('sends the old stamp again when the glossary could not be read after a save, and says that it is saved', async () => {
+    const host = fakeHost()
+    await mountEditor(root, host)
+    edit(1, 'translation', 'eğitim')
+    host.load = async () => { throw new Error('No answer.') }
+    byText('Save').click()
+    await flush()
+    const status = root.querySelector('.ge-status')!
+    expect(norm(status.textContent)).toBe('Saved. But the glossary could not be loaded again: No answer. Load it again')
+    byText('Save').click()
+    await flush()
+    expect(host.saves.map(({ stamp }) => stamp)).toEqual(['s1', 's1'])
+    host.load = async () => ({ mode: 'db', locale: 'tr', rows: ROWS, stamp: 's2' })
+    status.querySelector<HTMLElement>('[data-action="reload"]')!.click()
+    await flush()
+    expect(count()).toBe('0 changed · 0 added')
+  })
+
+  it('takes the text of an open cell with it when the page goes away', async () => {
+    const kept: string[] = []
+    await mountEditor(root, fakeHost({}, { persist: (m) => void kept.push(m.rows[0]!.translation) }))
+    const td = cell(1, 'translation')
+    td.focus()
+    key(td, 'Enter')
+    td.querySelector('input')!.value = 'yarım'
+    window.dispatchEvent(new Event('pagehide'))
+    expect(kept).toEqual(['yarım'])
+  })
+
   it('saves through the host with the stamp it loaded', async () => {
     const host = fakeHost()
     await mountEditor(root, host)

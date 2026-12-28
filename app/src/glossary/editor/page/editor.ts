@@ -160,6 +160,8 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     m = next.model ?? createModel(next.rows, next.mode)
     stamp = next.stamp
     notice = next.notice ?? ''
+    // It was of changes that are gone now.
+    keepWarning = ''
     // The analysis stays across the reload a save makes: it describes the
     // terms, not this copy of them, and only the console sends it again.
     $<HTMLElement>('.ge-title').textContent =
@@ -545,7 +547,13 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
       setStatus(text)
     } catch (e) {
       setBusy(false)
-      setStatus(message(e), 'error')
+      // After a write the words of the failure alone would be read as those of
+      // the write, which went well.
+      setStatus(
+        text === '' ? message(e) : `${text} But the glossary could not be loaded again: ${message(e)}`,
+        'error',
+        text === '' ? '' : ' <button type="button" class="ge-link" data-action="reload">Load it again</button>',
+      )
     }
   }
 
@@ -571,24 +579,23 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     try {
       const result = await host.save(m, stamp)
       if (result.ok) {
-        if (result.stamp !== undefined) stamp = result.stamp
         if (m.mode === 'db') {
           // A save turns rows into local edits and back; only the store knows
-          // the new origins, so the page reads them rather than guessing.
+          // the new origins, so the page reads them rather than guessing. The
+          // new stamp comes with them and is not taken from the answer: when
+          // the page cannot be read, it still has the changes that were just
+          // written, and under the new stamp a second save would write each
+          // added term once more. Under the old one it is refused as stale.
           await reload('Saved.')
         } else {
+          if (result.stamp !== undefined) stamp = result.stamp
           setBusy(false)
           rebase()
           setStatus(host.saveLabel === 'Save' ? 'Saved.' : 'Exported.')
         }
       } else if (result.reason === 'stale') {
         setBusy(false)
-        const n = unsavedCount()
-        setStatus(
-          `${result.message} Reload to see the current glossary; your edits on this page are not saved.`,
-          'error',
-          ` <button type="button" class="ge-link" data-action="reload">Reload, dropping ${n} unsaved ${n === 1 ? 'change' : 'changes'}</button>`,
-        )
+        setStatus(`${result.message} Reload to see the current glossary; your edits on this page are not saved.`, 'error', dropButton())
       } else {
         setBusy(false)
         refused(result, 'save')
@@ -599,13 +606,15 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     }
   }
 
-  /** Says why nothing was written, with a way to send the same again when that is all it takes. */
+  function dropButton(): string {
+    const n = unsavedCount()
+    return ` <button type="button" class="ge-link" data-action="reload">Reload, dropping ${n} unsaved ${n === 1 ? 'change' : 'changes'}</button>`
+  }
+
+  /** Says why nothing was written, with the way on where there is one: to send the same again, or to begin without these changes. */
   function refused(result: SaveResult & { ok: false }, again: 'save' | 'confirm-discard'): void {
-    setStatus(
-      result.message,
-      'error',
-      result.reason === 'busy' ? ` <button type="button" class="ge-link" data-action="${again}">Try again</button>` : '',
-    )
+    const tryAgain = ` <button type="button" class="ge-link" data-action="${again}">Try again</button>`
+    setStatus(result.message, 'error', result.reason === 'busy' ? tryAgain : result.reason === 'too-large' ? dropButton() : '')
   }
 
   /** What was just written becomes what was loaded, so the page is clean again. */
@@ -674,6 +683,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     closed = true
     if (pinger !== undefined) win?.clearInterval(pinger)
     win?.removeEventListener('beforeunload', onLeave)
+    win?.removeEventListener('pagehide', onGone)
     host.close?.()
     root.innerHTML = '<div class="ge"><p class="ge-loading">The editor is closed. You can close this tab.</p></div>'
   }
@@ -921,6 +931,15 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     }
   }
   win?.addEventListener('beforeunload', onLeave)
+
+  // The browser's way back takes the page, or its frame, away with a cell still
+  // open: no focus leaves it, and what was typed would not even be among the
+  // changes that a host keeps. Without the focus, as nothing is left to have it.
+  const onGone = (): void => {
+    if (root.isConnected && !closed) finishEdit(true, undefined, false)
+    else win?.removeEventListener('pagehide', onGone)
+  }
+  win?.addEventListener('pagehide', onGone)
 
   // The local server stops after a while with no request, and editing makes
   // none: an hour in the grid would end in a Save with nothing to answer it.

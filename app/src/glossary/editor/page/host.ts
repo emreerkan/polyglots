@@ -33,8 +33,9 @@ export interface LoadedGlossary {
  * `stale`: the glossary is not the one on the page any more, and has to be
  * loaded again. `busy`: something else is at work on it, and the same request
  * will do once that has ended, so the page offers to send it again.
+ * `too-large`: no part of it was read, and the way on is without these changes.
  */
-export type SaveResult = { ok: true; stamp?: string } | { ok: false; reason: 'stale' | 'busy' | 'problems' | 'error'; message: string }
+export type SaveResult = { ok: true; stamp?: string } | { ok: false; reason: 'stale' | 'busy' | 'too-large' | 'problems' | 'error'; message: string }
 
 /**
  * Everything the page needs from where it runs. The local server and the

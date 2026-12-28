@@ -133,7 +133,8 @@ describe('the editor in the web interface', () => {
     expect(text('.ge-status')).toBe('The glossary was not saved: fix these rows first. Added row 1: no term')
     refuses = refusal(413, 'The request is larger than the page ever sends.')
     await press('save')
-    expect(text('.ge-status')).toBe('These are too many changes for one save. Save a part of them first, then the rest.')
+    expect(text('.ge-status')).toBe('These are too many changes for one save. If they come from a file, load the glossary again and import a smaller file, or add the whole file in the settings, under Locale. Reload, dropping 1 unsaved change')
+    expect(root.querySelector('.ge-status [data-action="reload"]')).not.toBeNull()
     refuses = refusal(0, 'polyglots does not answer.')
     await press('save')
     expect(text('.ge-status')).toBe('polyglots does not answer.')
@@ -195,9 +196,20 @@ describe('changes that were not saved', () => {
     glossary = { ...glossary, stamp: 's9', rows: [row('course', 'eğitim'), row('post', 'yazı')] }
     const model = await reopen()
     expect(diffOf(model())).toMatchObject({ changed: [], deleted: [{ term: 'post' }], added: [{ term: 'page' }] })
-    expect(text('.ge-notice')).toBe('Your changes from before are here again. They are not saved yet. 1 of them is left out, because its term has changed since: course.')
+    expect(text('.ge-notice')).toBe('Your changes from before are here again. They are not saved yet. 1 of them is left out, because its term has changed since: course → ders.')
     await press('save')
     expect(posts().at(-1)![2]).toMatchObject({ stamp: 's9' })
+  })
+
+  it('are named with all that was typed, and as deleted, when they are left out', async () => {
+    await open()
+    edit(1, 'translation', 'ders')
+    edit(1, 'notes', 'LMS')
+    cell(2, 'term').focus()
+    await press('delete')
+    glossary.rows = []
+    await reopen()
+    expect(text('.ge-notice')).toContain('2 of them are left out, because their terms have changed since: course → ders, LMS; post → deleted.')
   })
 
   it('belong to their locale', async () => {
@@ -234,9 +246,16 @@ describe('changes that were not saved', () => {
     api.get = async () => Promise.reject(refusal(0, 'polyglots does not answer.'))
     await press(what)
     if (what === 'discard') await press('confirm-discard')
-    expect(text('.ge-status')).toBe('polyglots does not answer.')
+    expect(text('.ge-status')).toBe(`${what === 'save' ? 'Saved.' : 'Local edits discarded.'} But the glossary could not be loaded again: polyglots does not answer. Load it again`)
     expect(sessionStorage).toHaveLength(0)
+    // The page still counts what was written among its changes.
+    edit(1, 'notes', 'LMS')
+    expect(sessionStorage).toHaveLength(0)
+    expect(text('.ge-notice')).toBe('Load the glossary again before you change more. What you change now is not kept.')
     api.get = get
+    root.querySelector<HTMLElement>('.ge-status [data-action="reload"]')!.click()
+    await settle()
+    expect(text('.ge-notice')).toBe('')
     expect(diffOf((await reopen())())).toEqual({ added: [], changed: [], deleted: [] })
   })
 
