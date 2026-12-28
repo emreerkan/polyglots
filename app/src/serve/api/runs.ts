@@ -251,7 +251,7 @@ export const routes: Route[] = [
     method: 'GET',
     path: '/api/runs/:id/replies',
     handler: async ({ params, services }): Promise<RepliesAnswer> => ({
-      replies: (await unitsOf(params.id, services)).flatMap(({ inputs, review }) => (review === undefined ? [] : [{ unit: inputs[0]!, inputs }])),
+      replies: (await unitsOf(params.id, services)).flatMap((unit) => (unit.review === undefined ? [] : [{ unit: unit.inputs[0]!, inputs: unit.inputs, answer: buildUnitReply(unit, unit.review, new URLSearchParams()) }])),
     }),
   },
   {

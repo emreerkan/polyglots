@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { samplePo } from '../integration/helpers.js'
 import { EXPORT, follow, heldAgent, isGone, openPage, posix, startServer, TIMEOUT_MS, trackRun, useFullServer } from '../serve/full-server.js'
+import { useFakeNetwork } from '../serve/fake-network.js'
 import { own, send } from '../serve/helpers.js'
 import { fakeRuns } from '../web/fake-runs.js'
 
@@ -62,6 +63,10 @@ async function answersOf(ask: Ask, end: (id: string) => Promise<void>): Promise<
   await note('the replies before there is a result', 'GET', `/api/runs/${id}/replies`)
   await note('one of them before there is a result', 'GET', `/api/runs/${id}/reply?unit=x`)
   await note('a translate of the file that is reviewed', 'POST', '/api/runs', { kind: 'translate', fileId: file.id, mode: 'pending', engine: 'none' })
+  // WordPress.org is a stand-in for the run, which is a 404 for all it asks.
+  const fetching = { kind: 'fetch', get: 'waiting', noAi: true, projectIds: [added.projects[0]!.id] }
+  await note('a fetch', 'POST', '/api/runs', fetching)
+  await note('a fetch of the same project', 'POST', '/api/runs', fetching)
   await note('a word that is not one', 'POST', `/api/runs/${id}/control`, { word: 'nope' })
   await note('a pause', 'POST', `/api/runs/${id}/control`, { word: 'pause' })
   await note('going on', 'POST', `/api/runs/${id}/control`, { word: 'resume' })
@@ -85,17 +90,18 @@ async function fromServer(): Promise<Array<[string, number, unknown]>> {
   vi.stubEnv('DEEPL_API_KEY', 'k')
   vi.stubEnv('OPENAI_API_KEY', '')
   const agent = heldAgent()
+  useFakeNetwork()
   const page = await openPage(await startServer())
   const headers = { ...own(page.port), 'x-polyglots-session': page.token }
-  let pid: number | undefined
+  const pids: number[] = []
   const answers = await answersOf(
     async (method, path, body) => {
       if (method === 'POST' && path.startsWith('/api/files?')) return { status: 200, value: await page.upload() }
       const res = await send(page.port, path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
       const value: unknown = JSON.parse(res.body)
       if (path === '/api/runs' && method === 'POST' && res.status === 200) {
-        pid = (value as { pid: number }).pid
-        trackRun(pid)
+        pids.push((value as { pid: number }).pid)
+        trackRun(pids.at(-1)!)
       }
       return { status: res.status, value }
     },
@@ -106,7 +112,7 @@ async function fromServer(): Promise<Array<[string, number, unknown]>> {
       stream.close()
     },
   )
-  await isGone(pid!)
+  for (const pid of pids) await isGone(pid)
   return answers
 }
 

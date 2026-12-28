@@ -35,7 +35,7 @@ export interface FakeRuns {
   /** What a run wrote, by its id. */
   results: Map<string, FileInfo[]>
   /** What a run over several files has to post back, by its id. */
-  replies: Map<string, RepliesAnswer['replies']>
+  replies: Map<string, Array<Omit<RepliesAnswer['replies'][number], 'answer'>>>
   engines: DraftEngines
   reply: (query: URLSearchParams, id: string) => ReplyAnswer | Response | Promise<Response>
   pageSize: number
@@ -66,11 +66,20 @@ export const projectInfo = (path: string, patch: Partial<ProjectInfo> = {}): Pro
   id: `id-of-${path}`, path, kind: ({ 'wp-plugins': 'plugin', 'wp-themes': 'theme', wp: 'core', meta: 'meta', apps: 'app' } as const)[path.split('/')[0]!] ?? 'unknown', ...patch,
 })
 
+/** The files that a project can become: enough for a theme and a plugin, by their paths. */
+function exportsOf(path: string): string[] {
+  const [type, slug, branch] = path.split('/')
+  const branches = type !== 'wp-plugins' ? [undefined] : branch === undefined ? ['dev', 'stable', 'dev-readme', 'stable-readme'] : [branch]
+  return branches.map((one) => `${[type, slug, one].filter((part) => part !== undefined).join('-')}-tr.po`)
+}
+
 /** The files a review of this one keeps to itself while it goes: what it reads, and either name of what it writes. A translate has the first alone. */
 const heldBy = (name: string, kind = 'review'): string[] => kind === 'translate' ? [name] : [name, name.replace(/\.po$/i, '-repaired.po'), name.replace(/\.po$/i, '-problems.po')]
 
 export function fakeRuns(): FakeRuns {
   const jobs = new Map<string, { info: JobInfo; events: JobEvent[] }>()
+  /** The files that each fetch is going to write. */
+  const fetching = new Map<string, string[]>()
   const refused = new Map<string, () => Response>()
   const added: Array<{ method: string; pattern: RegExp; answer: (request: OwnRequest) => unknown }> = []
   const streams = new Set<{ job: string | null; stream: ReturnType<typeof openStream> }>()
@@ -102,7 +111,12 @@ export function fakeRuns(): FakeRuns {
     if (fake.info.locale === undefined) return refuse(409, 'Choose your locale first, in the setup.')
     const missing = body.get === 'untranslated' ? engineProblem(body.engine) : undefined
     if (missing) return missing
+    const exports = paths.flatMap(exportsOf)
+    const going = [...fetching].filter(([id]) => jobs.get(id)!.info.endedAt === undefined).flatMap(([, held]) => held)
+    const taken = exports.find((name) => going.includes(name))
+    if (taken !== undefined) return refuse(409, `A run already works on ${taken}. Wait for it to end, or stop it.`)
     const id = `started-${jobs.size + 1}`
+    fetching.set(id, exports)
     fake.put({ id, kind: 'fetch', title: paths.length === 1 ? paths[0]! : `${paths[0]} and ${paths.length - 1} more` })
     tell('jobs')
     return json(jobs.get(id)!.info)
@@ -199,7 +213,7 @@ export function fakeRuns(): FakeRuns {
     const job = jobs.get(id)
     if (!job) return noRun()
     if (run[2] === '/files') return json(fake.results.get(id) ?? [])
-    if (run[2] === '/replies') return job.info.endedAt === undefined ? refuse(409, 'The run has no result yet.') : json({ replies: fake.replies.get(id) ?? [] })
+    if (run[2] === '/replies') return job.info.endedAt === undefined ? refuse(409, 'The run has no result yet.') : json({ replies: (fake.replies.get(id) ?? []).map((one) => ({ ...one, answer: fake.reply(new URLSearchParams({ unit: one.unit }), id) })) })
     if (run[2] === '/reply' && query.has('unit')) {
       if (job.info.endedAt === undefined) return refuse(409, 'The run has no result yet.')
       if (!fake.replies.get(id)?.some(({ unit }) => unit === query.get('unit'))) return refuse(404, 'There is no reply for this project.')

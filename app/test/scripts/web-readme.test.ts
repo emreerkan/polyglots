@@ -124,8 +124,12 @@ const OF_THE_APP = ['AppShell', 'BarePage', 'KeyList', 'LiveRegion', 'NavItem', 
 it('every component has an example, and is in the gallery', () => {
   const gallery = readdirSync(join(ROOT, 'web/app/gallery')).map((file) => readFileSync(join(ROOT, 'web/app/gallery', file), 'utf8')).join('\n')
   const examples = examplesIn(README).map(({ text }) => text).join('\n')
-  const types = new Set([...readFileSync(join(ROOT, 'web/ui/index.ts'), 'utf8').matchAll(/\btype (\w+)/g)].map((m) => m[1]))
-  const components = [...namesOf('web/ui/index.ts').filter((name) => !types.has(name)), 'RunControls', 'RunFiles', 'RunLink', 'RunTag'].filter((name) => /^[A-Z]/.test(name))
+  // Of what a run has, too: each is for more than one screen.
+  const components = ['web/ui/index.ts', 'web/runs/index.ts'].flatMap((file) => {
+    const types = new Set([...readFileSync(join(ROOT, file), 'utf8').matchAll(/\btype (\w+)/g)].map((m) => m[1]))
+    return namesOf(file).filter((name) => !types.has(name) && /^[A-Z]/.test(name))
+  })
+  expect(components).toContain('RunControls')
   expect(components.length).toBeGreaterThan(30)
   const lacking = (where: string) => components.filter((name) => !OF_THE_APP.includes(name) && !new RegExp(`<${name}\\b`).test(where))
   expect({ examples: lacking(examples), gallery: lacking(gallery) }).toEqual({ examples: [], gallery: [] })

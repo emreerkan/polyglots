@@ -238,6 +238,9 @@ export interface RepliesAnswer {
     unit: string
     // The projects it is about, as the run names them.
     inputs: string[]
+    // What the next route answers for it when nothing else is asked, so that a
+    // page with thirty of them asks once.
+    answer: ReplyAnswer
   }>
 }
 

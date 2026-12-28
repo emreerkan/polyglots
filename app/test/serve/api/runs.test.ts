@@ -415,7 +415,16 @@ describe('the replies of a run over several files', () => {
   const reply = async (unit: string, more = '') => (await api.get(`/api/runs/f/reply?unit=${encodeURIComponent(unit)}${more}`)).value
 
   it('are one for each project, with one for a plugin and its readme, and none for a review that stopped', async () => {
-    expect((await api.get('/api/runs/f/replies')).value).toEqual({ replies: [{ unit: code.input, inputs: [code.input, readme.input] }, { unit: theme.input, inputs: [theme.input] }] })
+    const reads = jobs.limits.length
+    const { value } = await api.get('/api/runs/f/replies')
+    // Read once, and not again for each project: a long run has thousands of events.
+    expect(jobs.limits.length - reads).toBe(1)
+    expect(value).toEqual({
+      replies: [
+        { unit: code.input, inputs: [code.input, readme.input], answer: await reply(code.input) },
+        { unit: theme.input, inputs: [theme.input], answer: await reply(theme.input) },
+      ],
+    })
   })
 
   it('are what the terminal app writes, each with a template and a requester of its own', async () => {

@@ -57,7 +57,7 @@ describe.skipIf(!posix)('a fetch, from the names to the replies', () => {
     expect([file!.name, others]).toEqual(['wp-themes-koji-tr-repaired.po', []])
     expect(readFileSync(join(visibleDir(), file!.name), 'utf8')).toContain('[tr] onarildi')
 
-    expect(await page.get<RepliesAnswer>(`/api/runs/${job.id}/replies`)).toEqual({ replies: [{ unit: 'wp-themes/koji', inputs: ['wp-themes/koji'] }] })
+    expect(await page.get<RepliesAnswer>(`/api/runs/${job.id}/replies`)).toMatchObject({ replies: [{ unit: 'wp-themes/koji', inputs: ['wp-themes/koji'], answer: { templates: ['approved'] } }] })
     const { reply } = await page.get<ReplyAnswer>(`/api/runs/${job.id}/reply?unit=wp-themes%2Fkoji&requester=contributor`)
     expect(reply).toContain('Hello @contributor')
     expect(reply).toContain('https://translate.wordpress.org/projects/wp-themes/koji/tr/default/')

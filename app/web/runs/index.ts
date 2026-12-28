@@ -4,7 +4,7 @@ export { FileField, FileUpload, useFileChoice, type FileChoice } from './FileCho
 export { LatestStrings, type LatestStringsProps } from './LatestStrings.js'
 export { inWindow, messagesOf } from './messages.js'
 export { RecentRuns, type RecentRunsProps } from './RecentRuns.js'
-export { Reply } from './Reply.js'
+export { Reply, type ReplyProps } from './Reply.js'
 export { intentOf, refusalOf, RunControls, type RunControlsProps } from './RunControls.js'
 export { RunFiles, type RunFilesProps } from './RunFiles.js'
 export { RunLink } from './RunLink.js'

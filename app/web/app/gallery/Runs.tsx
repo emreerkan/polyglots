@@ -1,6 +1,6 @@
 import type { JobEvent, JobInfo, RunInfo } from '../../../src/serve/api-types.js'
 import { useApi } from '../../lib/use-api.js'
-import { RunControls, RunFiles, RunLink, runRow, RunTag } from '../../runs/index.js'
+import { FileField, FileUpload, LatestStrings, RecentRuns, Reply, RunControls, RunFiles, RunLink, runRow, RunTag, useFileChoice } from '../../runs/index.js'
 import { Button, Loaded, PageHeader, Panel, Stack, Table, timeText } from '../../ui/index.js'
 
 // What web/runs/ has, at /_ui/runs. By itself, since `p` and `x` can be on a
@@ -44,6 +44,26 @@ function LastFiles() {
   )
 }
 
+const STRINGS = said(
+  { type: 'entries', entries: [
+    { key: 'a', msgid: 'Cart', outcome: 'approved', text: 'Sepet' },
+    { key: 'b', msgid: 'Order now', outcome: 'repaired', text: 'Hemen sipariş ver', was: 'Şimdi Sipariş Ver' },
+    { key: 'c', msgid: 'Checkout', outcome: 'flagged', text: 'Çıkış', reason: 'the glossary says “ödeme”' },
+    { key: 'd', msgid: 'Refund', outcome: 'fuzzy', text: 'İade', reason: 'two readings' },
+  ] },
+)
+
+/** Sends a file for real, into the folder for the files. */
+function ChosenFile() {
+  const choice = useFileChoice()
+  return (
+    <Panel title="The file a run works on">
+      <FileUpload choice={choice} />
+      <FileField choice={choice} folder={undefined} />
+    </Panel>
+  )
+}
+
 export function Runs() {
   return (
     <>
@@ -62,6 +82,10 @@ export function Runs() {
           ]}
         />
       </Panel>
+      <ChosenFile />
+      <LatestStrings events={STRINGS} locale="tr" note="4 of 1,359" />
+      <Reply id="sample" title="Reply to the requester" isWhole first={{ templates: ['approved'], template: 'approved', reply: 'Hello @{username},\n\nI have reviewed your translations.', caution: '2 entries are flagged for you. Check the verdict sentence before you post.' }} />
+      <RecentRuns kind="review" title="Recent runs of a kind" empty="No review yet." />
       <LastFiles />
     </>
   )
