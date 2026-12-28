@@ -11,7 +11,7 @@ import { secretsFile, serveSecretFile } from '../paths.js'
 import { VERSION } from '../version.js'
 import { CUT_MARK } from '../logs/excerpt.js'
 import { maskKeyShapes } from './key-shapes.js'
-import { encodedForms, environmentSecrets, withoutBreaks } from './secret-forms.js'
+import { encodedForms, environmentSecrets, plainWordMasker, withoutBreaks } from './secret-forms.js'
 
 export interface ReportRun {
   runId: number
@@ -683,10 +683,12 @@ function redactor({ home, secrets: given = [] }: RedactOptions = {}): Redactor {
   const posixHomes = posixHomePattern(allHomes.filter((h) => !WINDOWS_HOME.test(h)))
   const windowsHomes = windowsHomePattern(allHomes.filter((h) => WINDOWS_HOME.test(h)))
   const slugs = homeSlugPattern(allHomes)
+  const plainWords = plainWordMasker(process.env)
   const text = (s: string): string => {
     // The known ones first: a shape that took a part of one would leave the
     // rest of it, which is then not what is looked for.
     let out = maskKeyShapes((keys ? keys(s) : s).replace(CODE_IN_ADDRESS, '$1[redacted]'))
+    if (plainWords) out = plainWords(out)
     if (windowsHomes) out = out.replace(windowsHomes, '~')
     if (posixHomes) out = out.replace(posixHomes, '~')
     if (slugs) out = out.replace(slugs, '~')

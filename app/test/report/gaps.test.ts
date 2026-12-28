@@ -54,6 +54,22 @@ describe('a secret', () => {
     expect(masked('settings of the plugin translation')).toBe('settings of the plugin translation')
   })
 
+  // SORT_KEY=descending made "Ascending" into "A[redacted]", and a local
+  // database with the password "wordpress" the address of the translations.
+  it('that is a plain word is masked where its name stands before it, and nowhere else', () => {
+    vi.stubEnv('SORT_KEY', 'descending')
+    vi.stubEnv('MYSQL_PASSWORD', 'wordpress')
+    expect(masked('Ascending or descending on translate.wordpress.org')).toBe('Ascending or descending on translate.wordpress.org')
+    expect(masked(`MYSQL_PASSWORD=wordpress\n{"MYSQL_PASSWORD": "wordpress"}\nMYSQL_PASSWORD: 'wordpress'`)).toBe(
+      `MYSQL_PASSWORD=[redacted]\n{"MYSQL_PASSWORD": "[redacted]"}\nMYSQL_PASSWORD: '[redacted]'`,
+    )
+  })
+
+  it('that is a long word is masked everywhere, as no word of a language is so long', () => {
+    vi.stubEnv('DB_PASSWORD', 'correcthorsebatterystaple')
+    expect(masked('it is correcthorsebatterystaple.')).toBe('it is [redacted].')
+  })
+
   it('is found in an address, with either case of the escapes', () => {
     const encoded = encodeURIComponent(KEY)
     expect(encoded).toContain('%2B')

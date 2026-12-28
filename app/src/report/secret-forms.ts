@@ -48,8 +48,30 @@ const NAME_OF_A_SECRET = /(?:KEY|TOKEN|SECRET|PASSWORD|PASS)$/i
  * polyglots reads none of them. By the name and the length both: TERM or LANG
  * would blank ordinary words all over a report.
  */
-export const environmentSecrets = (env: NodeJS.ProcessEnv): string[] =>
-  Object.entries(env).flatMap(([name, value]) => (value !== undefined && value.trim().length >= SHORTEST && NAME_OF_A_SECRET.test(name) ? [value.trim()] : []))
+export const environmentSecrets = (env: NodeJS.ProcessEnv): string[] => named(env).flatMap(([, value]) => (PLAIN_WORD.test(value) ? [] : [value]))
+
+const named = (env: NodeJS.ProcessEnv): Array<[name: string, value: string]> =>
+  Object.entries(env).flatMap(([name, value]) => (value !== undefined && value.trim().length >= SHORTEST && NAME_OF_A_SECRET.test(name) ? [[name, value.trim()]] : []))
+
+// A value that reads as a word is often no secret, as SORT_KEY=descending, or
+// one that a report is full of, as the password "wordpress" of a database on
+// the computer. Looked for everywhere, it took "Ascending" and the address of
+// translate.wordpress.org apart.
+const PLAIN_WORD = /^[a-z]{1,15}$/i
+
+/**
+ * Masks such a word where its name stands before it, as in an environment that
+ * was printed: there it can only be the value. Undefined when there is none.
+ */
+export function plainWordMasker(env: NodeJS.ProcessEnv): ((text: string) => string) | undefined {
+  const words = named(env).filter(([, value]) => PLAIN_WORD.test(value))
+  if (words.length === 0) return undefined
+  const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  // The quotes can have a backslash, in the log of a run, which is JSON.
+  const quote = `(?:\\\\?["'])?`
+  const all = new RegExp(words.map(([name, value]) => `(?<=${literal(name)}${quote}\\s{0,3}[=:]\\s{0,3}${quote})${value}`).join('|'), 'g')
+  return (text) => text.replace(all, '[redacted]')
+}
 
 // A line break with the space around it, also as an agent's JSON has it: a
 // backslash and a letter.
