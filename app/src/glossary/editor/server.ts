@@ -271,7 +271,7 @@ export async function startGlossaryEditor(opts: GlossaryEditorOptions): Promise<
     }
     const current = readText(file)
     if (textStamp(current) !== body.stamp) {
-      throw new StaleGlossaryError(`${basename(file)} changed on disk since this page was opened; reload.`)
+      throw new StaleGlossaryError(`${basename(file)} changed on disk since this page was opened.`)
     }
     const { locale } = readCsv(file, current)
     const text = formatGlossaryCsv(rows, splitLocale(locale).slug)

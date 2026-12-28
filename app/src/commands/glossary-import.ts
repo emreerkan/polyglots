@@ -70,7 +70,7 @@ export async function importGlossaryCsv(opts: ImportGlossaryOptions): Promise<Im
   try {
     // The stamp is read inside the import's transaction, not before it. Read
     // outside, a sync landing between the two would fail the import with the
-    // editor's "since this page was opened; reload", which means nothing to
+    // editor's "since this page was opened", which means nothing to
     // a command that has no page. Inside, nothing can come between them.
     const counts = db.transaction(() => importGlossaryRows(db, locale, rows, glossaryStamp(db, locale)))()
     return { file, locale, ...counts, ...(notice === undefined ? {} : { notice }) }

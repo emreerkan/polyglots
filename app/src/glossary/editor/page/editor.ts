@@ -9,6 +9,7 @@ import {
 } from '../settings.js'
 import { readSidecar, sidecarKey, type SidecarRecord } from '../sidecar.js'
 import type { EditorHost, LoadedGlossary, SaveResult } from './host.js'
+import { leftOut, namesOf, putBack } from './put-back.js'
 import {
   FIELD_LABEL, changesHtml, chipsHtml, confirmHtml, countText, esc, headHtml, panelHtml, reasonHtml, rowHtml, settingsHtml,
   type RowState,
@@ -66,6 +67,9 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
   // The subset that holds back a save; see blockingProblems.
   let blocking = new Map<number, Problem[]>()
   let busy = false
+  // From a write until the glossary is loaded again. The page still has what
+  // was written among its changes, and put back, it would be made once more.
+  let isWritten = false
   let closed = false
   let dialogReturn: HTMLElement | undefined
 
@@ -157,6 +161,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
 
   function apply(next: LoadedGlossary): void {
     data = next
+    isWritten = false
     m = next.model ?? createModel(next.rows, next.mode)
     stamp = next.stamp
     notice = next.notice ?? ''
@@ -552,9 +557,49 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
       setStatus(
         text === '' ? message(e) : `${text} But the glossary could not be loaded again: ${message(e)}`,
         'error',
-        text === '' ? '' : ' <button type="button" class="ge-link" data-action="reload">Load it again</button>',
+        text === '' ? '' : LOAD_AGAIN,
       )
     }
+  }
+
+  /**
+   * Loads the glossary as it is now and makes the unsaved changes on it again.
+   * What does not fit any more is named with what was typed, as it is nowhere
+   * else by then. Until the glossary is here nothing on the page changes, so a
+   * failure costs nothing and both ways on are still there.
+   */
+  async function reloadKeeping(): Promise<void> {
+    if (busy) return
+    // First, as it takes in a cell that is still open.
+    setBusy(true)
+    const diff = diffOf(m)
+    let next: LoadedGlossary
+    try {
+      next = await host.load()
+    } catch (e) {
+      setBusy(false)
+      setStatus(message(e), 'error', waysOn())
+      return
+    }
+    setBusy(false)
+    const say = (text: string): string => [next.notice, text].filter(Boolean).join(' ')
+    // The settings or the file can have gone to another locale, and terms of
+    // one have no place in the other.
+    if (next.locale !== data.locale) {
+      const names = namesOf(diff)
+      apply({
+        ...next,
+        notice: say(names.length === 0 ? '' : `This is the glossary for ${next.locale} now. Your changes were for ${data.locale} and are not in it: ${names.join('; ')}.`),
+      })
+      setStatus('The glossary is loaded again.')
+      return
+    }
+    const { model, missed } = putBack(next.rows, next.mode, diff)
+    apply({ ...next, model, notice: say(leftOut(missed, 'your changes')) })
+    keep()
+    const n = unsavedCount()
+    const back = n > 0 ? `, with ${unsaved(n)} put back.` : missed.length === 0 ? '. Your changes are in it already.' : '.'
+    setStatus(`The glossary is loaded again${back}`)
   }
 
   /**
@@ -580,6 +625,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
       const result = await host.save(m, stamp)
       if (result.ok) {
         if (m.mode === 'db') {
+          isWritten = true
           // A save turns rows into local edits and back; only the store knows
           // the new origins, so the page reads them rather than guessing. The
           // new stamp comes with them and is not taken from the answer: when
@@ -593,9 +639,6 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
           rebase()
           setStatus(host.saveLabel === 'Save' ? 'Saved.' : 'Exported.')
         }
-      } else if (result.reason === 'stale') {
-        setBusy(false)
-        setStatus(`${result.message} Reload to see the current glossary; your edits on this page are not saved.`, 'error', dropButton())
       } else {
         setBusy(false)
         refused(result, 'save')
@@ -607,14 +650,32 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
   }
 
   function dropButton(): string {
-    const n = unsavedCount()
-    return ` <button type="button" class="ge-link" data-action="reload">Reload, dropping ${n} unsaved ${n === 1 ? 'change' : 'changes'}</button>`
+    return ` <button type="button" class="ge-link" data-action="reload">Reload, dropping ${unsaved(unsavedCount())}</button>`
   }
 
-  /** Says why nothing was written, with the way on where there is one: to send the same again, or to begin without these changes. */
+  /** From a glossary that has changed elsewhere: with the changes of this page, or without them. */
+  function waysOn(): string {
+    const n = unsavedCount()
+    if (n === 0) return ' <button type="button" class="ge-link" data-action="reload">Reload</button>'
+    return ` <button type="button" class="ge-link" data-action="reload-keep">Reload and put ${unsaved(n)} back</button>${dropButton()}`
+  }
+
+  /** Says why nothing was written, with the way on where there is one: to send the same again, to load the glossary again, or to begin without these changes. */
   function refused(result: SaveResult & { ok: false }, again: 'save' | 'confirm-discard'): void {
-    const tryAgain = ` <button type="button" class="ge-link" data-action="${again}">Try again</button>`
-    setStatus(result.message, 'error', result.reason === 'busy' ? tryAgain : result.reason === 'too-large' ? dropButton() : '')
+    switch (result.reason) {
+      case 'stale':
+        if (isWritten) {
+          setStatus(`${result.message} Your last save or discard went through. Load the glossary again to go on; what you changed after that is dropped.`, 'error', LOAD_AGAIN)
+          return
+        }
+        setStatus(`${result.message} Reload to see the current glossary${dirty() ? '; your edits on this page are not saved' : ''}.`, 'error', waysOn())
+        return
+      case 'busy':
+        setStatus(result.message, 'error', ` <button type="button" class="ge-link" data-action="${again}">Try again</button>`)
+        return
+      default:
+        setStatus(result.message, 'error', result.reason === 'too-large' ? dropButton() : '')
+    }
   }
 
   /** What was just written becomes what was loaded, so the page is clean again. */
@@ -633,8 +694,10 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     setStatus('Discarding…')
     try {
       const result = await host.discard(stamp)
-      if (result.ok) await reload('Local edits discarded.')
-      else {
+      if (result.ok) {
+        isWritten = true
+        await reload('Local edits discarded.')
+      } else {
         setBusy(false)
         refused(result, 'confirm-discard')
       }
@@ -748,6 +811,9 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
       case 'reload':
         void reload()
         break
+      case 'reload-keep':
+        void reloadKeeping()
+        break
       case 'import':
         void importCsv()
         break
@@ -755,12 +821,12 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
         if (busy) break
         const n = localCount()
         const edits = `${n} local ${n === 1 ? 'edit' : 'edits'}`
-        const unsaved = unsavedCount()
+        const left = unsavedCount()
         openDialog(
           confirmHtml(
             `Discard ${edits}?`,
             `This removes ${edits} from polyglots' glossary for ${data.locale} and reloads the wp.org rows.` +
-              (unsaved > 0 ? ` The ${unsaved} unsaved ${unsaved === 1 ? 'change' : 'changes'} on this page go too.` : ''),
+              (left > 0 ? ` The ${unsaved(left)} on this page go too.` : ''),
             `Discard ${edits}`,
             'confirm-discard',
           ),
@@ -961,5 +1027,9 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
 }
 
 const PING_MS = 5 * 60 * 1000
+
+const LOAD_AGAIN = ' <button type="button" class="ge-link" data-action="reload">Load it again</button>'
+
+const unsaved = (n: number): string => `${n} unsaved ${n === 1 ? 'change' : 'changes'}`
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e))

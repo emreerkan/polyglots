@@ -136,6 +136,22 @@ describe('the editor in the web interface', () => {
     expect(text('.ge-notice')).toBe('')
   })
 
+  it('puts the changes back on it by the other button, and keeps them as before', async () => {
+    const model = await open()
+    edit(1, 'translation', 'ders')
+    refuses = refusal(412, 'The glossary has changed since you opened it.')
+    await press('save')
+    refuses = undefined
+    glossary = { ...glossary, stamp: 's9', rows: [row('new', 'yeni'), row('course', 'kurs')] }
+    await press('reload-keep')
+    expect(diffOf(model()).changed).toMatchObject([{ to: { translation: 'ders' } }])
+    // They are not saved yet, so another screen must not cost them either.
+    const back = await reopen()
+    expect(diffOf(back()).changed).toMatchObject([{ to: { translation: 'ders' } }])
+    await press('save')
+    expect(posts().at(-1)![2]).toMatchObject({ stamp: 's9' })
+  })
+
   it('says other refusals in the server’s words, and one that is too large in its own', async () => {
     await open()
     edit(1, 'translation', 'ders')

@@ -314,8 +314,9 @@ editor](glossary-editor.md) page explains the rest of the table.
   added to it from a file or from translate.wordpress.org. Your changes stay on the
   page. Wait until that has ended, and press **Try again**.
 - **If the glossary has changed since you opened it**, for example in another
-  window, the page offers to load it again. That drops the changes you have not
-  saved, so note them first.
+  window, the page offers to load it again and to put the changes you have not
+  saved back on it, or to drop them. A change that does not fit any more is shown
+  with what you typed.
 - **The letters of the sidebar** do not work while you are in the table or in its
   search field, because a letter is typed as text there. Click a button above the
   table first, for example **all**.

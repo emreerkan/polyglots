@@ -379,6 +379,160 @@ describe('mountEditor', () => {
     expect(count()).toBe('1 changed · 0 added')
   })
 
+  // The glossary changed elsewhere: the way on must not cost what was typed.
+  describe('after a refusal because the glossary has changed', () => {
+    const stale: SaveResult = { ok: false, reason: 'stale', message: 'The glossary changed on disk.' }
+    const status = () => norm(root.querySelector('.ge-status')?.textContent)
+    const notice = () => norm(root.querySelector('.ge-notice')?.textContent)
+    const isAdded = (term: string, translation: string) => ({ term, pos: '', translation, notes: '' })
+    let now: LoadedGlossary
+    let answers: SaveResult[]
+    let host: FakeHost
+    beforeEach(() => {
+      now = { mode: 'db', locale: 'tr', rows: ROWS, stamp: 's1' }
+      answers = [stale]
+      host = fakeHost({}, { load: async () => now, persist: vi.fn() })
+      const save = host.save
+      host.save = async (m, stamp) => (await save(m, stamp), answers.shift() ?? { ok: true })
+    })
+    /** Changes one row, deletes another, adds a third, and is refused. */
+    async function refused(): Promise<() => EditorModel> {
+      const { model } = await mountEditor(root, host)
+      edit(1, 'translation', 'eğitim')
+      cell(3, 'term').focus()
+      byText('Delete row').click()
+      byText('Add row').click()
+      const { id } = model().rows.find(({ origin }) => origin === 'new')!
+      edit(id, 'term', 'page')
+      edit(id, 'translation', 'sayfa')
+      byText('Save').click()
+      await flush()
+      return model
+    }
+    const press = async (text: string) => {
+      byText(text).click()
+      await flush()
+    }
+
+    it('puts the changes back on the glossary as it is now, to be saved with its stamp', async () => {
+      const model = await refused()
+      expect(status()).toBe('The glossary changed on disk. Reload to see the current glossary; your edits on this page are not saved. Reload and put 3 unsaved changes back Reload, dropping 3 unsaved changes')
+      now = { ...now, stamp: 's9', rows: [eff('new', 'yeni'), ...ROWS] }
+      await press('Reload and put')
+      expect(diffOf(model())).toEqual({
+        added: [isAdded('page', 'sayfa')],
+        changed: [{ from: eff('course', 'kurs'), to: { term: 'course', pos: 'noun', translation: 'eğitim', notes: '' } }],
+        deleted: [eff('lesson', 'ders')],
+      })
+      expect(status()).toBe('The glossary is loaded again, with 3 unsaved changes put back.')
+      expect(notice()).toBe('')
+      // A host that keeps unsaved work has it again too.
+      expect(host.persist).toHaveBeenLastCalledWith(model())
+      await press('Save')
+      expect(host.saves.at(-1)!.stamp).toBe('s9')
+      expect(status()).toBe('Saved.')
+    })
+
+    it('names what does not fit any more, with what was typed', async () => {
+      const model = await refused()
+      now = { ...now, rows: [eff('course', 'ders'), eff('quiz', 'sınav')] }
+      await press('Reload and put')
+      expect(diffOf(model())).toEqual({ added: [isAdded('page', 'sayfa')], changed: [], deleted: [] })
+      expect(status()).toBe('The glossary is loaded again, with 1 unsaved change put back.')
+      expect(notice()).toBe('2 of your changes are left out, because their terms have changed since: course → eğitim; lesson → deleted.')
+    })
+
+    it('takes a change that was made elsewhere as well for done', async () => {
+      const model = await mountEditor(root, host).then((mounted) => mounted.model)
+      edit(1, 'translation', 'eğitim')
+      await press('Save')
+      now = { ...now, rows: [eff('course', 'eğitim', 'noun', 'changed')] }
+      await press('Reload and put')
+      expect(diffOf(model())).toEqual({ added: [], changed: [], deleted: [] })
+      expect([status(), notice()]).toEqual(['The glossary is loaded again. Your changes are in it already.', ''])
+    })
+
+    // wp.org has taken it over, or a local edit was made of it: the row is the same to a person.
+    it('finds a row again that says the same and comes from elsewhere now', async () => {
+      const model = await mountEditor(root, host).then((mounted) => mounted.model)
+      edit(1, 'translation', 'eğitim')
+      await press('Save')
+      now = { ...now, rows: [eff('course', 'kurs', 'noun', 'added')] }
+      await press('Reload and put')
+      expect(diffOf(model()).changed).toMatchObject([{ from: { origin: 'added' }, to: { translation: 'eğitim' } }])
+    })
+
+    it('drops them where that is what the person wants', async () => {
+      const model = await refused()
+      await press('Reload, dropping')
+      expect(diffOf(model())).toEqual({ added: [], changed: [], deleted: [] })
+    })
+
+    it('keeps them on the page, with both ways on, when the glossary cannot be loaded', async () => {
+      const model = await refused()
+      const { load } = host
+      host.load = async () => Promise.reject(new Error('Not answering.'))
+      await press('Reload and put')
+      expect(status()).toBe('Not answering. Reload and put 3 unsaved changes back Reload, dropping 3 unsaved changes')
+      host.load = load
+      await press('Reload and put')
+      expect(diffOf(model()).added).toHaveLength(1)
+      expect(status()).toContain('3 unsaved changes put back')
+    })
+
+    it('does so for a CSV too', async () => {
+      now = { mode: 'csv', locale: 'tr', stamp: 'a', rows: [{ term: 'post', pos: 'noun', translation: 'yazı', notes: '' }] }
+      const { model } = await mountEditor(root, host)
+      edit(1, 'translation', 'gönderi')
+      await press('Save')
+      now = { ...now, stamp: 'b', rows: [{ term: 'new', pos: '', translation: 'yeni', notes: '' }, ...now.rows] }
+      await press('Reload and put')
+      expect(model().mode).toBe('csv')
+      expect(currentRows(model()).map(({ translation }) => translation)).toEqual(['yeni', 'gönderi'])
+      await press('Save')
+      expect([host.saves.at(-1)!.stamp, status(), count()]).toEqual(['b', 'Saved.', '0 changed · 0 added'])
+    })
+
+    it('puts nothing into the glossary of another locale, and names it all', async () => {
+      const model = await refused()
+      now = { ...now, locale: 'de', rows: [eff('course', 'kurs')] }
+      await press('Reload and put')
+      expect(diffOf(model())).toEqual({ added: [], changed: [], deleted: [] })
+      expect(status()).toBe('The glossary is loaded again.')
+      expect(notice()).toBe('This is the glossary for de now. Your changes were for tr and are not in it: course → eğitim; lesson → deleted; page → sayfa.')
+    })
+
+    // The page still counts what was written among its changes, and put back
+    // each added term would be there twice.
+    it('offers no way back for changes that were saved and only not loaded again', async () => {
+      answers = [{ ok: true }, stale]
+      const { load } = host
+      const { model } = await mountEditor(root, host)
+      edit(1, 'translation', 'eğitim')
+      host.load = async () => Promise.reject(new Error('Not answering.'))
+      await press('Save')
+      host.load = load
+      await press('Save')
+      expect(status()).toBe('The glossary changed on disk. Your last save or discard went through. Load the glossary again to go on; what you changed after that is dropped. Load it again')
+      now = { ...now, rows: [eff('course', 'eğitim')] }
+      await press('Load it again')
+      expect(diffOf(model()).changed).toEqual([])
+      expect(status()).toBe('')
+    })
+
+    it('has the way on after a discard as well', async () => {
+      host.discard = async () => stale
+      await mountEditor(root, host)
+      await press('Discard all local edits')
+      await press('Discard 1')
+      expect(status()).toBe('The glossary changed on disk. Reload to see the current glossary. Reload')
+      edit(1, 'translation', 'eğitim')
+      await press('Discard all local edits')
+      await press('Discard 1')
+      expect(status()).toContain('Reload and put 1 unsaved change back')
+    })
+  })
+
   it('asks before discarding the local edits, naming the count, then calls the host', async () => {
     const host = fakeHost()
     await mountEditor(root, host)

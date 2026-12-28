@@ -1,7 +1,8 @@
 import type { EffectiveRow, GlossaryDiff, GlossaryRow } from '../../types.js'
-import { addRow, createModel, diffOf, FIELDS, setCell, type EditorModel, type EditorRow } from '../model.js'
+import { diffOf, FIELDS } from '../model.js'
 import type { EditorHost, LoadedGlossary, SaveResult } from './host.js'
 import { importedFrom, pickCsv, type PickFile } from './local-host.js'
+import { leftOut, putBack } from './put-back.js'
 
 // The host for the editor as a part of the web interface, where it stands in a
 // frame (web/embed/glossary/). It differs from that of `polyglots glossary
@@ -77,44 +78,6 @@ function readKept(text: string | null): GlossaryDiff | undefined {
   }
 }
 
-const keyOf = (row: EffectiveRow | EditorRow): string => JSON.stringify([row.origin, ...FIELDS.map((field) => row[field])])
-
-/** What was typed, for a change that is left out: this is the last time that it is seen. */
-const typed = (from: GlossaryRow, to: GlossaryRow): string =>
-  `${from.term} → ${FIELDS.filter((field) => from[field] !== to[field]).map((field) => to[field] || '(empty)').join(', ')}`
-
-/**
- * Makes the changes again on the glossary as it is now, and names those that do
- * not fit any more, with what was typed. Not the whole table as it stood: the glossary
- * can have been fetched meanwhile, and a table from before could only be
- * refused by the server.
- */
-function putBack(rows: EffectiveRow[], { added, changed, deleted }: GlossaryDiff): { model: EditorModel; missed: string[] } {
-  const model = createModel(rows, 'db')
-  const missed: string[] = []
-  // By what is in them, as an import can have deleted thousands.
-  const free = new Map<string, EditorRow[]>()
-  for (const row of model.rows) {
-    const alike = free.get(keyOf(row))
-    if (alike) alike.push(row)
-    else free.set(keyOf(row), [row])
-  }
-  const take = (was: EffectiveRow, name: string): EditorRow | undefined => {
-    const row = free.get(keyOf(was))?.shift()
-    if (row === undefined) missed.push(name)
-    return row
-  }
-  const fill = (id: number, values: GlossaryRow): void => FIELDS.forEach((field) => setCell(model, id, field, values[field]))
-  // All of them found before the first is changed, or a changed row could be
-  // taken for another one that was like it is now.
-  const toChange = changed.map(({ from, to }) => ({ row: take(from, typed(from, to)), to }))
-  const toDelete = deleted.map((was) => take(was, `${was.term} → deleted`))
-  for (const { row, to } of toChange) if (row) fill(row.id, to)
-  for (const row of toDelete) if (row) row.deleted = true
-  for (const values of added) fill(addRow(model), values)
-  return { model, missed }
-}
-
 export function sessionHost({ api, storage, pick = pickCsv }: SessionHostOptions): EditorHost {
   let locale = ''
   let isFirst = true
@@ -155,17 +118,17 @@ export function sessionHost({ api, storage, pick = pickCsv }: SessionHostOptions
       const loaded = await api.get<LoadedGlossary & { rows: EffectiveRow[] }>('/api/glossary')
       locale = loaded.locale
       isWritten = false
-      // Loaded once more it is after a save, or by the button that says that the
-      // changes are dropped.
+      // Loaded once more it is after a save, or by a button of the editor, which
+      // drops the changes or puts them back by itself and has them kept again.
       const before = isFirst ? kept() : undefined
       isFirst = false
       if (before === undefined) {
         forget()
         return loaded
       }
-      const { model, missed } = putBack(loaded.rows, before)
-      const left = missed.length === 0 ? '' : ` ${missed.length} of them ${missed.length === 1 ? 'is left out, because its term has' : 'are left out, because their terms have'} changed since: ${missed.join('; ')}.`
-      return { ...loaded, model, notice: `Your changes from before are here again. They are not saved yet.${left}` }
+      const { model, missed } = putBack(loaded.rows, 'db', before)
+      const notice = ['Your changes from before are here again. They are not saved yet.', leftOut(missed, 'them')].filter(Boolean).join(' ')
+      return { ...loaded, model, notice }
     },
 
     save: (m, stamp) => written('/api/glossary/save', { locale, stamp, diff: diffOf(m) }),

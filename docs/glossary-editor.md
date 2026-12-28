@@ -24,6 +24,11 @@ While a run is going, **Save** and **Discard all local edits** are refused,
 because the run works with the glossary as it was when it began. Your changes
 stay on the page. Wait for the run to end, or stop it, and press **Try again**.
 
+If the glossary changed since you opened the page, for example by a sync, a save
+is refused too. The page then offers to load it again and to put your unsaved
+changes back on it, or to drop them. A change that does not fit any more, because
+its row changed or is gone, is shown with what you typed.
+
 Your changes are a layer on top of the synced glossary. They are not a copy of
 it:
 
@@ -46,7 +51,8 @@ polyglots glossary edit --csv glossary.csv [--locale <locale>]
 
 opens or creates a GlotPress glossary CSV instead of polyglots' own glossary.
 Save writes the file, and refuses to overwrite it when it changed on disk since
-you opened it. This is the way to prepare a glossary change for your team before
+you opened it; the page then offers the same two ways on. This is the way to
+prepare a glossary change for your team before
 it goes to wp.org.
 
 The file is UTF-8 with commas, and its header is `en,<locale slug>,pos,description`.

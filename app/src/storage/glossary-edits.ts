@@ -153,7 +153,7 @@ export function glossaryStamp(db: Database.Database, locale: Locale): string {
 
 /** The page's view of the glossary is older than the store's: a sync or another save ran since it loaded. */
 export class StaleGlossaryError extends Error {
-  constructor(message = 'The glossary changed since this page was opened; reload.') {
+  constructor(message = 'The glossary changed since this page was opened.') {
     super(message)
     this.name = 'StaleGlossaryError'
   }
