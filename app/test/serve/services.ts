@@ -1,3 +1,4 @@
+import { onTestFinished, vi } from 'vitest'
 import { createBusy } from '../../src/serve/busy.js'
 import { createChanges } from '../../src/serve/changes.js'
 import { JobsClosedError, type JobEvent, type JobInfo, type JobManager } from '../../src/serve/jobs.js'
@@ -9,6 +10,12 @@ import { createSessions } from '../../src/serve/session.js'
 import { createServedFiles, workingFolder } from '../../src/serve/working-folder.js'
 import { fakeCommands } from '../tui/helpers.js'
 import { post, send, type Reply } from './helpers.js'
+
+/** Has the code take this computer for a Mac until the test is over. */
+export function onMacOS(): void {
+  const spy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  onTestFinished(() => spy.mockRestore())
+}
 
 export interface FakeJobs extends JobManager {
   // What start was given, in order.
@@ -114,6 +121,8 @@ export function fakeServices(patch: Partial<Services> = {}): Services {
     changes: createChanges(),
     busy: createBusy(),
     workingFolder: folder,
+    // Never the real one: it would open a window on the desktop of whoever runs the tests.
+    showInFolder: async () => true,
     setStartAtSignIn: async () => {},
     version: '9.9.9',
     ...patch,

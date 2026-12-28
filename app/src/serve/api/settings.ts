@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { ANTIGRAVITY_MIN_BATCH, batchAdvice } from '../../agent/providers.js'
 import { isSecretName, UsageError } from '../../cli/args.js'
 import { coerceCodexValue, coerceConfigValue } from '../../cli/config-values.js'
@@ -12,7 +11,7 @@ import { previewUsagePayload, usageStatus } from '../../usage/index.js'
 import { localeDisplayName, localeId, WPORG_LOCALES } from '../../wporg/locales.js'
 import type { AboutInfo, KeyRequest, KeyState, LocaleOption, LocalModelInfo, RevealAnswer, RevealRequest, Settings, SettingValues, UsageInfo } from '../api-types.js'
 import { pastedKey } from '../api-key.js'
-import { fileAddress, isInBundle } from '../file-address.js'
+import { reveal } from '../reveal.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
@@ -222,13 +221,11 @@ function usage({ services }: RequestContext): UsageInfo {
   return { status: usageStatus(config, process.env), payload: JSON.stringify(previewUsagePayload({ config, env: process.env }), null, 2) }
 }
 
-async function reveal({ body, services }: RequestContext): Promise<RevealAnswer> {
+async function show({ body, services }: RequestContext): Promise<RevealAnswer> {
   const name = (body as Partial<RevealRequest> | null | undefined)?.folder
   const folder = name === 'settings' ? configDir() : name === 'data' ? dataDir() : name === 'files' ? services.workingFolder() : undefined
   if (folder === undefined) throw new ApiError(400, 'There is no such folder.')
-  if (!existsSync(folder)) throw new ApiError(404, 'There is nothing in this folder yet.')
-  if (isInBundle(folder)) throw new ApiError(403, 'This folder is a program for your computer, so it is not opened.')
-  return { opened: await services.openInBrowser(fileAddress(folder)) }
+  return reveal(services, folder)
 }
 
 export const routes: Route[] = [
@@ -247,7 +244,7 @@ export const routes: Route[] = [
     // person needs to know where the file is then.
     handler: ({ services }): AboutInfo => ({ version: services.version, settingsFolder: configDir(), dataFolder: dataDir() }),
   },
-  { method: 'POST', path: '/api/settings/reveal', handler: reveal },
+  { method: 'POST', path: '/api/settings/reveal', handler: show },
   ...folderRoutes,
   ...templateRoutes,
 ]

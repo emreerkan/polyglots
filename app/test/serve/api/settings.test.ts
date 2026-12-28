@@ -1,17 +1,16 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadConfig, loadSecrets, saveConfig, saveSecret } from '../../../src/config.js'
 import { configDir, configFile, dataDir, secretsFile, visibleDir } from '../../../src/paths.js'
 import { starterTemplate, templateFile } from '../../../src/reply/templates.js'
-import { isInBundle } from '../../../src/serve/file-address.js'
+import { isInBundle } from '../../../src/serve/reveal.js'
 import type { FolderList, TemplateList } from '../../../src/serve/api-types.js'
 import type { Services } from '../../../src/serve/services.js'
 import { loadTuiState } from '../../../src/tui/state.js'
 import { COMMAND, ENGINE_WORDS } from '../../web/command-words.js'
 import { own, send } from '../helpers.js'
-import { fakeServices, startApi, type Api } from '../services.js'
+import { fakeServices, onMacOS, startApi, type Api } from '../services.js'
 
 let api: Api
 let told: string[]
@@ -365,9 +364,10 @@ describe('the folder for the files', () => {
 
   // To open one of these on macOS is to start it.
   it.each(['Thing.app', 'Thing.APP', 'a.bundle', 'a.prefPane', 'a.workflow', 'a.pkg'])('takes no program for a folder: %s', async (name) => {
+    onMacOS()
     mkdirSync(join(home(), 'Work'))
-    const openInBrowser = vi.fn(async () => true)
-    await start({ openInBrowser })
+    const showInFolder = vi.fn(async () => true)
+    await start({ showInFolder })
     const id = await inside('Work')
     mkdirSync(join(home(), 'Work', name, 'Contents'), { recursive: true })
     expect((await list(id)).folders).toEqual([])
@@ -376,10 +376,11 @@ describe('the folder for the files', () => {
       saveConfig({ fetchDir })
       expect((await ask('POST', '/api/settings/reveal', { folder: 'files' })).status).toBe(403)
     }
-    expect(openInBrowser).not.toHaveBeenCalled()
+    expect(showInFolder).not.toHaveBeenCalled()
   })
 
   it('knows a program by every name on the way, but not by the home folder', async () => {
+    onMacOS()
     mkdirSync(join(home(), 'Work.app', 'in it'), { recursive: true })
     expect(isInBundle(join(home(), 'Work.app', 'in it'))).toBe(true)
     expect(isInBundle(join(home(), 'My.apps', 'x.application'))).toBe(false)
@@ -392,6 +393,7 @@ describe('the folder for the files', () => {
   // An id of a program is given out only where the program is the home folder
   // itself. What is known by one is looked at again all the same.
   it('chooses no program by an id either', async () => {
+    onMacOS()
     const outer = home()
     mkdirSync(join(outer, 'jane.app', 'Work'), { recursive: true })
     vi.stubEnv('POLYGLOTS_HOME', join(outer, 'jane.app'))
@@ -403,13 +405,14 @@ describe('the folder for the files', () => {
   })
 
   it.skipIf(process.platform === 'win32')('opens no program through a link', async () => {
+    onMacOS()
     mkdirSync(join(home(), 'Thing.app'))
     symlinkSync(join(home(), 'Thing.app'), join(home(), 'harmless'))
-    const openInBrowser = vi.fn(async () => true)
+    const showInFolder = vi.fn(async () => true)
     saveConfig({ fetchDir: join(home(), 'harmless') })
-    await start({ openInBrowser })
+    await start({ showInFolder })
     expect((await ask('POST', '/api/settings/reveal', { folder: 'files' })).status).toBe(403)
-    expect(openInBrowser).not.toHaveBeenCalled()
+    expect(showInFolder).not.toHaveBeenCalled()
   })
 
   it('lists no more than 500, and says so', async () => {
@@ -544,14 +547,24 @@ describe('About', () => {
   })
 
   it('opens a folder of three, and no path', async () => {
-    const openInBrowser = vi.fn(async () => true)
-    await start({ openInBrowser })
+    const showInFolder = vi.fn(async () => true)
+    await start({ showInFolder })
     mkdirSync(configDir(), { recursive: true })
     expect((await ask('POST', '/api/settings/reveal', { folder: 'settings' })).value).toEqual({ opened: true })
     expect((await ask('POST', '/api/settings/reveal', { folder: 'files' })).value).toEqual({ opened: true })
-    expect(openInBrowser.mock.calls).toEqual([[pathToFileURL(configDir()).href], [pathToFileURL(visibleDir()).href]])
+    expect(showInFolder.mock.calls).toEqual([[configDir(), undefined], [visibleDir(), undefined]])
     for (const folder of ['/etc', 'constructor', undefined, 5]) expect((await ask('POST', '/api/settings/reveal', { folder })).status).toBe(400)
-    expect(openInBrowser).toHaveBeenCalledTimes(2)
+    expect(showInFolder).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows nothing where a file stands in the place of the folder, or nothing', async () => {
+    const showInFolder = vi.fn(async () => true)
+    await start({ showInFolder })
+    rmSync(dataDir(), { recursive: true, force: true })
+    expect((await ask('POST', '/api/settings/reveal', { folder: 'data' })).status).toBe(404)
+    writeFileSync(dataDir(), '#!/bin/sh')
+    expect((await ask('POST', '/api/settings/reveal', { folder: 'data' })).status).toBe(403)
+    expect(showInFolder).not.toHaveBeenCalled()
   })
 })
 

@@ -333,15 +333,22 @@ export interface OpenOptions {
  */
 export function openInBrowser(url: string, opts: OpenOptions = {}): Promise<boolean> {
   const platform = opts.platform ?? process.platform
+  return startOpener(
+    platform === 'darwin' ? ['open', [url]]
+    : platform === 'win32' ? ['cmd', ['/c', 'start', '""', url]]
+    : ['xdg-open', [url]],
+    opts,
+  )
+}
+
+/** Starts a program of the desktop, under the same conditions and with the same answer. For what is shown in another way than a URL is. */
+export function startOpener([command, args]: [string, string[]], opts: OpenOptions = {}): Promise<boolean> {
+  const platform = opts.platform ?? process.platform
   const env = opts.env ?? process.env
   // Over SSH a browser would open on the far machine's desktop, if anywhere,
   // which is not where the person typing is looking.
   if (env.SSH_CONNECTION || env.SSH_TTY) return Promise.resolve(false)
   if (platform === 'linux' && !env.DISPLAY && !env.WAYLAND_DISPLAY) return Promise.resolve(false)
-  const [command, args]: [string, string[]] =
-    platform === 'darwin' ? ['open', [url]]
-    : platform === 'win32' ? ['cmd', ['/c', 'start', '""', url]]
-    : ['xdg-open', [url]]
   const spawn: Spawn = opts.spawn ?? spawnProcess
   return new Promise((resolve) => {
     try {
