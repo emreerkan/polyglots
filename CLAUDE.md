@@ -255,6 +255,12 @@ extend it with every change to `JobManager`.
 - A one-time code or a token never goes into a log, a process argument or a
   terminal, nor into an address. The one exception is `/auth?code=`, and that is
   why `--open` hands the browser a file and prints the file's path.
+- One route sends something off this computer for the page:
+  `src/serve/api/reports.ts`. The page gives it ids and a contact line, never an
+  address, a path or a text to send, and what it shows is read out of the bytes
+  that go. The run is marked in `jobs.db` before the request leaves, so there is
+  at most one report. Whether there is something to report is `problemRuns`' to
+  say, in `src/report/`, for the terminal and the page alike.
 
 **One person's computer.** The port is fixed, because the browser keeps an
 installed app by its origin. On a computer that several people use, another user

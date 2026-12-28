@@ -124,6 +124,10 @@ In the app, the offer is on the finished screen under the summary:
 s send · v see what is sent · esc no
 ```
 
+In [the web interface](web.md), the question is on the page of the run, under the
+result: **Report this problem?** with **Send**, **See what is sent** and **Don't
+send**.
+
 On the command line, in a terminal, after the summary:
 
 ```
@@ -136,6 +140,14 @@ you?", filled in with your `wporgUsername` when it is set. To send without one,
 clear the line in the app, or answer `-` on the command line. The answer is then
 "Sent. Report 1a2b3c." with the id the maintainer sees, or the reason it was not
 sent.
+
+In the web interface, **See what is sent** lists the parts of the report with
+their sizes, and you can read each one in full. What you see there is what goes
+out. The contact line stands under the question, and you can clear it. For one
+run, polyglots sends one report at the most: when you have pressed **Send** or
+**Don't send**, no window asks about that run again. If polyglots is closed while
+a report goes out, it says that the report may not have arrived, and does not
+send it a second time.
 
 Without a terminal (CI, a pipe) nothing is asked and nothing is sent.
 `--send-report` on `review`, `translate` or `fetch` is the choice made in
@@ -159,16 +171,18 @@ without a contact line. Without a problem, nothing is sent.
 Nothing else from your settings file is in it, and never your API keys or your
 `.env` file. A key that appears anywhere in the report, such as quoted in a
 prompt, is replaced with `[redacted]`: the DeepL and OpenAI keys of six
-characters or more, and any other `.env` value of eight characters or more. Your
-home folder in any path is written as `~`.
+characters or more, and any other `.env` value of eight characters or more. The
+same goes for what signs a window in to the web interface. Your home folder in
+any path is written as `~`.
 
 Outside debug mode, the one catalogue text a report can hold is in the
 reasons for failed batches. A reason can quote the first few hundred
 characters of what the agent printed, and when the agent's answer was cut
 short or malformed, that is often the start of its verdicts, with source
 strings and translations in them. Nothing else from the catalogue is in the
-report, though the file path names the file. Press `v` at the offer to see
-every part before it is sent.
+report, though the file path names the file. Before it is sent, press `v` at the
+offer to list every part, or **See what is sent** in the web interface to read
+them.
 
 A report is at most 1 MB compressed. When debug files make it larger, the
 largest debug files are shortened from the end, and the report lists what was
@@ -195,6 +209,7 @@ address and no user agent. Reports are deleted after 90 days.
 polyglots config set problemReports never
 ```
 
+- In the web interface: **Settings › App**, then **Offer to report a problem**.
 - In the interactive app: **Configuration › Usage statistics**, then `↓` to
   **Offer problem reports** and `space` or `enter`.
 
