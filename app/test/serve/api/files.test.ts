@@ -324,6 +324,16 @@ it('opens the folder of a file, as an address a shell reads as one word', async 
   expect((await api.post(`/api/files/${value.id}/reveal`, {})).value).toEqual({ opened: false })
 })
 
+// `open` starts a program on macOS, and the command can set any folder.
+it('opens no program in the place of a folder', async () => {
+  const program = join(folder, 'Thing.app')
+  mkdirSync(program, { recursive: true })
+  saveConfig({ fetchDir: program })
+  const { value } = await upload('a.po')
+  expect((await api.post(`/api/files/${value.id}/reveal`, {})).status).toBe(403)
+  expect(openInBrowser).not.toHaveBeenCalled()
+})
+
 describe('the working folder', () => {
   it.skipIf(!posix)('is polyglots in the home folder when the settings name none, made for its owner alone (N-21)', async () => {
     saveConfig({ fetchDir: ' ' })
