@@ -16,6 +16,9 @@
 .prose th { font-weight: 600; color: var(--fg-2); }
 .prose td code { white-space: nowrap; }
 .prose strong { font-weight: 650; }
+/* Screenshots. Their background is nearly the page's own in the light theme, so
+   without the line they have no edge. */
+.prose img { display: block; max-width: 100%; height: auto; margin: 0 0 1.4em; border: 1px solid var(--rule); border-radius: var(--radius); }
 
 /* The link each heading carries (lib/markdown.mjs, HeadingLinks.astro). It
    stays in the layout and in the tab order, only transparent, so the keyboard
