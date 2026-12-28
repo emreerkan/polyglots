@@ -31,6 +31,7 @@ body .ge-head { display: none; }
 
 body .ge-bar { position: static; gap: var(--gap-sm); padding: var(--gap-sm); border-radius: var(--radius-panel); }
 body .ge-search { padding: 0.45rem 0.7rem; border-color: var(--field-rule); border-radius: var(--radius-small); }
+body .ge-pos-filter { padding: 0.45rem 0.6rem; border-color: var(--field-rule); border-radius: var(--radius-small); font-size: var(--text-sm); }
 body .ge-chip { padding: 0.15rem 0.65rem; }
 body .ge-chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 body .ge-btn { padding: 0.45rem 0.8rem; border-radius: var(--radius); font-size: var(--text-sm); color: var(--on-accent); }

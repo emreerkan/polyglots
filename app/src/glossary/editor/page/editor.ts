@@ -11,7 +11,7 @@ import { readSidecar, sidecarKey, type SidecarRecord } from '../sidecar.js'
 import type { EditorHost, LoadedGlossary, SaveResult } from './host.js'
 import { leftOut, namesOf, putBack } from './put-back.js'
 import {
-  FIELD_LABEL, changesHtml, chipsHtml, confirmHtml, countText, esc, headHtml, panelHtml, reasonHtml, rowHtml, settingsHtml,
+  FIELD_LABEL, changesHtml, chipsHtml, confirmHtml, countText, esc, headHtml, panelHtml, posOptionsHtml, reasonHtml, rowHtml, settingsHtml,
   type RowState,
 } from './render.js'
 
@@ -77,6 +77,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
   <header class="ge-head"><h1 class="ge-title"></h1><span class="ge-file"></span></header>
   <div class="ge-bar">
     <input type="search" class="ge-search">
+    <select class="ge-pos-filter" aria-label="Filter by part of speech"></select>
     <div class="ge-chips" role="group" aria-label="Filter rows"></div>
     <span class="ge-count" aria-live="polite"></span>
     <span class="ge-group">
@@ -110,6 +111,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
   const $ = <T extends Element>(sel: string): T => root.querySelector<T>(sel)!
   const tbody = $<HTMLTableSectionElement>('tbody')
   const search = $<HTMLInputElement>('.ge-search')
+  const posFilter = $<HTMLSelectElement>('.ge-pos-filter')
   const layer = $<HTMLDivElement>('.ge-layer')
   const panel = $<HTMLElement>('.ge-panel')
   const thead = $<HTMLTableSectionElement>('thead')
@@ -314,9 +316,11 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     const diff = diffOf(m)
     $<HTMLElement>('.ge-count').textContent = countText(diff)
     const live = m.rows.filter((r) => !r.deleted)
+    // The one in use stays in the list with its last row gone, or the table
+    // would be filtered by something that nothing on the page names.
+    setHtml(posFilter, posOptionsHtml(GLOSSARY_POS.filter((p) => p === filter.pos || live.some((r) => r.pos === p))))
+    posFilter.value = filter.pos ?? ''
     setHtml($<HTMLElement>('.ge-chips'), chipsHtml({
-      pos: GLOSSARY_POS.filter((p) => live.some((r) => r.pos === p)),
-      activePos: filter.pos,
       problems: problems.size,
       problemsOn: filter.problems ?? false,
       local: filter.local ?? false,
@@ -790,12 +794,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     switch (el.dataset.action) {
       case 'chip': {
         const chip = el.dataset.chip ?? ''
-        if (chip === 'all') filter = { query: filter.query }
-        else if (chip.startsWith('pos:')) {
-          const pos = chip.slice(4)
-          const { pos: _drop, ...rest } = filter
-          filter = filter.pos === pos ? rest : { ...rest, pos }
-        } else if (chip === 'problems') filter = { ...filter, problems: !filter.problems }
+        if (chip === 'problems') filter = { ...filter, problems: !filter.problems }
         else if (chip === 'local') filter = { ...filter, local: !filter.local }
         else if (chip === 'contested') filter = { ...filter, contested: !filter.contested }
         refilter()
@@ -920,6 +919,12 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
   // on its way to whatever was clicked, so the commit leaves it alone.
   root.addEventListener('focusout', (ev) => {
     if (editing && ev.target === editing.control) finishEdit(true, undefined, false)
+  })
+
+  posFilter.addEventListener('change', () => {
+    const { pos: _before, ...rest } = filter
+    filter = posFilter.value === '' ? rest : { ...rest, pos: posFilter.value }
+    refilter()
   })
 
   search.addEventListener('input', () => {

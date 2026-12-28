@@ -34,6 +34,10 @@ export const EDITOR_CSS = `
   flex: 1 1 220px; min-width: 0; padding: 5px 8px; font: inherit; color: var(--ge-text);
   background: var(--ge-surface); border: 1px solid var(--ge-border); border-radius: 4px;
 }
+.ge-pos-filter {
+  padding: 5px 8px; font: inherit; font-size: 13px; color: var(--ge-text); max-width: 100%;
+  background: var(--ge-surface); border: 1px solid var(--ge-border); border-radius: 4px;
+}
 .ge-chips, .ge-group { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .ge-chip {
   padding: 2px 9px; border: 1px solid var(--ge-border); border-radius: 999px; font: inherit; font-size: 12px;
@@ -50,7 +54,7 @@ export const EDITOR_CSS = `
 .ge-btn.ge-danger-text { color: var(--ge-warn); border-color: var(--ge-warn); }
 .ge-busy .ge-grid td.ge-cell { cursor: progress; }
 .ge-btn:disabled { opacity: .5; cursor: not-allowed; }
-.ge-btn:focus-visible, .ge-chip:focus-visible, .ge-link:focus-visible, .ge-search:focus-visible {
+.ge-btn:focus-visible, .ge-chip:focus-visible, .ge-link:focus-visible, .ge-search:focus-visible, .ge-pos-filter:focus-visible {
   outline: 2px solid var(--ge-accent); outline-offset: 1px;
 }
 .ge-link { background: none; border: 0; padding: 0; font: inherit; color: var(--ge-accent); text-decoration: underline; cursor: pointer; }

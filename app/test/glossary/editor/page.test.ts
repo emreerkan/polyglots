@@ -226,12 +226,40 @@ describe('mountEditor', () => {
     expect([empty().hidden, empty().textContent]).toEqual([false, 'No rows match.'])
   })
 
-  it('filters by a part of speech chip, and all clears it', async () => {
+  const posFilter = () => root.querySelector<HTMLSelectElement>('select[aria-label="Filter by part of speech"]')!
+  const choose = (pos: string) => {
+    posFilter().value = pos
+    posFilter().dispatchEvent(new Event('change', { bubbles: true }))
+  }
+
+  it('filters by the part of speech in a list, beside the other filters', async () => {
     await mountEditor(root, fakeHost())
-    byText('verb').click()
+    expect([...posFilter().options].map((o) => [o.value, o.text])).toEqual([['', 'All parts of speech'], ['noun', 'noun'], ['verb', 'verb']])
+    choose('verb')
     expect(visibleTerms()).toEqual(['post'])
-    byText('all').click()
+    choose('noun')
+    byText('local edits').click()
+    expect(byText('local edits').getAttribute('aria-pressed')).toBe('true')
+    expect(visibleTerms()).toEqual(['quiz'])
+    choose('')
+    expect(visibleTerms()).toEqual(['quiz'])
+    byText('local edits').click()
     expect(visibleTerms()).toHaveLength(5)
+  })
+
+  it('keeps the list that is in use, and the choice in it when its last row is gone', async () => {
+    await mountEditor(root, fakeHost())
+    const list = posFilter()
+    choose('verb')
+    list.focus()
+    const [option] = [...list.options]
+    edit(5, 'translation', 'yayınla')
+    expect([posFilter(), list.options[0]]).toEqual([list, option])
+    cell(5, 'term').focus()
+    byText('Delete row').click()
+    expect(list.value).toBe('verb')
+    choose('')
+    expect([...list.options].map((o) => o.value)).toEqual(['', 'noun'])
   })
 
   it('lists added, changed and deleted rows in Changes', async () => {
@@ -334,14 +362,14 @@ describe('mountEditor', () => {
     td.focus()
     key(td, 'Enter')
     td.querySelector('input')!.value = 'eğitim'
-    const verb = byText('verb')
-    verb.focus()
+    const local = byText('local edits')
+    local.focus()
     expect(count()).toBe('1 changed · 0 added')
-    expect(verb.isConnected).toBe(true)
-    verb.click()
-    expect(visibleTerms()).toEqual(['post'])
+    expect(local.isConnected).toBe(true)
+    local.click()
+    expect(visibleTerms()).toEqual(['course', 'quiz'])
 
-    byText('all').click()
+    local.click()
     const again = cell(2, 'translation')
     again.focus()
     key(again, 'Enter')

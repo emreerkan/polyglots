@@ -81,9 +81,13 @@ export function countText(diff: GlossaryDiff): string {
   return parts.join(' · ')
 }
 
+/** The parts of speech to filter by, in a list: a glossary can have ten of them. */
+export function posOptionsHtml(pos: string[]): string {
+  return ['', ...pos].map((p) => `<option value="${esc(p)}">${p === '' ? 'All parts of speech' : esc(p)}</option>`).join('')
+}
+
+/** The filters that are on or off, each by itself. */
 export interface ChipState {
-  pos: string[]
-  activePos: string | undefined
   problems: number
   problemsOn: boolean
   local: boolean | undefined
@@ -96,13 +100,11 @@ export interface ChipState {
 export function chipsHtml(c: ChipState): string {
   const chip = (id: string, label: string, on: boolean): string =>
     `<button type="button" class="ge-chip${on ? ' on' : ''}" aria-pressed="${on}" data-action="chip" data-chip="${esc(id)}">${esc(label)}</button>`
-  const none = c.activePos === undefined && !c.problemsOn && !c.local && !c.contestedOn
-  const out = [chip('all', 'all', none)]
-  for (const p of c.pos) out.push(chip(`pos:${p}`, p, c.activePos === p))
+  const out: string[] = []
+  if (c.local !== undefined) out.push(chip('local', c.localLabel, c.local))
   // The problems chip stays while it is on, so filtering down to the last
   // problem and fixing it does not take away the control that undoes the filter.
   if (c.problems > 0 || c.problemsOn) out.push(chip('problems', `problems ${c.problems}`, c.problemsOn))
-  if (c.local !== undefined) out.push(chip('local', c.localLabel, c.local))
   if (c.contested !== undefined) out.push(chip('contested', `contested ${c.contested}`, c.contestedOn))
   return out.join('')
 }
