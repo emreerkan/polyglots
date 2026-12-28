@@ -176,6 +176,8 @@ describe('the runs that are over', () => {
 
 describe('what to do next', () => {
   it('is the setup, when what no run can do without is missing', async () => {
+    // Somebody who has seen the setup already, which opens by itself but once.
+    server.info.setup.finished = true
     setup(['locale', 'glossary'], ['provider', 'memory'])
     await open()
     await says('Set polyglots up first')
@@ -204,6 +206,24 @@ describe('what to do next', () => {
       server.tell('setup')
     })
     await waitFor(() => expect(text()).not.toContain('The setup is not complete'))
+  })
+
+  // Many locales have no rules to fetch at all: it would stand there for ever.
+  it('is nothing of the setup, once the person has been through it and a review can start', async () => {
+    setup(['keys', 'memory', 'rules'])
+    server.info.setup.finished = true
+    server.put({ id: 'd', state: 'done', endedAt: T })
+    await open()
+    await panel('Recent runs')
+    await waitFor(() => expect(server.to('GET /api/system/info').length).toBeGreaterThan(1))
+    expect(text()).not.toContain('The setup is not complete')
+    await act(async () => {
+      server.info.setup.steps.glossary = 'missing'
+      server.tell('setup')
+    })
+    await says('The setup is not complete')
+    // And of the others still not a word.
+    expect(text()).toContain('Missing: glossary.')
   })
 
   it('says what is wrong with the settings', async () => {

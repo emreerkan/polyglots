@@ -22,7 +22,7 @@ export interface Section {
  * The sections, in the order of the sidebar. The sidebar, the letters and the
  * router read this one list. The letters are those of the terminal app where
  * it has the same section. The setup is not here: it is a wizard that the home
- * page opens.
+ * page leads to, and that opens by itself at the first start.
  */
 export const SECTIONS: ReadonlyArray<Section> = [
   { id: 'home', path: '/', icon: House, key: 'h' },

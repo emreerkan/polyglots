@@ -13,8 +13,8 @@ import { strings } from './strings.js'
 // Without these a review cannot start, or fails at once.
 const NEEDED: ReadonlyArray<SetupStepName> = ['locale', 'provider', 'glossary']
 
-/** The steps that are missing. Not those nobody knows of yet, as while the agents are looked for: a warning that goes away by itself teaches to overlook the next. */
-const missingOf = ({ steps }: SetupInfo): SetupStepName[] => (Object.keys(strings.steps) as SetupStepName[]).filter((step) => steps[step] === 'missing')
+/** The steps that are missing. Of those that a run can do without only until the person has been through the setup: they have seen them there, and many locales have no rules to fetch at all. Not those nobody knows of yet, as while the agents are looked for: a warning that goes away by itself teaches to overlook the next. */
+const missingOf = ({ steps, finished }: SetupInfo): SetupStepName[] => (Object.keys(strings.steps) as SetupStepName[]).filter((step) => steps[step] === 'missing' && (NEEDED.includes(step) || finished !== true))
 
 const isOver = (run: RunInfo): run is JobInfo => !('elsewhere' in run) && run.endedAt !== undefined
 

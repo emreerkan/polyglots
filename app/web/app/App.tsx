@@ -19,6 +19,7 @@ import SetupScreen from '../screens/setup/index.js'
 import StatsScreen from '../screens/stats/index.js'
 import TranslateScreen from '../screens/translate/index.js'
 import { AppShell, Button, Dialog, EmptyState, KeyList, LiveRegion, NavItem, Segments, SideLink, PageLanguage, ToastProvider } from '../ui/index.js'
+import { useFirstStart } from './first-start.js'
 import Gallery from './gallery/index.js'
 import { SECTIONS, type Section, type SectionId } from './nav.js'
 import { NoticeBar } from './NoticeBar.js'
@@ -143,6 +144,7 @@ function Shell() {
   const main = useRef<HTMLElement>(null)
   const shown = useRef(path)
   const { data: info } = useApi<SystemInfo>('/api/system/info', { on: ['setup', 'settings'] })
+  useFirstStart(info)
   useNoStrayFiles()
   useSectionTitle(title)
 
