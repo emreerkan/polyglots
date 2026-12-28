@@ -38,6 +38,10 @@ export interface Recent {
 export interface StatsPayload {
   range: Range
   generatedAt: number
+  // The one locale that the numbers cover, in English and by WordPress's code
+  // ("Turkish", "tr_TR"). Left out when they cover every locale. It travels
+  // with the numbers, so an image of them cannot name another one.
+  locale?: { name: string; code: string }
   review: ReviewStats
   translate: TranslateStats
   // The last year of review days, whatever the range, so the heatmap always

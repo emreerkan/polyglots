@@ -90,6 +90,11 @@ describe('buildPayload', () => {
     expect(p.recent).toEqual({ submissions: 1, entries: 10, flagged: 1, drafted: 0 })
   })
 
+  it('names the one locale it covers, and none when it covers them all', () => {
+    expect(buildPayload(db, { range: 'all', now: NOW, locale: 'pt-br' }).locale).toEqual({ name: 'Brazilian Portuguese', code: 'pt_BR' })
+    expect(buildPayload(db, { range: 'all', now: NOW })).not.toHaveProperty('locale')
+  })
+
   it('is plain JSON, so it survives the trip to the browser unchanged', () => {
     reviewed(5, 10, 1, { ampersand: 1 })
     const p = buildPayload(db, { range: 'all', now: NOW })

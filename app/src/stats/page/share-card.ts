@@ -77,13 +77,24 @@ export function shareCard(p: StatsPayload, lang: StatsLanguage): string {
 
   const span = r.from === undefined || r.to === undefined ? t('noneYet') : `${localDay(r.from)} ${t('rangeTo')} ${localDay(r.to)}`
 
+  // On a line of its own above the dates and not in one with them: the longest
+  // name with its code and the two dates run into the projects. Each is bounded
+  // by itself, because the code says which "German" it is and stands last.
+  //
+  // A card of all locales says nothing of it, as it always has. Most people
+  // translate into one, and to them "all locales" would claim more than they did.
+  const only = p.locale === undefined ? undefined : `${esc(shorten(p.locale.name, 36))}, ${esc(shorten(p.locale.code, 16))}`
+  // The room for that line comes from above the head, which is empty.
+  const head = only === undefined ? { name: 96, title: 150, span: 190 } : { name: 76, title: 128, span: 200 }
+
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SHARE_WIDTH}" height="${SHARE_HEIGHT}" viewBox="0 0 ${SHARE_WIDTH} ${SHARE_HEIGHT}" font-family="${FONT}">` +
     `<rect width="${SHARE_WIDTH}" height="${SHARE_HEIGHT}" fill="${c.bg}"/>` +
     `<rect x="24" y="24" width="${SHARE_WIDTH - 48}" height="${SHARE_HEIGHT - 48}" rx="24" fill="${c.panel}" stroke="${c.rule}"/>` +
-    `<text x="64" y="96" font-size="22" font-weight="600" fill="${c.tokens.accent}">polyglots</text>` +
-    `<text x="64" y="150" font-size="44" font-weight="700" fill="${c.fg}">${t('title')}</text>` +
-    `<text x="64" y="190" font-size="22" fill="${c.muted}">${span}</text>` +
+    `<text x="64" y="${head.name}" font-size="22" font-weight="600" fill="${c.tokens.accent}">polyglots</text>` +
+    `<text x="64" y="${head.title}" font-size="44" font-weight="700" fill="${c.fg}">${t('title')}</text>` +
+    (only === undefined ? '' : `<text x="64" y="168" font-size="24" font-weight="600" fill="${c.fg}">${only}</text>`) +
+    `<text x="64" y="${head.span}" font-size="22" fill="${c.muted}">${span}</text>` +
     figureSvg +
     bars +
     (top.length === 0 ? '' : `<text x="780" y="200" font-size="22" font-weight="600" fill="${c.fg}">${t('shareTop')}</text>`) +

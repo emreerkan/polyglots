@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import { localeDisplayName, wpCodeOf } from '../wporg/locales.js'
 import { RANGES, RANGE_DAYS, heatmapStart, type Range, type StatsPayload } from './page/model.js'
 import { reviewStats, translateStats } from './query.js'
 
@@ -39,6 +40,7 @@ export function buildPayload(db: Database.Database, opts: PayloadOptions): Stats
   return {
     range: opts.range,
     generatedAt: opts.now.getTime(),
+    ...(opts.locale === undefined ? {} : { locale: { name: localeDisplayName(opts.locale), code: wpCodeOf(opts.locale) ?? opts.locale } }),
     review: reviewStats(db, window),
     translate: translateStats(db, window),
     activity: reviewStats(db, { ...only, since: heatSince }).byDay,

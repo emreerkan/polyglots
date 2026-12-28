@@ -63,12 +63,21 @@ describe('GET /api/stats', () => {
     expect((await stats()).review).toMatchObject({ submissions: 1, entries: 700, incomplete: 1, running: 1 })
   })
 
+  // The heading of the page goes by the status and the share image by the numbers.
+  it.each(['tr', 'pt-br', 'nl/formal'])('names the locale as the heading does: %s', async (id) => {
+    saveConfig({ defaultLocale: id })
+    const { locale } = await status()
+    expect((await stats()).locale).toEqual({ name: locale.name, code: locale.wp })
+  })
+
   // Somebody who works with files alone needs none: each says its own.
   it('counts all of them while no locale is chosen', async () => {
     ran()
     ran({ locale: 'de' })
     unsetConfig('defaultLocale')
-    expect((await stats()).review.submissions).toBe(2)
+    const all = await stats()
+    expect(all.review.submissions).toBe(2)
+    expect(all).not.toHaveProperty('locale')
   })
 
   it('has the range that is asked for, and everything for one that there is not', async () => {

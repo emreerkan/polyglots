@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { demoPayloads } from '../../src/stats/demo.js'
 import { ENGLISH } from '../../src/stats/i18n.js'
+import { esc, localDay } from '../../src/stats/page/html.js'
 import { SHARE_HEIGHT, SHARE_WIDTH, shareCard } from '../../src/stats/page/share-card.js'
 import { STATS_TRANSLATIONS } from '../../src/stats/translations-data.js'
+import { localeDisplayName, localeId, WPORG_LOCALES } from '../../src/wporg/locales.js'
 
 const demo = demoPayloads()
 const TR = STATS_TRANSLATIONS.find((l) => l.tag === 'tr')!
@@ -48,6 +50,23 @@ describe('shareCard', () => {
     const p = structuredClone(demo['30d'])
     p.review.byProject = [{ project: 'An Extremely Long Plugin Name That Goes On And On Forever', runs: 1, entries: 9, flagged: 1 }]
     expect(shareCard(p, ENGLISH)).toContain('…')
+  })
+
+  it('names the locale that the numbers cover, with its code', () => {
+    const svg = shareCard({ ...demo.all, locale: { name: 'Turkish', code: 'tr_TR' } }, ENGLISH)
+    expect(svg).toMatch(/<text [^>]*>Turkish, tr_TR<\/text>/)
+    expect(svg).toContain(`>${localDay(demo.all.review.from!)} to ${localDay(demo.all.review.to!)}</text>`)
+  })
+
+  it('bounds the name of the locale, and keeps the whole code of any that there is', () => {
+    const named = (name: string, code: string) => />([^<]*)<\/text>/.exec(shareCard({ ...demo.all, locale: { name, code } }, ENGLISH).split('Review statistics</text>')[1]!)![1]!
+    const longest = named('An Extremely Long Name of a Locale That Goes On Forever', 'x'.repeat(80))
+    expect(longest).toMatch(/^An Extremely Long Name[^,]*…, x+…$/)
+    expect(longest.length).toBeLessThanOrEqual(54)
+    for (const { wp, slug, set } of WPORG_LOCALES) {
+      const name = localeDisplayName(localeId(slug, set))
+      expect(named(name, wp)).toBe(`${esc(name)}, ${wp}`)
+    }
   })
 
   // An address cannot be made of half a pair, so the image would not come at all.

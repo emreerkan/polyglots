@@ -64,6 +64,13 @@ describe('markup in the numbers of the statistics', () => {
     expect(svg).toContain('&lt;b&gt;&#39;&quot;&amp;')
     expect(svg).not.toContain('<b>')
   })
+
+  it('is text in the share image when the locale has it, in its name and in its code', () => {
+    const svg = shareCard({ ...payload, locale: { name: `<b>'"&`, code: `<i>"'&` } }, ENGLISH)
+    expect(svg).toContain('&lt;b&gt;&#39;&quot;&amp;, &lt;i&gt;&quot;&#39;&amp;')
+    expect(svg).not.toMatch(/<[bi]>/)
+    expect(planted(draw(shareCard({ ...payload, locale: { name: evil('n'), code: evil('c') } }, ENGLISH)))).toEqual([])
+  })
 })
 
 describe('markup in a glossary', () => {
