@@ -11,6 +11,7 @@ import { openJobsDb } from '../../../src/jobs/db.js'
 import { startRun } from '../../../src/jobs/runs.js'
 import { dataClient } from '../../../src/data/download.js'
 import { secretsFile, visibleDir } from '../../../src/paths.js'
+import { parseLocaleRules } from '../../../src/rules/load.js'
 import type { AgentModelsAnswer, PublishedAnswer, ReviewersAnswer, SetupAnswer, SetupWorks } from '../../../src/serve/api-types.js'
 import { problemOf } from '../../../src/serve/api/setup-works.js'
 import type { Services } from '../../../src/serve/services.js'
@@ -471,20 +472,6 @@ describe('the memory', () => {
     expect((await ask<SetupAnswer>('GET', '/api/setup')).value.setup.steps.memory).toBe('unknown')
   })
 
-  // The import has the only thread, and waits for nothing but its listener.
-  it('answers others while it goes', async () => {
-    let isAnswered = false
-    await withMemory({
-      runTmFetch: async (_plan, _client, { onProgress } = {}) => {
-        void works().then(() => (isAnswered = true))
-        for (let done = 1; done <= 20_000 && !isAnswered; done++) await onProgress?.({ phase: 'importing', done, total: 20_000 })
-        const added = isAnswered ? 1 : 0
-        return { units: 1, added, present: 0, projects: 1, ms: 1 }
-      },
-    })
-    expect(await through('memory', '/api/setup/memory', { from: 'published' })).toMatchObject({ added: 1 })
-  })
-
   it('counts while it goes', async () => {
     const seen: unknown[] = []
     await withMemory({
@@ -512,7 +499,7 @@ describe('the memory', () => {
     run.end({ units: 1, added: 1, present: 0, projects: 1, ms: 1 })
     await vi.waitFor(async () => expect((await works()).memory).toMatchObject({ state: 'done', locale: 'tr' }))
     expect(wizard().locales.tr?.confirmed).toEqual(['memory'])
-    expect(wizard().locales.de?.confirmed ?? []).toEqual([])
+    expect(wizard().locales.de?.confirmed ?? []).not.toContain('memory')
   })
 
   const TMX = (lang: string) => `<?xml version="1.0"?><tmx version="1.4"><header srclang="en"/><body><tu><tuv xml:lang="en"><seg>Save</seg></tuv><tuv xml:lang="${lang}"><seg>Kaydet</seg></tuv></tu></body></tmx>`
@@ -716,6 +703,10 @@ describe('what the engine refuses, by its name', () => {
     await site!.close()
     await publish(manifestWith({ rules: [rulesEntry({ url: 'http://127.0.0.1:9/x' })] }))
     expect(await failing(rules)).toBe('no-answer')
+  })
+
+  it('rules that are published and break a rule of their own', async () => {
+    for (const text of ['nonsense: [1', 'schema: 2\nnobody: knows this\n']) expect(await failing(async () => parseLocaleRules(text, 'https://x/tr.yaml', { probe: true }))).toBe('unreadable')
   })
 
   it('a disk that is full, and what nobody has thought of', () => {

@@ -1,0 +1,13 @@
+.ui-status { display: grid; gap: 0; padding: 0; list-style: none; font-size: 0.9rem; }
+.ui-status-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs) var(--gap-md); padding-block: 0.45rem; }
+.ui-status-row + .ui-status-row { border-block-start: 1px solid var(--rule); }
+/* As wide in every row, so the states stand below each other. */
+.ui-status-name { flex: 0 0 6rem; }
+.ui-status-state { flex: 1; display: flex; align-items: center; gap: 0.4rem; min-inline-size: 9rem; font-variant-numeric: tabular-nums; }
+.ui-status-state > .ui-icon { color: var(--tone); }
+.ui-status-working > .ui-icon { animation: ui-turn 1s linear infinite; }
+/* Read before the button and drawn below it, where there is room for a sentence. */
+.ui-status-row:focus:not(:focus-visible) { outline: none; }
+.ui-status-detail { order: 1; flex: 1 0 100%; color: var(--muted); font-size: var(--text-sm); }
+/* There the button has a line of its own, below what it is about. */
+@media (width < 40rem) { .ui-status-action { order: 1; } }

@@ -1,4 +1,4 @@
-import type { Changed, DraftEngines, FileInfo, JobEvent, JobInfo, ProjectInfo, ReplyAnswer, RepliesAnswer, RunInfo, SystemInfo } from '../../src/serve/api-types.js'
+import type { Changed, DraftEngines, FileCheck, FileInfo, JobEvent, JobInfo, ProjectInfo, ReplyAnswer, RepliesAnswer, RunInfo, SystemInfo } from '../../src/serve/api-types.js'
 import { json, notFound, openStream, serve, type Asked } from './helpers.js'
 
 // The server as a screen with runs sees it: the files, the runs with their
@@ -31,8 +31,8 @@ export interface FakeRuns {
   to(route: string): Asked[]
   info: SystemInfo
   files: FileInfo[]
-  /** How many strings a file has, by its id. */
-  strings: (id: string) => number | Response
+  /** How a file stands, by its id: a number is one in order, with as many strings. */
+  strings: (id: string) => number | FileCheck | Response
   elsewhere: RunInfo[]
   /** What a run wrote, by its id. */
   results: Map<string, FileInfo[]>
@@ -96,8 +96,8 @@ export function fakeRuns(): FakeRuns {
 
   function engineProblem(id: unknown = fake.engines.chosen): Response | undefined {
     const engine = fake.engines.engines.find((one) => one.id === id)
-    if (!engine) return refuse(400, 'There is no such draft engine.')
-    return engine.needs === 'key' ? refuse(409, `${engine.id === 'deepl' ? 'DeepL' : 'OpenAI'} needs an API key. Add it in the settings, or choose another engine for the drafts.`) : undefined
+    if (!engine) return refuse(400, 'There is no such service for machine translation.')
+    return engine.needs === 'key' ? refuse(409, `${engine.id === 'deepl' ? 'DeepL' : 'OpenAI'} needs an API key. Add it in the settings, or choose another service for machine translation.`) : undefined
   }
 
   /** The names of the projects by their ids, which this server makes of them. */
@@ -198,7 +198,7 @@ export function fakeRuns(): FakeRuns {
       if (![...fake.files, ...[...fake.results.values()].flat()].some((f) => f.id === id)) return refuse(404, 'No such file. Choose it again.')
       if (file[2] === '/strings') {
         const strings = fake.strings(id)
-        return typeof strings === 'number' ? json({ strings }) : strings
+        return strings instanceof Response ? strings : json(typeof strings === 'number' ? { state: 'ready', strings } satisfies FileCheck : strings)
       }
       return file[2] ? json({ opened: fake.opensFolder }) : new Response(`bytes of ${id}`)
     }

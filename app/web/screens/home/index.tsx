@@ -13,8 +13,8 @@ import { strings } from './strings.js'
 // Without these a review cannot start, or fails at once.
 const NEEDED: ReadonlyArray<SetupStepName> = ['locale', 'provider', 'glossary']
 
-/** The steps that are missing. Of those that a run can do without only until the person has been through the setup: they have seen them there, and many locales have no rules to fetch at all. Not those nobody knows of yet, as while the agents are looked for: a warning that goes away by itself teaches to overlook the next. */
-const missingOf = ({ steps, finished }: SetupInfo): SetupStepName[] => (Object.keys(strings.steps) as SetupStepName[]).filter((step) => steps[step] === 'missing' && (NEEDED.includes(step) || finished !== true))
+/** The steps that are missing. Of those that a run can do without only until the person has been through the setup: they have seen them there, and many locales have no rules to fetch at all. Not those nobody knows of yet, as while the agents are looked for: a warning that goes away by itself teaches to overlook the next. For the same reason not those that are on their way, which are told of apart. */
+const missingOf = ({ steps, finished, coming = [] }: SetupInfo): SetupStepName[] => (Object.keys(strings.steps) as SetupStepName[]).filter((step) => steps[step] === 'missing' && !coming.some((one) => one === step) && (NEEDED.includes(step) || finished !== true))
 
 const isOver = (run: RunInfo): run is JobInfo => !('elsewhere' in run) && run.endedAt !== undefined
 
@@ -44,6 +44,7 @@ export default function HomeScreen() {
   useElsewhere(runs.data, runs.reload)
   const system = useApi<SystemInfo>('/api/system/info', { on: ['setup', 'settings'] })
   const missing = system.data === undefined ? [] : missingOf(system.data.setup)
+  const coming = system.data?.setup.coming ?? []
   const isNotReady = missing.some((step) => NEEDED.includes(step))
   const isEmpty = runs.data?.length === 0
 
@@ -56,6 +57,7 @@ export default function HomeScreen() {
           {strings.missing(missing)}
         </Callout>
       )}
+      {coming.length > 0 && <Callout>{strings.coming(coming)}</Callout>}
       <Loaded from={runs} label={strings.loading}>
         {(all) => {
           if (all.length > 0) {

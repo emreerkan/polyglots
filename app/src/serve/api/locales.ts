@@ -1,11 +1,13 @@
 import { configuredLocale } from '../../config.js'
-import { markAsked, migrateTuiState, pushRecent, recordStep, type TuiState } from '../../tui/state.js'
+import { markAsked, pushRecent, recordStep } from '../../tui/state.js'
 import type { Locale } from '../../types.js'
 import { localeDisplayName, localeId, resolveLocale, wpCodeOf, WPORG_LOCALES } from '../../wporg/locales.js'
 import type { LocaleInfo, LocalesAnswer } from '../api-types.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
+import { getMissing } from './setup-parts.js'
+import { changeTuiState, localeNow } from './tui-state.js'
 
 // Owner: Setup.
 // The list of locales and the change from one to another, for the setup and
@@ -24,26 +26,6 @@ export function infoOf(locale: Locale): LocaleInfo
 export function infoOf(locale: string | undefined): LocaleInfo | undefined {
   const id = locale === undefined ? undefined : resolveLocale(locale)?.id
   return id === undefined ? undefined : { id, wp: wpCodeOf(id) ?? id, name: localeDisplayName(id) }
-}
-
-const localeNow = (services: Services): Locale | undefined => {
-  try {
-    return configuredLocale(services.loadConfig())
-  } catch {
-    // The page is told of a broken config elsewhere.
-    return undefined
-  }
-}
-
-/** Changes what the terminal app and the setup remember, on the file as it is now: both can write it. */
-export function changeTuiState(services: Services, patch: (state: TuiState) => TuiState): void {
-  const next = patch(migrateTuiState(services.loadTuiState(), localeNow(services)))
-  try {
-    services.saveTuiState(next)
-  } catch {
-    // As in the terminal app: where the setup was left is worth less than the
-    // step that was just taken, which is saved already.
-  }
 }
 
 function answer(services: Services): LocalesAnswer {
@@ -67,7 +49,10 @@ function choose({ services, body }: RequestContext): LocalesAnswer {
   })
   services.changes.tell('settings')
   services.changes.tell('setup')
-  return answer(services)
+  // Here and not in the page, so that it is the same from the setup and from
+  // the settings, and goes on when the window is closed at once.
+  const getting = getMissing(services, id)
+  return { ...answer(services), ...(getting.length === 0 ? {} : { getting }) }
 }
 
 export const routes: Route[] = [

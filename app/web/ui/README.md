@@ -115,6 +115,10 @@ the button has no letter, as "Start the review" has none.
 - What a screen says of the model that reviews, from `web/models/`:
   `<ModelInUse info={info} />` before a run is started, with the answer of
   `/api/system/info`, and `<ModelField>` where the model is chosen.
+- The glossary, the memory and the rules of a locale, from `web/locale-parts/`:
+  `useParts()` and `PartsStatus` for how each stands, `OwnParts` for what a
+  person does with them by hand. The server fetches them by itself when a
+  locale is chosen.
 - `useRouter()` from `web/app/router.tsx`: `segments` for what follows the
   section in the address, `query` for what follows the question mark,
   `navigate` after something was done. A link to a place in the page is a plain
@@ -214,14 +218,15 @@ const { start } = useStartRun()
 <FileUpload choice={choice} />
 <Form onSubmit={() => { const file = choice.take(); if (file) void start({ kind: 'review', fileId: file.id }) }}>
   <FileField choice={choice} folder="/home/me/polyglots" />
-  <Actions><Button isSubmit variant="primary" isPending={isStarting} isDisabled={choice.isAdding} isPulsing={choice.isNext} takesFocus={choice.isNext && choice.isSent}>Start</Button></Actions></Form>
+  <Actions><Button isSubmit variant="primary" isPending={isStarting} isDisabled={choice.isBlocked} isPulsing={choice.isNext} takesFocus={choice.isNext && choice.isSent}>Start</Button></Actions></Form>
 <RecentRuns kind="review" title="Recent reviews" empty="No review yet." />
 ```
 
 are the file a run works on, sent or taken from the folder, and the last runs of
 a kind. `take()` has the field ask for a file when there is none. Under the
-field stands the chosen file with its number of strings. That is a count of
-lines, so it does not say that the file is in order.
+field stands the chosen file. The server reads it as a run would, so "Ready"
+means that a run can read it, and one that cannot be read has the reason there
+and blocks the start: `isBlocked`.
 `choice.isNext` says that the start is what comes next, and `choice.isSent` that
 the file was sent and not picked in the field, where the focus stays: they are
 for `isPulsing` and `takesFocus` of the button.
@@ -321,7 +326,7 @@ is open. Both only
 for news. On a page that is opened with the work long done, neither.
 
 ```tsx
-<Button variant="primary" href="/setup/memory" isPulsing={isAdding} takesFocus={isAdding}>Next</Button>
+<Button variant="primary" href="/setup/replies" isPulsing={isAdding} takesFocus={isAdding}>Next</Button>
 ```
 
 **CopyButton**: copies a text and says so.
@@ -375,7 +380,7 @@ or the id.
 **Select**: one of many, up to about fifteen. **RadioGroup**: one of a few, all to be seen.
 
 ```tsx
-<Select label="Reviewer" options={reviewers} value={reviewer} onChange={setReviewer} />
+<Select label="Review AI" options={reviewers} value={reviewer} onChange={setReviewer} />
 <RadioGroup label="Engine" options={engines} value={engine} onChange={setEngine} />
 ```
 
@@ -410,7 +415,9 @@ or the id.
 **FileRow**: the one file that is about to be worked on, and how it stands.
 
 ```tsx
-<FileRow name="woo-tr.po" detail="1,359 strings" state="Chosen" isAnnounced />
+<FileRow name="woo-tr.po" detail="1,359 strings" state="Ready" isAnnounced />
+<FileRow name="woo-tr.po" state="Checking…" isWorking />
+<FileRow name="broken.po" state="This file cannot be read" reason="Invalid key name at line 6." isWarning />
 <FileRow name="photo.po" state="No strings in it" isWarning />
 ```
 
@@ -508,7 +515,17 @@ const { query, navigate } = useRouter()
 
 ```tsx
 <Steps label="Setup" current="ai" onSelect={goBackTo}
-  steps={[{ id: 'locale', label: 'Locale', isDone: true }, { id: 'ai', label: 'Reviewer' }]} />
+  steps={[{ id: 'locale', label: 'Locale', isDone: true }, { id: 'ai', label: 'Review AI' }]} />
+```
+
+**StatusList**: a few things that are done side by side while the person does
+something else, and how each stands. One that ends is read out.
+
+```tsx
+<StatusList label="Turkish" items={[
+  { id: 'glossary', label: 'Glossary', state: '513 terms', tone: 'success' },
+  { id: 'memory', label: 'Memory', state: '5,000 of 69,302 strings', isWorking: true },
+  { id: 'rules', label: 'Rules', state: 'Not downloaded', tone: 'warn', detail: 'There was no answer.', action: <Button onPress={reload}>Try again</Button> }]} />
 ```
 
 **EmptyState**: where something will be. `isPage` when it is all there is.

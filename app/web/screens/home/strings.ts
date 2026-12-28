@@ -13,10 +13,11 @@ export const strings = {
   setUpFirstWhat: (missing: string) => `Reviews need your locale, its glossary, and an AI to ask. ${missing}`,
   notComplete: 'The setup is not complete',
   missing: (steps: ReadonlyArray<SetupStepName>) => `Missing: ${steps.map((step) => strings.steps[step]).join(', ')}.`,
+  coming: (steps: ReadonlyArray<SetupStepName>) => `Still being fetched: ${steps.map((step) => strings.steps[step]).join(', ')}.`,
   steps: {
     locale: 'locale',
-    provider: 'AI reviewer',
-    keys: 'keys for drafts',
+    provider: 'review AI',
+    keys: 'machine translation',
     glossary: 'glossary',
     memory: 'translation memory',
     rules: 'locale rules',

@@ -7,10 +7,11 @@ import { COMMAND } from '../web/command-words.js'
 // N-60: a person who never opens a terminal cannot follow a command. The tests
 // of the screen look at what it shows in the cases they make; this one at all
 // that it could show. Not among them, since they know nothing of files.
-const DIR = join(dirname(fileURLToPath(import.meta.url)), '../../web/screens/settings')
+const WEB = join(dirname(fileURLToPath(import.meta.url)), '../../web')
+const FILES = ['screens/settings', 'locale-parts'].flatMap((dir) => readdirSync(join(WEB, dir)).map((file) => `${dir}/${file}`))
 
-it.each(readdirSync(DIR))('the settings name no command: %s', (file) => {
-  expect(COMMAND.exec(readFileSync(join(DIR, file), 'utf8'))?.[0]).toBeUndefined()
+it.each(FILES)('the settings name no command: %s', (file) => {
+  expect(COMMAND.exec(readFileSync(join(WEB, file), 'utf8'))?.[0]).toBeUndefined()
 })
 
 it('knows a command from the name of a product', () => {

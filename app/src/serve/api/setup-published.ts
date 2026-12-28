@@ -23,11 +23,18 @@ const kept = new WeakMap<Services, Kept>()
 /** The last answer, or undefined when nobody has asked or none came. */
 export const knownManifest = (services: Services): Manifest | undefined => kept.get(services)?.manifest
 
+/** The last answer while it is not old, and so what a new question would get. */
+export function freshManifest(services: Services): Manifest | undefined {
+  const own = kept.get(services)
+  return own !== undefined && Date.now() - own.at < KEPT_MS ? own.manifest : undefined
+}
+
 /** Asks, unless there is an answer that is not old. Rejects when polyglots-data cannot be read, and the next call asks again. */
 export function askManifest(services: Services): Promise<Manifest> {
   const own = kept.get(services) ?? { at: 0 }
   kept.set(services, own)
-  if (own.manifest !== undefined && Date.now() - own.at < KEPT_MS) return Promise.resolve(own.manifest)
+  const fresh = freshManifest(services)
+  if (fresh !== undefined) return Promise.resolve(fresh)
   own.asking ??= services.dataClient
     .manifest()
     .then((manifest) => {

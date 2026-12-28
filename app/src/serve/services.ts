@@ -2,9 +2,12 @@ import { createAgentModels, type AgentModels } from '../agent/models.js'
 import { hasRunWith } from '../jobs/runs.js'
 import type { ReviewProvider } from '../types.js'
 import { defaultCommands, type TuiCommands } from '../tui/command-list.js'
+import { glossaryRows } from '../tui/setup.js'
+import type { Locale } from '../types.js'
 import { VERSION } from '../version.js'
 import { createBusy, type Busy } from './busy.js'
 import { createChanges, type Changes } from './changes.js'
+import { fetchMemoryApart } from './fetch-memory.js'
 import type { JobManager } from './jobs.js'
 import { showInFolder } from './reveal.js'
 import { readConfig } from './safe-config.js'
@@ -17,6 +20,8 @@ export type Services = TuiCommands & {
   sessions: Sessions
   // The only way from a file id to a path.
   files: ServedFiles
+  /** How many terms a review goes by. glossaryCount counts a changed one twice, which is good for "some or none" and not for a number to show. */
+  termCount(locale: Locale): number
   // For a handler that changed the setup or the settings.
   changes: Changes
   // For a handler whose work takes long and must not be cut off.
@@ -46,5 +51,5 @@ export type Services = TuiCommands & {
 export function defaultServices(own: Pick<Services, 'jobs' | 'sessions' | 'onError'>): Services {
   // Asked each time, since the settings can change while the server runs.
   const folder = (): string => workingFolder(readConfig(defaultCommands))
-  return { ...defaultCommands, ...own, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, showInFolder: (path, file) => showInFolder(path, file), setStartAtSignIn: async () => {}, agentModels: createAgentModels(), hasRunWith: (provider) => hasRunWith(provider), version: VERSION }
+  return { ...defaultCommands, ...own, runTmFetch: fetchMemoryApart, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, showInFolder: (path, file) => showInFolder(path, file), setStartAtSignIn: async () => {}, termCount: (locale) => glossaryRows(locale).length, agentModels: createAgentModels(), hasRunWith: (provider) => hasRunWith(provider), version: VERSION }
 }

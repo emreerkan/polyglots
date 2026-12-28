@@ -2,7 +2,8 @@
 
 .ui-field { display: flex; flex-direction: column; gap: 0.35rem; min-inline-size: 0; }
 .ui-label { font-size: 0.9rem; font-weight: 600; }
-.ui-description { color: var(--muted); font-size: var(--text-sm); }
+/* A folder can be in it, as one word that is longer than a phone is wide. */
+.ui-description { color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .ui-error { color: var(--danger); font-size: var(--text-sm); font-weight: 500; }
 
 .ui-box {

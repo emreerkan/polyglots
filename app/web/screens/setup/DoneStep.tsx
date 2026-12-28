@@ -2,21 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import type { SetupAnswer, SetupWorks } from '../../../src/serve/api-types.js'
 import { api } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
+import { Refused, useWorks } from '../../locale-parts/index.js'
 import { Actions, Button, Callout, Panel, RadioGroup, Table, Tag } from '../../ui/index.js'
-import { Refused, type StepProps } from './Step.js'
+import type { StepProps } from './Step.js'
 import { isStepDone, pathOf, REQUIRED, STEPS, type StepId } from './steps.js'
 import { strings } from './strings.js'
-import { useWorks } from './use-works.js'
 
 type State = keyof typeof strings.stepStates
 const TONES = { done: 'success', missing: 'warn', optional: 'neutral', unknown: 'neutral', running: 'accent' } as const
 
-const WORK_OF: Partial<Record<StepId, keyof SetupWorks>> = { ai: 'reviewer', glossary: 'glossary', memory: 'memory', rules: 'rules' }
-
-function stateOf({ setup, locale }: SetupAnswer, works: SetupWorks, { id, name }: (typeof STEPS)[number]): State {
-  const kind = WORK_OF[id]
-  const work = kind === undefined ? undefined : works[kind]
-  if (work?.state === 'running' && (!('locale' in work) || work.locale === locale?.id)) return 'running'
+function stateOf({ setup }: SetupAnswer, works: SetupWorks, { id, name }: (typeof STEPS)[number]): State {
+  if (id === 'ai' && works.reviewer?.state === 'running') return 'running'
   const state = setup.steps[name]
   return state === 'missing' && !REQUIRED.includes(id) ? 'optional' : state
 }
@@ -40,16 +36,23 @@ export function DoneStep({ setup }: StepProps) {
     ...STEPS.map((step) => ({ id: step.id, state: stateOf(setup, works.data ?? {}, step) })),
     { id: 'replies', state: isStepDone(setup, 'replies') ? 'done' : 'optional' },
   ]
-  const missing = rows.filter(({ id, state }) => REQUIRED.includes(id) && (state === 'missing' || state === 'running'))
+  const isGlossaryComing = setup.setup.coming?.includes('glossary') === true
+  const lacks = rows.filter(({ id, state }) => REQUIRED.includes(id) && (state === 'missing' || state === 'running'))
+  // With the place where each can be put right. The glossary is in no row: the
+  // list of what belongs to the locale has it.
+  const missing = [
+    ...lacks.map(({ id }) => ({ name: strings.steps[id], path: pathOf(id) })),
+    ...(setup.setup.steps.glossary === 'missing' && !isGlossaryComing ? [{ name: strings.glossary, path: '/settings?tab=locale' }] : []),
+  ]
   return (
     <>
       {missing.length > 0 ? (
-        <Callout tone="warn" title={strings.isNotComplete} action={<Button href={pathOf(missing[0]!.id)}>{strings.goThere}</Button>}>
-          {strings.isMissing(missing.map(({ id }) => strings.steps[id]))}
+        <Callout tone="warn" title={strings.isNotComplete} action={<Button href={missing[0]!.path}>{strings.goThere}</Button>}>
+          {strings.isMissing(missing.map(({ name }) => name))}
         </Callout>
       ) : (
         <Panel>
-          <p>{strings.isComplete}</p>
+          {isGlossaryComing ? <Callout title={strings.almostReady}>{strings.almostReadyWhat}</Callout> : <p>{strings.isComplete}</p>}
           {/* Above the way out: below it nobody has seen it. */}
           {isAsking && <Usage />}
           <Actions>

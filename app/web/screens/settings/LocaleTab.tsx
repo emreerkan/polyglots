@@ -1,27 +1,29 @@
 import { useMemo } from 'react'
-import type { LocalesAnswer, SystemInfo } from '../../../src/serve/api-types.js'
+import type { LocalesAnswer } from '../../../src/serve/api-types.js'
 import { api } from '../../lib/api.js'
 import { localeOptions } from '../../lib/locale.js'
 import { useApi } from '../../lib/use-api.js'
-import { Button, Callout, ComboBox, Loaded, Panel } from '../../ui/index.js'
+import { OwnParts, PartsStatus, partsStrings, useParts } from '../../locale-parts/index.js'
+import { ComboBox, Loaded, Panel } from '../../ui/index.js'
 import { strings } from './strings.js'
 import { useSaved } from './use-setting.js'
 
 export function LocaleTab() {
   const locales = useApi<LocalesAnswer>('/api/locales', { on: ['settings'] })
-  const { data: info } = useApi<SystemInfo>('/api/system/info', { on: ['setup', 'settings'] })
+  const parts = useParts()
   const locale = useSaved<string | undefined>({
     now: locales.data?.current,
     answer: locales.data,
-    // The route of the setup, so that both leave the same behind.
-    put: (id) => api.put('/api/locale', { locale: id }),
+    // The route of the setup, so that both leave the same behind, and both
+    // have the server fetch what the new one lacks.
+    put: async (id) => {
+      const { locales: all, getting } = await api.put<LocalesAnswer>('/api/locale', { locale: id })
+      const name = all.find((one) => one.id === id)?.name
+      return getting === undefined || name === undefined ? undefined : partsStrings.getting(getting, name)
+    },
     reload: locales.reload,
   })
   const options = useMemo(() => localeOptions(locales.data?.locales ?? []), [locales.data])
-  const steps = info?.setup.steps
-  // As in the terminal app, which offers the setup for a new locale. Only what
-  // is known to be missing, and only of the locale that is shown.
-  const isIncomplete = steps !== undefined && info?.locale === locale.value && locale.value !== undefined && [steps.glossary, steps.memory, steps.rules].includes('missing')
   return (
     <>
       <Panel>
@@ -40,10 +42,10 @@ export function LocaleTab() {
             />
           )}
         </Loaded>
+        <p>{partsStrings.gets}</p>
       </Panel>
-      {isIncomplete && (
-        <Callout tone="warn" title={strings.notSetUp} action={<Button href="/setup">{strings.setUp}</Button>}>{strings.notSetUpWhat}</Callout>
-      )}
+      <PartsStatus from={parts} />
+      {parts.data !== undefined && <OwnParts from={parts.data} />}
     </>
   )
 }

@@ -137,7 +137,7 @@ describe('in a browser that speaks Arabic', () => {
   it('a list goes the way of the page, and every word is English', async () => {
     await open('/_ui')
     act(() => speak('ar'))
-    fireEvent.click(screen.getAllByRole('button', { name: /Reviewer/ })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: /Review AI/ })[0]!)
     await screen.findByRole('listbox')
     expect([...document.querySelectorAll('[dir="rtl"]')]).toEqual([])
     const words = [...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')!).join(' ')

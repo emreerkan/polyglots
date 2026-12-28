@@ -13,7 +13,7 @@ export const strings = {
   fetchIt: 'Fetch it',
   rulesOnly: 'Rules only',
   rulesOnlyWhat: (reviewer: string) => `Fast. ${reviewer} is not asked.`,
-  rulesOnlyAlways: 'No AI reviewer is set up, so only the rules are checked.',
+  rulesOnlyAlways: 'No review AI is set up, so only the rules are checked.',
   reviewers: { claude: 'Claude', antigravity: 'Google', codex: 'ChatGPT', local: 'The local model', none: 'An AI' },
   fresh: 'From the start',
   freshWhat: 'Forgets what an earlier review of this file has judged. Leave it off to go on from there.',

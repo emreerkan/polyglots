@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { killAgents } from '../agent/children.js'
 import { serveFile, serveJobsDir } from '../paths.js'
 import { routes } from '../serve/api/index.js'
+import { finishParts } from '../serve/api/setup-parts.js'
 import { stopWorks } from '../serve/api/setup-works.js'
 import { loadAssets } from '../serve/assets.js'
 import { createJobManager } from '../serve/jobs.js'
@@ -287,6 +288,8 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
   const signal = deps.untilStopped ? { stopped: deps.untilStopped(), dispose: () => {} } : untilSignal()
   try {
     deps.out(`Web interface at ${server.url}. Press Ctrl+C to stop.`)
+    // Once somebody can see it, and not before the port is this server's.
+    finishParts(services)
     if (flags.open) await openForCommand(server.port, sessions.issueCode(), deps)
     const end = await Promise.race([signal.stopped.then(() => 'stopped' as const), server.done.then(() => 'closed' as const)])
     deps.out(end === 'stopped' ? 'Stopped' : `The web interface closed. Open it again with: ${openCommand(server.port)}`)

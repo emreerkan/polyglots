@@ -4,8 +4,9 @@ import { useRouter } from '../../app/router.js'
 import { api } from '../../lib/api.js'
 import { useAction } from '../../lib/use-action.js'
 import { useApi } from '../../lib/use-api.js'
+import { Refused } from '../../locale-parts/index.js'
 import { Actions, Button, ExternalLink, Form, Panel, RadioGroup, TextField } from '../../ui/index.js'
-import { Refused, StepNav, type StepProps } from './Step.js'
+import { StepNav, type StepProps } from './Step.js'
 import { pathOf } from './steps.js'
 import { strings } from './strings.js'
 
@@ -35,11 +36,11 @@ export function DraftsStep({ setup }: StepProps) {
     // The key first: an engine without one would count as chosen.
     if (needsKey(picked) && key.trim() !== '') await api.put('/api/setup/key', { engine: picked, key })
     await api.put('/api/setup/drafts', { engine: picked })
-    navigate(pathOf('glossary'))
+    navigate(pathOf('replies'))
   })
   const skip = useAction(async () => {
     await api.post('/api/setup/skip', { step: 'keys' })
-    navigate(pathOf('glossary'))
+    navigate(pathOf('replies'))
   })
 
   return (

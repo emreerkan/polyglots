@@ -10,6 +10,7 @@ import type { SetupInfo, SystemInfo, WhatsNewAnswer } from '../api-types.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
+import { comingFor, isMemoryUnfinished } from './setup-parts.js'
 import { knownManifest } from './setup-published.js'
 
 // How long an answer waits for the agents. Looking for them starts a program
@@ -96,14 +97,15 @@ export async function readSetup(services: Services): Promise<SetupReading> {
     localeConfigured: services.localeConfigured(),
     ...(glossary === undefined ? {} : { glossaryCount: glossary }),
     hasLocaleRules: hasRules,
-    memory: locale === undefined ? 'missing' : memoryState(memory, manifest === undefined ? undefined : tmListed(manifest, locale)),
+    memory: locale === undefined ? 'missing' : memoryState(isMemoryUnfinished(services, locale) ? 0 : memory, manifest === undefined ? undefined : tmListed(manifest, locale)),
   })
+  const coming = locale === undefined ? [] : comingFor(services, locale).filter((part) => status.steps[part] !== 'done')
   const why = problem()
   return {
     config,
     secrets,
     hasRules,
-    setup: { ...status, ...(state.wizard.dismissed ? { finished: true } : {}) },
+    setup: { ...status, ...(state.wizard.dismissed ? { finished: true } : {}), ...(coming.length === 0 ? {} : { coming }) },
     ...(locale === undefined ? {} : { locale }),
     ...(glossary === undefined ? {} : { glossary }),
     ...(memory === undefined ? {} : { memory }),

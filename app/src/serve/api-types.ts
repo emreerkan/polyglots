@@ -24,6 +24,8 @@ export interface SetupInfo {
   // terminal app. What is still missing they have seen, so it is no reason to
   // lead them there again: many locales have no rules to fetch at all.
   finished?: true
+  // Those of the missing that are fetched just now, or will be next.
+  coming?: LocalePart[]
 }
 
 /** GET /api/system/info */
@@ -130,13 +132,18 @@ export interface FileInfo {
 }
 
 /**
- * GET /api/files/:id/strings: how many the file has, the header left out. 0 for
- * one that is no catalogue whatever its name says. Not a part of FileInfo, as
- * the server would read every file of the folder for each list of them.
+ * GET /api/files/:id/strings: whether the file can be read, and how many
+ * strings it has, the header left out. The server reads it for this with the
+ * loader of a run. checking: that is not done yet, and the page asks again.
+ * held: a run has it now, and it is not read beside that. unchecked: the check
+ * did not come to an end, which says nothing of the file. reason: one line,
+ * which can quote the file. Not a part of FileInfo, as the server would read
+ * every file of the folder for each list of them.
  */
-export interface FileStrings {
-  strings: number
-}
+export type FileCheck =
+  | { state: 'checking' | 'held' | 'unchecked' }
+  | { state: 'ready'; strings: number }
+  | { state: 'unreadable'; reason: string }
 
 /** POST /api/files/:id/reveal. Not opened: no desktop to open the folder on. */
 export interface RevealAnswer {
@@ -513,6 +520,38 @@ export interface LocalesAnswer {
   current?: string
   // The ids last chosen, the newest first, the current one included.
   recent: string[]
+  // After a change: what the locale had none of and is fetched now. Absent when
+  // there is nothing to fetch.
+  getting?: LocalePart[]
+}
+
+/** What belongs to a locale, and is fetched when it is chosen. */
+export type LocalePart = 'glossary' | 'memory' | 'rules'
+
+/**
+ * How one of them stands. here: count is of terms or strings, and rules have
+ * none. waiting: it begins when another download, or a file, has ended.
+ * incomplete: a memory whose download broke off before the server started, and
+ * isIncomplete the same of one that has failed since. none:
+ * nothing is published for the locale, or of its rules only a draft. declined:
+ * the person does without it. missing: not here, and nobody has asked for it
+ * since the server started.
+ */
+export type PartState =
+  | { state: 'here'; count?: number }
+  | { state: 'running'; done?: number; total?: number }
+  | { state: 'waiting' | 'declined' | 'missing' | 'incomplete' }
+  | { state: 'none'; hasDraft?: true }
+  | { state: 'failed'; problem: SetupProblem; isIncomplete?: true }
+
+/**
+ * GET /api/setup/parts, for the locale of the settings: empty without one.
+ * POST /api/setup/parts, with { part }, fetches one that is not here, and
+ * answers the same.
+ */
+export interface PartsAnswer {
+  locale?: LocaleInfo
+  parts?: Record<LocalePart, PartState>
 }
 
 /** GET /api/setup, and the answer of every change below that is done at once. */
@@ -600,7 +639,8 @@ type Work<About, Going, Result> = About & { startedAt: number } & (
  * far it is, a page asks for.
  *
  * POST /api/setup/cancel, with { work }, ends the setup of an AI, or the reading
- * of a file, of which nothing is added then. What is downloaded goes on.
+ * of a file, of which nothing is added then. A download ends before it writes
+ * its next piece; what a memory has got by then stays.
  */
 export interface SetupWorks {
   // POST /api/setup/glossary, with { from: 'wporg' }, or { from: 'file', fileId } for a .csv.

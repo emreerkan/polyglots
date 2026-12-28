@@ -193,6 +193,21 @@ describe('tm fetch', () => {
     expect(held).toEqual([0, 5000, 5001])
   })
 
+  it('writes nothing once it was stopped during the download, and no further chunk after a stop between two', async () => {
+    const units = (n: number) => Array.from({ length: n }, (_, i) => `<tu><tuv xml:lang="en"><seg>Save ${i}</seg></tuv><tuv xml:lang="tr-TR"><seg>Kaydet ${i}</seg></tuv></tu>`).join('')
+    await publishTmx(units(6000), { units: 6000 })
+    const plan = await planTmFetch('tr', dataClient, db)
+    const count = () => (db.prepare('SELECT COUNT(*) AS n FROM tm').get() as { n: number }).n
+    const early = new AbortController()
+    const client = { ...dataClient, download: async (...given: Parameters<typeof dataClient.download>) => { const path = await dataClient.download(...given); early.abort(); return path } }
+    await expect(runTmFetch(plan, client, { db, signal: early.signal })).rejects.toThrow(/abort/i)
+    expect(count()).toBe(0)
+    expect((await readdir(dataDir())).filter((name) => name.startsWith('.'))).toEqual([])
+    const late = new AbortController()
+    await expect(runTmFetch(plan, dataClient, { db, signal: late.signal, onProgress: (now) => { if (now.phase === 'importing') late.abort() } })).rejects.toThrow(/abort/i)
+    expect(count()).toBe(5000)
+  })
+
   it('says how many strings the memory already holds', async () => {
     await publish()
     upsertTm(db, [{ source: 'Save', target: 'Kaydet', locale: 'tr' }])
