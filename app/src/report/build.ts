@@ -1,13 +1,13 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { gzipSync } from 'node:zlib'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import type Database from 'better-sqlite3'
 import { parse as parseDotenv } from 'dotenv'
 import { batchFailures, getRun } from '../jobs/index.js'
 import { logsDir, mcpLogPath, runLogStem } from '../logs/paths.js'
 import { SECRET_KEYS } from '../config.js'
-import { secretsFile } from '../paths.js'
+import { secretsFile, serveSecretFile } from '../paths.js'
 import { VERSION } from '../version.js'
 import { CUT_MARK } from '../logs/excerpt.js'
 
@@ -61,14 +61,21 @@ export class ReportTooLarge extends Error {
   }
 }
 
-export interface BuildReportOptions {
+/** What is masked in a report beside what the redactor finds by itself. */
+export interface RedactOptions {
+  // The home folder to write as ~, beside os.homedir(). Tests pass their temp
+  // home, which is not under the real one.
+  home?: string
+  // What only the caller knows to be secret: the web interface has the token
+  // of its page, which is in no file.
+  secrets?: string[]
+}
+
+export interface BuildReportOptions extends RedactOptions {
   provider: Report['provider']
   batchSize?: number
   parallel?: number
   contact?: string
-  // The home folder to write as ~, beside os.homedir(). Tests pass their temp
-  // home, which is not under the real one.
-  home?: string
 }
 
 function readText(path: string): string {
@@ -215,7 +222,41 @@ function secretValues(): string[] {
     const value = process.env[key]
     if (value && value.length >= KNOWN_MIN_LENGTH) values.add(value)
   }
+  for (const form of serveSecretForms()) values.add(form)
   return [...values]
+}
+
+// What a polyglots command proves itself with to the web interface
+// (src/serve/session.ts). Nothing writes it anywhere, and it is 32 raw bytes
+// that no log could hold as they are. But a report is the one thing that
+// leaves the computer, so each way in which the bytes can be written as text
+// is looked for, should a later message or an agent that reads files do it.
+function serveSecretForms(): string[] {
+  let secret: Buffer
+  try {
+    secret = readFileSync(serveSecretFile())
+  } catch {
+    // The web interface was never started.
+    return []
+  }
+  return secret.length < OTHER_MIN_LENGTH ? [] : [secret.toString('hex'), secret.toString('base64'), secret.toString('base64url')]
+}
+
+// The address that signs a page in holds a code that is good once and for a
+// minute. The server keeps no more of it than a hash, so it is found by its
+// place and not by its value.
+const CODE_IN_ADDRESS = /([?&]code=)[\w-]{16,}/g
+
+// The home folder as the system resolves it, when that is another path. The
+// web interface knows every file by its real path, and where /home/x is a link
+// to /data/people/x, only that one stands in the run's record: the name went
+// out in the clear, since os.homedir() gives the link.
+function realHome(): string | undefined {
+  try {
+    return realpathSync.native(homedir())
+  } catch {
+    return undefined
+  }
 }
 
 // Applied to every string in the report as the text it is, not to the
@@ -535,14 +576,14 @@ interface Redactor {
   jsonLines: (text: string) => string
 }
 
-function redactor(home: string | undefined): Redactor {
-  const secrets = secretValues()
+function redactor({ home, secrets: given = [] }: RedactOptions = {}): Redactor {
+  const secrets = [...secretValues(), ...given]
   const keys = keyMasker(secrets)
-  const allHomes = [...new Set([homedir(), home].filter((h): h is string => typeof h === 'string' && h.length > 0))]
+  const allHomes = [...new Set([homedir(), realHome(), home].filter((h): h is string => typeof h === 'string' && h.length > 0))]
   const posixHomes = posixHomePattern(allHomes.filter((h) => !WINDOWS_HOME.test(h)))
   const windowsHomes = windowsHomePattern(allHomes.filter((h) => WINDOWS_HOME.test(h)))
   const text = (s: string): string => {
-    let out = keys ? keys(s) : s
+    let out = (keys ? keys(s) : s).replace(CODE_IN_ADDRESS, '$1[redacted]')
     if (windowsHomes) out = out.replace(windowsHomes, '~')
     if (posixHomes) out = out.replace(posixHomes, '~')
     return out
@@ -612,7 +653,7 @@ export function buildReport(jobs: Database.Database, runIds: number[], opts: Bui
     runs,
     ...(opts.contact === undefined ? {} : { contact: opts.contact }),
   }
-  const redact = redactor(opts.home)
+  const redact = redactor(opts)
   const redacted: Report = {
     ...(redact.plain({ ...report, runs: [] }) as Report),
     runs: report.runs.map((run) => ({
@@ -654,6 +695,17 @@ const DETAIL_MAX = 128
 export function oneLine(text: string, max = Infinity): string | undefined {
   const line = text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max).trimEnd()
   return line === '' ? undefined : line
+}
+
+/**
+ * The same report with another contact line, which is redacted and cut as
+ * buildReport does it. For a person who has looked at a report and then types
+ * the line: built anew, what goes out could be something else than what they
+ * have read, as the logs are read again.
+ */
+export function withContact(report: Report, contact: string | undefined, opts: RedactOptions = {}): Report {
+  const { contact: _, ...rest } = report
+  return contact === undefined ? rest : fitFields({ ...rest, contact: redactor(opts).plain(contact) as string })
 }
 
 // Cut after redaction, never before. The redactor writes [redacted], ten
@@ -698,8 +750,10 @@ const CUT_AIM = 0.95
 
 export function encodeReport(report: Report, compress: (json: string) => Buffer = gzipSync): { body: Buffer; cut: string[] } {
   const draft = structuredClone(report)
+  // One that was cut before, and has got another contact line since, still
+  // says so.
+  const cut: string[] = [...(draft.cut ?? [])]
   delete draft.cut
-  const cut: string[] = []
   const encode = (): { body: Buffer; raw: number } => {
     const json = JSON.stringify(cut.length > 0 ? { ...draft, cut } : draft)
     return { body: compress(json), raw: Buffer.byteLength(json) }
@@ -742,20 +796,44 @@ export function encodeReport(report: Report, compress: (json: string) => Buffer 
   return { body: out.body, cut }
 }
 
-// What `v` shows before anything is sent: each run's log, its row and failures,
-// its MCP lines and each debug file, named as they are on disk where they come
-// from a file, with their uncompressed sizes.
-export function summarize(report: Report): Array<{ name: string; bytes: number }> {
+/** What encodeReport has made, read back. */
+export const decodeReport = (body: Buffer): Report => JSON.parse(gunzipSync(body).toString('utf8')) as Report
+
+export interface ReportPart {
+  name: string
+  // Uncompressed, as it stands in the report.
+  bytes: number
+  // To read. Somebody else's text: a log can quote a catalogue or an agent.
+  text: string
+}
+
+/**
+ * A report in the parts that a person can read, and nothing of it left out:
+ * the first has every field that is in none of the others, whatever a later
+ * version adds. Each run's log, its row and failures, its MCP lines and each
+ * debug file follow, named as they are on disk where they come from a file.
+ */
+export function reportParts(report: Report): ReportPart[] {
   const bytes = (s: string): number => Buffer.byteLength(s)
-  const items: Array<{ name: string; bytes: number }> = []
-  for (const run of report.runs) {
+  const plain = (name: string, text: string): ReportPart => ({ name, bytes: bytes(text), text })
+  // With line breaks to be read, which it is sent without.
+  const record = (name: string, value: unknown): ReportPart => ({ name, bytes: bytes(JSON.stringify(value)), text: JSON.stringify(value, null, 2) })
+  const { runs, contact, ...rest } = report
+  const items = [record('versions and settings', rest)]
+  for (const run of runs) {
     const row = run.row as { id: number; startedAt: number }
     const stem = runLogStem(row.startedAt, row.id)
-    items.push({ name: `${stem}.jsonl`, bytes: bytes(run.log) })
-    items.push({ name: `run ${row.id}: run record and ${run.failures.length} batch failure(s)`, bytes: bytes(JSON.stringify({ row: run.row, failures: run.failures })) })
-    items.push({ name: `run ${row.id}: MCP log lines`, bytes: bytes(run.mcp) })
-    for (const file of run.debug) items.push({ name: `${stem}/${file.name}`, bytes: bytes(file.text) })
+    items.push(plain(`${stem}.jsonl`, run.log))
+    items.push(record(`run ${row.id}: run record and ${run.failures.length} batch failure(s)`, { row: run.row, failures: run.failures }))
+    items.push(plain(`run ${row.id}: MCP log lines`, run.mcp))
+    for (const file of run.debug) items.push(plain(`${stem}/${file.name}`, file.text))
   }
-  if (report.contact !== undefined) items.push({ name: 'contact line', bytes: bytes(report.contact) })
+  if (contact !== undefined) items.push(plain('contact line', contact))
   return items
+}
+
+// What `v` shows before anything is sent, without the versions, which are in
+// every report.
+export function summarize(report: Report): Array<{ name: string; bytes: number }> {
+  return reportParts(report).slice(1).map(({ name, bytes }) => ({ name, bytes }))
 }
