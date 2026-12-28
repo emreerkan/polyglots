@@ -86,7 +86,7 @@ export function fakeRuns(): FakeRuns {
   const fetching = new Map<string, string[]>()
   const refused = new Map<string, () => Response>()
   const added: Array<{ method: string; pattern: RegExp; answer: (request: OwnRequest) => unknown }> = []
-  const streams = new Set<{ job: string | null; stream: ReturnType<typeof openStream> }>()
+  const streams = new Set<{ stream: ReturnType<typeof openStream> }>()
   const live = () => [...streams].filter(({ stream }) => !stream.closed())
   const stamp = (event: Record<string, unknown>, seq: number): JobEvent => ({ seq, event: { t: seq, ...event } as JobEvent['event'] })
   const refuse = (status: number, message: string) => json({ message }, status)
@@ -177,13 +177,8 @@ export function fakeRuns(): FakeRuns {
       return said instanceof Response ? said : json(said)
     }
     if (pathname === '/api/events') {
-      const job = query.get('job')
-      const found = job === null ? undefined : jobs.get(job)
-      if (job !== null && !found) return noRun()
       const stream = openStream(signal)
-      streams.add({ job, stream })
-      const after = Number(query.get('after') ?? -1)
-      for (const e of found?.events ?? []) if (e.seq > after) stream.send({ job, ...e })
+      streams.add({ stream })
       return stream.response
     }
     if (pathname === '/api/system/info') return json(fake.info)
@@ -270,8 +265,7 @@ export function fakeRuns(): FakeRuns {
       const e = stamp(event, events.length)
       if (event.type === 'run') info.runIds.push(event.id as number)
       events.push(e)
-      // The general stream has the events of every run.
-      for (const { job, stream } of live()) if (job === id || job === null) stream.send({ job: id, ...e })
+      for (const { stream } of live()) stream.send({ job: id, ...e })
     },
     change(id, patch) {
       const { info } = jobs.get(id)!

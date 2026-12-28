@@ -22,7 +22,7 @@ import { takeUpload } from './files.js'
 import { runKinds } from './run-kinds/index.js'
 
 /** How many events are read at a time. A long run has many thousands, and reading them all at once holds up every other request. */
-export const EVENTS_PAGE = 500
+const EVENTS_PAGE = 500
 
 const WORDS: readonly unknown[] = ['pause', 'resume', 'stop', 'end'] satisfies Array<ControlRequest['word']>
 
@@ -48,7 +48,7 @@ function told(job: JobInfo, { jobs, files }: Services): JobInfo {
 }
 
 /** The number of the last event a page has, or undefined when it has none. */
-export function afterOf(query: URLSearchParams): number | undefined {
+function afterOf(query: URLSearchParams): number | undefined {
   const after = query.get('after')
   if (after === null) return undefined
   if (!/^\d{1,15}$/.test(after)) throw new ApiError(400, 'after must be the number of an event.')

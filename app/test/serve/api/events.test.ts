@@ -3,7 +3,7 @@ import { get, type IncomingMessage } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { StreamMessage } from '../../../src/serve/api-types.js'
+import type { RunDetail, StreamMessage } from '../../../src/serve/api-types.js'
 import { createJobManager, type JobManager } from '../../../src/serve/jobs.js'
 import { startServe } from '../../../src/serve/server.js'
 import { routes } from '../../../src/serve/api/index.js'
@@ -80,12 +80,12 @@ describe('GET /api/events', () => {
 
   it('says that something changed: a job, the setup, the settings', async () => {
     jobs.put({ id: 'a' })
-    const [all, one] = [await open(), await open('/api/events?job=a')]
+    const { got } = await open()
     // An end without an event.
     jobs.change('a', { state: 'lost', endedAt: 1 })
     services.changes.tell('setup')
     services.changes.tell('settings')
-    for (const { got } of [all, one]) await vi.waitFor(() => expect(got).toEqual([{ changed: 'jobs' }, { changed: 'setup' }, { changed: 'settings' }]))
+    await vi.waitFor(() => expect(got).toEqual([{ changed: 'jobs' }, { changed: 'setup' }, { changed: 'settings' }]))
   })
 
   it('says that a window asks to be signed in, and nothing of it', async () => {
@@ -95,44 +95,9 @@ describe('GET /api/events', () => {
     stream.close()
   })
 
-  it('sends one job from the start, or from a number on, and then only that one', async () => {
-    jobs.put({ id: 'a' }, many(4))
-    jobs.put({ id: 'b' }, many(4))
-    const [whole, rest] = [await open('/api/events?job=a'), await open('/api/events?job=a&after=1')]
-    await vi.waitFor(() => expect(rest.seqs()).toEqual([2, 3]))
-    jobs.emit('b', { type: 'other' })
-    jobs.emit('a', { type: 'new' })
-    await vi.waitFor(() => expect(whole.seqs()).toEqual([0, 1, 2, 3, 4]))
-    await vi.waitFor(() => expect(rest.seqs()).toEqual([2, 3, 4]))
-    expect([...whole.got, ...rest.got].every((m) => 'job' in m && m.job === 'a')).toBe(true)
-  })
-
-  it('reads old events a page at a time, and misses none that comes meanwhile', async () => {
-    jobs.put({ id: 'a' }, many(2200))
-    const events = jobs.events.bind(jobs)
-    // One between every two pages, which the page after it must have.
-    vi.spyOn(jobs, 'events').mockImplementation((id, after, limit) => {
-      setImmediate(() => jobs.emit('a', { type: 'meanwhile' }))
-      return events(id, after, limit)
-    })
-    const stream = await open('/api/events?job=a')
-    await vi.waitFor(() => expect(stream.seqs()).toHaveLength(2205))
-    await wait(30)
-    expect(stream.seqs()).toEqual(Array.from({ length: 2205 }, (_, i) => i))
-    expect(new Set(jobs.limits)).toEqual(new Set([500]))
-  })
-
-  it('answers 404 for no such job, and 400 for a number with no job to count in', async () => {
-    jobs.put({ id: 'a' })
-    expect((await api.get('/api/events?job=nope')).status).toBe(404)
-    expect((await api.get('/api/events?after=3')).status).toBe(400)
-    expect((await api.get('/api/events?job=a&after=x')).status).toBe(400)
-    expect(jobs.listeners()).toBe(0)
-  })
-
   it('listens to nothing once the page has gone', async () => {
     jobs.put({ id: 'a' })
-    const stream = await open('/api/events?job=a')
+    const stream = await open()
     expect(jobs.listeners()).toBe(2)
     stream.close()
     await vi.waitFor(() => expect(jobs.listeners()).toBe(0))
@@ -165,6 +130,7 @@ describe('GET /api/events', () => {
 })
 
 describe('GET /api/events, of a run that goes on', () => {
+  // As web/lib/events.ts does it: the stream first, then what came before it.
   it('gives a page that comes back again and again every event once', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'polyglots-events-'))
     const real: JobManager = createJobManager({
@@ -177,9 +143,11 @@ describe('GET /api/events, of a run that goes on', () => {
     const seen: number[] = []
     let cuts = 0
     while (real.list()[0]!.endedAt === undefined || seen.length < real.events(id).length) {
-      const stream = await open(`/api/events?job=${id}${seen.length === 0 ? '' : `&after=${seen.at(-1)}`}`, its)
+      const stream = await open('/api/events', its)
+      const after = seen.length === 0 ? '' : `?after=${seen.at(-1)}`
+      seen.push(...((await its.get(`/api/runs/${id}${after}`)).value as RunDetail).events.map(({ seq }) => seq))
       await wait(120)
-      seen.push(...stream.seqs())
+      seen.push(...stream.seqs().filter((seq) => seq > (seen.at(-1) ?? -1)))
       stream.close()
       cuts++
     }

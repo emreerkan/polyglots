@@ -746,11 +746,9 @@ export interface DraftEngines {
 /**
  * One message of GET /api/events, as the data of a server-sent event.
  *
- * Without parameters the stream has the new events of every job. With
- * ?job=<id>&after=<seq> it has the events of that one job, those after the
- * number first; a page that lost its connection asks with the last number it
- * has seen. The notices come in either case, and say only what to ask for
- * again.
+ * It has the new events of every job, and none of before: those are GET
+ * /api/runs/:id's, after the last number that the page has seen. The notices
+ * say only what to ask for again.
  */
 export type StreamMessage = { job: string; seq: number; event: JobEvent['event'] } | { changed: Changed }
 
