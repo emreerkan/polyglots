@@ -47,7 +47,7 @@ describe('GET /api/settings', () => {
     await start()
     const { value } = await ask('GET', '/api/settings')
     expect(value).toEqual({
-      reviewProvider: 'claude', codexEffort: '', efforts: expect.arrayContaining(['low', 'high']), defaultDraftEngine: 'deepl', batchSize: 25,
+      reviewProvider: 'claude', codexEffort: '', efforts: expect.arrayContaining(['low', 'high']), defaultDraftEngine: 'deepl', batchSize: 100,
       consistencyTtlDays: 30, wporgUsername: '', usageStats: false, problemReports: 'ask', updateCheck: true, autoSyncGlossary: false, debug: false,
       startAtSignIn: false, keys: { DEEPL_API_KEY: { state: 'missing' }, OPENAI_API_KEY: { state: 'missing' } },
     })
@@ -85,17 +85,18 @@ describe('PUT /api/settings', () => {
     expect(told).toEqual(['settings'])
   })
 
-  // Whoever has chosen no size has the default, which is the advised one, so
-  // the choice has nothing to change. The day one of the two numbers moves this
-  // fails, and then the choice of Google has to bring the advised size along.
+  // Whoever has chosen no size has the default, which is above the smallest
+  // one that is advised for Google, so the choice has nothing to change. The
+  // day the default falls below it this fails, and then the choice of Google
+  // has to bring a size along.
   // Whether the config file names a size says nothing: every save writes the
   // defaults into it, and the choice of the locale is one.
-  it('has the advised batch size for Google where the person has chosen none', async () => {
+  it('has a batch size that is enough for Google where the person has chosen none', async () => {
     await start()
     await ask('PUT', '/api/locale', { locale: 'tr' })
     expect(JSON.parse(readFileSync(configFile(), 'utf8'))).toHaveProperty('batchSize')
     const { value } = await put({ reviewProvider: 'antigravity' })
-    expect(value.batchSize).toBe(ANTIGRAVITY_MIN_BATCH)
+    expect(value.batchSize).toBeGreaterThanOrEqual(ANTIGRAVITY_MIN_BATCH)
     expect(value).not.toHaveProperty('batchAdvised')
   })
 

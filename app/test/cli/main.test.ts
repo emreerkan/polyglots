@@ -704,7 +704,7 @@ describe('review', () => {
 
     expect(code).toBe(0)
     expect(review.calls).toEqual([
-      { file, locale: 'tr', outDir: undefined, noAi: undefined, batchSize: 25, fresh: undefined },
+      { file, locale: 'tr', outDir: undefined, noAi: undefined, batchSize: 100, fresh: undefined },
     ])
     expect(h.stdout.text).toMatch(/flagged\s+14/)
     expect(h.stdout.text).toMatch(/approvable\s+102/)

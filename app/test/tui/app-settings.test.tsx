@@ -102,18 +102,16 @@ describe('App settings: default batch size', () => {
 
   it('steps through the sizes the run forms offer, and saves each to the config', async () => {
     const { stdin, lastFrame, state } = await open()
-    expect(flat(lastFrame())).toContain('Default batch size: 25 entries')
+    expect(flat(lastFrame())).toContain('Default batch size: 100 entries')
     stdin.write(keys.right)
-    stdin.write(keys.right)
-    stdin.write(keys.right)
-    await waitForText(() => flat(lastFrame()), 'Default batch size: 100 entries')
-    expect(loadConfig().batchSize).toBe(100)
+    await waitForText(() => flat(lastFrame()), 'Default batch size: 150 entries')
+    expect(loadConfig().batchSize).toBe(150)
     // The last size is the last: → again does not wrap to 10.
     stdin.write(keys.right)
     await tick()
-    expect(loadConfig().batchSize).toBe(100)
+    expect(loadConfig().batchSize).toBe(150)
     stdin.write(keys.left)
-    await waitForText(() => flat(lastFrame()), 'Default batch size: 75 entries')
+    await waitForText(() => flat(lastFrame()), 'Default batch size: 100 entries')
     expect(JSON.stringify(state.saveTuiState.mock.calls)).not.toContain('batchSize')
   })
 
@@ -121,6 +119,7 @@ describe('App settings: default batch size', () => {
     const { stdin, lastFrame } = await open({ batchSize: 80 })
     stdin.write(keys.enter)
     await waitForText(() => flat(lastFrame()), 'Default batch size: 100 entries')
+    stdin.write(keys.enter)
     stdin.write(keys.enter)
     await waitForText(() => flat(lastFrame()), 'Default batch size: 10 entries')
     stdin.write(keys.left)
@@ -130,7 +129,7 @@ describe('App settings: default batch size', () => {
   })
 
   it('says when the size costs antigravity more, as the run forms do', async () => {
-    const { stdin, lastFrame } = await open({ reviewProvider: 'antigravity' })
+    const { stdin, lastFrame } = await open({ reviewProvider: 'antigravity', batchSize: 25 })
     expect(flat(lastFrame())).not.toContain('Raise the batch size')
     stdin.write(keys.left)
     await waitForText(() => flat(lastFrame()), 'Raise the batch size')
@@ -142,7 +141,7 @@ describe('App settings: default batch size', () => {
     await tick()
     stdin.write(keys.right)
     await tick()
-    expect(loadConfig().batchSize).toBe(25)
+    expect(loadConfig().batchSize).toBe(100)
   })
 })
 

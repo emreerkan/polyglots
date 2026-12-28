@@ -402,14 +402,14 @@ describe('ReviewProgress', () => {
 
 describe('batchSizeChoices', () => {
   it('offers a ladder from a small batch to a large one', () => {
-    expect(batchSizeChoices(25)).toEqual([10, 25, 50, 75, 100])
+    expect(batchSizeChoices(100)).toEqual([10, 25, 50, 75, 100, 150])
   })
 
   // Otherwise a locale team that set an unusual default in config.json could not
   // get back to it after one keypress.
   it('keeps a configured size reachable, in its place on the ladder', () => {
-    expect(batchSizeChoices(40)).toEqual([10, 25, 40, 50, 75, 100])
-    expect(batchSizeChoices(200)).toEqual([10, 25, 50, 75, 100, 200])
+    expect(batchSizeChoices(40)).toEqual([10, 25, 40, 50, 75, 100, 150])
+    expect(batchSizeChoices(200)).toEqual([10, 25, 50, 75, 100, 150, 200])
   })
 })
 
@@ -591,7 +591,7 @@ describe('Review screen', () => {
     const { lastFrame, stdin } = view
 
     stdin.write(keys.right)
-    await waitForText(lastFrame, /Batch size:\s*50/)
+    await waitForText(lastFrame, /Batch size:\s*150/)
     stdin.write(keys.down)
     await tick()
     stdin.write(keys.down)
@@ -601,7 +601,7 @@ describe('Review screen', () => {
     stdin.write(keys.enter)
 
     await waitFor(() => reviewFile.mock.calls.length > 0)
-    expect(reviewFile.mock.calls[0]?.[0]).toMatchObject({ batchSize: 50 })
+    expect(reviewFile.mock.calls[0]?.[0]).toMatchObject({ batchSize: 150 })
   })
 
   // Without this the TUI has no answer to a refused resume: the message names

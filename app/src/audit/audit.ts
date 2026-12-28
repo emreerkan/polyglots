@@ -2,6 +2,7 @@ import { chunk } from '../batch.js'
 import { controlSpec } from './control.js'
 import type { RunControl } from '../run-control.js'
 import { BATCH_ATTEMPTS } from '../agent/providers.js'
+import { DEFAULT_CONFIG } from '../config.js'
 import { runAgent, type AgentRunOptions } from '../agent/run.js'
 import { auditSrcHash } from '../jobs/hash.js'
 import type { CachedVerdict, VerdictKey } from '../jobs/verdicts.js'
@@ -151,7 +152,8 @@ export interface AuditOptions extends Partial<AgentRunOptions> {
 /** Who ended a run early. */
 export type StopReason = { reason: 'operator' } | { reason: 'breaker'; failed: number; error: string }
 
-export const DEFAULT_BATCH_SIZE = 25
+// The config's own, so that a caller that names no size gets the same one.
+export const DEFAULT_BATCH_SIZE = DEFAULT_CONFIG.batchSize
 
 // Each batch already retries once on its own, so this many in a row is six
 // failed calls: past any transient blip and into something systemic, almost

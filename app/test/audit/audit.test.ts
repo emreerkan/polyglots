@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AuditEntry, GlossaryEntry } from '../../src/types.js'
 import { AgentError, buildAgentArgs, readAgentOutput } from '../../src/agent/run.js'
 import { tmKey } from '../../src/audit/rules/index.js'
-import { auditEntries } from '../../src/audit/audit.js'
+import { auditEntries, DEFAULT_BATCH_SIZE } from '../../src/audit/audit.js'
+import { DEFAULT_CONFIG } from '../../src/config.js'
 import { createRunControl } from '../../src/run-control.js'
 import { buildAuditPrompt } from '../../src/audit/prompt.js'
 import { mapAuditResults } from '../../src/audit/schema.js'
@@ -1158,5 +1159,14 @@ describe('auditEntries deciding from the memory', () => {
     })
 
     expect(onRules).toHaveBeenCalledWith(expect.objectContaining({ memoryApproved: 1, memoryRepaired: 1 }))
+  })
+})
+
+describe('the size of a batch that nobody has set', () => {
+  // The audit had a number of its own beside the config's. A caller that
+  // names no size must get the one that every other run starts with.
+  it('is the default of the config', () => {
+    expect(DEFAULT_BATCH_SIZE).toBe(DEFAULT_CONFIG.batchSize)
+    expect(DEFAULT_BATCH_SIZE).toBe(100)
   })
 })

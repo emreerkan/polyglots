@@ -163,12 +163,12 @@ AI](getting-started.md#using-polyglots-without-ai).
 
 ## Batches, time and cost
 
-Entries go to the reviewer 25 at a time (`--batch-size`, or
-`config set batchSize`). A batch is one agent call of half a minute or more,
-so a three-hundred-entry submission takes a few minutes. Every verdict is
-cached: run the same command again after a stop and only the entries not yet
-judged are sent. Editing three strings in a file and reviewing it again sends
-three.
+Entries go to the reviewer 100 at a time (`--batch-size`, or
+`config set batchSize`). A batch is one agent call of half a minute to several
+minutes, depending on the agent and its model, so a three-hundred-entry
+submission takes a few minutes. Every verdict is cached: run the same command
+again after a stop and only the entries not yet judged are sent. Editing three
+strings in a file and reviewing it again sends three.
 
 What a review costs depends on the agent's account. polyglots makes one call
 per batch and nothing else. On a plan with usage limits, a large file uses a

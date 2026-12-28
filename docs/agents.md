@@ -73,7 +73,7 @@ Work in this order.
    checks run alone).
 3. **Review.** Count the entries in the file (each `msgid` after the empty
    header entry), tell the person that number and about how long the review
-   takes (entries go 25 to a batch, about half a minute each), then run `polyglots review <file> --locale <locale>`. The person
+   takes (entries go 100 to a batch, half a minute to several minutes each), then run `polyglots review <file> --locale <locale>`. The person
    asked for the review, so it needs no question.
 
 If the person asks for no AI, `polyglots review <file> --no-ai` runs only the

@@ -93,7 +93,7 @@ describe('another file after a review', () => {
 
     // With the locale configured the cursor starts on the batch size.
     await press(view, keys.right)
-    await waitForText(() => flat(view.lastFrame()), /Batch size:\s*50/)
+    await waitForText(() => flat(view.lastFrame()), /Batch size:\s*150/)
     await press(view, keys.down) // skip AI
     await press(view, ' ')
     await press(view, keys.down) // start over
@@ -108,7 +108,7 @@ describe('another file after a review', () => {
     await pickSecond(view)
     const frame = flat(view.lastFrame())
     expect(frame).toContain('Review b.po')
-    expect(frame).toMatch(/Batch size:\s*50/)
+    expect(frame).toMatch(/Batch size:\s*150/)
     expect(frame).toMatch(/Skip AI checks:\s*yes/)
     expect(frame).toMatch(/Start over:\s*no/)
     expect(frame).toContain('❯ Start review')
@@ -119,7 +119,7 @@ describe('another file after a review', () => {
     expect(reviewFile.mock.calls[1]?.[0]).toMatchObject({
       file: join(folder, 'b.po'),
       locale: 'tr',
-      batchSize: 50,
+      batchSize: 150,
       noAi: true,
       fresh: false,
     })
@@ -249,10 +249,10 @@ describe('another file after a review', () => {
 
     view.stdin.write('a')
     await pickSecond(view)
-    expect(flat(view.lastFrame())).toMatch(/Batch size:\s*50/)
+    expect(flat(view.lastFrame())).toMatch(/Batch size:\s*150/)
     view.stdin.write(keys.enter)
     await waitFor(() => reviewFile.mock.calls.length === 2)
-    expect(reviewFile.mock.calls[1]?.[0]).toMatchObject({ file: join(folder, 'b.po'), batchSize: 50 })
+    expect(reviewFile.mock.calls[1]?.[0]).toMatchObject({ file: join(folder, 'b.po'), batchSize: 150 })
   })
 
   it('does not answer a while the run is going', async () => {
@@ -291,7 +291,7 @@ describe('another file after a translation', () => {
     await waitForText(() => flat(view.lastFrame()), /Draft engine:\s*openai/)
     await press(view, keys.down) // batch
     await press(view, keys.right)
-    await waitForText(() => flat(view.lastFrame()), /Batch size:\s*50/)
+    await waitForText(() => flat(view.lastFrame()), /Batch size:\s*150/)
     await press(view, keys.down) // start over
     await press(view, keys.right)
     await waitForText(() => flat(view.lastFrame()), /Start over:\s*yes/)
@@ -307,7 +307,7 @@ describe('another file after a translation', () => {
     expect(frame).toContain('Translate b.po')
     expect(frame).toMatch(/Mode:\s*pending only/)
     expect(frame).toMatch(/Draft engine:\s*openai/)
-    expect(frame).toMatch(/Batch size:\s*50/)
+    expect(frame).toMatch(/Batch size:\s*150/)
     expect(frame).toMatch(/Start over:\s*no/)
     expect(frame).toContain('❯ Start translation')
     view.stdin.write(keys.enter)
@@ -317,7 +317,7 @@ describe('another file after a translation', () => {
       file: join(folder, 'b.po'),
       mode: 'pending',
       draftEngine: 'openai',
-      batchSize: 50,
+      batchSize: 150,
       locale: 'tr',
     })
   })

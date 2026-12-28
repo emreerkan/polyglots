@@ -57,7 +57,7 @@ describe('loadConfig', () => {
       // requester message cannot honestly link to "their" translations.
       wporgUsername: '',
       ollama: { baseUrl: 'http://localhost:11434', model: `${DEFAULT_QWEN_MODEL}` },
-      batchSize: 25,
+      batchSize: 100,
       consistencyTtlDays: 30,
       // properNouns left the defaults when the names moved into the locale
       // rules files; an old config.json that still has it parses, and the
@@ -320,6 +320,22 @@ describe('maskSecret', () => {
   it('shows first 4 and last 2 chars of longer values', () => {
     expect(maskSecret('123456789012')).toBe('1234…12')
     expect(maskSecret('sk-abcdefghijklmnop')).toBe('sk-a…op')
+  })
+})
+
+describe('the batch size of an older installation', () => {
+  // Every save writes every value, so a config.json from when the default was
+  // 25 says 25, chosen or not. It stays: nothing tells the two apart, and a
+  // size somebody settled on must not move under them.
+  it('is the one in the file, not the new default', async () => {
+    await writeConfigRaw(JSON.stringify({ defaultLocale: 'tr', batchSize: 25 }))
+    expect(loadConfig().batchSize).toBe(25)
+    expect(saveConfig({ wporgUsername: 'mina' }).batchSize).toBe(25)
+  })
+
+  it('is the default where the file names none', async () => {
+    await writeConfigRaw(JSON.stringify({ defaultLocale: 'tr' }))
+    expect(loadConfig().batchSize).toBe(100)
   })
 })
 

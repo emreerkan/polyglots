@@ -303,14 +303,14 @@ describe('Translate batch size', () => {
     const commands = fakeCommands()
     const { lastFrame, stdin } = mount(commands)
     await pickFile(stdin, lastFrame)
-    expect(flat(lastFrame())).toMatch(/Batch size:\s+25/)
+    expect(flat(lastFrame())).toMatch(/Batch size:\s+100/)
 
     for (let i = 0; i < 2; i++) {
       stdin.write(keys.down)
       await tick()
     }
     stdin.write(keys.right)
-    await waitForText(lastFrame, /Batch size:\s+50/)
+    await waitForText(lastFrame, /Batch size:\s+150/)
     stdin.write(keys.down)
     await tick()
     stdin.write(keys.down)
@@ -318,7 +318,7 @@ describe('Translate batch size', () => {
     stdin.write(keys.enter)
 
     await waitFor(() => (commands.translateFile as ReturnType<typeof vi.fn>).mock.calls.length > 0)
-    expect((commands.translateFile as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toMatchObject({ batchSize: 50 })
+    expect((commands.translateFile as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toMatchObject({ batchSize: 150 })
   })
 })
 

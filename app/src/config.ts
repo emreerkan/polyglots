@@ -31,7 +31,12 @@ export const DEFAULT_CONFIG: PolyglotsConfig = {
   reviewProvider: 'claude',
   wporgUsername: '',
   ollama: { baseUrl: DEFAULT_QWEN_BASE_URL, model: DEFAULT_QWEN_MODEL },
-  batchSize: 25,
+  // 100 for every reviewer. It was 25 while the best size was being looked for:
+  // each batch pays once for its start and for reading the tool schemas, so a
+  // review in small ones takes longer and costs more, and 100 is what the
+  // maintainer's own reviews have long been run with. Only an installation with
+  // no batchSize in its file gets it, since saveConfig writes every value.
+  batchSize: 100,
   consistencyTtlDays: 30,
   localModelServers: [],
   localServerKind: 'ollama',
