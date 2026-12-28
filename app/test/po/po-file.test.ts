@@ -23,6 +23,23 @@ describe('loadPo', () => {
     expect(file.headers['Language']).toBe('tr')
   })
 
+  it('refuses a missing header but accepts an empty header entry', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'polyglots-po-'))
+    const path = join(dir, 'no-header.po')
+    try {
+      const body = 'msgid "Hello"\nmsgstr "Merhaba"\n'
+      await writeFile(path, body)
+      await expect(loadPo(path)).rejects.toThrow(`${path} has no header entry`)
+      await writeFile(path, 'msgid ""\nmsgstr ""\n\n' + body)
+      const file = await loadPo(path)
+      expect(file.headers).toEqual({})
+      expect(file.declaredNplurals).toBeUndefined()
+      expect(file.units('all').map((unit) => unit.msgid)).toEqual(['Hello'])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it('defaults nplurals to 2 when the header is absent', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'polyglots-po-'))
     const path = join(dir, 'no-plural.po')
