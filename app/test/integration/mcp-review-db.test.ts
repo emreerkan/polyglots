@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { readFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { syncGlossary } from '../../src/commands/glossary-sync.js'
 import { importTmx } from '../../src/commands/tm-import.js'
@@ -106,11 +107,19 @@ describe('E. the MCP server the review subprocess launches reads the same DB the
     expect(summary).toMatchObject({ translated: 7, skipped: 0 })
 
     const argv = JSON.parse(await readFile(argsOut, 'utf8')) as string[]
-    const configPath = argv[argv.indexOf('--mcp-config') + 1]!
-    expect(configPath).toBe(join(dataDir(), 'mcp.json'))
-    const { mcpServers } = JSON.parse(await readFile(configPath, 'utf8')) as McpJson
-    expect(mcpServers.polyglots?.env).toMatchObject({ POLYGLOTS_HOME: ws.home, POLYGLOTS_LOCALE: 'de' })
+    // Each call has a config of its own, which is gone with it. The stand-in
+    // keeps what it was given.
+    expect(existsSync(argv[argv.indexOf('--mcp-config') + 1]!)).toBe(false)
+    const { mcpServers } = JSON.parse(await readFile(`${argsOut}.mcp.json`, 'utf8')) as McpJson
+    const { mcpServers: written } = JSON.parse(await readFile(join(dataDir(), 'mcp.json'), 'utf8')) as McpJson
+    const { POLYGLOTS_LOOKUPS_FILE: counts, ...env } = mcpServers.polyglots!.env
+    expect({ ...mcpServers.polyglots, env }).toEqual(written.polyglots)
+    expect(env).toMatchObject({ POLYGLOTS_HOME: ws.home, POLYGLOTS_LOCALE: 'de' })
+    expect(counts).toBeTruthy()
 
+    const lookups = join(ws.home, 'lookups')
+    const configPath = join(ws.home, 'one-call.json')
+    await writeFile(configPath, JSON.stringify({ mcpServers: { polyglots: { ...mcpServers.polyglots, env: { ...env, POLYGLOTS_LOOKUPS_FILE: lookups } } } }))
     session = await connectMcp(configPath)
     const byDefault = await callJson<GlossaryEntry[]>(session, 'glossary_lookup', { term: 'sharing settings' })
     expect(byDefault).toEqual([
@@ -118,5 +127,7 @@ describe('E. the MCP server the review subprocess launches reads the same DB the
     ])
     expect(await callJson<GlossaryEntry[]>(session, 'glossary_lookup', { term: 'sharing settings', locale: 'tr' })).toEqual([])
     expect(session.stderr()).toBe('')
+    // The real server, as the agent starts it, counts for the run.
+    expect(await readFile(lookups, 'utf8')).toBe('..')
   })
 })

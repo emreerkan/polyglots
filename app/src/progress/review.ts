@@ -40,6 +40,9 @@ export interface ReviewProgressState {
   // When the batch in flight opened, from its event's own stamp, so the clock
   // reads the same however late the screen showing it was opened.
   openedAt?: number
+  // How often the agent has looked something up in it. Absent before the first
+  // time, and with an agent that does not say.
+  lookups?: number
   batchIndex: number
   batchDurations: number[]
   remainingMs?: number
@@ -96,6 +99,7 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
   let batchSize = 0
 
   const close = (at: unknown) => {
+    state.lookups = undefined
     if (typeof openedAt === 'number' && typeof at === 'number') state.batchDurations.push(at - openedAt)
     openedAt = undefined
   }
@@ -132,6 +136,9 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
         batchSize = e.size
         state.inFlight = true
         openedAt = typeof e.at === 'number' ? e.at : undefined
+        break
+      case 'activity':
+        if (state.inFlight && e.index === state.batchIndex) state.lookups = e.lookups
         break
       case 'batch-done':
         state.batchesDone += 1

@@ -31,6 +31,9 @@ export const MCP_ENV = {
   db: 'POLYGLOTS_DB',
   locale: 'POLYGLOTS_LOCALE',
   ttlDays: 'POLYGLOTS_CONSISTENCY_TTL_DAYS',
+  // Where the server counts its calls for the run that waits (askAgent in
+  // src/agent/run.ts). Another file for each call of an agent.
+  lookups: 'POLYGLOTS_LOOKUPS_FILE',
 } as const
 
 export function serverLaunch(here = fileURLToPath(import.meta.url)): Pick<McpServerEntry, 'command' | 'args'> {
@@ -51,6 +54,13 @@ export function resolveServerOptions(env: NodeJS.ProcessEnv, config: PolyglotsCo
     ttlDays: Number.isInteger(ttl) && ttl > 0 ? ttl : config.consistencyTtlDays,
     dbPath: dbPath || undefined,
   }
+}
+
+/** The same config with one more thing for the server to know. */
+export function withServerEnv(mcpJson: string, name: string, value: string): string {
+  const config = JSON.parse(mcpJson) as { mcpServers: { polyglots: McpServerEntry } }
+  const { polyglots } = config.mcpServers
+  return JSON.stringify({ ...config, mcpServers: { ...config.mcpServers, polyglots: { ...polyglots, env: { ...polyglots.env, [name]: value } } } })
 }
 
 // mcp.json is owner-only because opts.env is copied verbatim. env must still

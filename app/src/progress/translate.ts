@@ -26,6 +26,8 @@ export interface ProgressState {
   inFlight: boolean
   // When it opened, by its event's own stamp, as in the review's state.
   openedAt?: number
+  // The lookups of the agent in it, as in the review's state.
+  lookups?: number
   remainingMs?: number
   /**
    * What the operator has asked for and the run has not reached yet.
@@ -69,6 +71,7 @@ export function reduceProgress(events: TranslateEvent[]): ProgressState {
     if (typeof openedAt === 'number' && typeof at === 'number') state.batchDurations.push(at - openedAt)
     openedAt = undefined
     state.phase = undefined
+    state.lookups = undefined
     state.inFlight = false
   }
 
@@ -95,6 +98,9 @@ export function reduceProgress(events: TranslateEvent[]): ProgressState {
         break
       case 'batch-phase':
         state.phase = { name: e.phase, since: e.at }
+        break
+      case 'activity':
+        if (state.inFlight && e.index === state.batch?.index) state.lookups = e.lookups
         break
       case 'batch-done':
         state.translated += e.translated

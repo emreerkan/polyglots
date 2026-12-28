@@ -3,7 +3,7 @@ import { controlSpec } from './control.js'
 import type { RunControl } from '../run-control.js'
 import { BATCH_ATTEMPTS } from '../agent/providers.js'
 import { DEFAULT_CONFIG } from '../config.js'
-import { runAgent, type AgentRunOptions } from '../agent/run.js'
+import { lookupsOfBatch, runAgent, type AgentRunOptions } from '../agent/run.js'
 import { auditSrcHash } from '../jobs/hash.js'
 import type { CachedVerdict, VerdictKey } from '../jobs/verdicts.js'
 import type { AuditEntry, Finding, GlossaryEntry, Locale } from '../types.js'
@@ -111,6 +111,9 @@ export interface AuditOptions extends Partial<AgentRunOptions> {
   // model, so a run that sends fewer batches than its size suggests says why.
   onRules?: (summary: { flagged: number; suspects: number; memoryApproved: number; memoryRepaired: number }) => void
   onBatchStart?: (batch: BatchStart) => void
+  // How often the agent has looked something up in the batch in progress, now
+  // and then while it works (askAgent in src/agent/run.ts).
+  onActivity?: (activity: { index: number; lookups: number }) => void
   // Awaited once, just before the first batch reaches the adjudicator, and
   // never when no batch is left after the rules and the cache. The provider
   // check waits here rather than before the call, so the rules pass runs
@@ -463,7 +466,7 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
     if (i === 0) await opts.beforeBatches?.()
     opts.onBatchStart?.(position)
 
-    const outcome = await runBatch(adjudicate, batch, opts)
+    const outcome = await runBatch(adjudicate, batch, opts, position.index)
 
     let problems = 0
     const decided: Verdict[] = []
@@ -517,6 +520,7 @@ async function runBatch(
   adjudicate: Adjudicator,
   batch: AuditCandidate[],
   opts: AuditOptions,
+  index: number,
 ): Promise<{ results?: AuditResult[]; failed?: string; attempts: FailedAttempt[] }> {
   // Assembled field by field rather than spread, so that an option meant for
   // the audit never leaks into an agent invocation. The cost is that a new
@@ -554,10 +558,12 @@ async function runBatch(
   // rather than the minutes a real batch takes. The expensive mistake is
   // skipping it.
   const attempts: FailedAttempt[] = []
+  const { onActivity } = opts
+  const lookups = onActivity && lookupsOfBatch((count) => onActivity({ index, lookups: count }))
   for (let attempt = 0; attempt < BATCH_ATTEMPTS; attempt++) {
     const started = Date.now()
     try {
-      return { results: await adjudicate(batch, agentOpts), attempts }
+      return { results: await adjudicate(batch, { ...agentOpts, ...(lookups === undefined ? {} : { onLookups: lookups() }) }), attempts }
     } catch (err) {
       failed = err instanceof Error ? err.message : String(err)
       attempts.push({ attempt: attempt + 1, reason: failed, ms: Date.now() - started })

@@ -6,7 +6,7 @@ import {
   buildAgentArgs as buildArgs,
   childEnv,
   readAgentOutput,
-  spawnAgent,
+  askAgent,
   type AgentRunOptions,
 } from '../agent/run.js'
 import { buildReviewPrompt } from './prompt.js'
@@ -86,7 +86,7 @@ export async function reviewBatch(inputs: ReviewInput[], opts: ReviewOptions): P
   if (inputs.length === 0) return []
   const prompt = buildReviewPrompt(inputs, opts.locale, opts.nplurals, opts.pluralForms)
   try {
-    const output = await spawnAgent(buildReviewArgs(opts), prompt, opts)
+    const output = await askAgent(prompt, reviewBatchJsonSchema, opts)
     return mapResults(inputs, readAgentOutput(output, opts), opts.nplurals)
   } catch (err) {
     if (err instanceof AgentError) throw new ReviewError(err.message, { stderr: err.stderr })

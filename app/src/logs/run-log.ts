@@ -111,6 +111,9 @@ export function openRunLog(opts: { runId: number; startedAt: number; debug: bool
 
 export function logRunEvent(log: RunLog, event: { type: string }): void {
   if (event.type === 'batch-start') log.noteBatch((event as { type: string; index: number }).index)
+  // Up to thirty a minute, each of which the lookup server has written down
+  // with more to it (mcp-*.jsonl).
+  if (event.type === 'activity') return
   if (event.type === 'entries') {
     // Catalogue text: only a debug run keeps it, and never in the main log.
     // Rendered only when debug is on: a 100-entry batch is not small, and a

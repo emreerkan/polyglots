@@ -170,7 +170,11 @@ function envelope(payload, extra) {
 async function main() {
   const fs = await import('node:fs')
 
-  if (process.env.FAKE_CLAUDE_ARGS_OUT) fs.writeFileSync(process.env.FAKE_CLAUDE_ARGS_OUT, JSON.stringify(argv))
+  if (process.env.FAKE_CLAUDE_ARGS_OUT) {
+    fs.writeFileSync(process.env.FAKE_CLAUDE_ARGS_OUT, JSON.stringify(argv))
+    // The file itself belongs to this one call, and goes when it ends.
+    if (fs.existsSync(valueOf('--mcp-config') ?? '')) fs.copyFileSync(valueOf('--mcp-config'), `${process.env.FAKE_CLAUDE_ARGS_OUT}.mcp.json`)
+  }
   if (process.env.FAKE_CLAUDE_ENV_OUT) fs.writeFileSync(process.env.FAKE_CLAUDE_ENV_OUT, JSON.stringify(process.env))
   if (process.env.FAKE_CLAUDE_PID_OUT) fs.writeFileSync(process.env.FAKE_CLAUDE_PID_OUT, String(process.pid))
   if (process.env.FAKE_CLAUDE_SIGNAL_OUT) {

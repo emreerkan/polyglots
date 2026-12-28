@@ -114,6 +114,7 @@ export type ReviewEvent =
   // `at` lets a pure reducer measure how long each batch took, which is what the
   // remaining-time estimate is built from.
   | { type: 'batch-start'; index: number; of: number; size: number; at: number }
+  | Activity
   | { type: 'batch-done'; index: number; problems: number; at: number }
   | { type: 'batch-failed'; index: number; size: number; reason: string; at: number }
   | { type: 'written'; file: string }
@@ -140,6 +141,15 @@ export type ReviewEvent =
   | { type: 'resumed'; at: number }
   | Stopping
   | { type: 'done'; summary: ReviewSummary }
+
+/**
+ * How often the agent has looked something up in the memory, the glossary or
+ * on WordPress.org since the batch began. Every two seconds at the most, and
+ * only when it is another number. For the web interface: the terminal has a
+ * clock that moves, and leaves it out. Absent with an agent that does not look
+ * anything up, as a local model does not.
+ */
+export type Activity = { type: 'activity'; index: number; lookups: number; at: number }
 
 /** `message` comes with the cause `failed`. */
 export type Stopping = { type: 'stopping'; at: number; cause?: 'asked' | 'refused' | 'failed'; message?: string }
@@ -186,6 +196,7 @@ export type TranslateEvent =
   // Emitted between the two long calls in a batch. The bar cannot move inside a
   // batch, so this and the elapsed clock are the only signs the run is alive.
   | { type: 'batch-phase'; index: number; phase: BatchPhase; at: number }
+  | Activity
   | { type: 'batch-done'; index: number; translated: number; fuzzy: number; at: number }
   | { type: 'batch-skipped'; index: number; size: number; reason: string; at: number }
   | { type: 'warning'; message: string }

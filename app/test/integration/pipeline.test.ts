@@ -22,6 +22,7 @@ import {
   parseFile,
   snapshotEnv,
   writeTmx,
+  type McpJson,
   type Workspace,
 } from './helpers.js'
 
@@ -103,7 +104,8 @@ describe('A. full pipeline: fake engine + real reviewBatch + fake claude + gener
     ])
 
     const argv = JSON.parse(await readFile(argsOut, 'utf8')) as string[]
-    expect(argv[argv.indexOf('--mcp-config') + 1]).toBe(mcpConfigPath)
+    const given = JSON.parse(await readFile(`${argsOut}.mcp.json`, 'utf8')) as McpJson
+    expect(given).toMatchObject(JSON.parse(await readFile(mcpConfigPath, 'utf8')) as McpJson)
     expect(argv).toContain('--strict-mcp-config')
   })
 

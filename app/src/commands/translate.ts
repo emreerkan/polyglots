@@ -11,6 +11,7 @@ import { chunk } from '../batch.js'
 import type { RunControl } from '../run-control.js'
 import { loadConfig, loadSecrets } from '../config.js'
 import { agentEngineLabel, agentModel, agentSpawnModel, BATCH_ATTEMPTS, type AgentModel, type AgentRunOptions, type ProbeExec } from '../agent/providers.js'
+import { lookupsOfBatch } from '../agent/run.js'
 import { trustsExisting } from '../rules/guidance.js'
 import { pinnedLocaleWarning } from '../agent/antigravity-setup.js'
 import { gateRun, hasProviderCheck, ProviderRefusal, quotaRecheck, type ProviderCheck } from '../agent/agy-check.js'
@@ -413,6 +414,7 @@ async function reviewDrafts(
   // Awaited only when something misses the cache and is about to reach the
   // reviewer, which is where the provider check gates a run.
   beforeAsk?: () => Promise<void>,
+  onLookups?: (count: number) => void,
 ): Promise<ReviewResult[]> {
   const byKey = new Map(units.map((u) => [u.key, u]))
   const inputs: ReviewInput[] = units.map((u) => {
@@ -476,6 +478,7 @@ async function reviewDrafts(
           // Every field is named: reviewBatch is handed this object whole today,
           // but a field left off this list never reaches the spawn.
           ...(local ? {} : opts.spawn),
+          ...(local || onLookups === undefined ? {} : { onLookups }),
         })
       : []
 
@@ -843,6 +846,7 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
           // for jobs.db below: the reason used to reach the screen and nowhere else.
           let phase: 'drafting' | 'reviewing' = 'drafting'
           const attempts: Array<{ attempt: number; phase: 'drafting' | 'reviewing'; reason: string; ms: number }> = []
+          const lookups = lookupsOfBatch((count) => emit({ type: 'activity', index, lookups: count, at: Date.now() }))
           for (let attempt = 0; attempt < BATCH_ATTEMPTS && results === undefined; attempt++) {
             const started = Date.now()
             phase = 'drafting'
@@ -870,7 +874,7 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
               emit({ type: 'batch-phase', index, phase: 'reviewing', at: Date.now() })
               phase = 'reviewing'
               results = (
-                await reviewDrafts(batch, fixedDrafts, review, { ...(opts.bin === undefined ? {} : { bin: opts.bin }), provider, spawn: reviewSpawn }, locale, po.nplurals, pluralForms, mcpConfigPath, reviewCache, checks, localAsk, entryTerms, beforeAsk)
+                await reviewDrafts(batch, fixedDrafts, review, { ...(opts.bin === undefined ? {} : { bin: opts.bin }), provider, spawn: reviewSpawn }, locale, po.nplurals, pluralForms, mcpConfigPath, reviewCache, checks, localAsk, entryTerms, beforeAsk, lookups())
               ).map((r) => {
                 const unit = unitOf.get(r.key)
                 return unit ? checker.finalize(unit, r) : r

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { findOnPath, killTree, spawnPlan, type SpawnPlan } from '../spawn-plan.js'
@@ -14,7 +14,7 @@ import {
   type ProviderSpec,
 } from './providers.js'
 import { excerpt } from '../logs/excerpt.js'
-import { MCP_ENV } from '../mcp/config.js'
+import { MCP_ENV, withServerEnv } from '../mcp/config.js'
 import { normalizeLocale } from '../tmx/parse.js'
 
 export {
@@ -235,6 +235,10 @@ export function spawnAgent(argv: string[], prompt: string, opts: AgentRunOptions
     // It used to be written into the registration, and a run with another
     // --locale then looked everything up in the registered one, unsaid.
     if (opts.locale !== undefined) env[MCP_ENV.locale] = normalizeLocale(opts.locale)
+    // The same way, and for the same reason. Never one that this process was
+    // started with, which is another run's.
+    if (opts.lookupsFile === undefined) delete env[MCP_ENV.lookups]
+    else env[MCP_ENV.lookups] = opts.lookupsFile
     const plan = agentSpawnPlan(command, argv, env, process.platform)
     // A caller's own folder is kept, and is the caller's to clear.
     const workDir = opts.cwd === undefined ? makeWorkDir() : undefined
@@ -408,6 +412,79 @@ export function readAgentOutput(output: AgentOutput, opts: AgentRunOptions): unk
   }
 }
 
+// Long enough that a run of hours does not fill its event file with this, and
+// short enough that a person who looks sees it move.
+const LOOKUPS_EVERY_MS = 2_000
+
+/** The config of this one call, for the agents that are handed one. The run's own is shared by all its calls. */
+function configThatCounts(opts: AgentRunOptions, dir: string, file: string): string {
+  // agy has its server registered and is handed nothing: it is told through
+  // the environment, in spawnAgent.
+  if (opts.provider === 'antigravity') return opts.mcpConfigPath
+  try {
+    const path = join(dir, 'mcp.json')
+    writeFileSync(path, withServerEnv(readFileSync(opts.mcpConfigPath, 'utf8'), MCP_ENV.lookups, file), { mode: 0o600 })
+    return path
+  } catch {
+    // No count is worth a batch. What is wrong with the config, the agent says.
+    return opts.mcpConfigPath
+  }
+}
+
+/**
+ * Starts the agent and waits for its answer, and tells meanwhile how often it
+ * has used the lookup tools: a batch can take many minutes in which it prints
+ * nothing, and that number is all there is to show that it works.
+ *
+ * The lookup server counts, since it is ours and no agent says it in the same
+ * way, or at all before its end. Every call of an agent has a server of its own
+ * and so a file of its own to count in, which is why the number is never that
+ * of the file beside it. It is looked at now and then and not watched: a file
+ * is watched in another way on every system. It is told only when it is
+ * another one, and never after the answer.
+ */
+export async function askAgent(prompt: string, jsonSchema: unknown, opts: AgentRunOptions): Promise<AgentOutput> {
+  const { onLookups } = opts
+  if (onLookups === undefined) return spawnAgent(buildAgentArgs(jsonSchema, opts), prompt, opts)
+  const dir = makeWorkDir()
+  const file = join(dir, 'lookups')
+  let last = 0
+  const timer = setInterval(() => {
+    let now = 0
+    try {
+      now = statSync(file).size
+    } catch {
+      // Not there before the first.
+    }
+    if (now === last) return
+    last = now
+    onLookups(now)
+  }, opts.lookupsEveryMs ?? LOOKUPS_EVERY_MS)
+  timer.unref()
+  try {
+    const own = { ...opts, lookupsFile: file, mcpConfigPath: configThatCounts(opts, dir, file) }
+    return await spawnAgent(buildAgentArgs(jsonSchema, own), prompt, own)
+  } finally {
+    clearInterval(timer)
+    removeWorkDir(dir)
+  }
+}
+
+/**
+ * The lookups of a batch over all of its attempts, each of which begins at
+ * none. Gives what to hand to the next attempt.
+ */
+export function lookupsOfBatch(tell: (count: number) => void): () => (count: number) => void {
+  let total = 0
+  return () => {
+    const before = total
+    return (count) => {
+      total = before + count
+      tell(total)
+    }
+  }
+}
+
 export async function runAgent(prompt: string, jsonSchema: unknown, opts: AgentRunOptions): Promise<unknown> {
-  return readAgentOutput(await spawnAgent(buildAgentArgs(jsonSchema, opts), prompt, opts), opts)
+  return readAgentOutput(await askAgent(prompt, jsonSchema, opts), opts)
 }

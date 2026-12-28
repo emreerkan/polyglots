@@ -670,6 +670,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
           }),
         ...(beforeBatches ? { beforeBatches } : {}),
         onBatchStart: (b) => emit({ type: 'batch-start', index: b.index, of: b.of, size: b.size, at: Date.now() }),
+        onActivity: (a) => emit({ type: 'activity', ...a, at: Date.now() }),
         // Entries an earlier run already judged. They belong in the output file
         // from the first write, not only in the last one, or a run interrupted
         // part way through a resume would write a file that had lost them.

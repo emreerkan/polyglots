@@ -80,6 +80,13 @@ export interface AgentRunOptions {
   // mcp.json, which names the locale itself.
   locale?: Locale
   cwd?: string
+  // Told how often the agent has used the lookup tools so far, while it works:
+  // see askAgent. Nothing is counted without it.
+  onLookups?: (count: number) => void
+  // How often that is looked at. For tests.
+  lookupsEveryMs?: number
+  // Set by askAgent alone: where the lookup server is to count.
+  lookupsFile?: string
   timeoutMs?: number
   killGraceMs?: number
 }

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
+import { describe, expect, it, vi } from 'vitest'
+import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { openDb, upsertTm } from '../../src/storage/index.js'
@@ -57,6 +58,24 @@ describe('mcp log', () => {
     expect(readFileSync(mcpLogPath(), 'utf8')).not.toContain('Secret source')
     expect(readFileSync(mcpLogPath(), 'utf8')).not.toContain('Gizli')
     db.close()
+  })
+
+  // For the run that waits: how many there were, and nothing of what they said.
+  it('adds a byte for each call to the file that the run names', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'polyglots-count-')), 'lookups')
+    vi.stubEnv('POLYGLOTS_LOOKUPS_FILE', file)
+    const db = openDb(':memory:')
+    const { server, handlers } = fakeServer()
+    registerTools(server, { db, locale: 'tr', ttlDays: 30 })
+    await handlers.get('tm_lookup')!({ text: 'Secret source' })
+    await handlers.get('glossary_lookup')!({ term: 'Secret term' })
+    db.close()
+    // One that fails was a lookup too.
+    await handlers.get('tm_lookup')!({ text: 'Secret source' })
+    expect(readFileSync(file, 'utf8')).toBe('...')
+    vi.stubEnv('POLYGLOTS_LOOKUPS_FILE', join(file, 'no', 'folder'))
+    expect(((await handlers.get('tm_lookup')!({ text: 'x' })) as { content: unknown[] }).content).toHaveLength(1)
+    vi.unstubAllEnvs()
   })
 
   it('records a failed call and still hands the caller its tool error', async () => {

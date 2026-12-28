@@ -6,6 +6,7 @@ import { z } from 'zod'
 import type { ConsistencyEntry, ConsistencyScope, Locale } from '../types.js'
 import { getConsistency, lookupEffectiveGlossary, searchTm, setConsistency } from '../storage/index.js'
 import { normalizeLocale } from '../tmx/parse.js'
+import { MCP_ENV } from './config.js'
 import { mcpLogPath, pruneLogs } from '../logs/paths.js'
 import { fetchConsistency as defaultFetchConsistency } from '../wporg/consistency-scraper.js'
 
@@ -52,9 +53,27 @@ function redactUrls(message: string): string {
   return message.replace(/(https?:\/\/[^\s?#]*)[?#]\S*/g, '$1?…')
 }
 
+/**
+ * One byte more in the file that the run looks at, so its size is the number of
+ * calls. Not read out of the log, which every server of the day writes to: a
+ * run would have to tell its own lines by the agent's pid, through a shell and
+ * whatever the agent starts the server with, and read a growing file for it.
+ * At the start of a call, since a lookup on WordPress.org can take seconds.
+ */
+function count(): void {
+  const file = process.env[MCP_ENV.lookups]
+  if (!file) return
+  try {
+    appendFileSync(file, '.')
+  } catch {
+    // The run has gone on without this agent, or its folder is full.
+  }
+}
+
 function logged<A>(tool: string, handler: (args: A) => unknown): (args: A) => Promise<ToolResult> {
   return async (args) => {
     const t0 = Date.now()
+    count()
     const line = (fields: { results: number | null; error: string | null }) => {
       try {
         // Resolved once, so a call that ends after midnight lands whole in one file.
