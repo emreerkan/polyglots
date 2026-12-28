@@ -111,6 +111,11 @@ export interface TranslateStats {
 
 export interface StatsWindow {
   since?: number
+  // The runs of this locale alone, for the web interface, whose window works
+  // in one locale at a time. The commands leave it out and count all of them:
+  // they have no locale chosen in sight of the numbers, and a total that is
+  // silently a part would be wrong there.
+  locale?: string
 }
 
 interface Row {
@@ -152,15 +157,15 @@ function byValueDescending(counts: Map<string, number>): Record<string, number> 
 // The command is bound like the date, not spliced into the SQL. It used to be
 // spliced, which was safe only because the argument is a two-member union; the
 // next person to widen that union would not have known the query depended on it.
-function finishedRuns(db: Database.Database, command: 'review' | 'translate', since: number): Row[] {
+function finishedRuns(db: Database.Database, command: 'review' | 'translate', since: number, locale: string | null): Row[] {
   return db
-    .prepare<[string, number], Row>(
+    .prepare<[string, number, string | null], Row>(
       `SELECT file, project, engine, started_at, finished_at, entries, flagged, repaired, approvable, by_category
        FROM run
-       WHERE command = ? AND state = 'done' AND started_at >= ?
+       WHERE command = ? AND state = 'done' AND started_at >= ? AND locale = coalesce(?, locale)
        ORDER BY started_at`,
     )
-    .all(command, since)
+    .all(command, since, locale)
 }
 
 // Not windowed: a run in progress started recently by definition, and the
@@ -169,8 +174,8 @@ function finishedRuns(db: Database.Database, command: 'review' | 'translate', si
 // leaves its row at running until the next start reaps it, and the page would
 // otherwise say "in progress" about a process that is gone. liveRuns reads and
 // never writes, which keeps the server read-only.
-function runningRuns(db: Database.Database, command: 'review' | 'translate'): number {
-  return liveRuns(db).filter((r) => r.command === command).length
+function runningRuns(db: Database.Database, command: 'review' | 'translate', locale: string | null): number {
+  return liveRuns(db).filter((r) => r.command === command && (locale === null || r.locale === locale)).length
 }
 
 function dayOf(at: number): string {
@@ -199,13 +204,13 @@ function bucketOf(ms: number): number {
 //
 // A row still at `running` is excluded by the same rule, and the reaper turns
 // a dead one into `abandoned`, at which point it is counted.
-function unfinishedRuns(db: Database.Database, command: 'review' | 'translate', since: number): number {
+function unfinishedRuns(db: Database.Database, command: 'review' | 'translate', since: number, locale: string | null): number {
   return db
-    .prepare<[string, number], { n: number }>(
+    .prepare<[string, number, string | null], { n: number }>(
       `SELECT COUNT(*) AS n FROM run
-       WHERE command = ? AND ended IN ('failed', 'abandoned') AND started_at >= ?`,
+       WHERE command = ? AND ended IN ('failed', 'abandoned') AND started_at >= ? AND locale = coalesce(?, locale)`,
     )
-    .get(command, since)!.n
+    .get(command, since, locale)!.n
 }
 
 interface Grouped {
@@ -327,7 +332,8 @@ function enginesOf(g: Grouped): EngineRow[] {
  */
 export function reviewStats(db: Database.Database, window: StatsWindow = {}): ReviewStats {
   const since = window.since ?? 0
-  const rows = finishedRuns(db, 'review', since)
+  const locale = window.locale ?? null
+  const rows = finishedRuns(db, 'review', since, locale)
   const stats: ReviewStats = {
     submissions: rows.length,
     entries: 0,
@@ -335,8 +341,8 @@ export function reviewStats(db: Database.Database, window: StatsWindow = {}): Re
     repaired: 0,
     approvable: 0,
     problemRate: 0,
-    incomplete: unfinishedRuns(db, 'review', since),
-    running: runningRuns(db, 'review'),
+    incomplete: unfinishedRuns(db, 'review', since, locale),
+    running: runningRuns(db, 'review', locale),
     byCategory: {},
     byWeek: [],
     byDay: [],
@@ -375,15 +381,16 @@ export function reviewStats(db: Database.Database, window: StatsWindow = {}): Re
  */
 export function translateStats(db: Database.Database, window: StatsWindow = {}): TranslateStats {
   const since = window.since ?? 0
-  const rows = finishedRuns(db, 'translate', since)
+  const locale = window.locale ?? null
+  const rows = finishedRuns(db, 'translate', since, locale)
   const stats: TranslateStats = {
     runs: rows.length,
     entries: 0,
     fuzzy: 0,
     fuzzyRate: 0,
     skipped: 0,
-    incomplete: unfinishedRuns(db, 'translate', since),
-    running: runningRuns(db, 'translate'),
+    incomplete: unfinishedRuns(db, 'translate', since, locale),
+    running: runningRuns(db, 'translate', locale),
     byWeek: [],
     byDay: [],
     turnaroundBuckets: TURNAROUND_BUCKETS.map(() => 0),
@@ -400,10 +407,11 @@ export function translateStats(db: Database.Database, window: StatsWindow = {}):
   stats.fuzzyRate = g.entries === 0 ? 0 : g.flagged / g.entries
   // `unreviewed` on a translate row is the batches its engine gave up on.
   stats.skipped = db
-    .prepare<[number], { n: number | null }>(
-      `SELECT SUM(unreviewed) AS n FROM run WHERE command = 'translate' AND state = 'done' AND started_at >= ?`,
+    .prepare<[number, string | null], { n: number | null }>(
+      `SELECT SUM(unreviewed) AS n FROM run
+       WHERE command = 'translate' AND state = 'done' AND started_at >= ? AND locale = coalesce(?, locale)`,
     )
-    .get(since)!.n ?? 0
+    .get(since, locale)!.n ?? 0
   const turnaround = median(g.turnarounds)
   if (turnaround !== undefined) stats.medianTurnaroundMs = turnaround
   stats.byWeek = weeksOf(g)
