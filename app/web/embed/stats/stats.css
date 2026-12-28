@@ -1,0 +1,49 @@
+/* The statistics in the look of the page. Their own rules (src/stats/page/
+   styles.ts) take their colours from variables that have the names of the
+   tokens, so what stands here is only where the page looks different. It is said
+   with one element more than there, so that it counts whichever comes first. */
+
+html { background: var(--bg); }
+html body { font: var(--text-md) / 1.5 var(--font-sans); }
+
+/* The page has the margins. */
+body #root { max-inline-size: none; margin: 0; padding: 0; }
+/* The end of the last sheet, whose edge the end of the frame would cut. */
+body .view { margin-block-end: 2px; }
+body .view > :last-child { margin-block-end: 0; }
+
+/* How much there was on a day: the accent, more of it with each step. */
+:root {
+  --h0: var(--track);
+  --h1: color-mix(in srgb, var(--accent) 30%, var(--track));
+  --h2: color-mix(in srgb, var(--accent) 52%, var(--track));
+  --h3: color-mix(in srgb, var(--accent) 75%, var(--track));
+  --h4: var(--accent);
+}
+
+body .top { justify-content: flex-start; }
+body .seg { border-radius: var(--radius); }
+body .seg a { padding: 0.4rem 0.8rem; font-size: var(--text-sm); }
+body .seg [aria-current='true'] { background: var(--accent-soft); color: var(--accent); }
+
+/* As web/ui/Tabs.css has them. */
+body .tabs { gap: var(--gap-xs); }
+body .tabs a { font-size: var(--text-md); }
+body .tabs a[aria-current='page'] { color: var(--accent); }
+
+body .card,
+body .panel { border-radius: var(--radius-panel); }
+body .card b { font-size: 1.6rem; letter-spacing: -0.01em; }
+body .running,
+body .busy { border-radius: var(--radius); }
+body .legend li { border-radius: var(--radius-small); }
+
+body button { font: inherit; }
+body .save-image button,
+#root > button { padding: 0.55rem 1rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); color: var(--fg); font: 600 0.9rem / 1.2 var(--font-sans); cursor: pointer; }
+body .save-image button:hover,
+#root > button:hover { border-color: var(--field-rule); }
+#root > button { margin-block-start: var(--gap-md); }
+
+body .filter input { padding: 0.45rem 0.7rem; border-color: var(--field-rule); border-radius: var(--radius-small); background: var(--panel); }
+body #tip { border-radius: var(--radius); box-shadow: var(--shadow); }

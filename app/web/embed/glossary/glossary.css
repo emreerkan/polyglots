@@ -1,0 +1,68 @@
+/* The glossary editor in the look of the page. Its own rules (src/glossary/
+   editor/page/styles.ts) take every colour from a variable. What stands here is
+   said with one element more than there, so that it counts whichever comes first. */
+
+html { background: var(--bg); }
+/* The frame has a height of its own (<Embedded isFilling>), and only the table
+   scrolls in it. */
+html, body, #root { block-size: 100%; }
+
+body .ge {
+  --ge-bg: var(--bg); --ge-surface: var(--panel); --ge-bar: var(--panel); --ge-panel: var(--ground);
+  --ge-text: var(--fg); --ge-muted: var(--muted); --ge-faint: var(--muted);
+  --ge-line: var(--rule); --ge-line-soft: var(--rule); --ge-border: var(--rule);
+  --ge-accent: var(--accent); --ge-accent-soft: var(--accent-soft); --ge-ring: var(--accent);
+  --ge-changed: var(--warn); --ge-added: var(--success); --ge-local: var(--accent);
+  --ge-warn: var(--danger);
+  --ge-warn-soft: color-mix(in srgb, var(--danger) 12%, var(--panel));
+  --ge-changed-soft: color-mix(in srgb, var(--warn) 12%, var(--panel));
+  --ge-radius: 0;
+  color-scheme: inherit;
+  block-size: 100%;
+  max-inline-size: none;
+  margin: 0;
+  padding: 0;
+  gap: var(--gap-md);
+  font: var(--text-md) / 1.5 var(--font-sans);
+}
+
+/* The page has the title. */
+body .ge-head { display: none; }
+
+body .ge-bar { position: static; gap: var(--gap-sm); padding: var(--gap-sm); border-radius: var(--radius-panel); }
+body .ge-search { padding: 0.45rem 0.7rem; border-color: var(--field-rule); border-radius: var(--radius-small); }
+body .ge-chip { padding: 0.15rem 0.65rem; }
+body .ge-chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+body .ge-btn { padding: 0.45rem 0.8rem; border-radius: var(--radius); font-size: var(--text-sm); color: var(--on-accent); }
+body .ge-btn.ge-ghost { border-color: var(--rule); background: var(--bg); color: var(--fg); }
+body .ge-btn.ge-ghost:hover { border-color: var(--field-rule); }
+body .ge-btn.ge-danger { color: var(--on-danger); }
+body .ge-btn.ge-danger-text { border-color: var(--rule); color: var(--danger); }
+
+body .ge-notice, body .ge-status { padding: 0.55rem 0.9rem; border: 1px solid var(--rule); border-inline-start: 4px solid var(--accent); border-radius: var(--radius); font-size: var(--text-sm); }
+body .ge-notice { border-inline-start-color: var(--warn); }
+body .ge-status.ge-error { border-color: var(--rule); border-inline-start-color: var(--danger); }
+
+/* As high as what is left, whatever stands above. */
+body .ge-body { grid-template-rows: minmax(0, 1fr); border-radius: var(--radius-panel); }
+body .ge-scroll, body .ge-panel { max-block-size: none; }
+body .ge-grid { font-size: var(--text-sm); }
+body .ge-grid th, body .ge-panel h4, body .ge-dialog h3, body .ge-settings legend { font-size: var(--text-xs); letter-spacing: 0; text-transform: none; }
+body .ge-panel h4:first-child { font-size: var(--text-sm); }
+body .ge-grid td.ge-editing input, body .ge-grid td.ge-editing select, body .ge-field select { border-radius: var(--radius-small); }
+
+body .ge-backdrop { background: var(--veil); }
+body .ge-dialog { border: 1px solid var(--rule); border-radius: var(--radius-panel); box-shadow: var(--shadow); }
+body .ge-dialog h2 { font-size: var(--text-lg); }
+
+@media (width < 48rem) {
+  /* The table is what the person came for, and the buttons would take the
+     whole window: they stand in one line that scrolls. */
+  body .ge-bar { flex-wrap: nowrap; overflow-x: auto; }
+  body .ge-bar > * { flex: none; }
+  body .ge-bar .ge-chips, body .ge-bar .ge-group { flex-wrap: nowrap; }
+  body .ge-search { flex: none; inline-size: 11rem; }
+  body .ge-body { grid-template-rows: minmax(0, 1fr) auto; }
+  body .ge-panel { max-block-size: 8rem; }
+  body .ge-legend { display: none; }
+}
