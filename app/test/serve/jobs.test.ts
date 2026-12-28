@@ -168,6 +168,11 @@ describe('how a job ended', () => {
     // An error can hold all that an agent has printed.
     expect(await reasonOf(error('\n  \r\n  Claude gave up.  \r\n/Users/me/a.po\n{"raw":1}'), { type: 'exit', code: 1 })).toBe('Claude gave up.')
     expect(await reasonOf(error('x'.repeat(5000)), { type: 'exit', code: 1 })).toBe(`${'x'.repeat(300)}…`)
+    // Masked first and cut then: half a key is no shape that a mask knows.
+    const key = 'sk-proj-Ab12Cd34Ef56Gh78Ij90'
+    expect(await reasonOf(error(`${'x'.repeat(290)} ${key}`), { type: 'exit', code: 1 })).toBe(`${'x'.repeat(290)} [redacted…`)
+    expect(await reasonOf(error("open '/srv/jane doe/a.po'"), { type: 'exit', code: 1 })).toBe("open 'a.po'")
+    expect(await reasonOf({ type: 'stopping', cause: 'failed', message: `3 batches failed in a row: ${key}` }, { type: 'exit', code: 1 })).toBe('3 batches failed in a row: [redacted]')
     expect(await reasonOf(error('one'), error(' \n '), { type: 'exit', code: 1 })).toBe('one')
     expect(await reasonOf(error({ no: 'words' }), { type: 'exit', code: 1 })).toBeUndefined()
     expect(await reasonOf(error('one file'), { type: 'stopping' }, { type: 'exit', code: 3 })).toBeUndefined()

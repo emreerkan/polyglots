@@ -1,4 +1,5 @@
 import type { StreamMessage } from '../api-types.js'
+import { eventForPage } from '../page-text.js'
 import type { RequestContext, Route } from '../router.js'
 
 // The one stream that all the windows of a browser share. It has what is new
@@ -28,7 +29,7 @@ function stream({ res, services, countAsOpenPage }: RequestContext): void {
   }
   const ends = [
     jobs.subscribe((id, { seq, event }) => {
-      send({ job: id, seq, event })
+      send({ job: id, seq, event: eventForPage(event, jobs.pathsOf(id)) })
       if (res.writableLength > MAX_WAITING_BYTES) res.destroy()
     }),
     jobs.onChange(() => send({ changed: 'jobs' })),

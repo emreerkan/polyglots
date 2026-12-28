@@ -580,6 +580,16 @@ function redactor(home: string | undefined): Redactor {
   return { plain: (value) => walk(value, false), jsonLines }
 }
 
+/**
+ * The same redaction for a text that goes elsewhere than into a report: the
+ * page of the web interface has the words of a run that failed
+ * (src/serve/page-text.ts). For one text or a few, as the keys are read here.
+ */
+export function textRedactor(): (text: string) => string {
+  const { plain } = redactor(undefined)
+  return (text) => plain(text) as string
+}
+
 export function buildReport(jobs: Database.Database, runIds: number[], opts: BuildReportOptions): Report {
   const runs: Report['runs'] = []
   for (const runId of runIds) {

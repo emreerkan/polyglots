@@ -15,6 +15,7 @@ import type { ReviewSummary } from '../../types.js'
 import type { ControlRequest, ElsewhereRun, FileInfo, JobInfo, RepliesAnswer, ReplyAnswer, RunDetail, RunInfo } from '../api-types.js'
 import { JobsClosedError, type JobManager } from '../jobs.js'
 import { fieldsOf } from '../fields.js'
+import { eventForPage } from '../page-text.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
@@ -252,7 +253,12 @@ export const routes: Route[] = [
       const { id } = jobOf(services.jobs, params.id)
       const events = services.jobs.events(id, afterOf(query), EVENTS_PAGE)
       // Asked for after the events, whose reading can bring a new state.
-      return { job: told(jobOf(services.jobs, id), services), events, more: events.length === EVENTS_PAGE }
+      const files = services.jobs.pathsOf(id)
+      return {
+        job: told(jobOf(services.jobs, id), services),
+        events: events.map(({ seq, event }) => ({ seq, event: eventForPage(event, files) })),
+        more: events.length === EVENTS_PAGE,
+      }
     },
   },
   { method: 'GET', path: '/api/runs/:id/files', handler: filesOf },

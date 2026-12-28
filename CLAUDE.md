@@ -249,6 +249,9 @@ extend it with every change to `JobManager`.
 - Every route needs the session unless it is marked `open`. A `local` route
   wants the proof of a second polyglots process instead, and the page's token
   does not open it.
+- What a run says went wrong leaves for the page through
+  `src/serve/page-text.ts`, which cuts paths to the file's name and masks keys. A
+  new route with such words goes through it too, and cuts to a length after it.
 - Text from a `.po` file, a template or a reply is shown as text, never as HTML.
   The reply is HTML source on purpose, for pasting into a forum, which makes it
   the easiest one to get wrong.

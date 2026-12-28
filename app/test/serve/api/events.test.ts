@@ -64,6 +64,14 @@ function open(path = '/api/events', to = api): Promise<Stream> {
 const many = (n: number) => Array.from({ length: n }, (_, i) => ({ type: 'e', i }))
 
 describe('GET /api/events', () => {
+  it('says what went wrong without a path or a key', async () => {
+    jobs.put({ id: 'a' })
+    const stream = await open()
+    jobs.emit('a', { type: 'error', message: "open '/srv/of jane/a.po' with Bearer abc123def456" })
+    await vi.waitFor(() => expect(stream.got).toHaveLength(1))
+    expect(stream.got[0]).toMatchObject({ event: { message: "open 'a.po' with Bearer [redacted]" } })
+  })
+
   it('sends the new events of every job, and none of the old', async () => {
     jobs.put({ id: 'a' }, many(3))
     jobs.put({ id: 'b' })

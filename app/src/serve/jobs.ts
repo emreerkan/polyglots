@@ -11,6 +11,7 @@ import { reasonIn } from '../logs/excerpt.js'
 import { jobsDbFile } from '../paths.js'
 import { killTree } from '../spawn-plan.js'
 import type { ControlRequest, JobEvent, JobInfo, JobKind, JobState } from './api-types.js'
+import { textForPage } from './page-text.js'
 
 // The runs started from the page.
 //
@@ -295,6 +296,10 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
     tellChange(job)
   }
 
+  // Masked before it is cut, and before it is saved: a list of runs shows it,
+  // and the half of a key that a cut leaves is not known for one any more.
+  const complaintIn = (job: Job, message: string): string | undefined => reasonIn(textForPage(job.saved.files)(message))
+
   /** What an event says about the job. Everything else in it is for the page. */
   function apply(job: Job, event: JobEvent['event']): void {
     switch (event.type) {
@@ -323,7 +328,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
         // others go on: the job is not stopping either way.
         if (event.cause === 'failed') {
           job.gaveUp = event.item === undefined ? 'whole' : 'file'
-          if (typeof event.message === 'string' && !job.refused) job.complaint = reasonIn(event.message) ?? job.complaint
+          if (typeof event.message === 'string' && !job.refused) job.complaint = complaintIn(job, event.message) ?? job.complaint
           return
         }
         job.stopping = true
@@ -331,7 +336,7 @@ export function createJobManager(opts: JobManagerOptions): JobManager {
         return
       case 'error':
         job.errored = true
-        if (typeof event.message === 'string' && !job.refused) job.complaint = reasonIn(event.message) ?? job.complaint
+        if (typeof event.message === 'string' && !job.refused) job.complaint = complaintIn(job, event.message) ?? job.complaint
         return
       case 'done': {
         // Not the end: a run over several files has one for each.

@@ -226,6 +226,17 @@ describe('GET /api/runs/:id', () => {
     expect(jobs.limits).toEqual([500, 500, 500])
   })
 
+  // The files of the job are still told apart by their paths, so only the words
+  // of what went wrong are cut.
+  it('says what went wrong without a path or a key, on every page of events', async () => {
+    const file = join(folder, 'of jane', 'a.po')
+    const said = `${file}: refused sk-proj-Ab12Cd34Ef56Gh78Ij90`
+    jobs.put({ id: 'a' }, [{ type: 'error', message: said }, { type: 'done', summary: reviewSummaryOf(file, { failed: said }) }], [file])
+    const { value } = await api.get('/api/runs/a')
+    expect(value.events[0].event.message).toBe('a.po: refused [redacted]')
+    expect(value.events[1].event.summary).toMatchObject({ file, failed: 'a.po: refused [redacted]' })
+  })
+
   it('answers 404 for a job there is none of, on every route, and 400 for a number that is none', async () => {
     for (const path of ['', '/files', '/reply']) expect((await api.get(`/api/runs/nope${path}`)).status).toBe(404)
     expect((await api.post('/api/runs/nope/control', { word: 'stop' })).status).toBe(404)
