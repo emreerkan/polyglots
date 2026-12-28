@@ -54,7 +54,7 @@ describe('the runs that go on', () => {
     expect(now.textContent).toContain('Batch 2 of 4about 6 minutes left')
     expect(now.compareDocumentPosition(await panel('Recent runs'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
 
-    await waitFor(() => expect(server.streams('a b')).toBe(1))
+    await waitFor(() => expect(server.streams()).toBe(1))
     await act(async () => {
       server.emit('a b', batch('batch-done', 2, T + 240_000))
       server.emit('a b', batch('batch-start', 3, T + 240_000))
@@ -99,13 +99,14 @@ describe('the runs that go on', () => {
     expect(links(now)).toEqual([['Akismet and Jetpack', '/fetch/f']])
   })
 
-  // Each stream is one of the six connections that a browser has for all the
-  // windows together.
+  // The events of a long run are many, and each run that is followed asks for
+  // all of its own.
   it('are all listed, and one of them is followed', async () => {
     for (const id of ['a', 'b', 'c', 'd']) server.put({ id, title: `${id}.po` }, START.map((e) => ({ ...e, project: undefined })))
     await open()
     expect(links(await panel('Running now'))).toHaveLength(4)
-    await waitFor(() => expect(['a', 'b', 'c', 'd'].filter((id) => server.streams(id) > 0)).toHaveLength(1))
+    await waitFor(() => expect(server.asked.some(({ path }) => /^\/api\/runs\/\w/.test(path))).toBe(true))
+    await act(async () => {})
     expect(server.asked.filter(({ path }) => /^\/api\/runs\/\w/.test(path)).map(({ path }) => path.split('?')[0]).filter((path, i, all) => all.indexOf(path) === i)).toHaveLength(1)
   })
 

@@ -555,7 +555,7 @@ describe('a review that goes on', () => {
     server.put({ id: 'a' })
     await open('/review/a')
     await says('Starting')
-    await waitFor(() => expect(server.streams('a')).toBe(1))
+    await waitFor(() => expect(server.streams()).toBe(1))
     for (const event of GOING) await act(async () => server.emit('a', event))
     await waitFor(() => expect(tiles()).toEqual(expected().tiles))
     const watched = text()
@@ -635,11 +635,16 @@ describe('a review that goes on', () => {
   it('is not listened to any more once the page is left', async () => {
     server.put({ id: 'a' }, GOING)
     await open('/review/a')
-    await waitFor(() => expect(server.streams('a')).toBe(1))
+    await says('Batch 5 of 6')
     // Not home, which follows the runs that go on.
     press('r')
-    // It goes on until the general one is there, so that no notice is lost.
-    await waitFor(() => expect(server.streams('a')).toBe(0), { timeout: 4000 })
+    await screen.findByRole('heading', { level: 1, name: 'Review' })
+    const asked = server.to('GET /api/runs/a').length
+    // The next stream has whoever still listens ask for what is missing.
+    server.dropStreams()
+    await waitFor(() => expect(server.streams()).toBe(1), { timeout: 4000 })
+    await act(async () => {})
+    expect(server.to('GET /api/runs/a')).toHaveLength(asked)
   })
 
   it('leaves nothing of itself to the next one', async () => {
@@ -681,7 +686,7 @@ describe('a review that goes on', () => {
     server.put({ id: 'a' }, GOING)
     await open('/review/a')
     await says('Batch 5 of 6')
-    await waitFor(() => expect(server.streams('a')).toBe(1))
+    await waitFor(() => expect(server.streams()).toBe(1))
     fireEvent.click(button('Pause'))
     await waitFor(() => expect(server.to('POST /api/runs/a/control')).toHaveLength(1))
     expect(bodyOf('POST /api/runs/a/control')).toEqual({ word: 'pause' })
@@ -745,7 +750,7 @@ describe('a review that goes on', () => {
   it('becomes the result when it ends', async () => {
     server.put({ id: 'a' }, GOING)
     await open('/review/a')
-    await waitFor(() => expect(server.streams('a')).toBe(1))
+    await waitFor(() => expect(server.streams()).toBe(1))
     server.results.set('a', [fileInfo('woo-tr-repaired.po', 'r1')])
     await act(async () => {
       server.emit('a', { type: 'done', summary: SUMMARY })

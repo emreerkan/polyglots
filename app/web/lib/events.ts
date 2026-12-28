@@ -1,27 +1,27 @@
-import type { Changed, JobEvent, StreamMessage } from '../../src/serve/api-types.js'
-import { ApiError, send, withQuery } from './api.js'
+import type { Changed, JobEvent, RunDetail, StreamMessage } from '../../src/serve/api-types.js'
+import { ApiError, createApi, send } from './api.js'
 import { session as pageSession, type Session } from './session.js'
+import { createSharedStream, type Browser, type Connection, type ReadHandlers } from './shared-stream.js'
+
+export type { Connection }
 
 // What the server says without being asked: the events of a run, and that
 // something changed. It comes as server-sent events, read here with fetch
 // because the browser's EventSource cannot send the session's header.
 //
-// A page has one stream open where it can. A browser keeps six connections to
-// a server for all its windows together, and a stream holds one for as long
-// as it is open: with two in each window, the fourth window could ask for
-// nothing at all. Every stream carries the notices, so those of a watched run
-// serve for both, and the general one is open only while no run is watched.
+// There is one stream for all the windows of a browser, and which of them has
+// it is web/lib/shared-stream.ts's to say. It is the general one, which has
+// the events of every run and the notices. A stream for each watched run would
+// need a connection for each, and there are six.
 //
-// Notices have no numbers, so one that is sent while no stream is open is
-// lost. Therefore a stream that is not needed any more goes on until the next
-// one is there, and when there was none at all, every listener is told.
+// So what was said before a window heard anything, or while no window had the
+// stream, has to be asked for. The events of a run have numbers without a gap,
+// and GET /api/runs/:id gives those after a number: that is how a screen that
+// watches one gets each of them, once and in order. Notices have none, and
+// one that is lost is lost, so whenever a stream opens every listener is told.
 
 // How long to wait before asking again, while nothing answers. The last one stays.
 const WAITS_MS = [1000, 2000, 5000]
-
-// How long the old stream goes on beside the new one. What the server sent on
-// it before the new one was open can still be on its way.
-const OVERLAP_MS = 1000
 
 export interface WatchOptions {
   /** The number of the last event the screen has already. */
@@ -39,6 +39,9 @@ export interface Events {
    * lost. So ask the server again each time. Returns the way to stop.
    */
   onChanged(kind: Changed, listener: () => void): () => void
+  /** Whether there is a server, as far as the stream knows. The same until something changes, as React's useSyncExternalStore needs. */
+  connection(): Connection
+  onConnection(listener: () => void): () => void
   /** Whether a change would be heard now. When not, every listener is told as soon as it would. */
   isListening(): boolean
 }
@@ -53,21 +56,6 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
     }
     const timer = setTimeout(done, ms)
     signal.addEventListener('abort', done)
-  })
-}
-
-/** Resolves when there is a token, or when the signal ends the wait. */
-function signedIn(session: Session, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const look = (): void => {
-      if (session.state().status !== 'signed-in' && !signal.aborted) return
-      stop()
-      signal.removeEventListener('abort', look)
-      resolve()
-    }
-    const stop = session.subscribe(look)
-    signal.addEventListener('abort', look)
-    look()
   })
 }
 
@@ -119,26 +107,24 @@ function call(listener: () => void): void {
   }
 }
 
-interface StreamHandlers {
-  // Asked at each connection, since the number to go on from moves.
-  path: () => string
-  onOpen: () => void
-  /** The connection ended, and is tried again. */
-  onBreak: () => void
-  onMessage: (message: StreamMessage) => void
-  /** Ends it at a refusal. Without this it is tried again as after a break: the general stream has nothing else to offer. */
-  onRefused?: (error: ApiError) => void
+/** A run that a screen watches. */
+interface Watched {
+  id: string
+  /** The number of the last event that the screen has. */
+  last: number | undefined
+  /** Events that came while those before them are asked for. */
+  held: JobEvent[]
+  isAsking: boolean
+  /** The stream opened anew meanwhile, so an answer can be older than what was lost. */
+  isAskedAgain: boolean
+  onEvent: (event: JobEvent) => void
+  onRefused: ((error: ApiError) => void) | undefined
+  stopping: AbortController
 }
 
-/** One stream, from the first try to the last. */
-interface Stream {
-  isOpen: boolean
-  /** The next one is awaited, or has just come. It tells of changes and of nothing else. */
-  isRetiring: boolean
-  stop: () => void
-}
-
-export function createEvents(session: Session): Events {
+/** browser: for tests, which have several windows in one. */
+export function createEvents(session: Session, browser?: Browser): Events {
+  const api = createApi(session)
   let hasReported = false
   // Once: the next ones are most likely of the same kind. And not what is in
   // it, which can be somebody's text.
@@ -146,20 +132,19 @@ export function createEvents(session: Session): Events {
     if (!hasReported) console.error('polyglots sent a message that this page cannot read.')
     hasReported = true
   }
+  const isSignedIn = (): boolean => session.state().status === 'signed-in'
 
-  /** Keeps a stream open until it is stopped, or refused for good. */
-  function keepOpen({ path, onOpen, onBreak, onMessage, onRefused }: StreamHandlers): () => void {
+  /** Keeps the stream open until it is stopped. Without the session it is: see balance. */
+  function keepOpen({ onOpen, onBreak, onMessage }: ReadHandlers): () => void {
     const stopping = new AbortController()
     const { signal } = stopping
 
     async function run(): Promise<void> {
       let failures = 0
       while (!signal.aborted) {
-        await signedIn(session, signal)
-        if (signal.aborted) return
         let error: unknown
         try {
-          const answer = await send(session, path(), { signal })
+          const answer = await send(session, '/api/events', { signal })
           failures = 0
           onOpen()
           for await (const message of messagesOf(answer.body!, reportUnreadable)) {
@@ -170,15 +155,10 @@ export function createEvents(session: Session): Events {
           error = err
         }
         if (signal.aborted) return
-        onBreak()
-        if (signal.aborted) return
-        const status = error instanceof ApiError ? error.status : 0
-        // The session is asking for another token already.
-        if (status === 401) continue
-        if (status >= 400 && status < 500 && onRefused) {
-          onRefused(error as ApiError)
-          return
-        }
+        const status = error instanceof ApiError ? error.status : undefined
+        onBreak(status)
+        // There is another token already, or this would have been stopped.
+        if (signal.aborted || status === 401) continue
         await wait(WAITS_MS[Math.min(failures, WAITS_MS.length - 1)]!, signal)
         failures += 1
       }
@@ -189,106 +169,128 @@ export function createEvents(session: Session): Events {
 
   const listeners: Record<Changed, Set<() => void>> = { setup: new Set(), settings: new Set(), jobs: new Set(), session: new Set() }
   const tell = (kind: Changed): void => [...(listeners[kind] ?? [])].forEach(call)
-  const tellAll = (): void => (Object.keys(listeners) as Changed[]).forEach(tell)
-  const hasListeners = (): boolean => Object.values(listeners).some((set) => set.size > 0)
+  const connectionListeners = new Set<() => void>()
+  const watched = new Set<Watched>()
 
-  // In the order they were started. The general one is among them while there
-  // is one.
-  const streams = new Set<Stream>()
-  let general: Stream | undefined
-  const isListening = (): boolean => [...streams].some((s) => s.isOpen)
-
-  function drop(stream: Stream): void {
-    streams.delete(stream)
-    if (stream === general) general = undefined
-    stream.stop()
+  function give(run: Watched, { seq, event }: JobEvent): void {
+    if (run.stopping.signal.aborted || (run.last !== undefined && seq <= run.last)) return
+    // Before the screen has it, so a screen that throws is not given the same
+    // event again.
+    run.last = seq
+    call(() => run.onEvent({ seq, event }))
   }
 
-  /** Lets the old streams go, a moment after there is another that is open. */
-  function relieve(): void {
-    const isRelieved = (): boolean => [...streams].some((s) => s.isOpen && !s.isRetiring)
-    if (!isRelieved() || ![...streams].some((s) => s.isRetiring)) return
-    setTimeout(() => {
-      // Asked again: by now the new one can be gone, or an old one needed.
-      if (isRelieved()) [...streams].filter((s) => s.isRetiring).forEach(drop)
-    }, OVERLAP_MS)
+  /** Has the screen get what it may have missed, and then what came meanwhile. */
+  async function catchUp(run: Watched): Promise<void> {
+    run.isAskedAgain = true
+    // What came before the gap is in the next answer, and after it is more.
+    run.held = []
+    if (run.isAsking) return
+    run.isAsking = true
+    const { signal } = run.stopping
+    let failures = 0
+    while (run.isAskedAgain && !signal.aborted) {
+      run.isAskedAgain = false
+      try {
+        const { events: page, more } = await api.get<RunDetail>(`/api/runs/${encodeURIComponent(run.id)}`, { query: { after: run.last }, signal })
+        failures = 0
+        for (const e of page) give(run, e)
+        if (more) run.isAskedAgain = true
+      } catch (err) {
+        if (signal.aborted) break
+        const status = err instanceof ApiError ? err.status : 0
+        // The stream ends with the session, and the next one asks again.
+        if (status === 401 && !isSignedIn()) break
+        if (status >= 400 && status < 500 && status !== 401) {
+          forget(run)
+          if (run.onRefused) call(() => run.onRefused!(err as ApiError))
+          break
+        }
+        if (status !== 401) await wait(WAITS_MS[Math.min(failures, WAITS_MS.length - 1)]!, signal)
+        failures += 1
+        run.isAskedAgain = true
+      }
+    }
+    run.isAsking = false
+    for (const e of run.held.splice(0)) give(run, e)
   }
 
-  function start(handlers: Pick<StreamHandlers, 'path' | 'onRefused'> & { onEvent?: (message: { job: string } & JobEvent) => void }): Stream {
-    const { path, onRefused, onEvent } = handlers
-    const stream: Stream = { isOpen: false, isRetiring: false, stop: () => {} }
-    streams.add(stream)
-    stream.stop = keepOpen({
-      path,
+  const stream = createSharedStream(
+    keepOpen,
+    {
       onOpen: () => {
-        const wasListening = isListening()
-        stream.isOpen = true
-        if (!wasListening) tellAll()
-        relieve()
+        ;(Object.keys(listeners) as Changed[]).forEach(tell)
+        for (const run of [...watched]) void catchUp(run)
       },
-      onBreak: () => {
-        stream.isOpen = false
-        if (stream.isRetiring) drop(stream)
-      },
+      onConnection: () => [...connectionListeners].forEach(call),
       onMessage: (message) => {
-        if ('changed' in message) {
-          // Of several runs that are watched only the first tells. An old
-          // stream tells too: whether the new one was in time for the same
-          // notice is not known, and twice is better than never.
-          if (stream.isRetiring || stream === [...streams].find((s) => s.isOpen && !s.isRetiring)) tell(message.changed)
-        } else if (!stream.isRetiring) onEvent?.(message)
+        if ('changed' in message) return tell(message.changed)
+        const { job, seq, event } = message
+        for (const run of [...watched]) {
+          if (run.id !== job) continue
+          // One that does not follow on the last: whatever swallowed those
+          // between, the server has them.
+          if (!run.isAsking && seq > (run.last ?? -1) + 1) void catchUp(run)
+          if (run.isAsking) run.held.push({ seq, event })
+          else give(run, { seq, event })
+        }
       },
-      ...(onRefused === undefined ? {} : { onRefused }),
-    })
-    return stream
+    },
+    browser,
+  )
+
+  // A window that the browser puts aside, to bring it back when the person
+  // goes back to it, keeps its connections and its lock for a while and
+  // answers nobody.
+  let isAside = false
+  let looksForThat = false
+  const putAside = (is: boolean) => (): void => {
+    isAside = is
+    balance()
+  }
+  function lookForThat(): void {
+    if (looksForThat) return
+    looksForThat = true
+    window.addEventListener('pagehide', putAside(true))
+    window.addEventListener('pageshow', putAside(false))
+    document.addEventListener('freeze', putAside(true))
+    document.addEventListener('resume', putAside(false))
   }
 
-  /** The stream has done its work. It stays for the notices when no other would bring them now. */
-  function retire(stream: Stream): void {
-    if (stream.isOpen && hasListeners() && ![...streams].some((s) => s !== stream && s.isOpen && !s.isRetiring)) stream.isRetiring = true
-    else drop(stream)
-  }
-
-  // Has the general stream there when it is needed: somebody listens, and no
-  // watched run brings the notices.
+  // Has the window at the stream while anything here wants to hear it, and
+  // there is a token to ask with. One that waits for a sign-in could hold the
+  // place and bring nothing.
   function balance(): void {
-    const isWatching = [...streams].some((s) => s !== general && !s.isRetiring)
-    if (!hasListeners()) {
-      for (const stream of [...streams]) if (stream === general || stream.isRetiring) drop(stream)
-    } else if (!isWatching) {
-      general ??= start({ path: () => '/api/events' })
-      // A run was watched for less time than its stream took to open.
-      general.isRetiring = false
-      relieve()
-    } else if (general && !general.isRetiring) retire(general)
+    const isWanted = watched.size > 0 || Object.values(listeners).some((set) => set.size > 0)
+    if (isWanted) lookForThat()
+    if (isWanted && !isAside && isSignedIn()) stream.join()
+    else stream.leave()
   }
+  function forget(run: Watched): void {
+    watched.delete(run)
+    run.stopping.abort()
+    balance()
+  }
+
+  session.subscribe(balance)
 
   return {
-    isListening,
+    isListening: stream.isOpen,
+    connection: stream.connection,
+
+    onConnection(listener) {
+      const own = (): void => listener()
+      connectionListeners.add(own)
+      return () => void connectionListeners.delete(own)
+    },
 
     watchJob(id, onEvent, { after, onRefused } = {}) {
-      let last = after
-      const stream = start({
-        path: () => withQuery('/api/events', { job: id, after: last }),
-        onEvent: ({ job, seq, event }) => {
-          if (job !== id || (last !== undefined && seq <= last)) return
-          // Before the screen has it, so a screen that throws is not given
-          // the same event again.
-          last = seq
-          call(() => onEvent({ seq, event }))
-        },
-        onRefused: (error) => {
-          drop(stream)
-          balance()
-          if (onRefused) call(() => onRefused(error))
-        },
-      })
+      const run: Watched = { id, last: after, held: [], isAsking: false, isAskedAgain: false, onEvent, onRefused, stopping: new AbortController() }
+      watched.add(run)
+      // Otherwise the stream asks, once it is open.
+      if (stream.isOpen()) void catchUp(run)
       balance()
-      return () => {
-        if (!streams.has(stream)) return
-        retire(stream)
-        balance()
-      }
+      return () => forget(run)
     },
 
     onChanged(kind, listener) {

@@ -51,9 +51,15 @@ export function openStream(signal?: AbortSignal) {
     raw: (text: string) => out.enqueue(bytes.encode(text)),
     bytes: (chunk: Uint8Array) => out.enqueue(chunk),
     send: (message: unknown) => out.enqueue(bytes.encode(`data: ${JSON.stringify(message)}\n\n`)),
-    end: () => out.close(),
-    fail: () => out.error(new TypeError('network error')),
-    /** Whether the page let go of it. */
+    end: () => {
+      closed = true
+      out.close()
+    },
+    fail: () => {
+      closed = true
+      out.error(new TypeError('network error'))
+    },
+    /** Whether it is over, by either side. */
     closed: () => closed,
   }
 }

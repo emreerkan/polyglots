@@ -51,12 +51,14 @@ export interface FakeRuns {
   change(id: string, patch: Partial<JobInfo>): void
   /** Says that something has changed, to every page that listens. */
   tell(kind: Changed): void
+  /** Lets go of every page, as a server that ends. */
+  dropStreams(): void
   /** Answers a route of another area, "GET /api/projects/:slug": see above. */
   on(route: string, answer: (request: OwnRequest) => unknown): void
   refuse(route: string, status: number, message: string): void
   allow(route: string): void
-  /** How many streams watch the run. */
-  streams(id: string): number
+  /** How many streams are open. */
+  streams(): number
 }
 
 export const fileInfo = (name: string, id = `id-of-${name}`): FileInfo => ({
@@ -278,6 +280,7 @@ export function fakeRuns(): FakeRuns {
       if (info.state !== before) tell('jobs')
     },
     tell,
+    dropStreams: () => live().forEach(({ stream }) => stream.end()),
     on(route, answer) {
       const [method = '', path = ''] = route.split(' ')
       // The last one that is given for a route is the one that answers.
@@ -285,7 +288,7 @@ export function fakeRuns(): FakeRuns {
     },
     refuse: (route, status, message) => void refused.set(route, () => json({ message }, status)),
     allow: (route) => void refused.delete(route),
-    streams: (id) => live().filter(({ job }) => job === id).length,
+    streams: () => live().length,
   }
   return fake
 }
