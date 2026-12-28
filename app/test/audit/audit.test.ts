@@ -301,7 +301,7 @@ describe('auditEntries', () => {
       adjudicate,
       onRules: (r) => seen.push(r),
     })
-    expect(seen).toEqual([{ flagged: 1, suspects: 1, memoryApproved: 0, memoryRepaired: 0 }])
+    expect(seen).toEqual([{ flagged: 1, settled: 0, suspects: 1, memoryApproved: 0, memoryRepaired: 0 }])
   })
 
   /**
@@ -321,7 +321,7 @@ describe('auditEntries', () => {
 
     const needing = verdicts.filter((v) => v.needsReview).length
     expect(needing).toBeGreaterThan(0)
-    expect(seen).toEqual([{ flagged: 1, suspects: needing, memoryApproved: 0, memoryRepaired: 0 }])
+    expect(seen).toEqual([{ flagged: 1, settled: 1, suspects: needing, memoryApproved: 0, memoryRepaired: 0 }])
   })
 
   // A whitespace repair is settled, not an open question, so it must not swell
@@ -339,7 +339,7 @@ describe('auditEntries', () => {
       adjudicate,
       onRules: (r) => seen.push(r),
     })
-    expect(seen).toEqual([{ flagged: 0, suspects: 0, memoryApproved: 0, memoryRepaired: 0 }])
+    expect(seen).toEqual([{ flagged: 0, settled: 0, suspects: 0, memoryApproved: 0, memoryRepaired: 0 }])
   })
 
   it('announces a batch before running it, not after', async () => {

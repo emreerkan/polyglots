@@ -2,6 +2,7 @@ import { chunk } from '../batch.js'
 import { controlSpec } from './control.js'
 import type { RunControl } from '../run-control.js'
 import { BATCH_ATTEMPTS } from '../agent/providers.js'
+import { MAX_FAILED_BATCHES } from '../progress/events.js'
 import { DEFAULT_CONFIG } from '../config.js'
 import { lookupsOfBatch, runAgent, type AgentRunOptions } from '../agent/run.js'
 import { auditSrcHash } from '../jobs/hash.js'
@@ -109,7 +110,7 @@ export interface AuditOptions extends Partial<AgentRunOptions> {
   adjudicate?: Adjudicator
   // memoryApproved and memoryRepaired count what the memory settled without a
   // model, so a run that sends fewer batches than its size suggests says why.
-  onRules?: (summary: { flagged: number; suspects: number; memoryApproved: number; memoryRepaired: number }) => void
+  onRules?: (summary: { flagged: number; settled: number; suspects: number; memoryApproved: number; memoryRepaired: number }) => void
   onBatchStart?: (batch: BatchStart) => void
   // How often the agent has looked something up in the batch in progress, now
   // and then while it works (askAgent in src/agent/run.ts).
@@ -157,13 +158,6 @@ export type StopReason = { reason: 'operator' } | { reason: 'breaker'; failed: n
 
 // The config's own, so that a caller that names no size gets the same one.
 export const DEFAULT_BATCH_SIZE = DEFAULT_CONFIG.batchSize
-
-// Each batch already retries once on its own, so this many in a row is six
-// failed calls: past any transient blip and into something systemic, almost
-// always an exhausted quota. Grinding on from here costs two process spawns per
-// remaining batch and flags every entry it touches as needing a human look, for
-// a reason that has nothing to do with the translations.
-const MAX_CONSECUTIVE_FAILURES = 3
 
 export const adjudicateWithAgent: Adjudicator = async (batch, opts) => {
   const payload = await runAgent(buildAuditPrompt(batch, opts.locale, opts.nplurals, opts.pluralForms), auditBatchJsonSchema, opts)
@@ -358,8 +352,10 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
   // the spot and leaves `candidates` empty. Reading suspects from the candidate
   // list alone reported none on a rules-only run, which is the one run whose
   // entire output is what the rules were unsure about.
+  const settled = [...verdicts.values()].filter((v) => v.problem).length
   opts.onRules?.({
-    flagged: candidates.filter((c) => c.condemned).length + [...verdicts.values()].filter((v) => v.problem).length,
+    flagged: candidates.filter((c) => c.condemned).length + settled,
+    settled,
     // An entry whose only hints are a mechanical repair or a skipped locale
     // rule is nobody's open question about the text and does not belong in
     // the count.
@@ -501,7 +497,7 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
     if (outcome.failed) {
       if (consecutiveFailures === 0) streakStart = position.index
       consecutiveFailures += 1
-      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+      if (consecutiveFailures >= MAX_FAILED_BATCHES) {
         // A stop the person asked for while this batch ran is theirs, though the
         // breaker comes to it first. The streak is rewound all the same.
         const isAsked = opts.control?.state === 'stopping'

@@ -664,6 +664,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
           emit({
             type: 'rules-done',
             flagged: r.flagged,
+            settled: r.settled,
             suspects: r.suspects,
             memoryApproved: r.memoryApproved,
             memoryRepaired: r.memoryRepaired,
@@ -676,7 +677,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
         // from the first write, not only in the last one, or a run interrupted
         // part way through a resume would write a file that had lost them.
         onCached: async (cached) => {
-          emit({ type: 'cached', entries: cached.length, batches: Math.ceil(cached.length / batchSize) })
+          emit({ type: 'cached', entries: cached.length, batches: Math.ceil(cached.length / batchSize), problems: cached.filter((v) => v.problem).length })
           decided.push(...cached)
           await persist()
         },

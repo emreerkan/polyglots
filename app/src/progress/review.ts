@@ -1,4 +1,4 @@
-import { isAsked, type ReviewEntryOutcome, type ReviewEvent, type ReviewSummary } from './events.js'
+import { isAsked, MAX_FAILED_BATCHES, type ReviewEntryOutcome, type ReviewEvent, type ReviewSummary } from './events.js'
 import { estimateRemainingMs } from './time.js'
 
 export interface ReviewProgressState {
@@ -13,13 +13,17 @@ export interface ReviewProgressState {
   memoryApproved: number
   memoryNotTrusted: boolean
   memoryRepaired: number
+  /**
+   * The problems among the entries that are decided so far, each once, so it is
+   * never more than the summary has and the same as soon as all are decided.
+   * What the rules condemned is not in it before its batch is done, which counts
+   * it: `ruleFlagged` has those from the start.
+   */
   problems: number
   unreviewed: number
   /**
    * What became of the entries in the batches so far, from the `entries`
-   * events. Each entry is counted once, which `problems` does not do while the
-   * run goes on: what the rules condemned is in it from the start, and again
-   * when its batch is done.
+   * events.
    *
    * It is whole only for whoever keeps every event, as the web interface does.
    * The terminal screens let old `entries` events go, and do not show it.
@@ -104,6 +108,12 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
     openedAt = undefined
   }
 
+  // The entries of the batches that failed last, one after the other. They are
+  // problems in the summary, unless the review gives up on them and takes them
+  // back, so they count when the next batch works or when there is none.
+  let failedInRow = 0
+  let failedEntries = 0
+
   // The batch this run is in has stopped itself.
   let isLeaving = false
 
@@ -118,6 +128,7 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
       case 'cached':
         state.skippedBatches = e.batches
         state.cachedEntries = e.entries
+        state.problems += e.problems ?? 0
         break
       case 'rules-done':
         state.ruleFlagged = e.flagged
@@ -125,7 +136,7 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
         state.memoryApproved = e.memoryApproved ?? 0
         state.memoryNotTrusted = e.memoryNotTrusted === true
         state.memoryRepaired = e.memoryRepaired ?? 0
-        state.problems += e.flagged
+        state.problems += e.settled ?? state.memoryRepaired
         break
       case 'entries':
         for (const { outcome } of e.entries) state.outcomes[outcome] += 1
@@ -142,7 +153,9 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
         break
       case 'batch-done':
         state.batchesDone += 1
-        state.problems += e.problems
+        state.problems += e.problems + failedEntries
+        failedInRow = 0
+        failedEntries = 0
         state.inFlight = false
         close(e.at)
         break
@@ -151,6 +164,8 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
         state.inFlight = false
         close(e.at)
         state.unreviewed += e.size
+        failedInRow += 1
+        failedEntries += e.size
         state.failures.push(`Batch ${e.index} failed (${e.size} entries): ${e.reason}`)
         break
       case 'written':
@@ -184,6 +199,8 @@ export function reduceReviewProgress(events: ReviewEvent[]): ReviewProgressState
         break
     }
   }
+
+  if (state.batchesDone === state.batchesTotal && failedInRow < MAX_FAILED_BATCHES) state.problems += failedEntries
 
   state.remainingMs = estimateRemainingMs(state.batchDurations, state.batchesTotal - state.batchesDone, batchSize)
 

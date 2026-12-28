@@ -28,6 +28,7 @@ Entries say what changed. For why and how, read the commit.
 
 ### Fixed
 
+- While a review runs, the app counts an entry that a rule flagged once, not twice, so the count ends on the number of the summary.
 - The stats share image downloads when a long project name is cut at an emoji.
 
 ## [1.15.0] - 2026-12-27

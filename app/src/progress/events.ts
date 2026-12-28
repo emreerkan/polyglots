@@ -103,14 +103,18 @@ export type ReviewEvent =
   // of however many batches are left. `batches` is what those entries would
   // have cost at this run's batch size, which is what makes them comparable
   // with the batches still to run.
-  | { type: 'cached'; entries: number; batches: number }
+  // `problems` is how many of them are problems, as in a batch-done.
+  | { type: 'cached'; entries: number; batches: number; problems?: number }
   // memoryApproved and memoryRepaired are what the memory settled without a
   // model: approved word for word, or left in English where it held the
   // approved text. Optional so an event recorded before there was a count
   // still reads.
   // memoryNotTrusted says the locale's rules file has the memory settle nothing,
   // so two zeros are the setting at work and not an empty memory.
-  | { type: 'rules-done'; flagged: number; suspects: number; memoryApproved?: number; memoryRepaired?: number; memoryNotTrusted?: true }
+  // `flagged` is what the rules condemned, and most of that still goes to the
+  // model for a fix, so it comes again in the problems of its batch. `settled` is
+  // the part of it that does not.
+  | { type: 'rules-done'; flagged: number; suspects: number; settled?: number; memoryApproved?: number; memoryRepaired?: number; memoryNotTrusted?: true }
   // `at` lets a pure reducer measure how long each batch took, which is what the
   // remaining-time estimate is built from.
   | { type: 'batch-start'; index: number; of: number; size: number; at: number }
@@ -153,6 +157,21 @@ export type Activity = { type: 'activity'; index: number; lookups: number; at: n
 
 /** `message` comes with the cause `failed`. */
 export type Stopping = { type: 'stopping'; at: number; cause?: 'asked' | 'refused' | 'failed'; message?: string }
+
+/**
+ * How many batches of a review fail in a row before it gives up. It takes all of
+ * them back then, so that their entries are left to do and are no problems.
+ *
+ * Each batch already retries once on its own, so this many in a row is six
+ * failed calls: past any transient blip and into something systemic, almost
+ * always an exhausted quota. Grinding on from here costs two process spawns per
+ * remaining batch and flags every entry it touches as needing a human look, for
+ * a reason that has nothing to do with the translations.
+ *
+ * Here and not in the audit, because whoever counts the problems of a review
+ * while it runs has to know when the failed ones are taken back.
+ */
+export const MAX_FAILED_BATCHES = 3
 
 /** Whether a stop is the person's own, and not what the run or its batch does by itself. */
 export const isAsked = ({ cause }: { cause?: unknown }): boolean => cause === undefined || cause === 'asked'

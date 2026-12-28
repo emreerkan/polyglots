@@ -64,7 +64,7 @@ const FILE = '/tmp/work/submission.po'
 
 const events: ReviewEvent[] = [
   { type: 'start', file: FILE, total: 120, reviewable: 100 },
-  { type: 'rules-done', flagged: 12, suspects: 20 },
+  { type: 'rules-done', flagged: 12, settled: 12, suspects: 20 },
   { type: 'batch-start', index: 1, of: 2, size: 44, at: 1_000_000 },
   { type: 'batch-done', index: 1, problems: 8, at: 1_060_000 },
   { type: 'batch-start', index: 2, of: 2, size: 44, at: 1_060_000 },
