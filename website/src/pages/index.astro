@@ -1,8 +1,12 @@
 ---
-import { Image } from 'astro:assets';
-import webReview from '../../../docs/images/web-review-running.webp';
+import runningLight from '../images/web-running-light.webp';
+import runningDark from '../images/web-running-dark.webp';
+import resultLight from '../images/web-result-light.webp';
+import resultDark from '../images/web-result-dark.webp';
 import Base from '../layouts/Base.astro';
 import Install from '../components/Install.astro';
+import InterfaceSwitch from '../components/InterfaceSwitch.astro';
+import Screenshot from '../components/Screenshot.astro';
 import Terminal from '../components/Terminal.astro';
 import Icon from '../components/Icon.astro';
 import { allDocs } from '../lib/docs';
@@ -23,8 +27,15 @@ const doc = (slug: string) => `${base}docs/${slug}/`;
   <section class="hero">
     <div class="wrap hero-grid">
       <h1 class="hero-head">{TAGLINE}</h1>
-      <div class="hero-shot">
+      <div class="hero-ways"><InterfaceSwitch /></div>
+      <div class="hero-shot" data-way="web">
+        <Screenshot light={runningLight} dark={runningDark} sizes="(min-width: 1000px) 660px, 100vw" alt="The web interface during a review of an example plugin: batch 4 of 6, 28 strings approved and 2 repaired, and the latest strings with their Turkish translations." />
+      </div>
+      <div class="hero-shot" data-way="terminal">
         <Terminal tui="review" animate title="polyglots" />
+      </div>
+      <div class="hero-shot" data-way="cli">
+        <Terminal demo="review" animate title="review" />
       </div>
       <div class="hero-copy">
         <p class="lede">
@@ -33,25 +44,34 @@ const doc = (slug: string) => `${base}docs/${slug}/`;
           back only the entries that still need you, with a message ready for the contributor.
         </p>
         <Install id="hero" />
-        <p class="start-it">Work in your browser or in the terminal: they do the same work and share your settings. Next time, open polyglots from your applications for the web interface, or type <code>polyglots</code> for the terminal app. Either walks you through the first run.</p>
-        <p class="more">
+        <p class="start-it" data-way="web">The first run asks for your locale and your AI, and does the rest. Next time, open polyglots from your applications.</p>
+        <p class="start-it" data-way="terminal">Then type <code>polyglots</code> in a terminal, now and every next time. A setup wizard walks you through the first run.</p>
+        <p class="start-it" data-way="cli">Then type <code>polyglots setup</code>, which shows what is missing, and <code>polyglots review file.po</code>.</p>
+        <p class="more" data-way="web">
           <a href={doc('getting-started')}>Get started <Icon name="arrow" /></a>
           <a href={doc('web')}>The web interface <Icon name="arrow" /></a>
+        </p>
+        <p class="more" data-way="terminal">
+          <a href={doc('getting-started')}>Get started <Icon name="arrow" /></a>
           <a href={doc('interactive')}>The terminal app <Icon name="arrow" /></a>
+        </p>
+        <p class="more" data-way="cli">
+          <a href={doc('getting-started')}>Get started <Icon name="arrow" /></a>
+          <a href={`${base}docs/commands/`}>Command reference <Icon name="arrow" /></a>
         </p>
       </div>
     </div>
   </section>
 
-  <section class="wrap band" aria-labelledby="web">
+  <section class="wrap band" data-way="web" aria-labelledby="web-tour">
     <p class="eyebrow">In your browser</p>
-    <h2 id="web">After the install, no terminal needed</h2>
+    <h2 id="web-tour">After the install, no terminal needed</h2>
     <p class="lede">
       The web interface runs on your own computer and opens from a shortcut. Drop a <code>.po</code> file on it, or type a
       project’s name, and follow the review string by string.
     </p>
     <div class="web-grid">
-      <Image src={webReview} widths={[640, 960, 1280]} sizes="(min-width: 1000px) 640px, 100vw" alt="The web interface during a review: batch 4 of 6, 27 strings approved and 3 repaired, and the latest strings with their Turkish translations." />
+      <Screenshot light={resultLight} dark={resultDark} sizes="(min-width: 1000px) 640px, 100vw" alt="A finished review: 54 strings can be approved, 4 were repaired, none needs you. Below are the button to download the repaired file and the message for the contributor." />
       <ul class="points">
         <li>
           <h3>Setup does the downloads</h3>
@@ -73,11 +93,11 @@ const doc = (slug: string) => `${base}docs/${slug}/`;
     </div>
   </section>
 
-  <section class="wrap band" aria-labelledby="app">
+  <section class="wrap band" data-way="terminal" aria-labelledby="app">
     <p class="eyebrow">The terminal app</p>
     <h2 id="app">Arrow keys and enter, and every key on screen</h2>
     <p class="lede">
-      You do not need to know any commands for this one either. Run <code>polyglots</code> with nothing after it and you get the screen
+      You do not need to know any commands. Run <code>polyglots</code> with nothing after it and you get the screen
       above: a card for each job, your setup at the top, and the keys for the screen you are on at the bottom. Each screen
       shown here is the app itself, rendered from its source when this page was built.
     </p>
@@ -104,7 +124,7 @@ const doc = (slug: string) => `${base}docs/${slug}/`;
     </div>
   </section>
 
-  <section class="wrap band" aria-labelledby="round-trip">
+  <section class="wrap band" data-way="cli" aria-labelledby="round-trip">
     <p class="eyebrow">On the command line</p>
     <h2 id="round-trip">The same work as commands, for scripts and automation</h2>
     <p class="lede">
@@ -242,7 +262,7 @@ const doc = (slug: string) => `${base}docs/${slug}/`;
     <p class="eyebrow">Help translate polyglots</p>
     <h2 id="translate-it">The stats page speaks your language too</h2>
     <p class="lede">
-      The page <code>polyglots stats</code> writes ships in English and Turkish. Its strings are an ordinary gettext template: translate <a href="https://github.com/emreerkan/polyglots/blob/main/app/i18n/stats/stats.pot"><code>stats.pot</code></a> in any <code>.po</code> editor and send the <code>.po</code> as a pull request, or attach it to an <a href="https://github.com/emreerkan/polyglots/issues">issue</a>. Rules for your locale are just as welcome, in <a href="https://github.com/emreerkan/polyglots-data">polyglots-data</a>.
+      The page <code>polyglots stats</code> writes ships in English, Hindi and Turkish. Its strings are an ordinary gettext template: translate <a href="https://github.com/emreerkan/polyglots/blob/main/app/i18n/stats/stats.pot"><code>stats.pot</code></a> in any <code>.po</code> editor and send the <code>.po</code> as a pull request, or attach it to an <a href="https://github.com/emreerkan/polyglots/issues">issue</a>. Rules for your locale are just as welcome, in <a href="https://github.com/emreerkan/polyglots-data">polyglots-data</a>.
     </p>
   </section>
 
@@ -290,23 +310,22 @@ const doc = (slug: string) => `${base}docs/${slug}/`;
 </script>
 
 <style>
-  .hero { padding: clamp(2.5rem, 7vw, 5rem) 0 clamp(2rem, 5vw, 4rem); }
-  /* On a phone the app comes straight after the headline, so it is in the
+  .hero { padding: clamp(2rem, 5vw, 3.5rem) 0 clamp(2rem, 5vw, 4rem); }
+  /* On a phone the picture comes straight after the choice, so it is in the
      first screenful there too; beside the copy on a wide screen. */
-  .hero-grid { display: grid; gap: 1.75rem; grid-template-areas: 'head' 'shot' 'copy'; }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; grid-template-areas: 'head' 'ways' 'shot' 'copy'; }
   @media (min-width: 1000px) {
     .hero-grid {
-      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-      grid-template-areas: 'head shot' 'copy shot';
-      grid-template-rows: auto 1fr;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      grid-template-areas: 'head head' 'ways ways' 'shot copy';
       gap: 1.5rem 3rem;
     }
-    .hero-shot { align-self: center; }
   }
-  .hero-head { grid-area: head; align-self: end; }
+  .hero-head { grid-area: head; }
+  .hero-ways { grid-area: ways; min-width: 0; }
   .hero-shot { grid-area: shot; min-width: 0; }
   .hero-copy { grid-area: copy; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; justify-items: start; align-content: start; min-width: 0; }
-  .hero h1 { font-size: clamp(1.9rem, 4.4vw, 2.9rem); margin: 0; max-width: 18ch; }
+  .hero h1 { font-size: clamp(1.9rem, 4.4vw, 2.9rem); margin: 0; max-width: 24ch; }
   .hero .lede { margin: 0; }
   .start-it { margin: 0; color: var(--fg-2); max-width: 34rem; }
   .more { margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
@@ -316,7 +335,6 @@ const doc = (slug: string) => `${base}docs/${slug}/`;
   @media (min-width: 1000px) { .app-grid { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 3rem; } }
   .web-grid { display: grid; gap: 2.5rem; margin-top: 2rem; align-items: start; }
   @media (min-width: 1000px) { .web-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 3rem; } }
-  .web-grid img { width: 100%; height: auto; border: 1px solid var(--rule); border-radius: var(--radius); }
   .points { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.4rem; }
   .points h3 { font-size: 1.1rem; margin-bottom: 0.35em; }
   .points p { margin: 0; color: var(--fg-2); }

@@ -1,0 +1,38 @@
+---
+import type { ImageMetadata } from 'astro';
+import { Image } from 'astro:assets';
+
+// A picture of the web interface in the theme that the reader has, since a
+// light window on the dark page is the brightest thing on it. Two images and
+// not <picture>: that asks the system, and the site has a switch of its own.
+// Both are lazy, so the one that is not shown is never downloaded.
+interface Props {
+  light: ImageMetadata;
+  dark: ImageMetadata;
+  alt: string;
+  sizes: string;
+}
+const { light, dark, alt, sizes } = Astro.props;
+const widths = [640, 960, 1280, 2000];
+---
+<div class="shot">
+  <Image class="light" src={light} {widths} {sizes} {alt} loading="lazy" />
+  <Image class="dark" src={dark} {widths} {sizes} {alt} loading="lazy" />
+</div>
+
+<style>
+  .shot { border: 1px solid var(--rule); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+  .shot :global(img) { width: 100%; height: auto; }
+  .shot :global(.dark) { display: none; }
+  :global(:root[data-theme='dark']) .shot :global(.light) { display: none; }
+  :global(:root[data-theme='dark']) .shot :global(.dark) { display: block; }
+  @media (prefers-color-scheme: dark) {
+    :global(:root[data-theme='auto']) .shot :global(.light) { display: none; }
+    :global(:root[data-theme='auto']) .shot :global(.dark) { display: block; }
+  }
+  /* The whole window at the width of a phone is too small to read. The sidebar
+     goes, and what is left is a quarter larger. */
+  @media (max-width: 640px) {
+    .shot :global(img) { aspect-ratio: 785 / 760; object-fit: cover; object-position: right top; }
+  }
+</style>

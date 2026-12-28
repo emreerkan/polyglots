@@ -1,0 +1,90 @@
+---
+// Which of the three interfaces the page shows. Whatever belongs to one of them
+// carries data-way with its name, here or anywhere on the page, and the rest is
+// for everybody.
+//
+// Radios, as the install tabs are, so it works before any JavaScript and the
+// arrow keys move between them. The web interface is chosen from the start: a
+// first-time visitor cannot know which they want, and a question with no answer
+// yet would stand between them and what polyglots is.
+const ways = [
+  { id: 'web', label: 'Web interface', hint: 'In your browser' },
+  { id: 'terminal', label: 'Terminal app', hint: 'With the arrow keys' },
+  { id: 'cli', label: 'Command line', hint: 'For scripts and agents' },
+];
+---
+<fieldset class="ways" data-ways>
+  <legend>How do you want to work? One install has all three.</legend>
+  <div class="options">
+    {ways.map((w, i) => (
+      <label>
+        <input type="radio" name="way" id={`way-${w.id}`} value={w.id} checked={i === 0} autocomplete="off" />
+        <span class="name">{w.label}</span>
+        <span class="hint">{w.hint}</span>
+      </label>
+    ))}
+  </div>
+</fieldset>
+{/* Right behind the radios and blocking, so a reader who comes back never sees
+    the web interface give way to the one they chose. The address wins over what
+    was chosen before: it may be a link that somebody sent. */}
+<script is:inline>
+  (function () {
+    var names = { web: 'web', terminal: 'terminal', cli: 'cli', 'web-tour': 'web', app: 'terminal', 'round-trip': 'cli' };
+    var fromAddress = function () { return names[location.hash.slice(1)]; };
+    var choose = function (way) {
+      var input = way && document.getElementById('way-' + way);
+      if (input) input.checked = true;
+    };
+    var stored;
+    try { stored = names[localStorage.getItem('pg-interface')]; } catch (e) {}
+    choose(fromAddress() || stored);
+    addEventListener('hashchange', function () {
+      var way = fromAddress();
+      choose(way);
+      // The browser looked for the heading while it was still hidden.
+      var target = way && document.getElementById(location.hash.slice(1));
+      if (target) target.scrollIntoView();
+    });
+    document.querySelector('[data-ways]').addEventListener('change', function (event) {
+      var way = event.target.value;
+      try { localStorage.setItem('pg-interface', way); } catch (e) {}
+      // So that the address in the bar can be sent to somebody as it is.
+      history.replaceState(history.state, '', '#' + way);
+    });
+  })();
+</script>
+
+<style>
+  .ways { margin: 0; padding: 0; border: 0; min-width: 0; }
+  legend { padding: 0; margin-bottom: 0.6rem; color: var(--fg-2); }
+  .options {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px;
+    max-width: 42rem; padding: 4px;
+    border: 1px solid var(--rule); border-radius: 14px; background: var(--bg-2);
+  }
+  label {
+    position: relative; display: grid; align-content: center; gap: 0.1rem;
+    padding: 0.55rem 0.9rem; border-radius: 10px; cursor: pointer; line-height: 1.3;
+    transition: background 0.15s;
+  }
+  input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+  .name { font-weight: 600; color: var(--fg-2); }
+  .hint { font-size: 0.85rem; color: var(--muted); }
+  label:hover .name { color: var(--fg); }
+  label:has(input:checked) { background: var(--accent-soft); }
+  label:has(input:checked) .name { color: var(--accent); }
+  label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+  @media (max-width: 560px) {
+    label { padding: 0.55rem 0.4rem; text-align: center; }
+    .name { font-size: 0.92rem; }
+    .hint { display: none; }
+  }
+  /* A browser without :has() shows all three, one after the other, which is the
+     page as it was before there was a choice. */
+  @supports selector(:has(*)) {
+    :global(body:has(#way-web:checked) [data-way]:not([data-way='web'])),
+    :global(body:has(#way-terminal:checked) [data-way]:not([data-way='terminal'])),
+    :global(body:has(#way-cli:checked) [data-way]:not([data-way='cli'])) { display: none; }
+  }
+</style>
