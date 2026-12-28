@@ -38,7 +38,7 @@ it('has every locale of translate.wordpress.org, by its code and its English nam
 it('makes one the own, writes it down as the terminal app does, and tells the pages', async () => {
   expect(await put({ locale: 'tr' })).toMatchObject({ status: 200, value: { current: 'tr', recent: ['tr'] } })
   expect(loadConfig().defaultLocale).toBe('tr')
-  expect(told.sort()).toEqual(['settings', 'setup'])
+  expect(new Set(told)).toEqual(new Set(['settings', 'setup']))
   expect((await put({ locale: 'nl/formal' })).value).toMatchObject({ current: 'nl/formal', recent: ['nl/formal', 'tr'] })
   const { wizard } = services.loadTuiState()
   expect(wizard.confirmed).toEqual(['locale'])

@@ -64,11 +64,9 @@ export function problemOf(err: unknown): SetupProblem {
  */
 export function startWork<K extends Kind>(services: Services, kind: K, first: Said<K>, work: (say: (now: Said<K>) => void, signal: AbortSignal) => Promise<Ended<K>>): SetupWorks {
   const all = worksOf(services)
-  if (all[kind]?.state === 'running') throw new ApiError(409, 'This is under way already. Wait for it to end.')
-  const other = kind === 'glossary' ? all.memory : kind === 'memory' ? all.glossary : undefined
-  if (other?.state === 'running' && ('from' in first && first.from === 'file' || other.from === 'file')) {
-    throw new ApiError(409, 'Something else is being added just now. Wait for it to end, and try again.')
-  }
+  const held = heldBy(all, kind, 'from' in first && first.from === 'file')
+  if (held === 'itself') throw new ApiError(409, 'This is under way already. Wait for it to end.')
+  if (held === 'file') throw new ApiError(409, 'Something else is being added just now. Wait for it to end, and try again.')
   const startedAt = Date.now()
   const put = (entry: object): void => void Object.assign(all, { [kind]: { ...entry, startedAt } })
   let isOver = false
@@ -94,13 +92,57 @@ export function startWork<K extends Kind>(services: Services, kind: K, first: Sa
         }
         const problem = problemOf(err)
         put({ ...aboutOf(first), state: 'failed', problem })
+        // No fault of anybody's: most locales have no memory and no rules.
+        if (problem === 'nothing-there') return
         services.onError(new Error(`Setup, ${kind}, ${problem}: ${shortly(err instanceof Error ? err.message : String(err))}`))
       },
     )
     // After the work has ended for `busy` too, so a page that asks at once is
     // not told of work that is over.
-    .then(() => services.changes.tell('setup'))
+    .then(() => {
+      beginWaiting(services)
+      services.changes.tell('setup')
+    })
   return all
+}
+
+/** What work of a kind has to wait for: the last one of its kind, or a file that is read into the database. */
+function heldBy(all: SetupWorks, kind: Kind, isFile: boolean): 'itself' | 'file' | undefined {
+  if (all[kind]?.state === 'running') return 'itself'
+  const other = kind === 'glossary' ? all.memory : kind === 'memory' ? all.glossary : undefined
+  return other?.state === 'running' && (isFile || other.from === 'file') ? 'file' : undefined
+}
+
+// The downloads that wait for their turn, the last one asked for of each kind.
+type Waiting = Partial<Record<Kind, { locale: string; begin: () => void }>>
+const queues = new WeakMap<Services, Waiting>()
+
+/** The locale that each waiting download is for. */
+export const waitingOf = (services: Services): Partial<Record<Kind, string>> =>
+  Object.fromEntries(Object.entries(queues.get(services) ?? {}).map(([kind, { locale }]) => [kind, locale]))
+
+/**
+ * Begins a download now, or as soon as what holds it has ended. For what the
+ * server begins by itself: a refusal, as startWork gives it to a person who
+ * has pressed a button, would reach somebody who has asked for nothing.
+ * `begin` calls startWork, or finds that it is not wanted any more.
+ */
+export function beginWhenFree(services: Services, kind: Kind, locale: string, begin: () => void): void {
+  if (heldBy(worksOf(services), kind, false) === undefined) return begin()
+  queues.set(services, { ...queues.get(services), [kind]: { locale, begin } })
+  services.changes.tell('setup')
+}
+
+export function dropWaiting(services: Services, kind: Kind): void {
+  delete queues.get(services)?.[kind]
+}
+
+function beginWaiting(services: Services): void {
+  for (const [kind, { begin }] of Object.entries(queues.get(services) ?? {}) as Array<[Kind, NonNullable<Waiting[Kind]>]>) {
+    if (heldBy(worksOf(services), kind, false) !== undefined) continue
+    dropWaiting(services, kind)
+    begin()
+  }
 }
 
 // What ends the work of each kind.
@@ -108,8 +150,9 @@ const stops = new WeakMap<Services, Partial<Record<Kind, AbortController>>>()
 
 export const cancelWork = (services: Services, kind: Kind): void => stops.get(services)?.[kind]?.abort()
 
-/** Ends all of it, for a server that stops. */
+/** Ends all of it, for a server that stops. What waits first, or it would begin in the place of what has just ended. */
 export function stopWorks(services: Services): void {
+  queues.delete(services)
   for (const stop of Object.values(stops.get(services) ?? {})) stop.abort()
 }
 

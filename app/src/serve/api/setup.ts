@@ -2,9 +2,8 @@ import { extname } from 'node:path'
 import { findRulesEntry, findTmEntry, type Manifest } from '../../data/manifest.js'
 import { listTemplates } from '../../reply/templates.js'
 import { rulesPublished, tmListed } from '../../tui/setup.js'
-import { recordStep, type SetupStep } from '../../tui/state.js'
 import type { Locale } from '../../types.js'
-import type { PublishedAnswer, SetupAnswer, SetupWorks } from '../api-types.js'
+import type { PartsAnswer, PublishedAnswer, SetupAnswer, SetupWorks } from '../api-types.js'
 import { pastedKey } from '../api-key.js'
 import { fieldsOf } from '../fields.js'
 import { importFile } from '../import-file.js'
@@ -13,12 +12,14 @@ import { readConfig } from '../safe-config.js'
 import type { Services } from '../services.js'
 import { DRAFT_ENGINES } from './draft-engines.js'
 import { takeUpload } from './files.js'
-import { changeTuiState, infoOf } from './locales.js'
+import { infoOf } from './locales.js'
 import { checkCatalogue, checkCsv } from './setup-files.js'
-import { askManifest, clientWith } from './setup-published.js'
+import { failDuringRun, fetchGlossary, fetchMemory, fetchRules, getPart, isRunGoing, LOCALE_PARTS, partsOf, record } from './setup-parts.js'
+import { askManifest } from './setup-published.js'
 import { checkReviewers, chooseReviewer, connectReviewer, reviewersOf } from './setup-reviewers.js'
 import { cancelWork, SetupFailure, startWork, worksOf } from './setup-works.js'
 import { readSetup } from './system.js'
+import { changeTuiState, localeNow } from './tui-state.js'
 
 // Owner: Setup.
 // The wizard's steps.
@@ -69,9 +70,6 @@ function localeOf(services: Services): Locale {
   return locale
 }
 
-const record = (services: Services, locale: Locale | undefined, kind: 'confirmed' | 'skipped', step: SetupStep): void =>
-  changeTuiState(services, (state) => recordStep(state, locale, kind, step))
-
 /**
  * A run asks for the glossary and the rules at its start and keeps its
  * verdicts under them. Changed under it, what it has paid for is lost, which
@@ -118,14 +116,6 @@ async function published({ services }: RequestContext): Promise<PublishedAnswer>
 
 // --- The long work ---
 
-/** Whether any run goes, here or in a terminal. One that cannot be told counts as one. */
-const isRunGoing = (services: Services): boolean => services.jobs.running() > 0 || services.liveRunCount() !== 0
-
-/** The same after a download, since a run can have started meanwhile. */
-function failDuringRun(services: Services): void {
-  if (isRunGoing(services)) throw new SetupFailure('run-going')
-}
-
 // The files that are read now.
 const reading = new Set<string>()
 
@@ -161,17 +151,8 @@ function glossary({ services, body }: RequestContext): SetupWorks {
   const about = { locale, from }
   if (from === 'wporg') {
     refuseDuringRun(services)
-    return startWork(services, 'glossary', about, async () => {
-      const preview = await services.previewGlossarySync({ locale })
-      failDuringRun(services)
-      const { entries, removed } = services.applyGlossarySync(preview)
-      record(services, locale, 'confirmed', 'glossary')
-      return {
-        ...about,
-        terms: entries,
-        removed: removed.map(({ term, local, wporg }) => ({ term, ...(local ? { mine: local.translation } : {}), theirs: wporg.map((one) => one.translation) })),
-      }
-    })
+    fetchGlossary(services, locale)
+    return worksOf(services)
   }
   return withFile(services, given, ['.csv'], (file, orDrop) => {
     refuseDuringRun(services)
@@ -193,27 +174,14 @@ function glossary({ services, body }: RequestContext): SetupWorks {
   })
 }
 
-/** Lets the server answer whoever waits. An import has the only thread there is. */
-const letOthers = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
-
 function memory({ services, body }: RequestContext): SetupWorks {
   const locale = localeOf(services)
   const given = fieldsOf(body)
   const from = oneOf(given.from, ['published', 'file'] as const, 'from')
   const about = { locale, from }
   if (from === 'published') {
-    return startWork(services, 'memory', about, async (say) => {
-      const client = clientWith(services, await askManifest(services))
-      const plan = await services.planTmFetch(locale, client)
-      const { units, added } = await services.runTmFetch(plan, client, {
-        onProgress: (now) => {
-          if (now.phase === 'importing') say({ ...about, done: now.done, total: now.total })
-          return letOthers()
-        },
-      })
-      record(services, locale, 'confirmed', 'memory')
-      return { ...about, strings: units, added }
-    })
+    fetchMemory(services, locale)
+    return worksOf(services)
   }
   return withFile(services, given, ['.tmx', '.po'], (file, orDrop) =>
     startWork(services, 'memory', about, (_say, signal) =>
@@ -233,19 +201,24 @@ function memory({ services, body }: RequestContext): SetupWorks {
 function rules({ services }: RequestContext): SetupWorks {
   const locale = localeOf(services)
   refuseDuringRun(services)
-  return startWork(services, 'rules', { locale }, async () => {
-    const plan = await services.planRulesFetch(locale, clientWith(services, await askManifest(services)))
-    // Anything but new is a file of the person's own, which only they replace.
-    if (plan.state === 'new') {
-      failDuringRun(services)
-      await services.writeRulesFetch(plan)
-    }
-    record(services, locale, 'confirmed', 'rules')
-    return { locale }
-  })
+  fetchRules(services, locale)
+  return worksOf(services)
 }
 
-// --- The drafts ---
+// --- What a locale has ---
+
+/** By the one reading of the locale, or a change between two would give one locale the parts of another. */
+function parts(services: Services): PartsAnswer {
+  const locale = infoOf(localeNow(services))
+  return locale === undefined ? {} : { locale, parts: partsOf(services, locale.id) }
+}
+
+function getOne({ services, body }: RequestContext): PartsAnswer {
+  getPart(services, localeOf(services), oneOf(fieldsOf(body).part, LOCALE_PARTS, 'part'))
+  return parts(services)
+}
+
+// --- Machine translation ---
 
 const KEYS = { deepl: 'DEEPL_API_KEY', openai: 'OPENAI_API_KEY' } as const
 
@@ -264,6 +237,8 @@ export const routes: Route[] = [
   { method: 'GET', path: '/api/setup', handler: ({ services }) => answer(services) },
   { method: 'GET', path: '/api/setup/works', handler: ({ services }) => worksOf(services) },
   { method: 'GET', path: '/api/setup/published', handler: published },
+  { method: 'GET', path: '/api/setup/parts', handler: ({ services }) => parts(services) },
+  { method: 'POST', path: '/api/setup/parts', handler: getOne },
 
   { method: 'GET', path: '/api/setup/reviewers', handler: ({ services }) => reviewersOf(services) },
   { method: 'POST', path: '/api/setup/reviewers/check', handler: ({ services }) => checkReviewers(services) },

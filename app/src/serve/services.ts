@@ -1,4 +1,6 @@
 import { defaultCommands, type TuiCommands } from '../tui/command-list.js'
+import { glossaryRows } from '../tui/setup.js'
+import type { Locale } from '../types.js'
 import { VERSION } from '../version.js'
 import { createBusy, type Busy } from './busy.js'
 import { createChanges, type Changes } from './changes.js'
@@ -14,6 +16,8 @@ export type Services = TuiCommands & {
   sessions: Sessions
   // The only way from a file id to a path.
   files: ServedFiles
+  /** How many terms a review goes by. glossaryCount counts a changed one twice, which is good for "some or none" and not for a number to show. */
+  termCount(locale: Locale): number
   // For a handler that changed the setup or the settings.
   changes: Changes
   // For a handler whose work takes long and must not be cut off.
@@ -39,5 +43,5 @@ export type Services = TuiCommands & {
 export function defaultServices(own: Pick<Services, 'jobs' | 'sessions' | 'onError'>): Services {
   // Asked each time, since the settings can change while the server runs.
   const folder = (): string => workingFolder(readConfig(defaultCommands))
-  return { ...defaultCommands, ...own, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, showInFolder: (path, file) => showInFolder(path, file), setStartAtSignIn: async () => {}, version: VERSION }
+  return { ...defaultCommands, ...own, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, showInFolder: (path, file) => showInFolder(path, file), setStartAtSignIn: async () => {}, termCount: (locale) => glossaryRows(locale).length, version: VERSION }
 }

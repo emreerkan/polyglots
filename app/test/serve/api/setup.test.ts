@@ -419,9 +419,10 @@ describe('the memory', () => {
     await ask('POST', '/api/setup/memory', { from: 'published' })
     await ask('PUT', '/api/locale', { locale: 'de' })
     run.end({ units: 1, added: 1, present: 0, projects: 1, ms: 1 })
-    await vi.waitFor(async () => expect((await works()).memory).toMatchObject({ state: 'done', locale: 'tr' }))
+    // That of the new locale comes after it, and is told of in its place.
+    await vi.waitFor(async () => expect((await works()).memory).toMatchObject({ state: 'failed', locale: 'de' }))
     expect(wizard().locales.tr?.confirmed).toEqual(['memory'])
-    expect(wizard().locales.de?.confirmed ?? []).toEqual([])
+    expect(wizard().locales.de?.confirmed ?? []).not.toContain('memory')
   })
 
   const TMX = (lang: string) => `<?xml version="1.0"?><tmx version="1.4"><header srclang="en"/><body><tu><tuv xml:lang="en"><seg>Save</seg></tuv><tuv xml:lang="${lang}"><seg>Kaydet</seg></tuv></tu></body></tmx>`

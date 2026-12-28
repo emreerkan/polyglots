@@ -121,6 +121,7 @@ export function fakeServices(patch: Partial<Services> = {}): Services {
     files: createServedFiles(folder),
     changes: createChanges(),
     busy: createBusy(),
+    termCount: (locale) => commands.glossaryCount(locale) ?? 0,
     onError: () => {},
     workingFolder: folder,
     // Never the real one: it would open a window on the desktop of whoever runs the tests.
