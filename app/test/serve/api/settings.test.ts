@@ -641,6 +641,7 @@ describe('the models of the reviewers', () => {
     expect((await list('antigravity')).value).toEqual({
       models: [{ id: NEON.id, name: 'Gemini 4 Neon (High)' }, { id: HYDROGEN.id, name: 'Gemini 4 Hydrogen (Low)' }],
       recommended: HYDROGEN.id,
+      preselect: HYDROGEN.id,
     })
   })
 
@@ -690,6 +691,16 @@ describe('the models of the reviewers', () => {
     const { status } = await put({ antigravityModel: value })
     expect(status).toBe(400)
     expect(loadConfig().antigravity).toBeUndefined()
+  })
+
+  it('refuse a saved one that is no id at all, and say so', async () => {
+    mkdirSync(dirname(configFile()), { recursive: true })
+    writeFileSync(configFile(), JSON.stringify({ codex: { model: '--help' } }))
+    await start(has({ models: [HYDROGEN] }))
+    const { status, value } = await put({ codexModel: '--help' })
+    expect([status, value.message]).toEqual([400, 'The saved model cannot be used. Choose another one from the list.'])
+    expect(errors).toEqual([])
+    expect((await put({ codexModel: '' })).status).toBe(200)
   })
 
   it('keep the saved one when the list is missing or has it no more', async () => {

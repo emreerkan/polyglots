@@ -121,6 +121,7 @@ async function info({ services }: RequestContext): Promise<SystemInfo> {
     version: services.version,
     reviewer: config.reviewProvider,
     ...(model === undefined ? {} : { model }),
+    ...(config.reviewProvider === 'antigravity' && model === undefined && config.antigravity === undefined ? { isSlow: true as const } : {}),
     setup,
     ...(workingFolder === undefined ? {} : { workingFolder }),
     ...(locale === undefined ? {} : { locale }),

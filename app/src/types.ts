@@ -230,7 +230,9 @@ export interface PolyglotsConfig {
   // review provider only; neither field is ever defaulted.
   codex?: { model?: string; effort?: CodexEffort }
   // Absent means the agent decides, as it did before there was a choice here.
-  // An id that --model takes, never the name an agent shows for it.
+  // An id that --model takes, never the name an agent shows for it. The key
+  // with no model in it says that the person was asked and left it to the
+  // agent: src/serve/api/agent-models.ts chooses none for them then.
   claude?: { model?: string }
   antigravity?: { model?: string }
 }

@@ -47,6 +47,19 @@ describe('GET /api/system/info', () => {
     expect(await info(fakeServices())).not.toHaveProperty('model')
   })
 
+  // agy's own default took four minutes for 25 strings. Not for a person who
+  // has made a choice, that of the default included.
+  it('says that Antigravity goes by its slow default, where nobody has chosen', async () => {
+    saveConfig({ reviewProvider: 'antigravity' })
+    expect((await info(fakeServices())).isSlow).toBe(true)
+    saveConfig({ antigravity: {} })
+    expect(await info(fakeServices())).not.toHaveProperty('isSlow')
+    saveConfig({ antigravity: { model: 'gemini-4-neon-high' } })
+    expect(await info(fakeServices())).not.toHaveProperty('isSlow')
+    saveConfig({ reviewProvider: 'claude' })
+    expect(await info(fakeServices())).not.toHaveProperty('isSlow')
+  })
+
   it('answers for a fresh install, with no locale', async () => {
     const value = await info(fakeServices())
     expect(value).not.toHaveProperty('locale')

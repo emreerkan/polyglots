@@ -1,4 +1,6 @@
 import { createAgentModels, type AgentModels } from '../agent/models.js'
+import { hasRunWith } from '../jobs/runs.js'
+import type { ReviewProvider } from '../types.js'
 import { defaultCommands, type TuiCommands } from '../tui/command-list.js'
 import { VERSION } from '../version.js'
 import { createBusy, type Busy } from './busy.js'
@@ -36,11 +38,13 @@ export type Services = TuiCommands & {
   setStartAtSignIn(isOn: boolean): Promise<void>
   // Which models each agent has. Of the server alone: the terminal app has no such list.
   agentModels: AgentModels
+  /** Whether this installation has reviewed with an agent before. */
+  hasRunWith(provider: ReviewProvider): boolean | 'unknown'
   version: string
 }
 
 export function defaultServices(own: Pick<Services, 'jobs' | 'sessions' | 'onError'>): Services {
   // Asked each time, since the settings can change while the server runs.
   const folder = (): string => workingFolder(readConfig(defaultCommands))
-  return { ...defaultCommands, ...own, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, showInFolder: (path, file) => showInFolder(path, file), setStartAtSignIn: async () => {}, agentModels: createAgentModels(), version: VERSION }
+  return { ...defaultCommands, ...own, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, showInFolder: (path, file) => showInFolder(path, file), setStartAtSignIn: async () => {}, agentModels: createAgentModels(), hasRunWith: (provider) => hasRunWith(provider), version: VERSION }
 }

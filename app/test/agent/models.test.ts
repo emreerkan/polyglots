@@ -49,12 +49,19 @@ describe('the recommended model', () => {
 })
 
 describe('the models of the agents', () => {
+  // `codex debug models` prints the list it was built with to anybody.
+  it('say that codex is signed out, which its list does not', async () => {
+    const { exec, models } = agents({ codex: () => (exec.mock.calls.at(-1)![1][0] === 'login' ? { code: 1, stdout: '', stderr: 'Not logged in\n', timedOut: false } : ok(CODEX)) })
+    expect(await models.list('codex')).toEqual({ models: [], missing: 'signed-out' })
+    expect(exec).toHaveBeenCalledTimes(1)
+  })
+
   it('come from each agent by the command that costs nothing', async () => {
     const { exec, models } = agents({ agy: () => ok(AGY), codex: () => ok(CODEX) })
     expect((await models.list('antigravity')).models).toHaveLength(23)
     expect((await models.list('codex')).models).toHaveLength(2)
     expect((await models.list('claude')).models.map(({ id }) => id)).toEqual(['fable', 'opus', 'sonnet', 'haiku'])
-    expect(exec.mock.calls.map(([, args, { timeoutMs }]) => [args, timeoutMs])).toEqual([[['models'], 15_000], [['debug', 'models'], 15_000]])
+    expect(exec.mock.calls.map(([, args, { timeoutMs }]) => [args, timeoutMs])).toEqual([[['models'], 15_000], [['login', 'status'], 15_000], [['debug', 'models'], 15_000]])
   })
 
   it('are asked for once an hour, and once by two who ask together', async () => {

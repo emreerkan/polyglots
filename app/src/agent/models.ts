@@ -1,6 +1,6 @@
 import type { ReviewProvider } from '../types.js'
 import { findOnPath } from '../spawn-plan.js'
-import { agyModels } from './agy-check.js'
+import { agyModels, codexSignIn } from './agy-check.js'
 import { defaultExec } from './discover.js'
 import { isModelId, type NamedModel } from './model-names.js'
 import { resolveAgentBin, type ProbeExec } from './providers.js'
@@ -103,6 +103,9 @@ export function createAgentModels({ exec = defaultExec, now = Date.now, env = pr
       const { signIn, models } = await agyModels(exec, path, TIMEOUT_MS)
       return models.length > 0 ? { models } : { models, missing: signIn.state === 'signed-out' ? 'signed-out' : 'no-answer' }
     }
+    // Asked first, since codex prints the list it was built with to anybody.
+    // An answer that says neither is no reason to keep the list back.
+    if ((await codexSignIn(exec, path, TIMEOUT_MS, env)).state === 'signed-out') return { models: [], missing: 'signed-out' }
     const { code, stdout } = await exec(path, ['debug', 'models'], { timeoutMs: TIMEOUT_MS, env: childEnv(env) })
     const models = code === 0 ? parseCodexModels(stdout) : []
     return models.length > 0 ? { models } : { models, missing: 'no-answer' }

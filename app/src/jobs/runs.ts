@@ -298,6 +298,26 @@ export function runningRunCount(path: string = jobsDbFile()): number | 'unknown'
 }
 
 /**
+ * Whether an agent has judged anything on this installation, with whichever
+ * model. A translate records its draft engine as the engine of the run, and
+ * the agent that reviewed the drafts only with its verdicts. 'unknown' as
+ * above, and read-only for the same reasons.
+ */
+export function hasRunWith(provider: string, path: string = jobsDbFile()): boolean | 'unknown' {
+  if (!existsSync(path)) return false
+  let db: Database.Database | undefined
+  try {
+    db = new Database(path, { readonly: true, fileMustExist: true })
+    const is = "(engine = @provider OR substr(engine, 1, length(@provider) + 1) = @provider || ':')"
+    return ['run', 'draft_verdict'].some((table) => db!.prepare(`SELECT 1 FROM ${table} WHERE ${is} LIMIT 1`).get({ provider }) !== undefined)
+  } catch {
+    return 'unknown'
+  } finally {
+    db?.close()
+  }
+}
+
+/**
  * Clears run rows left at `running` by a process that no longer exists.
  *
  * `endRun` handles an ordinary stop. A `kill -9`, a crash, or a closed

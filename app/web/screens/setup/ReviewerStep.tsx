@@ -79,7 +79,7 @@ export function ReviewerStep({ setup }: StepProps) {
               {/* The others come first while there is no AI to choose: the only button would be the one for none. */}
               {!ready.some(isAnAi) && othersPanel}
               {/* Anew when the choice was made elsewhere, as by an AI that has just been set up. */}
-              <Ready key={chosen} chosen={ready.includes(chosen) ? chosen : null} ready={ready} isNew={setup.setup.finished !== true} />
+              <Ready key={chosen} chosen={ready.includes(chosen) ? chosen : null} ready={ready} />
               {ready.some(isAnAi) && othersPanel}
             </>
           )
@@ -107,17 +107,8 @@ export function ReviewerStep({ setup }: StepProps) {
   )
 }
 
-/**
- * The model that is chosen for a person who has none yet, neither in polyglots
- * nor in the AI's own settings. Not after the setup was gone through once: who
- * comes back has reviewed with the AI's default, and another model would judge
- * all of it again without having been asked for.
- */
-const firstModel = (answer: AgentModelsAnswer | undefined, isNew: boolean): string | undefined =>
-  isNew && answer !== undefined && answer.chosen === undefined && answer.own === undefined ? answer.recommended : undefined
-
 /** Those that can check at once. */
-function Ready({ chosen, ready, isNew }: { chosen: Id | null; ready: Id[]; isNew: boolean }) {
+function Ready({ chosen, ready }: { chosen: Id | null; ready: Id[] }) {
   const { navigate } = useRouter()
   const [picked, setPicked] = useState<Id | null>(null)
   const [isMissing, setMissing] = useState(false)
@@ -131,9 +122,9 @@ function Ready({ chosen, ready, isNew }: { chosen: Id | null; ready: Id[]; isNew
     // Pressed before the AI has said what it has, it waits for that, which is
     // seconds: the first review would run with the slow default otherwise. No
     // answer is no reason to stay here.
-    const isWanted = agent !== undefined && isNew && pickedModel === undefined
+    const isWanted = agent !== undefined && pickedModel === undefined
     const answer = !isWanted ? undefined : (models.data ?? (await api.get<AgentModelsAnswer>(modelsPath(agent)).catch(() => undefined)))
-    const id = pickedModel ?? firstModel(answer, isNew)
+    const id = pickedModel ?? answer?.preselect
     await api.put('/api/setup/reviewer', { reviewer: value, ...(id === undefined ? {} : { model: id }) })
     navigate(pathOf('drafts'))
   })
@@ -156,7 +147,7 @@ function Ready({ chosen, ready, isNew }: { chosen: Id | null; ready: Id[]; isNew
               key={agent}
               agent={agent}
               from={models}
-              value={pickedModel ?? models.data?.chosen?.id ?? firstModel(models.data, isNew) ?? ''}
+              value={pickedModel ?? models.data?.chosen?.id ?? models.data?.preselect ?? ''}
               onChange={(id) => setModel({ of: agent, id })}
             />
             <p>{modelStrings.judgedAgain}</p>

@@ -222,7 +222,7 @@ describe('the AI', () => {
   }
 
   it('has the recommended model chosen for a new installation, and saves it with the AI', async () => {
-    google({ models: [NEON, HYDROGEN], recommended: HYDROGEN.id })
+    google({ models: [NEON, HYDROGEN], recommended: HYDROGEN.id, preselect: HYDROGEN.id })
     await chooseGoogle()
     await waitFor(async () => expect((await model()).value).toBe(HYDROGEN.name))
     expect(text()).toContain('Recommended for reviews')
@@ -242,8 +242,8 @@ describe('the AI', () => {
     fireEvent.click(button(strings.useReviewer))
     await act(async () => {})
     expect(server.to('PUT /api/setup/reviewer')).toEqual([])
-    server.on('GET /api/settings/models/:reviewer', () => ({ models: [HYDROGEN], recommended: HYDROGEN.id }))
-    await act(async () => answer(json({ models: [HYDROGEN], recommended: HYDROGEN.id })))
+    server.on('GET /api/settings/models/:reviewer', () => ({ models: [HYDROGEN], recommended: HYDROGEN.id, preselect: HYDROGEN.id }))
+    await act(async () => answer(json({ models: [HYDROGEN], recommended: HYDROGEN.id, preselect: HYDROGEN.id })))
     await at('/setup/drafts')
     expect(said('PUT /api/setup/reviewer')).toEqual({ reviewer: 'antigravity', model: HYDROGEN.id })
   })
@@ -261,8 +261,8 @@ describe('the AI', () => {
     expect(said('PUT /api/setup/reviewer')).toEqual({ reviewer: 'antigravity' })
   })
 
-  it('replaces none for a person who has been through the setup, and takes what they choose', async () => {
-    setup = { ...setup, setup: { ...setup.setup, finished: true } }
+  it('chooses none by itself where the server names none, and takes what the person chooses', async () => {
+    // The server says for whom one is preselected.
     google({ models: [NEON, HYDROGEN], recommended: HYDROGEN.id })
     await chooseGoogle()
     await waitFor(() => expect(text()).not.toContain('Looking for the models'))

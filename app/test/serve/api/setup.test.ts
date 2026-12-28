@@ -7,9 +7,11 @@ import { planTmFetch } from '../../../src/commands/tm-fetch.js'
 import { liveAgents } from '../../../src/agent/children.js'
 import type { ConnectOptions, ConnectResult } from '../../../src/agent/connect.js'
 import { loadConfig, loadSecrets, saveConfig } from '../../../src/config.js'
+import { openJobsDb } from '../../../src/jobs/db.js'
+import { startRun } from '../../../src/jobs/runs.js'
 import { dataClient } from '../../../src/data/download.js'
 import { secretsFile, visibleDir } from '../../../src/paths.js'
-import type { PublishedAnswer, ReviewersAnswer, SetupAnswer, SetupWorks } from '../../../src/serve/api-types.js'
+import type { AgentModelsAnswer, PublishedAnswer, ReviewersAnswer, SetupAnswer, SetupWorks } from '../../../src/serve/api-types.js'
 import { problemOf } from '../../../src/serve/api/setup-works.js'
 import type { Services } from '../../../src/serve/services.js'
 import { glossaryCount, memoryCount } from '../../../src/tui/setup.js'
@@ -168,6 +170,71 @@ describe('the AI', () => {
     await ask('PUT', '/api/setup/reviewer', { reviewer: 'claude', model: '' })
     expect(loadConfig().claude).toEqual({})
     expect((await ask('PUT', '/api/setup/reviewer', { reviewer: 'none', model: 'opus' })).status).toBe(400)
+  })
+
+  describe('the model that is chosen for a person who has none', () => {
+    const HYDROGEN = 'gemini-4-hydrogen-low'
+    const ready = [agentStatus('claude'), agentStatus('antigravity')]
+    const agentModels = { list: async () => ({ models: [{ id: HYDROGEN, name: 'Hydrogen' }] }), forget: () => {} }
+    const begin = (patch: Partial<Services> = {}) => start({ discoverAgents: async () => ready, discoverModels: async () => [], agentModels, ...patch })
+    const models = async () => (await ask<AgentModelsAnswer>('GET', '/api/settings/models/antigravity')).value
+    const hasRun = (engine: string): void => {
+      const db = openJobsDb()
+      startRun(db, { file: '/a.po', command: 'review', locale: 'tr', nplurals: 2, batchSize: 25, engine })
+      db.close()
+    }
+
+    it('is the recommended one on a new installation', async () => {
+      await begin()
+      expect(await models()).toMatchObject({ recommended: HYDROGEN, preselect: HYDROGEN })
+    })
+
+    // It has confirmed the AI by connecting it, before a model was ever shown.
+    it('is that also right after the AI was connected here', async () => {
+      await begin({ connectAgent: async () => ({ state: 'ready' }) })
+      await through('reviewer', '/api/setup/reviewers/connect', { reviewer: 'antigravity' })
+      expect(wizard().confirmed).toEqual(['provider'])
+      expect((await models()).preselect).toBe(HYDROGEN)
+    })
+
+    it('is none for who has chosen the default of the agent and comes back', async () => {
+      await begin()
+      await ask('PUT', '/api/setup/reviewer', { reviewer: 'antigravity', model: '' })
+      expect(loadConfig().antigravity).toEqual({})
+      const { chosen, preselect, recommended } = await models()
+      expect([chosen, preselect, recommended]).toEqual([undefined, undefined, HYDROGEN])
+    })
+
+    // By the choice itself, and not only by the step that was confirmed.
+    it('is none after that also in the settings, and when the AI was connected just before', async () => {
+      await begin({ connectAgent: async () => ({ state: 'ready' }) })
+      await through('reviewer', '/api/setup/reviewers/connect', { reviewer: 'antigravity' })
+      await ask('PUT', '/api/settings', { antigravityModel: '' })
+      expect(await models()).not.toHaveProperty('preselect')
+    })
+
+    it('is none for who confirmed the AI in the terminal app', async () => {
+      await begin()
+      await ask('PUT', '/api/setup/reviewer', { reviewer: 'antigravity' })
+      expect(await models()).not.toHaveProperty('preselect')
+    })
+
+    it.each(['antigravity', 'antigravity:Gemini 4 Neon (High)'])('is none for who has reviewed with it, setup or not: %s', async (engine) => {
+      hasRun(engine)
+      await begin()
+      expect(await models()).not.toHaveProperty('preselect')
+    })
+
+    it('is still there for who has reviewed with another AI', async () => {
+      hasRun('claude')
+      await begin()
+      expect((await models()).preselect).toBe(HYDROGEN)
+    })
+
+    it('is none when nobody can tell', async () => {
+      await begin({ hasRunWith: () => 'unknown' })
+      expect(await models()).not.toHaveProperty('preselect')
+    })
   })
 
   // Another account has other models.

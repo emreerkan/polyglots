@@ -37,6 +37,8 @@ export interface SystemInfo {
   // The model it would use, as its verdicts are recorded under. Absent when it
   // chooses one by itself and does not say which.
   model?: string
+  // It goes by a default that is known to be slow, and nobody has chosen that.
+  isSlow?: true
   setup: SetupInfo
   // What is wrong with the config or the working folder, in words to show.
   problem?: string
@@ -378,6 +380,10 @@ export interface AgentModelsAnswer {
   models: Array<{ id: string; name: string; description?: string }>
   // One of them, when there is one that is known to suit reviews.
   recommended?: string
+  // The recommended one again, when it is to be chosen for this person before
+  // they say anything: they have no model, were never asked for one, and have
+  // not reviewed with this AI. Another model would judge all of that anew.
+  preselect?: string
   // The one that polyglots names now. It need not be among them any more.
   chosen?: { id: string; name: string }
   // What the agent is set to in its own settings, by the name it has there.
