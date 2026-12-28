@@ -221,6 +221,11 @@ export interface PolyglotsConfig {
   // syncs by itself. Not part of any hash: it decides when a sync runs, and
   // the sync itself is what moves configHash.
   autoSyncGlossary?: boolean
+  // Absent means off. Whether the web interface starts when the person signs in
+  // to the computer. Only its settings change it, and `config set` does not
+  // know it: the login item has to be written with it
+  // (setStartAtSignIn in src/serve/services.ts), or the two would disagree.
+  startAtSignIn?: boolean
   // Absent means codex decides (its own config.toml). Overrides for the codex
   // review provider only; neither field is ever defaulted.
   codex?: { model?: string; effort?: CodexEffort }

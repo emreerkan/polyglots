@@ -155,6 +155,8 @@ describe('loadAssets', () => {
       'app.webmanifest': 'application/manifest+json',
       'data.json': 'application/json; charset=utf-8',
       'fonts/text.woff2': 'font/woff2',
+      // By its name: the only text file that is part of the page.
+      'THIRD-PARTY-NOTICES.txt': 'text/plain; charset=utf-8',
     }
     mkdirSync(join(dir, 'icons'))
     mkdirSync(join(dir, 'fonts'))
@@ -168,8 +170,10 @@ describe('loadAssets', () => {
 
   it('serves no other file, and no path that is not exactly a file', async () => {
     for (const name of ['index.html', 'app.js', 'app.css', 'app.js.map', '.DS_Store', 'notes.txt']) writeFileSync(join(dir, name), name)
+    mkdirSync(join(dir, 'other'))
+    writeFileSync(join(dir, 'other', 'THIRD-PARTY-NOTICES.txt'), 'not these')
     const assets = await loadAssets(dir)
-    for (const path of ['/app.js.map', '/.DS_Store', '/notes.txt', '/', '', 'app.js', '//app.js', '/../app.js', '/constructor']) {
+    for (const path of ['/other/THIRD-PARTY-NOTICES.txt', '/app.js.map', '/.DS_Store', '/notes.txt', '/', '', 'app.js', '//app.js', '/../app.js', '/constructor']) {
       expect([path, assets.get(path)]).toEqual([path, undefined])
     }
   })

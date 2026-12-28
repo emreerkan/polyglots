@@ -3,7 +3,7 @@ import type { ReplyAnswer } from '../../../src/serve/api-types.js'
 import { withQuery } from '../../lib/api.js'
 import { useApi } from '../../lib/use-api.js'
 import { useSettled } from '../../lib/use-settled.js'
-import { Actions, Callout, CopyButton, Loaded, Panel, Select, TextField } from '../../ui/index.js'
+import { Actions, Button, Callout, CopyButton, Loaded, Panel, Select, TextField } from '../../ui/index.js'
 import { strings } from './strings.js'
 
 /**
@@ -29,7 +29,7 @@ export function Reply({ id, isWhole }: { id: string; isWhole: boolean }) {
 
   return (
     <Loaded from={{ data: shown, error, reload }} label={strings.loadingReply}>
-      {({ reply, message, templates, template: used, caution }) => {
+      {({ reply, message, templates, template: used, caution, canMakeTemplate }) => {
         const hasNoTemplate = isWhole && templates.length === 0
         if (reply === undefined && message === undefined && !hasNoTemplate) return null
         return (
@@ -50,7 +50,14 @@ export function Reply({ id, isWhole }: { id: string; isWhole: boolean }) {
                 </Actions>
               </>
             )}
-            {hasNoTemplate && <p>{strings.noTemplate}</p>}
+            {hasNoTemplate && (
+              <>
+                <p>{strings.noTemplate}</p>
+                {/* The settings have the templates of their own locale, and not
+                    of the one that this file is in. */}
+                {canMakeTemplate === true ? <Actions><Button href="/settings?tab=replies">{strings.makeTemplate}</Button></Actions> : <p>{strings.otherLocale}</p>}
+              </>
+            )}
           </Panel>
         )
       }}

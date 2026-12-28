@@ -797,12 +797,21 @@ describe('the reply', () => {
     expect(requester.value).toBe('jane')
   })
 
+  it('leads nobody to the templates of another locale', async () => {
+    server.reply = () => ({ templates: [], message: 'I fixed 60 entries.' })
+    await open('/review/a')
+    await says('No reply template for this locale yet.')
+    await says('Choose this locale in the settings to make one.')
+    expect(within(main()).queryByRole('link', { name: 'Make a template' })).toBeNull()
+  })
+
   it('is the message alone where there is no template, and sends nobody to a terminal', async () => {
-    server.reply = () => ({ templates: [], message: 'I fixed 60 entries, <a href="">here</a>.' })
+    server.reply = () => ({ templates: [], canMakeTemplate: true, message: 'I fixed 60 entries, <a href="">here</a>.' })
     await open('/review/a')
     const message = (await screen.findByRole('textbox', { name: 'Message for the requester' })) as HTMLTextAreaElement
     expect(message.value).toBe('I fixed 60 entries, <a href="">here</a>.')
     expect(text()).toContain('No reply template for this locale yet.')
+    expect(within(main()).getByRole('link', { name: 'Make a template' }).getAttribute('href')).toBe('/settings?tab=replies')
     expect(text()).not.toMatch(/terminal app|Configuration/)
     expect(screen.queryByRole('textbox', { name: 'Requester' })).toBeNull()
   })

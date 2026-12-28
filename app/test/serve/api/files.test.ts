@@ -2,7 +2,6 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { saveConfig } from '../../../src/config.js'
 import { visibleDir } from '../../../src/paths.js'
@@ -10,7 +9,7 @@ import { moveToFreeName } from '../../../src/serve/working-folder.js'
 import type { FileInfo } from '../../../src/serve/api-types.js'
 import type { Services } from '../../../src/serve/services.js'
 import { own, send, wait } from '../helpers.js'
-import { fakeJobs, fakeServices, startApi, type Api } from '../services.js'
+import { fakeJobs, fakeServices, onMacOS, startApi, type Api } from '../services.js'
 
 const posix = process.platform !== 'win32'
 const MiB = 1024 * 1024
@@ -20,15 +19,15 @@ let folder: string
 let api: Api
 let errors: Error[]
 let services: Services
-const openInBrowser = vi.fn(async () => true)
+const showInFolder = vi.fn(async (_folder: string, _file?: string) => true)
 
 beforeEach(async () => {
   root = realpathSync.native(mkdtempSync(join(tmpdir(), 'polyglots-files-')))
   folder = join(root, 'R&D files')
   saveConfig({ fetchDir: folder })
   errors = []
-  openInBrowser.mockClear()
-  services = fakeServices({ openInBrowser })
+  showInFolder.mockClear()
+  services = fakeServices({ showInFolder })
   api = await startApi(services, (err) => errors.push(err))
 })
 afterEach(async () => {
@@ -243,7 +242,7 @@ describe('a download', () => {
       expect((await api.post('/api/runs', { kind: 'review', fileId: id })).status).toBe(404)
     }
     for (const fileId of [undefined, null, 1, ['a'], {}]) expect((await api.post('/api/runs', { kind: 'review', fileId })).status).toBe(404)
-    expect(openInBrowser).not.toHaveBeenCalled()
+    expect(showInFolder).not.toHaveBeenCalled()
   })
 
   it.skipIf(!posix)('is refused when a link has taken the place of the file, or of a folder on the way', async () => {
@@ -292,7 +291,7 @@ describe('a download', () => {
 // The settings can change while the page still shows the old list.
 it('refuses the ids of the old folder on every route once the settings name another', async () => {
   const jobs = fakeJobs()
-  const its = await startApi(fakeServices({ jobs, openInBrowser }))
+  const its = await startApi(fakeServices({ jobs, showInFolder }))
   try {
     mkdirSync(folder)
     writeFileSync(join(folder, 'a.po'), 'old')
@@ -307,7 +306,7 @@ it('refuses the ids of the old folder on every route once the settings name anot
     ]
     expect(statuses).toEqual([403, 403, 403])
     expect(jobs.started).toEqual([])
-    expect(openInBrowser).not.toHaveBeenCalled()
+    expect(showInFolder).not.toHaveBeenCalled()
     // It is the folder that counts, not that it once changed.
     saveConfig({ fetchDir: folder })
     expect((await send(its.port, `/api/files/${file!.id}`, { headers: its.headers })).body).toBe('old')
@@ -316,12 +315,23 @@ it('refuses the ids of the old folder on every route once the settings name anot
   }
 })
 
-it('opens the folder of a file, as an address a shell reads as one word', async () => {
+it('shows a file in its folder', async () => {
   const { value } = await upload('a.po')
   expect((await api.post(`/api/files/${value.id}/reveal`, {})).value).toEqual({ opened: true })
-  expect(openInBrowser).toHaveBeenCalledWith(pathToFileURL(folder).href.replace('&', '%26'))
-  openInBrowser.mockResolvedValueOnce(false)
+  expect(showInFolder).toHaveBeenCalledWith(folder, join(folder, 'a.po'))
+  showInFolder.mockResolvedValueOnce(false)
   expect((await api.post(`/api/files/${value.id}/reveal`, {})).value).toEqual({ opened: false })
+})
+
+// `open` starts a program on macOS, and the command can set any folder.
+it('opens no program in the place of a folder', async () => {
+  onMacOS()
+  const program = join(folder, 'Thing.app')
+  mkdirSync(program, { recursive: true })
+  saveConfig({ fetchDir: program })
+  const { value } = await upload('a.po')
+  expect((await api.post(`/api/files/${value.id}/reveal`, {})).status).toBe(403)
+  expect(showInFolder).not.toHaveBeenCalled()
 })
 
 describe('the working folder', () => {

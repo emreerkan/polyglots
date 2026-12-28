@@ -148,6 +148,9 @@ const configSchema = z.object({
   // the locale's cached verdicts, a cost someone should choose to pay rather
   // than find on their bill.
   autoSyncGlossary: z.boolean().optional(),
+  // Optional and absent means off: a program that starts with the computer is
+  // for the person to ask for.
+  startAtSignIn: z.boolean().optional(),
 })
 
 // Exported for the problem report, which redacts these whatever their length.
@@ -240,6 +243,14 @@ function readSecretsFile(): Record<string, string> {
 
 function nonEmpty(value: string | undefined): string | undefined {
   return value && value.length > 0 ? value : undefined
+}
+
+/** The keys of the file alone, those included that one in the environment goes before. For telling whether a text is one of them. */
+export function savedSecrets(): Secrets {
+  const fromFile = readSecretsFile()
+  const secrets: Secrets = {}
+  for (const key of SECRET_KEYS) secrets[key] = nonEmpty(fromFile[key])
+  return secrets
 }
 
 export function loadSecrets(): Secrets {

@@ -5,7 +5,7 @@ import { basename, dirname } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { MAX_UPLOAD_BYTES, type FileInfo, type RevealAnswer } from '../api-types.js'
 import { mediaType } from '../fences.js'
-import { fileAddress } from '../file-address.js'
+import { reveal } from '../reveal.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { checkUploadName, moveToFreeName, partialUpload, removeOldPartials } from '../working-folder.js'
 
@@ -87,8 +87,9 @@ export const routes: Route[] = [
   {
     method: 'POST',
     path: '/api/files/:id/reveal',
-    handler: async ({ params, services }): Promise<RevealAnswer> => {
-      return { opened: await services.openInBrowser(fileAddress(dirname(services.files.pathOf(params.id)))) }
+    handler: ({ params, services }): Promise<RevealAnswer> => {
+      const path = services.files.pathOf(params.id)
+      return reveal(services, dirname(path), path)
     },
   },
 ]

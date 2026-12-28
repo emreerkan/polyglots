@@ -1,13 +1,21 @@
+import { onTestFinished, vi } from 'vitest'
 import { createBusy } from '../../src/serve/busy.js'
 import { createChanges } from '../../src/serve/changes.js'
 import { JobsClosedError, type JobEvent, type JobInfo, type JobManager } from '../../src/serve/jobs.js'
 import { startServe, type ServeHandle } from '../../src/serve/server.js'
 import { routes } from '../../src/serve/api/index.js'
+import { readConfig } from '../../src/serve/safe-config.js'
 import type { Services } from '../../src/serve/services.js'
 import { createSessions } from '../../src/serve/session.js'
 import { createServedFiles, workingFolder } from '../../src/serve/working-folder.js'
 import { fakeCommands } from '../tui/helpers.js'
 import { post, send, type Reply } from './helpers.js'
+
+/** Has the code take this computer for a Mac until the test is over. */
+export function onMacOS(): void {
+  const spy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  onTestFinished(() => spy.mockRestore())
+}
 
 export interface FakeJobs extends JobManager {
   // What start was given, in order.
@@ -104,7 +112,7 @@ export function fakeJobs(): FakeJobs {
 /** Services over the commands of the terminal app's tests, with the real files and folder. */
 export function fakeServices(patch: Partial<Services> = {}): Services {
   const commands = { ...fakeCommands(), ...patch }
-  const folder = (): string => workingFolder(commands.loadConfig())
+  const folder = (): string => workingFolder(readConfig(commands))
   return {
     ...commands,
     jobs: fakeJobs(),
@@ -113,6 +121,9 @@ export function fakeServices(patch: Partial<Services> = {}): Services {
     changes: createChanges(),
     busy: createBusy(),
     workingFolder: folder,
+    // Never the real one: it would open a window on the desktop of whoever runs the tests.
+    showInFolder: async () => true,
+    setStartAtSignIn: async () => {},
     version: '9.9.9',
     ...patch,
   }
