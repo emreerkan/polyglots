@@ -6,7 +6,9 @@ import { PassThrough } from 'node:stream'
 import { main, type CliDeps } from '../../src/cli.js'
 import { editGlossary, type EditGlossaryOptions } from '../../src/commands/glossary-edit.js'
 import { importGlossaryCsv } from '../../src/commands/glossary-import.js'
+import { syncGlossary } from '../../src/commands/glossary-sync.js'
 import type { GlossaryEditorOptions, GlossaryEditorServer } from '../../src/glossary/editor/server.js'
+import { finishRun, openJobsDb, startRun } from '../../src/jobs/index.js'
 import { openDb } from '../../src/storage/db.js'
 import { replaceGlossary } from '../../src/storage/glossary.js'
 import { countGlossaryEdits, effectiveGlossary } from '../../src/storage/glossary-edits.js'
@@ -373,5 +375,55 @@ describe('importGlossaryCsv', () => {
     } finally {
       db.close()
     }
+  })
+})
+
+// The key of a run's verdicts is of the glossary at its start; see
+// src/glossary/editor/during-run.ts.
+describe('the glossary during a run', () => {
+  const REFUSED = 'A review of a.po is going, and it works with the glossary as it was when it began. Wait for it to end, or stop it, and try again.'
+  const record = (): (() => void) => {
+    const jobs = openJobsDb()
+    const id = startRun(jobs, { file: '/work/a.po', command: 'review', locale: 'de', nplurals: 2, batchSize: 100, engine: 'claude' })
+    return () => {
+      finishRun(jobs, id, { entries: 0, flagged: 0, repaired: 0, unreviewed: 0, approvable: 0, byCategory: {} })
+      jobs.close()
+    }
+  }
+  const terms = () => {
+    const db = openDb()
+    try {
+      return effectiveGlossary(db, 'tr').map(({ term, translation }) => `${term} ${translation}`)
+    } finally {
+      db.close()
+    }
+  }
+  beforeEach(() => {
+    const db = openDb()
+    replaceGlossary(db, 'tr', [{ locale: 'tr', sourceTerm: 'post', translation: 'yazı', partOfSpeech: 'noun' }])
+    db.close()
+  })
+
+  it('is not imported into, and is once the run has ended', async () => {
+    const file = join(home, 'tr.csv')
+    await writeFile(file, 'en,tr,pos,description\npost,gönderi,noun,\n')
+    const end = record()
+    const refused = await run(['glossary', 'import', file])
+    expect([refused.code, refused.out, refused.err]).toEqual([1, '', expect.stringContaining(REFUSED)])
+    expect(terms()).toEqual(['post yazı'])
+    end()
+    expect((await run(['glossary', 'import', file])).code).toBe(0)
+    expect(terms()).toEqual(['post gönderi'])
+  })
+
+  it('is not synced, also when the run began during the download', async () => {
+    let end!: () => void
+    const deps: Omit<CliDeps, 'streams'> = {
+      syncGlossary: (opts) => syncGlossary({ ...opts, fetch: async () => ((end = record()), 'en,tr,pos,description\npost,gönderi,noun,\n') }),
+    }
+    const refused = await run(['glossary', 'sync', '--locale', 'tr'], deps)
+    expect([refused.code, refused.out, refused.err]).toEqual([1, '', expect.stringContaining(REFUSED)])
+    expect(terms()).toEqual(['post yazı'])
+    end()
   })
 })

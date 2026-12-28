@@ -23,6 +23,8 @@ changes to `polyglots.db`. Review and translate use them from the next run.
 While a run is going, **Save** and **Discard all local edits** are refused,
 because the run works with the glossary as it was when it began. Your changes
 stay on the page. Wait for the run to end, or stop it, and press **Try again**.
+`polyglots glossary sync` and `polyglots glossary import` refuse for the same
+reason.
 
 If the glossary changed since you opened the page, for example by a sync, a save
 is refused too. The page then offers to load it again and to put your unsaved

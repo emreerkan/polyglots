@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type Database from 'better-sqlite3'
 import { normaliseGlossaryRow, readGlossaryCsv } from '../glossary/csv.js'
+import { refuseDuringRun } from '../glossary/editor/during-run.js'
 import { problemLines } from '../glossary/editor/store.js'
 import { openDb } from '../storage/db.js'
 import { glossaryStamp, importGlossaryRows } from '../storage/glossary-edits.js'
@@ -66,6 +67,7 @@ export async function importGlossaryCsv(opts: ImportGlossaryOptions): Promise<Im
     opts.locale !== undefined && header?.slug !== splitLocale(opts.locale).slug
       ? `The file's header says "${csv.headerLocale}", but the import uses ${opts.locale} as asked.`
       : undefined
+  refuseDuringRun()
   const db = opts.db ?? openDb()
   try {
     // The stamp is read inside the import's transaction, not before it. Read

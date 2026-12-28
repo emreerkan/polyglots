@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { App } from '../../src/tui/App.js'
 import { saveConfig } from '../../src/config.js'
+import { GlossaryInUseError } from '../../src/glossary/editor/during-run.js'
 import type { StaleGlossary } from '../../src/glossary/freshness.js'
 import type { RemovedEdit } from '../../src/commands/glossary-sync.js'
 import { autoSyncDecision } from '../../src/tui/glossary-autosync.js'
@@ -134,6 +135,21 @@ describe('automatic glossary sync', () => {
     await tick()
     expect(flat(lastFrame())).toContain('g sync')
     expect(commands.applyGlossarySync).not.toHaveBeenCalled()
+  })
+
+  // It is no failure: g is there for the moment when the run has ended.
+  it('g during a run says why not, and works after it', async () => {
+    const applyGlossarySync = vi.fn(() => ({ entries: 2, kept: 0, removed: [] }))
+    applyGlossarySync.mockImplementationOnce(() => { throw new GlossaryInUseError('A review of a.po is going.') })
+    const { lastFrame, stdin } = app(false, { applyGlossarySync })
+    await waitForText(() => flat(lastFrame()), 'g sync')
+    stdin.write('g')
+    await waitForText(() => flat(lastFrame()), 'A review of a.po is going.')
+    expect(flat(lastFrame())).toContain('g sync')
+    expect(flat(lastFrame())).not.toContain('could not sync')
+    stdin.write('g')
+    await waitForText(() => flat(lastFrame()), 'next review and translate runs redo the cache for es')
+    expect(flat(lastFrame())).not.toContain('A review of a.po is going.')
   })
 
   it('with the setting on and a local edit at risk, the line is shown and g still syncs', async () => {

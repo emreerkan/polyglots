@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import { refuseDuringRun } from '../glossary/editor/during-run.js'
 import type { GlossaryEntry, Locale } from '../types.js'
 import { openDb, replaceGlossary } from '../storage/index.js'
 import { countGlossaryEdits, type RemovedEdit } from '../storage/glossary-edits.js'
@@ -55,7 +56,10 @@ function dryRun(db: Database.Database, locale: Locale, entries: GlossaryEntry[])
   }
 }
 
+// Asked here and not before the download, which takes seconds: a run can start
+// in them.
 function write(db: Database.Database, preview: GlossaryPreview): SyncGlossaryResult {
+  refuseDuringRun()
   const removed = replaceGlossary(db, preview.locale, preview.entries)
   return { entries: preview.entries.length, kept: countGlossaryEdits(db, preview.locale), removed }
 }

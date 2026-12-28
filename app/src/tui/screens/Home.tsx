@@ -161,7 +161,10 @@ export function glossaryLines(notes: readonly GlossaryNote[], now: number = Date
     const line = glossaryHomeLine(n.stale, now)
     switch (n.state) {
       case 'stale':
-        return [{ token: TOKENS.warn, text: line, ...(n === first ? { hint: { keys: 'g', does: 'sync' } } : {}) }]
+        return [
+          { token: TOKENS.warn, text: line, ...(n === first ? { hint: { keys: 'g', does: 'sync' } } : {}) },
+          ...(n.error === undefined ? [] : [{ token: TOKENS.muted, text: `  not synced yet: ${n.error}` }]),
+        ]
       case 'syncing':
         return [{ token: TOKENS.muted, text: `${line}; syncing…` }]
       case 'failed':

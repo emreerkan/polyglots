@@ -4,14 +4,16 @@ import { jobsDbFile } from '../../paths.js'
 import { readOnly } from '../../storage/read-only.js'
 
 // Why the glossary is not written while a run goes, for the two servers of the
-// editor. A run takes its key for the verdicts from the glossary at its start,
+// editor and for the commands that write it. A run takes its key for the verdicts from the glossary at its start,
 // and the AI looks terms up in the glossary as it is at that moment
 // (glossary_lookup in src/mcp/tools.ts). So what it decides after a save would
 // be made with the new terms and kept under the old ones, and be given out
 // again for a glossary that it was not made with.
 //
 // Each server finds out for itself whether a run goes, since the web interface
-// knows its own runs before they are recorded. What is said is here, once.
+// knows its own runs before they are recorded. What is said is here, once. The
+// sync and the import, of a terminal and of the terminal app, ask refuseDuringRun
+// right before they write.
 
 const KINDS: Record<string, string> = { review: 'A review', translate: 'A translation', fetch: 'A fetch' }
 
@@ -40,4 +42,14 @@ export function recordedRefusal(): string | undefined {
   const count = runningRunCount()
   if (count === 0) return undefined
   return count === 'unknown' ? refusalUnread() : refusalDuringRun(recordedRun())
+}
+
+/** That refusal as an error. It is no failure: the same will do once the run has ended. */
+export class GlossaryInUseError extends Error {
+  override name = 'GlossaryInUseError'
+}
+
+export function refuseDuringRun(): void {
+  const refusal = recordedRefusal()
+  if (refusal !== undefined) throw new GlossaryInUseError(refusal)
 }

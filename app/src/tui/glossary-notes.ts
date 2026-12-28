@@ -1,4 +1,5 @@
 import { removedEditLine, syncedLine, type GlossaryPreview } from '../commands/glossary-sync.js'
+import { GlossaryInUseError } from '../glossary/editor/during-run.js'
 import type { StaleGlossary } from '../glossary/freshness.js'
 import { errorMessage, type TuiCommands } from './commands.js'
 
@@ -12,6 +13,7 @@ export interface GlossaryNote {
   state: 'stale' | 'syncing' | 'done' | 'failed'
   // What a finished sync said: the synced line, each removed edit, the cache.
   lines?: string[]
+  // Why it failed, or, on a note that is stale still, why it was not synced yet.
   error?: string
 }
 
@@ -55,6 +57,7 @@ export function applyGlossaryNote(commands: Pick<TuiCommands, 'applyGlossarySync
       ],
     }
   } catch (err) {
-    return { stale, state: 'failed', error: errorMessage(err) }
+    // Stale and not failed, since g is of use again once the run has ended.
+    return { stale, state: err instanceof GlossaryInUseError ? 'stale' : 'failed', error: errorMessage(err) }
   }
 }
