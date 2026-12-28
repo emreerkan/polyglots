@@ -39,6 +39,7 @@ export function putBack(
   const missed: string[] = []
   // By what is in them, as an import can have deleted thousands.
   const free = new Map<string, EditorRow[]>()
+  const terms = new Set(model.rows.map(({ term }) => term))
   for (const row of model.rows) {
     const alike = free.get(keyOf(row))
     if (alike) alike.push(row)
@@ -56,9 +57,12 @@ export function putBack(
   }
   for (const { row, was } of toDelete) {
     if (row) row.deleted = true
-    else missed.push(asDeleted(was))
+    // A term that is gone was deleted by somebody else as well.
+    else if (terms.has(was.term)) missed.push(asDeleted(was))
   }
   for (const { row, to } of toChange) if (row) fill(row.id, to)
-  for (const values of added) fill(addRow(model), values)
+  // One that is there already, by another window or by a save whose answer never
+  // came, would be a duplicate and hold up every save until somebody found it.
+  for (const values of added) if (take(values) === undefined) fill(addRow(model), values)
   return { model, missed }
 }

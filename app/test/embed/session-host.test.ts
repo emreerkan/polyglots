@@ -234,9 +234,17 @@ describe('changes that were not saved', () => {
     edit(1, 'notes', 'LMS')
     cell(2, 'term').focus()
     await press('delete')
-    glossary.rows = []
+    glossary.rows = [row('post', 'gönderi')]
     await reopen()
     expect(text('.ge-notice')).toContain('2 of them are left out, because their terms have changed since: course → ders, LMS; post → deleted.')
+  })
+
+  it('are not there twice when they were made elsewhere as well', async () => {
+    await change()
+    glossary.rows = [row('course', 'ders'), { ...row('page', 'sayfa', 'added'), pos: '' }]
+    const model = await reopen()
+    expect(diffOf(model())).toEqual({ added: [], changed: [], deleted: [] })
+    expect(text('.ge-notice')).not.toContain('left out')
   })
 
   it('belong to their locale', async () => {

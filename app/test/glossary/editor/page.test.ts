@@ -435,7 +435,7 @@ describe('mountEditor', () => {
 
     it('names what does not fit any more, with what was typed', async () => {
       const model = await refused()
-      now = { ...now, rows: [eff('course', 'ders'), eff('quiz', 'sınav')] }
+      now = { ...now, rows: [eff('course', 'ders'), eff('lesson', 'konu')] }
       await press('Reload and put')
       expect(diffOf(model())).toEqual({ added: [isAdded('page', 'sayfa')], changed: [], deleted: [] })
       expect(status()).toBe('The glossary is loaded again, with 1 unsaved change put back.')
@@ -450,6 +450,17 @@ describe('mountEditor', () => {
       await press('Reload and put')
       expect(diffOf(model())).toEqual({ added: [], changed: [], deleted: [] })
       expect([status(), notice()]).toEqual(['The glossary is loaded again. Your changes are in it already.', ''])
+    })
+
+    // Put in once more, it would be a duplicate of its own, and hold up every save.
+    it('takes a term that somebody else has added as well, and a row that is gone already, for done', async () => {
+      const model = await refused()
+      now = { ...now, stamp: 's9', rows: [eff('course', 'kurs'), { ...eff('page', 'sayfa', '', 'added') }] }
+      await press('Reload and put')
+      expect(diffOf(model())).toMatchObject({ added: [], changed: [{ to: { term: 'course', translation: 'eğitim' } }], deleted: [] })
+      expect([status(), notice()]).toEqual(['The glossary is loaded again, with 1 unsaved change put back.', ''])
+      await press('Save')
+      expect(status()).toBe('Saved.')
     })
 
     // wp.org has taken it over, or a local edit was made of it: the row is the same to a person.
