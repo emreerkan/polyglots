@@ -7,6 +7,7 @@ import { MAX_UPLOAD_BYTES, type FileInfo, type RevealAnswer } from '../api-types
 import { mediaType } from '../fences.js'
 import { fileAddress } from '../file-address.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
+import type { Services } from '../services.js'
 import { checkUploadName, moveToFreeName, partialUpload, removeOldPartials } from '../working-folder.js'
 
 const tooLarge = () => new ApiError(413, `The file is larger than ${MAX_UPLOAD_BYTES / 1024 / 1024} MiB.`)
@@ -36,6 +37,17 @@ async function receive(req: IncomingMessage, path: string): Promise<void> {
   }
 }
 
+// The copies that the page has sent, by their paths. Whatever else is in the
+// folder is the person's own.
+const copies = new WeakMap<Services, Set<string>>()
+
+/** Removes a file that was sent for something that did not take it, or the next try would be `name (2)`. Only a copy that came by an upload, and that no run works on. */
+export function dropUpload(services: Services, path: string): void {
+  if (copies.get(services)?.has(path) !== true || services.jobs.holderOf(path) !== undefined) return
+  copies.get(services)!.delete(path)
+  rmSync(path, { force: true })
+}
+
 async function upload({ req, query, services }: RequestContext): Promise<FileInfo> {
   if (mediaType(req) !== 'application/octet-stream') throw new ApiError(415, 'Send the file as application/octet-stream.')
   const name = query.get('name') ?? ''
@@ -48,7 +60,9 @@ async function upload({ req, query, services }: RequestContext): Promise<FileInf
   const partial = partialUpload(dir)
   try {
     await receive(req, partial)
-    return services.files.issue(moveToFreeName(partial, dir, name))
+    const path = moveToFreeName(partial, dir, name)
+    copies.set(services, (copies.get(services) ?? new Set()).add(path))
+    return services.files.issue(path)
   } finally {
     rmSync(partial, { force: true })
   }
