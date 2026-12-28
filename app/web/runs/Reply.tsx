@@ -4,7 +4,7 @@ import { withQuery } from '../lib/api.js'
 import { useApi } from '../lib/use-api.js'
 import { useSettled } from '../lib/use-settled.js'
 import { Actions, Button, Callout, CopyButton, Loaded, Panel, Select, TextField } from '../ui/index.js'
-import { strings } from './strings.js'
+import { strings, templateName } from './strings.js'
 
 /**
  * What to post to the requester. The server writes it, with the functions the
@@ -50,7 +50,7 @@ export function Reply({ id, isWhole, unit, first, title = strings.replyTitle, is
           <Panel title={title}>
             {reply !== undefined && (
               <>
-                <Select label={strings.template} options={templates.map((name) => ({ id: name, label: name }))} value={template ?? used ?? null} onChange={setTemplate} />
+                <Select label={strings.template} options={templates.map((name) => ({ id: name, label: templateName(name) }))} value={template ?? used ?? null} onChange={setTemplate} />
                 <TextField label={strings.requester} description={strings.requesterWhat} value={requester} onChange={setRequester} />
               </>
             )}

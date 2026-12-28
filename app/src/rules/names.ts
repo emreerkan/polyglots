@@ -1,4 +1,4 @@
-import type { AuditCategory } from '../audit/schema.js'
+import type { AuditCategory } from '../audit/categories.js'
 
 // The built-in rules a locale file may switch on or off, by name. Kept here
 // rather than read from RULES in audit/rules/index.ts because that module

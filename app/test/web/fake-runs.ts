@@ -51,12 +51,16 @@ export interface FakeRuns {
   change(id: string, patch: Partial<JobInfo>): void
   /** Says that something has changed, to every page that listens. */
   tell(kind: Changed): void
+  /** Says that it stops. */
+  stop(): void
+  /** Lets go of every page, as a server that ends. */
+  dropStreams(): void
   /** Answers a route of another area, "GET /api/projects/:slug": see above. */
   on(route: string, answer: (request: OwnRequest) => unknown): void
   refuse(route: string, status: number, message: string): void
   allow(route: string): void
-  /** How many streams watch the run. */
-  streams(id: string): number
+  /** How many streams are open. */
+  streams(): number
 }
 
 export const fileInfo = (name: string, id = `id-of-${name}`): FileInfo => ({
@@ -84,7 +88,7 @@ export function fakeRuns(): FakeRuns {
   const fetching = new Map<string, string[]>()
   const refused = new Map<string, () => Response>()
   const added: Array<{ method: string; pattern: RegExp; answer: (request: OwnRequest) => unknown }> = []
-  const streams = new Set<{ job: string | null; stream: ReturnType<typeof openStream> }>()
+  const streams = new Set<{ stream: ReturnType<typeof openStream> }>()
   const live = () => [...streams].filter(({ stream }) => !stream.closed())
   const stamp = (event: Record<string, unknown>, seq: number): JobEvent => ({ seq, event: { t: seq, ...event } as JobEvent['event'] })
   const refuse = (status: number, message: string) => json({ message }, status)
@@ -175,13 +179,8 @@ export function fakeRuns(): FakeRuns {
       return said instanceof Response ? said : json(said)
     }
     if (pathname === '/api/events') {
-      const job = query.get('job')
-      const found = job === null ? undefined : jobs.get(job)
-      if (job !== null && !found) return noRun()
       const stream = openStream(signal)
-      streams.add({ job, stream })
-      const after = Number(query.get('after') ?? -1)
-      for (const e of found?.events ?? []) if (e.seq > after) stream.send({ job, ...e })
+      streams.add({ stream })
       return stream.response
     }
     if (pathname === '/api/system/info') return json(fake.info)
@@ -268,8 +267,7 @@ export function fakeRuns(): FakeRuns {
       const e = stamp(event, events.length)
       if (event.type === 'run') info.runIds.push(event.id as number)
       events.push(e)
-      // The general stream has the events of every run.
-      for (const { job, stream } of live()) if (job === id || job === null) stream.send({ job: id, ...e })
+      for (const { stream } of live()) stream.send({ job: id, ...e })
     },
     change(id, patch) {
       const { info } = jobs.get(id)!
@@ -278,6 +276,8 @@ export function fakeRuns(): FakeRuns {
       if (info.state !== before) tell('jobs')
     },
     tell,
+    stop: () => live().forEach(({ stream }) => stream.send({ stopping: true })),
+    dropStreams: () => live().forEach(({ stream }) => stream.end()),
     on(route, answer) {
       const [method = '', path = ''] = route.split(' ')
       // The last one that is given for a route is the one that answers.
@@ -285,7 +285,7 @@ export function fakeRuns(): FakeRuns {
     },
     refuse: (route, status, message) => void refused.set(route, () => json({ message }, status)),
     allow: (route) => void refused.delete(route),
-    streams: (id) => live().filter(({ job }) => job === id).length,
+    streams: () => live().length,
   }
   return fake
 }

@@ -94,7 +94,7 @@ describe.skipIf(!posix)('a review, from the upload to the reply', () => {
     const { port } = page
     const body = readFileSync(samplePo)
     const bytes = { ...own(port), 'content-type': 'application/octet-stream' }
-    const reads = ['/api/files', `/api/files/${result!.id}`, '/api/runs', `/api/runs/${id}`, `/api/runs/${id}/files`, `/api/runs/${id}/reply`, `/api/events?job=${id}`]
+    const reads = ['/api/files', `/api/files/${result!.id}`, '/api/runs', `/api/runs/${id}`, `/api/runs/${id}/files`, `/api/runs/${id}/reply`, '/api/events']
     const writes = [
       { path: `/api/files?name=${EXPORT}`, headers: bytes, body },
       { path: '/api/runs', headers: own(port), body: JSON.stringify({ kind: 'review', fileId: file.id }) },

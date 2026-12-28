@@ -1,4 +1,4 @@
-import type { DraftEngineId } from '../../../src/serve/api-types.js'
+import type { DraftEngineId, DraftEngines } from '../../../src/serve/api-types.js'
 import { batchesDone, batchOf, count } from '../../runs/index.js'
 import { numberText } from '../../ui/index.js'
 
@@ -22,6 +22,8 @@ export const strings = {
   overwritesFuzzyWhat: 'Each fuzzy string gets a new translation in the place of its text, also where somebody has corrected that text. Take the fuzzy mark off a string that is to stay as it is.',
   overwritesAll: 'Every translation in the file is written over',
   overwritesAllWhat: 'Nothing that is translated now stays, whoever wrote it.',
+  overwritesFromMemory: 'Only strings that the memory has are written over',
+  overwritesFromMemoryWhat: 'The others stay as they are.',
   isCopy: 'A file that you add here is copied to your folder first. The one that you have elsewhere stays as it is.',
   fresh: 'From the start',
   freshWhat: 'Asks again for what was translated before. Leave it off to use those answers, which cost nothing.',
@@ -30,11 +32,14 @@ export const strings = {
   // --- Machine translation ---
   engine: 'Machine translation',
   loadingEngines: 'Looking for what can translate',
-  engines: { deepl: 'DeepL', openai: 'OpenAI', local: 'A local model', none: 'Only the translation memory' } satisfies Record<DraftEngineId, string>,
+  engines: { deepl: 'DeepL', openai: 'OpenAI', local: 'A model on this computer', none: 'Translation memory only' } satisfies Record<DraftEngineId, string>,
   localModel: (model: string) => model,
-  noneWhat: 'What the memory does not have stays empty. No AI is asked.',
-  needsKey: 'It needs an API key first.',
-  needsModel: 'It needs a model first.',
+  noneWhat: 'What the memory does not have stays as it is. No AI is asked.',
+  needs: {
+    key: 'It needs an API key first.',
+    model: 'It needs a model first.',
+    program: 'The program for local models does not answer. Start it, or choose another service.',
+  } satisfies Record<NonNullable<DraftEngines['engines'][number]['needs']>, string>,
   toSettings: 'Open the settings',
   reviewedBy: (reviewer: string) => `${reviewer} reviews every draft before it is written.`,
   reviewedByNone: 'No review AI is set up, so every draft is written as fuzzy, for you to check.',
@@ -75,9 +80,12 @@ export const strings = {
   soFar: 'What was done',
   finished: 'The translation is finished',
   inFile: 'The translations are in the file below.',
+  noneTranslated: 'Nothing was translated',
+  noneInMemory: 'The translation memory has none of these strings. To have them translated, translate the file again with a service for machine translation.',
+  noneWorked: 'None of the strings could be translated.',
   nothingToDo: 'Nothing in this file had to be translated.',
   checkFuzzy: (n: number) => `${stringCount(n)} ${n === 1 ? 'is' : 'are'} fuzzy, for you to check.`,
-  untranslated: (n: number) => `${stringCount(n)} ${n === 1 ? 'is' : 'are'} still empty, as the memory has nothing for ${n === 1 ? 'it' : 'them'}.`,
+  untranslated: (n: number) => `${stringCount(n)} ${n === 1 ? 'is' : 'are'} not translated, as the memory has nothing for ${n === 1 ? 'it' : 'them'}.`,
   someSkipped: (n: number) => `${stringCount(n)} could not be translated. Translate the file again to try ${n === 1 ? 'it' : 'them'} once more.`,
   skippedRule: (rule: string) => `A rule of your locale took too long and was left out: ${rule}`,
   another: 'Translate another file',
@@ -87,9 +95,10 @@ export const strings = {
   stopped: 'The translation was stopped',
   gaveUp: 'The translation stopped by itself',
   kept: 'What was translated is in the file.',
+  nothingKept: 'Nothing was translated before that.',
   failed: 'The translation failed',
   noReason: 'It gave no reason.',
-  putRight: 'Put right what it says, and try it again.',
+  putRight: 'Fix the problem above, then try again.',
   tryOnceMore: 'Try it again.',
   lost: 'The translation broke off',
   lostWhy: 'It ended without a last word, as when the computer was turned off. What was translated before that is in the file.',

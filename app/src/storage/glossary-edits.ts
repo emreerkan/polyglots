@@ -194,17 +194,19 @@ export function saveGlossaryEdits(
     // edit on a base, so the first by id is the only one.
     const byBase = new Map<string, number>()
     for (const e of edits) if (e.kind !== 'add' && !byBase.has(key(editBase(e)))) byBase.set(key(editBase(e)), e.id)
-    const adds = edits.filter((e) => e.kind === 'add')
-    const claimed = new Set<number>()
-
-    // The first unclaimed add edit with this content. Twins are told apart
-    // only by claiming: deleting both of two identical added rows removes both
-    // edits, not the first one twice.
+    // The add edits by their content, the oldest first. Twins are told apart
+    // only by taking each once: deleting both of two identical added rows
+    // removes both edits, not the first one twice.
+    const adds = new Map<string, EditRow[]>()
+    for (const e of edits) {
+      if (e.kind !== 'add') continue
+      const alike = adds.get(key(editRow(e)))
+      if (alike) alike.push(e)
+      else adds.set(key(editRow(e)), [e])
+    }
     const claimAdd = (r: GlossaryRow): EditRow => {
-      const k = key(r)
-      const e = adds.find((a) => !claimed.has(a.id) && key(editRow(a)) === k)
+      const e = adds.get(key(r))?.shift()
       if (!e) throw new StaleGlossaryError()
-      claimed.add(e.id)
       return e
     }
     const baseOf = (r: EffectiveRow): GlossaryRow => {

@@ -29,7 +29,7 @@ export const strings = {
     ai: 'It reads each translation and says what is wrong with it.',
     drafts: 'The service that writes the first version of a translation, which the AI then checks.',
     replies: 'After a review, polyglots writes the reply to the person who asked for it. You can leave out either, or both.',
-    done: 'What is set up. You can come back here at any time.',
+    done: 'What is set up. You can come back here at any time, from the settings.',
   },
   back: 'Back',
   next: 'Next',
@@ -109,7 +109,7 @@ export const strings = {
   // --- Machine translation ---
   whichEngine: 'Which service should write it?',
   engineMissing: 'Choose one first.',
-  engines: { deepl: 'DeepL', openai: 'OpenAI', local: 'A model on this computer', none: 'Only the translation memory' } satisfies Record<DraftEngineId, string>,
+  engines: { deepl: 'DeepL', openai: 'OpenAI', local: 'A model on this computer', none: 'Translation memory only' } satisfies Record<DraftEngineId, string>,
   engineCosts: {
     deepl: 'Needs a key from DeepL, which has a free plan.',
     openai: 'Needs a key from OpenAI, and is paid for by use.',

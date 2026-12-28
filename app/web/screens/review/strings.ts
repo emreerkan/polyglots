@@ -1,4 +1,4 @@
-import { batchesDone, batchOf, count } from '../../runs/index.js'
+import { batchesDone, batchOf, count, ruleName } from '../../runs/index.js'
 import { numberText } from '../../ui/index.js'
 
 const entryCount = (n: number): string => count(n, 'string', 'strings')
@@ -62,7 +62,7 @@ export const strings = {
   result: 'Result',
   soFar: 'What was done',
   finished: 'The review is finished',
-  found: (rules: ReadonlyArray<readonly [string, number]>) => `What was found: ${rules.map(([rule, n]) => `${rule} ${numberText(n)}`).join(' · ')}`,
+  found: (rules: ReadonlyArray<readonly [string, number]>) => `What was found: ${rules.map(([rule, n]) => `${ruleName(rule)} ${numberText(n)}`).join(' · ')}`,
   nothingFlagged: 'Nothing was flagged. The whole file can be approved.',
   inFile: 'What was repaired and what needs you is in the file below.',
   canBeApproved: 'can be approved',
@@ -84,7 +84,7 @@ export const strings = {
   goesOn: 'Review it again to go on from there.',
   failed: 'The review failed',
   noReason: 'It gave no reason.',
-  putRight: 'Put right what it says, and try it again.',
+  putRight: 'Fix the problem above, then try again.',
   tryOnceMore: 'Try it again.',
   lost: 'The review broke off',
   lostWhy: 'It ended without a last word, as when the computer was turned off. The file with what was done may still be in your folder.',

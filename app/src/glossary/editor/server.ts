@@ -1,26 +1,19 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { basename, dirname, join } from 'node:path'
+import { basename } from 'node:path'
 import type Database from 'better-sqlite3'
 import { configuredLocale, loadConfig } from '../../config.js'
-import { glossaryEditorSettingsFile } from '../../paths.js'
+import { isBusy } from '../../stats/server.js'
 import { openDb } from '../../storage/db.js'
-import {
-  countGlossaryEdits,
-  discardGlossaryEdits,
-  effectiveGlossary,
-  glossaryStamp,
-  saveGlossaryEdits,
-  StaleGlossaryError,
-} from '../../storage/glossary-edits.js'
+import { StaleGlossaryError } from '../../storage/glossary-edits.js'
 import type { Locale } from '../../types.js'
 import { resolveLocale, splitLocale } from '../../wporg/locales.js'
-import { readSettings, type EditorSettings } from './settings.js'
-import { formatGlossaryCsv, GLOSSARY_POS, GlossaryCsvError, readGlossaryCsv } from '../csv.js'
-import type { EffectiveRow, GlossaryDiff, GlossaryRow } from '../types.js'
+import { formatGlossaryCsv, GlossaryCsvError, readGlossaryCsv } from '../csv.js'
+import type { GlossaryRow } from '../types.js'
 import { renderEditorDocument } from './document.js'
-import { createModel, problemsOf, type Problem } from './model.js'
+import { readSettings } from './settings.js'
+import { asRow, discardDb, FIX_FIRST, isObject, listOf, loadDb, loadSettings, NOT_A_SAVE, problemLines, Refusal, saveDb, saveSettings } from './store.js'
 // Type only: tsconfig.json leaves the page out of the Node build, and a value
 // import would pull browser code into it.
 import type { LoadedGlossary } from './page/host.js'
@@ -105,17 +98,6 @@ function sameToken(given: string, token: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
-/** A refusal with the status and JSON body the page's host reads. */
-class Refusal extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-    readonly extra: Record<string, unknown> = {},
-  ) {
-    super(message)
-  }
-}
-
 const ROUTES: Record<string, 'GET' | 'POST'> = {
   '': 'GET',
   data: 'GET',
@@ -125,103 +107,6 @@ const ROUTES: Record<string, 'GET' | 'POST'> = {
   ping: 'POST',
   settings: 'GET',
   'save-settings': 'POST',
-}
-
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-
-// The body is checked for shape before anything acts on it: the store and the
-// CSV writer take these values as they are, and a missing field would be
-// written as the text "undefined" rather than refused.
-function asRow(v: unknown): GlossaryRow | undefined {
-  if (!isObject(v)) return undefined
-  const { term, pos, translation, notes } = v
-  if (typeof term !== 'string' || typeof pos !== 'string' || typeof translation !== 'string' || typeof notes !== 'string') {
-    return undefined
-  }
-  return { term, pos, translation, notes }
-}
-
-function asEffective(v: unknown): EffectiveRow | undefined {
-  const row = asRow(v)
-  if (!row || !isObject(v)) return undefined
-  if (v.origin !== 'wporg' && v.origin !== 'changed' && v.origin !== 'added') return undefined
-  if (v.base === undefined) return { ...row, origin: v.origin }
-  const base = asRow(v.base)
-  return base ? { ...row, origin: v.origin, base } : undefined
-}
-
-function listOf<T>(v: unknown, read: (x: unknown) => T | undefined): T[] | undefined {
-  if (!Array.isArray(v)) return undefined
-  const out: T[] = []
-  for (const x of v) {
-    const r = read(x)
-    if (r === undefined) return undefined
-    out.push(r)
-  }
-  return out
-}
-
-function asDiff(v: unknown): GlossaryDiff | undefined {
-  if (!isObject(v)) return undefined
-  const added = listOf(v.added, asRow)
-  const deleted = listOf(v.deleted, asEffective)
-  const changed = listOf(v.changed, (c) => {
-    if (!isObject(c)) return undefined
-    const from = asEffective(c.from)
-    const to = asRow(c.to)
-    return from && to ? { from, to } : undefined
-  })
-  return added && deleted && changed ? { added, changed, deleted } : undefined
-}
-
-const NOT_A_SAVE = 'Not a glossary save: the request did not have the shape the editor sends.'
-
-const PROBLEM_TEXT: Record<Problem, (r: GlossaryRow) => string> = {
-  'empty-term': () => 'no term',
-  'empty-translation': () => 'no translation',
-  'bad-pos': (r) => `unknown part of speech "${r.pos}"`,
-  duplicate: () => 'the same term, part of speech and translation as another row',
-}
-
-const rowName = (r: GlossaryRow): string => (r.term === '' ? '' : ` (${r.term})`)
-
-/**
- * The single-row problems of what a db save would write: the added rows and
- * the new values of changed ones. Duplicates are not checked here, since they
- * need the whole effective glossary with the diff applied; the page catches
- * those. The page refuses all of these itself, so this is for a page that did
- * not, and it runs before anything is written.
- */
-function diffProblemLines(diff: GlossaryDiff): string[] {
-  const written = [
-    ...diff.added.map((r, i) => ({ r, where: `Added row ${i + 1}` })),
-    ...diff.changed.map((c, i) => ({ r: c.to, where: `Changed row ${i + 1}` })),
-  ]
-  const lines: string[] = []
-  for (const { r, where } of written) {
-    const list: Problem[] = []
-    if (r.term === '') list.push('empty-term')
-    if (r.translation === '') list.push('empty-translation')
-    if (r.pos !== '' && !(GLOSSARY_POS as readonly string[]).includes(r.pos)) list.push('bad-pos')
-    if (list.length > 0) lines.push(`${where}${rowName(r)}: ${list.map((p) => PROBLEM_TEXT[p](r)).join(', ')}`)
-  }
-  return lines
-}
-
-/**
- * The problems the page would show, one line per row, numbered as the rows
- * are given: from 1, so for a CSV the first row after the header. Also what
- * `glossary import` refuses with.
- */
-export function problemLines(rows: GlossaryRow[]): string[] {
-  // createModel numbers rows from 1 in order, so an id is a row number.
-  const found = problemsOf(createModel(rows, 'csv'))
-  return [...found.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([id, list]) => {
-      const row = rows[id - 1]!
-      return `Row ${id}${rowName(row)}: ${list.map((p) => PROBLEM_TEXT[p](row)).join(', ')}`
-    })
 }
 
 const sameRows = (a: GlossaryRow[], b: GlossaryRow[]): boolean =>
@@ -361,16 +246,7 @@ export async function startGlossaryEditor(opts: GlossaryEditorOptions): Promise<
 
   function loadData(): LoadedGlossary {
     if (source.kind === 'db') {
-      // One read transaction, so the stamp is the stamp of these rows: a sync
-      // from another process between two separate reads would hand the page
-      // new stamp, old rows, and its save would pass the freshness check.
-      return db!.transaction(() => ({
-        mode: 'db' as const,
-        locale: source.locale,
-        rows: effectiveGlossary(db!, source.locale),
-        stamp: glossaryStamp(db!, source.locale),
-        localEdits: countGlossaryEdits(db!, source.locale),
-      }))()
+      return loadDb(db!, source.locale)
     }
     const text = readText(source.file)
     const csv = readCsv(source.file, text)
@@ -390,7 +266,7 @@ export async function startGlossaryEditor(opts: GlossaryEditorOptions): Promise<
     if (!rows || !isObject(body) || typeof body.stamp !== 'string') throw new Refusal(400, NOT_A_SAVE)
     const problems = problemLines(rows)
     if (problems.length > 0) {
-      throw new Refusal(400, 'The glossary was not saved: fix these rows first.', { problems })
+      throw new Refusal(400, FIX_FIRST, { problems })
     }
     const current = readText(file)
     if (textStamp(current) !== body.stamp) {
@@ -428,53 +304,6 @@ export async function startGlossaryEditor(opts: GlossaryEditorOptions): Promise<
       throw err
     }
     return { stamp: textStamp(text) }
-  }
-
-  function saveDb(locale: Locale, body: unknown): { stamp: string } {
-    const diff = isObject(body) ? asDiff(body.diff) : undefined
-    if (!diff || !isObject(body) || typeof body.stamp !== 'string') throw new Refusal(400, NOT_A_SAVE)
-    const problems = diffProblemLines(diff)
-    if (problems.length > 0) {
-      throw new Refusal(400, 'The glossary was not saved: fix these rows first.', { problems })
-    }
-    return { stamp: saveGlossaryEdits(db!, locale, diff, body.stamp) }
-  }
-
-  function discardDb(locale: Locale, body: unknown): { stamp: string } {
-    if (!isObject(body) || typeof body.stamp !== 'string') throw new Refusal(400, NOT_A_SAVE)
-    const stamp = body.stamp
-    // The same freshness check as a save: a page that has not seen a sync's
-    // or another tab's edits must not discard them.
-    return db!.transaction(() => {
-      if (stamp !== glossaryStamp(db!, locale)) throw new StaleGlossaryError()
-      discardGlossaryEdits(db!, locale)
-      return { stamp: glossaryStamp(db!, locale) }
-    })()
-  }
-
-  // Read on each request rather than once, so a second editor open on another
-  // locale sees a setting changed in the first on its next load.
-  function loadSettings(): EditorSettings {
-    try {
-      return readSettings(JSON.parse(readFileSync(glossaryEditorSettingsFile(), 'utf8')))
-    } catch {
-      return readSettings(undefined)
-    }
-  }
-
-  // Through readSettings first, so only known keys and values reach the disk
-  // whatever the body held; written aside and renamed, as tui.json is.
-  function saveSettings(settings: EditorSettings): void {
-    const path = glossaryEditorSettingsFile()
-    mkdirSync(dirname(path), { recursive: true })
-    const tmp = `${path}.${process.pid}.tmp`
-    try {
-      writeFileSync(tmp, JSON.stringify(settings, null, 2) + '\n', { mode: 0o600 })
-      renameSync(tmp, path)
-    } catch (error) {
-      rmSync(tmp, { force: true })
-      throw error
-    }
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -587,7 +416,7 @@ export async function startGlossaryEditor(opts: GlossaryEditorOptions): Promise<
         sendJson(res, false, 200, saveCsv(source.file, body))
         return
       }
-      sendJson(res, false, 200, route === 'save' ? saveDb(source.locale, body) : discardDb(source.locale, body))
+      sendJson(res, false, 200, route === 'save' ? saveDb(db!, source.locale, body) : discardDb(db!, source.locale, body))
     } catch (err) {
       if (res.headersSent) {
         report(err)
@@ -601,8 +430,7 @@ export async function startGlossaryEditor(opts: GlossaryEditorOptions): Promise<
         sendJson(res, head, 409, { reason: 'stale', message: err.message })
         return
       }
-      const code = (err as { code?: unknown } | null)?.code
-      if (code === 'SQLITE_BUSY' || code === 'SQLITE_LOCKED') {
+      if (isBusy(err)) {
         sendJson(res, head, 503, { message: 'polyglots.db is busy with another write; try again.' }, { 'retry-after': '2' })
         return
       }

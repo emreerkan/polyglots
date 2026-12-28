@@ -26,8 +26,16 @@ export interface Client {
   stop(): void
 }
 
+/** The statistics as a part of the web interface, whose document (web/embed/stats/) brings the first numbers and the way to the others. */
+export interface StatsPart {
+  payload: StatsPayload
+  /** The numbers of a range. 'busy' when they cannot be read just now, undefined when they did not come. */
+  load(range: Range): Promise<StatsPayload | 'busy' | undefined>
+}
+
 interface Deps {
   fetch?: (url: string, init?: RequestInit) => Promise<Response>
+  part?: StatsPart
 }
 
 const THEME_KEY = 'polyglots-stats-theme'
@@ -81,7 +89,10 @@ function store(win: Window, pref: Pref, value: string): void {
 export function boot(doc: Document, win: Window, deps: Deps = {}): Client {
   const root = doc.getElementById('root')!
   const tip = doc.getElementById('tip')!
-  const data = JSON.parse(doc.getElementById('stats-data')!.textContent ?? '{}') as BootData
+  const { part } = deps
+  const data: BootData = part
+    ? { mode: 'server', range: part.payload.range, lang: ENGLISH.tag, payloads: { [part.payload.range]: part.payload } }
+    : (JSON.parse(doc.getElementById('stats-data')!.textContent ?? '{}') as BootData)
   const fetcher = deps.fetch ?? ((url, init) => win.fetch(url, init))
 
   let range: Range = data.range
@@ -97,6 +108,8 @@ export function boot(doc: Document, win: Window, deps: Deps = {}): Client {
   doc.documentElement.classList.add('js')
 
   function applyTheme(): void {
+    // The page's own switch is the one that counts, and web/lib/embed.ts follows it.
+    if (part) return
     const theme = stored(win, 'theme') ?? 'auto'
     if (theme === 'auto') delete doc.documentElement.dataset.theme
     else doc.documentElement.dataset.theme = theme
@@ -114,14 +127,15 @@ export function boot(doc: Document, win: Window, deps: Deps = {}): Client {
     return view
   }
 
-  function followHash(): void {
-    const next = asView(win.location.hash.slice(1))
+  function openView(next: View | undefined): void {
     if (next) {
       view = next
       store(win, 'view', next)
     }
     showView()
   }
+
+  const followHash = (): void => openView(asView(win.location.hash.slice(1)))
 
   function showView(): void {
     const active = currentView()
@@ -194,7 +208,7 @@ export function boot(doc: Document, win: Window, deps: Deps = {}): Client {
     const filters = new Map([...root.querySelectorAll<HTMLInputElement>('[data-filter]')].map((i) => [placeOf(i), i.value]))
     const focused = doc.activeElement && root.contains(doc.activeElement) ? focusKey(doc.activeElement) : undefined
 
-    root.innerHTML = renderRoot({ payload, lang, languages: LANGUAGES })
+    root.innerHTML = renderRoot({ payload, lang, languages: LANGUAGES, ...(part ? { isPart: true } : {}) })
 
     root.querySelectorAll('details').forEach((d) => (d.open = open.get(placeOf(d)) ?? false))
     root.querySelectorAll<HTMLInputElement>('[data-filter]').forEach((input) => {
@@ -207,7 +221,7 @@ export function boot(doc: Document, win: Window, deps: Deps = {}): Client {
     }
     if (focused) matchesIn(focused.selector, focused.place)[focused.index]?.focus()
     doc.documentElement.lang = lang.tag
-    doc.title = `polyglots · ${root.querySelector('h1')?.textContent ?? ''}`
+    if (!part) doc.title = `polyglots · ${root.querySelector('h1')?.textContent ?? ''}`
     applyTheme()
     showView()
   }
@@ -251,18 +265,24 @@ export function boot(doc: Document, win: Window, deps: Deps = {}): Client {
     if (el) el.hidden = !busy
   }
 
+  async function ask(want: Range): Promise<StatsPayload | 'busy' | undefined> {
+    if (part) return part.load(want)
+    const res = await fetcher(`api/stats?range=${want}`, { headers: { accept: 'application/json' } })
+    if (res.status === 503) return 'busy'
+    return res.ok ? ((await res.json()) as StatsPayload) : undefined
+  }
+
   async function load(want: Range): Promise<boolean> {
     try {
-      const res = await fetcher(`api/stats?range=${want}`, { headers: { accept: 'application/json' } })
-      if (res.status === 503) {
+      const next = await ask(want)
+      if (next === 'busy') {
         setBusy(true)
         clearTimeout(retryTimer)
         retryTimer = setTimeout(() => void refresh(), retry)
         retry = Math.min(retry * 2, REFRESH_MS)
         return false
       }
-      if (!res.ok) return false
-      const next = (await res.json()) as StatsPayload
+      if (next === undefined) return false
       retry = 2_000
       const changed = !sameNumbers(payloads[want], next)
       payloads[want] = next
@@ -302,36 +322,32 @@ export function boot(doc: Document, win: Window, deps: Deps = {}): Client {
   async function share(): Promise<void> {
     const payload = payloads[range]
     if (!payload) return
-    const svg = new Blob([shareCard(payload, lang)], { type: 'image/svg+xml' })
-    const url = URL.createObjectURL(svg)
-    try {
-      const img = new Image()
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve()
-        img.onerror = () => reject(new Error('share card did not load'))
-        img.src = url
-      })
-      // Twice the size, so the image stays sharp on the high-density screens
-      // most people will see it on.
-      const canvas = doc.createElement('canvas')
-      canvas.width = SHARE_WIDTH * 2
-      canvas.height = SHARE_HEIGHT * 2
-      const ctx = canvas.getContext('2d')
-      if (!ctx) return
-      ctx.scale(2, 2)
-      ctx.drawImage(img, 0, 0)
-      const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-      if (!png) return
-      const a = doc.createElement('a')
-      a.href = URL.createObjectURL(png)
-      a.download = `polyglots-stats-${new Date(payload.generatedAt).toISOString().slice(0, 10)}.png`
-      doc.body.appendChild(a)
-      a.click()
-      a.remove()
-      setTimeout(() => URL.revokeObjectURL(a.href), 1_000)
-    } finally {
-      URL.revokeObjectURL(url)
-    }
+    const img = new Image()
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve()
+      img.onerror = () => reject(new Error('share card did not load'))
+      // A data: address and not a blob:, which the policy of the web interface
+      // refuses for an image. This one needs no opening there.
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(shareCard(payload, lang))}`
+    })
+    // Twice the size, so the image stays sharp on the high-density screens
+    // most people will see it on.
+    const canvas = doc.createElement('canvas')
+    canvas.width = SHARE_WIDTH * 2
+    canvas.height = SHARE_HEIGHT * 2
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    ctx.scale(2, 2)
+    ctx.drawImage(img, 0, 0)
+    const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+    if (!png) return
+    const a = doc.createElement('a')
+    a.href = URL.createObjectURL(png)
+    a.download = `polyglots-stats-${new Date(payload.generatedAt).toISOString().slice(0, 10)}.png`
+    doc.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1_000)
   }
 
   function showTip(el: Element): void {
@@ -353,7 +369,13 @@ export function boot(doc: Document, win: Window, deps: Deps = {}): Client {
     const box = el.getBoundingClientRect()
     const left = Math.max(8, Math.min(win.innerWidth - 288, box.left + box.width / 2 - 140))
     tip.style.left = `${left + win.scrollX}px`
-    tip.style.top = `${box.bottom + win.scrollY + 8}px`
+    // Above it where there is no room before the end of the document: as a part
+    // of the web interface that is the end of its frame, and what stands below
+    // is cut off.
+    const below = box.bottom + win.scrollY + 8
+    const above = box.top + win.scrollY - tip.offsetHeight - 8
+    const end = doc.documentElement.getBoundingClientRect().height
+    tip.style.top = `${below + tip.offsetHeight > end && above >= 0 ? above : below}px`
   }
 
   function hideTip(): void {
@@ -368,6 +390,14 @@ export function boot(doc: Document, win: Window, deps: Deps = {}): Client {
     if (range) {
       e.preventDefault()
       setRange(parseRange(range.getAttribute('data-range')))
+      return
+    }
+    // Without the hash, which would be one more step for the browser's way back
+    // through the page around this one.
+    const v = part ? target.closest('[data-view]') : null
+    if (v) {
+      e.preventDefault()
+      openView(asView(v.getAttribute('data-view')))
       return
     }
     const l = target.closest('[data-lang]')
@@ -424,6 +454,9 @@ export function boot(doc: Document, win: Window, deps: Deps = {}): Client {
   doc.addEventListener('visibilitychange', onVisible)
   win.addEventListener('hashchange', followHash)
   const timer = data.mode === 'server' ? setInterval(() => !doc.hidden && void refresh(), REFRESH_MS) : undefined
+
+  // Nobody has painted it before.
+  if (part) render()
 
   // The stored choices can differ from the first paint, which is the
   // server's default range in the browser's language, or "all" in English in

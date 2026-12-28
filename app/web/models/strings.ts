@@ -1,6 +1,18 @@
 import type { AgentModelsAnswer } from '../../src/serve/api-types.js'
 import type { Agent } from './ModelField.js'
 
+/**
+ * The engine of a review as its first event has it, "claude:sonnet", by the
+ * name that the reviewer has in the settings. One that is no such account, a
+ * local model or the rules alone, says itself what it is.
+ */
+export function reviewerName(engine: string): string {
+  const [, agent, model] = /^(claude|antigravity|codex)(?::(.+))?$/.exec(engine) ?? []
+  if (agent === undefined) return engine
+  const name = strings.names[agent as Agent]
+  return model === undefined ? name : `${name}, ${model}`
+}
+
 /** The words about the model of the AI that reviews, for every screen that has one. */
 export const strings = {
   // By the names that the reviewers have in the settings.

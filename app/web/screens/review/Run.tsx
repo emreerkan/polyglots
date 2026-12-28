@@ -4,6 +4,7 @@ import type { JobEvent, JobInfo } from '../../../src/serve/api-types.js'
 import type { ReviewEvent } from '../../../src/progress/events.js'
 import { reduceReviewProgress } from '../../../src/progress/review.js'
 import { useJob } from '../../lib/use-job.js'
+import { reviewerName } from '../../models/index.js'
 import { inWindow, LatestStrings, messagesOf } from '../../runs/index.js'
 import { Button, Callout, EmptyState, Loaded, PageHeader } from '../../ui/index.js'
 import { Progress } from './Progress.js'
@@ -56,7 +57,7 @@ function Review({ job, events, onControlled }: { job: JobInfo; events: ReadonlyA
           <>
             {project !== undefined && <><bdi dir="auto"><code>{job.title}</code></bdi> · </>}
             {strings.size(state.total)}
-            {reviewer !== undefined && ` · ${reviewer}`}
+            {reviewer !== undefined && ` · ${reviewerName(reviewer)}`}
           </>
         ) : undefined}
       </PageHeader>

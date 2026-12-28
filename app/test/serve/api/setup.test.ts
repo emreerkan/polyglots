@@ -12,7 +12,7 @@ import { startRun } from '../../../src/jobs/runs.js'
 import { dataClient } from '../../../src/data/download.js'
 import { secretsFile, visibleDir } from '../../../src/paths.js'
 import { parseLocaleRules } from '../../../src/rules/load.js'
-import type { AgentModelsAnswer, PublishedAnswer, ReviewersAnswer, SetupAnswer, SetupWorks } from '../../../src/serve/api-types.js'
+import type { AgentModelsAnswer, DraftEngines, LocalModelInfo, PublishedAnswer, ReviewersAnswer, SetupAnswer, SetupWorks } from '../../../src/serve/api-types.js'
 import { problemOf } from '../../../src/serve/api/setup-works.js'
 import type { Services } from '../../../src/serve/services.js'
 import { glossaryCount, memoryCount } from '../../../src/tui/setup.js'
@@ -119,6 +119,7 @@ describe('GET /api/setup', () => {
 })
 
 describe('the AI', () => {
+  const noLocalModel = { checkLocalModel: async (target: { baseUrl: string; model: string }) => ({ ...target, state: 'unreachable' as const, message: '' }) }
   const agents = [
     agentStatus('claude'),
     agentStatus('antigravity', { usable: false, auth: { state: 'signed-out', detail: 'run agy login' }, reason: 'antigravity run agy login' }),
@@ -126,7 +127,7 @@ describe('the AI', () => {
   ]
 
   it('gives each its state, the ready ones first, and no word of the engine', async () => {
-    await start({ discoverAgents: async () => agents, discoverModels: async () => [] })
+    await start({ discoverAgents: async () => agents, ...noLocalModel })
     expect((await ask<ReviewersAnswer>('GET', '/api/setup/reviewers')).value).toEqual({
       chosen: 'claude',
       choices: [{ id: 'claude', state: 'ready' }, { id: 'antigravity', state: 'signed-out' }, { id: 'codex', state: 'not-installed' }, { id: 'none', state: 'ready' }],
@@ -134,9 +135,30 @@ describe('the AI', () => {
     expect(said).not.toMatch(/agy|PATH/)
   })
 
+  // One rule for the setup, the settings and a run: the config has the name of a
+  // model from the start, whether anything runs it or not.
+  it.each([
+    ['unreachable', 'claude', 'deepl', [false, false]],
+    ['missing', 'claude', 'deepl', [false, false]],
+    ['installed', 'claude', 'deepl', [true, true]],
+    ['unreachable', 'claude', 'local', [false, true]],
+    ['unreachable', 'local', 'deepl', [true, false]],
+  ] as const)('offers a local model that is %s, with %s and %s chosen, alike in all three places', async (state, reviewProvider, defaultDraftEngine, [reviewer, engine]) => {
+    await start({ discoverAgents: async () => agents, checkLocalModel: async (target: { baseUrl: string; model: string }) => ({ ...target, state, message: '' }) as Awaited<ReturnType<Services['checkLocalModel']>> })
+    services.saveConfig({ reviewProvider, defaultDraftEngine })
+    const { choices } = (await ask<ReviewersAnswer>('GET', '/api/setup/reviewers')).value
+    const { engines } = (await ask<DraftEngines>('GET', '/api/draft-engines')).value
+    const settings = (await ask<LocalModelInfo>('GET', '/api/settings/local-model')).value
+    expect(choices.find(({ id }) => id === 'local')).toEqual(reviewer ? { id: 'local', state: state === 'installed' ? 'ready' : 'broken' } : undefined)
+    expect(engines.some(({ id }) => id === 'local')).toBe(engine)
+    expect(settings.isOffered).toEqual({ reviewer, engine })
+    expect(engines.find(({ id }) => id === 'local')?.needs).toBe(engine && state === 'unreachable' ? 'program' : undefined)
+    expect((await ask('PUT', '/api/setup/reviewer', { reviewer: 'local' })).status).toBe(state === 'installed' ? 200 : reviewer ? 409 : 400)
+  })
+
   it('looks again, asks for the account, and tells the page', async () => {
     const discoverAgents = vi.fn(async (opts: { account?: boolean } = {}) => (opts.account ? agents : [agentStatus('claude'), agentStatus('antigravity')]))
-    await start({ discoverAgents, discoverModels: async () => [] })
+    await start({ discoverAgents, ...noLocalModel })
     const { value } = await ask<ReviewersAnswer>('POST', '/api/setup/reviewers/check', {})
     expect(value.choices).toContainEqual({ id: 'antigravity', state: 'signed-out' })
     // The cache that everybody else reads is made new as well.
@@ -145,7 +167,7 @@ describe('the AI', () => {
   })
 
   it('chooses one that is ready, and none that is not or is not there', async () => {
-    await start({ discoverAgents: async () => agents, discoverModels: async () => [] })
+    await start({ discoverAgents: async () => agents, ...noLocalModel })
     expect((await ask('PUT', '/api/setup/reviewer', { reviewer: 'codex' })).status).toBe(409)
     expect((await ask('PUT', '/api/setup/reviewer', { reviewer: 'local' })).status).toBe(400)
     expect((await ask('PUT', '/api/setup/reviewer', { reviewer: '--help' })).status).toBe(400)
@@ -159,7 +181,7 @@ describe('the AI', () => {
 
   it('takes a model of the list with it, and saves neither when there is no such model', async () => {
     const agentModels = { list: async () => ({ models: [{ id: 'opus', name: 'Opus' }] }), forget: vi.fn() }
-    await start({ discoverAgents: async () => agents, discoverModels: async () => [], agentModels })
+    await start({ discoverAgents: async () => agents, ...noLocalModel, agentModels })
     services.saveConfig({ reviewProvider: 'none' })
     expect((await ask('PUT', '/api/setup/reviewer', { reviewer: 'claude', model: '--evil' })).status).toBe(400)
     expect(loadConfig().reviewProvider).toBe('none')
@@ -177,7 +199,7 @@ describe('the AI', () => {
     const HYDROGEN = 'gemini-4-hydrogen-low'
     const ready = [agentStatus('claude'), agentStatus('antigravity')]
     const agentModels = { list: async () => ({ models: [{ id: HYDROGEN, name: 'Hydrogen' }] }), forget: () => {} }
-    const begin = (patch: Partial<Services> = {}) => start({ discoverAgents: async () => ready, discoverModels: async () => [], agentModels, ...patch })
+    const begin = (patch: Partial<Services> = {}) => start({ discoverAgents: async () => ready, ...noLocalModel, agentModels, ...patch })
     const models = async () => (await ask<AgentModelsAnswer>('GET', '/api/settings/models/antigravity')).value
     const hasRun = (engine: string): void => {
       const db = openJobsDb()
@@ -241,7 +263,7 @@ describe('the AI', () => {
   // Another account has other models.
   it('forgets the models when it looks again', async () => {
     const agentModels = { list: async () => ({ models: [] }), forget: vi.fn() }
-    await start({ discoverAgents: async () => agents, discoverModels: async () => [], agentModels })
+    await start({ discoverAgents: async () => agents, ...noLocalModel, agentModels })
     await ask('POST', '/api/setup/reviewers/check', {})
     expect(agentModels.forget).toHaveBeenCalled()
   })

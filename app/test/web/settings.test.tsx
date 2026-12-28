@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FolderList, KeyName, LocaleInfo, ReplyTemplate, Settings, StarterName, TemplateList, UsageInfo } from '../../src/serve/api-types.js'
+import type { FolderList, KeyName, LocaleInfo, LocalModelInfo, ReplyTemplate, Settings, StarterName, TemplateList, UsageInfo } from '../../src/serve/api-types.js'
 import { App } from '../../web/app/App.js'
 import { session, TOKEN_KEY } from '../../web/lib/session.js'
 import { fakeRuns, type FakeRuns } from './fake-runs.js'
@@ -13,7 +13,7 @@ let settings: Settings
 let templates: TemplateList
 let folder: { path: string; isDefault: boolean }
 let locale: string | undefined
-let localModel: { state: string; model?: string }
+let localModel: LocalModelInfo
 
 const KEY = 'sk-very-secret-0123456789'
 const template = (name: string, text: string, isStarter = false): ReplyTemplate => ({ name, text, isStarter, clean: `clean: ${text}`, withProblems: `problems: ${text}` })
@@ -34,7 +34,7 @@ beforeEach(() => {
   templates = { locale: 'tr', templates: [template('approved', 'Merhaba')], starters: ['declined'] }
   folder = { path: '/home/me/polyglots', isDefault: true }
   locale = 'tr'
-  localModel = { state: 'unreachable', model: 'qwen3:8b' }
+  localModel = { state: 'unreachable', model: 'qwen3:8b', isOffered: { reviewer: false, engine: false } }
   server = fakeRuns()
   server.on('GET /api/settings', () => settings)
   server.on('PUT /api/settings', ({ sent }) => (settings = { ...settings, ...(sent as Partial<Settings>) }))
@@ -100,6 +100,13 @@ describe('the parts of the settings', () => {
     await says('/home/me/polyglots')
   })
 
+  // The last step of the setup says that the person can come back to it, and
+  // Home leads there only while something is missing.
+  it.each([undefined, 'app', 'about'])('has a way to the setup beside every one of them: %s', async (part) => {
+    await open(part)
+    expect((await screen.findByRole('link', { name: 'Go to setup' })).getAttribute('href')).toBe('/setup')
+  })
+
   it('opens the first for one that is not there', async () => {
     await open('nope')
     expect(tab('Locale').getAttribute('aria-selected')).toBe('true')
@@ -161,16 +168,17 @@ describe('the AI', () => {
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Claude' }).checked).toBe(true)
   })
 
-  it('offers a local model only where it would work, or where it is chosen', async () => {
+  it('offers a local model only where the server does', async () => {
     await open('ai')
     await screen.findByRole('radio', { name: 'Google' })
     expect(screen.queryByRole('radio', { name: 'A model on this computer' })).toBeNull()
     settings = { ...settings, reviewProvider: 'local', batchLimit: 10 }
+    localModel = { ...localModel, isOffered: { reviewer: true, engine: false } }
     server.tell('settings')
     await says('The program for local models does not answer.')
     expect(text()).toContain('gets 10 at a time')
     expect(screen.getAllByRole('radio', { name: 'A model on this computer' })).toHaveLength(1)
-    localModel = { state: 'installed', model: 'qwen3:8b' }
+    localModel = { state: 'installed', model: 'qwen3:8b', isOffered: { reviewer: true, engine: true } }
     server.tell('settings')
     await waitFor(() => expect(screen.getAllByRole('radio', { name: 'A model on this computer' })).toHaveLength(2))
   })
@@ -445,11 +453,28 @@ describe('the app', () => {
     await open('app')
     const start = await screen.findByRole<HTMLInputElement>('switch', { name: 'Start polyglots when I sign in' })
     expect(start.checked).toBe(false)
-    // Until the installed app writes the login item.
-    expect(text()).toContain('This does not work yet. Your choice is kept for when it does.')
+    expect(text()).not.toContain('does not work yet')
     fireEvent.click(start)
     await waitFor(() => expect(sent('PUT /api/settings')).toEqual([{ startAtSignIn: true }]))
     await waitFor(() => expect(start.checked).toBe(true))
+  })
+
+  it('says why it could not have polyglots start with the sign-in, and leaves the switch as it was', async () => {
+    await open('app')
+    const start = await screen.findByRole<HTMLInputElement>('switch', { name: 'Start polyglots when I sign in' })
+    server.refuse('PUT /api/settings', 500, 'polyglots could not add itself to what starts when you sign in.')
+    fireEvent.click(start)
+    expect(await screen.findByText(/could not add itself to what starts/)).toBeDefined()
+    expect(start.checked).toBe(false)
+  })
+
+  // No screen of a run asks: the switch is for what the terminal does.
+  it('says where polyglots offers to report a problem, and where it does not', async () => {
+    await open('app')
+    const field = await screen.findByRole('switch', { name: 'Offer to report a problem' })
+    const about = document.getElementById(field.getAttribute('aria-describedby')!.split(' ')[0]!)!.textContent
+    expect(about).toContain('For the terminal app and the commands')
+    expect(about).toContain('A run that you start in this window is not asked about')
   })
 
   it('saves whether to ask about a report as the word that the config has', async () => {
@@ -473,7 +498,7 @@ describe('About', () => {
     await waitFor(() => expect(sent('POST /api/settings/reveal')).toEqual([{ folder: 'data' }]))
     await press('Show the licences of other software')
     expect((await field('Who made what, and on which terms')).value).toBe('React, MIT')
-    for (const link of within(main()).getAllByRole('link')) expect([link.getAttribute('target'), link.getAttribute('rel')]).toEqual(['_blank', 'noopener noreferrer'])
+    for (const link of within(screen.getByRole('tabpanel')).getAllByRole('link')) expect([link.getAttribute('target'), link.getAttribute('rel')]).toEqual(['_blank', 'noopener noreferrer'])
   })
 })
 
@@ -481,7 +506,7 @@ describe('About', () => {
 describe('the words', () => {
   it('name no command in any part, with everything that can be wrong', async () => {
     settings = { ...settings, reviewProvider: 'local', defaultDraftEngine: 'local', batchLimit: 10, batchAdvised: 25, keys: { DEEPL_API_KEY: { state: 'unknown' }, OPENAI_API_KEY: { state: 'environment', hint: 'sk-…a1b2' } } }
-    localModel = { state: 'missing', model: 'qwen3:8b' }
+    localModel = { state: 'missing', model: 'qwen3:8b', isOffered: { reviewer: true, engine: true } }
     await open()
     for (const [name, words] of [['Locale', 'Your locale'], ['AI', 'Machine translation'], ['Files', 'usual folder'], ['Replies', 'Reply templates'], ['App', 'usage totals'], ['About', 'Version']] as const) {
       fireEvent.click(tab(name))

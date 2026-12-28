@@ -233,6 +233,7 @@ function isEnding(value: string | null): value is RunEnding {
 export interface LiveRun {
   id: number
   command: string
+  locale: string
   file: string
   pid: number
   startedAt: number
@@ -261,13 +262,13 @@ function alive(pid: number): boolean {
  */
 export function liveRuns(db: Database.Database): LiveRun[] {
   const rows = db
-    .prepare<[], { id: number; command: string; file: string; pid: number | null; started_at: number }>(
-      `SELECT id, command, file, pid, started_at FROM run WHERE state = 'running'`,
+    .prepare<[], { id: number; command: string; locale: string; file: string; pid: number | null; started_at: number }>(
+      `SELECT id, command, locale, file, pid, started_at FROM run WHERE state = 'running'`,
     )
     .all()
   return rows
     .filter((r): r is typeof r & { pid: number } => r.pid !== null && alive(r.pid))
-    .map((r) => ({ id: r.id, command: r.command, file: r.file, pid: r.pid, startedAt: r.started_at }))
+    .map((r) => ({ id: r.id, command: r.command, locale: r.locale, file: r.file, pid: r.pid, startedAt: r.started_at }))
 }
 
 /**

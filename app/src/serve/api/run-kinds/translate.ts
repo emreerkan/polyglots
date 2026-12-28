@@ -7,11 +7,11 @@ import type { RunKind } from './index.js'
 
 // Owner: Fetch, and Translate.
 
-export const translate: RunKind = (body, services) => {
+export const translate: RunKind = async (body, services) => {
   const { mode } = body
   if (mode !== 'pending' && mode !== 'all') throw new ApiError(400, 'What to translate must be pending or all.')
   const fresh = choice(body, 'fresh')
-  const engine = engineFlag(body.engine, services)
+  const engine = await engineFlag(body.engine, services)
   const file = services.files.pathOf(body.fileId)
   if (extname(file).toLowerCase() !== '.po') throw new ApiError(400, 'Only a .po file can be translated.')
   refuseUnreadable(services, file)

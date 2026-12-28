@@ -177,8 +177,8 @@ describe('starting a fetch', () => {
     await waitFor(() => expect(chosen()).toEqual(['koji']))
     fireEvent.click(radio(/^What is untranslated/))
     expect(screen.queryByRole('checkbox', { name: 'Rules only' })).toBeNull()
-    await waitFor(() => radio(/^Only the translation memory/))
-    fireEvent.click(radio(/^Only the translation memory/))
+    await waitFor(() => radio(/^Translation memory only/))
+    fireEvent.click(radio(/^Translation memory only/))
     fireEvent.click(screen.getByRole('checkbox', { name: /readme/ }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'From the start' }))
     fireEvent.click(button('Fetch and translate'))
@@ -191,7 +191,10 @@ describe('starting a fetch', () => {
     await says('An older download of the same project is replaced')
     fireEvent.click(radio(/^What is untranslated/))
     await says('it is kept, and the work goes on in it')
-    expect(text()).toContain('fuzzy string in it is written over')
+    expect(text()).toContain('Every fuzzy string in it is written over')
+    fireEvent.click(await screen.findByRole('radio', { name: /^Translation memory only/ }))
+    await says('Only the fuzzy strings that the memory has are written over')
+    expect(text()).not.toContain('Every fuzzy string')
   })
 
   it('asks for a project first, and for a locale', async () => {

@@ -555,7 +555,7 @@ describe('a review that goes on', () => {
     server.put({ id: 'a' })
     await open('/review/a')
     await says('Starting')
-    await waitFor(() => expect(server.streams('a')).toBe(1))
+    await waitFor(() => expect(server.streams()).toBe(1))
     for (const event of GOING) await act(async () => server.emit('a', event))
     await waitFor(() => expect(tiles()).toEqual(expected().tiles))
     const watched = text()
@@ -581,14 +581,14 @@ describe('a review that goes on', () => {
   it('names the rules of a string from an earlier version, which gave no reason', async () => {
     server.put({ id: 'a' }, [...START, { type: 'entries', index: 1, entries: [{ key: 'k', msgid: 'Cart', outcome: 'flagged', rules: ['glossary', 'title-case'] }] }])
     await open('/review/a')
-    await says('Cartglossary, title-caseNeeds you')
+    await says('CartGlossary term not used, Title caseNeeds you')
   })
 
   it('has the project as its title, and under it the file, its strings and the reviewer', async () => {
     server.put({ id: 'a' }, START)
     await open('/review/a')
     await waitFor(() => expect(within(main()).getByRole('heading', { level: 1 }).textContent).toBe('Plugins - WooCommerce'))
-    expect(text()).toContain('woo-tr.po · 1,359 strings · claude:sonnet')
+    expect(text()).toContain('woo-tr.po · 1,359 strings · Claude, sonnet')
   })
 
   // Two windows with a run each are told apart by it.
@@ -635,11 +635,16 @@ describe('a review that goes on', () => {
   it('is not listened to any more once the page is left', async () => {
     server.put({ id: 'a' }, GOING)
     await open('/review/a')
-    await waitFor(() => expect(server.streams('a')).toBe(1))
+    await says('Batch 5 of 6')
     // Not home, which follows the runs that go on.
     press('r')
-    // It goes on until the general one is there, so that no notice is lost.
-    await waitFor(() => expect(server.streams('a')).toBe(0), { timeout: 4000 })
+    await screen.findByRole('heading', { level: 1, name: 'Review' })
+    const asked = server.to('GET /api/runs/a').length
+    // The next stream has whoever still listens ask for what is missing.
+    server.dropStreams()
+    await waitFor(() => expect(server.streams()).toBe(1), { timeout: 4000 })
+    await act(async () => {})
+    expect(server.to('GET /api/runs/a')).toHaveLength(asked)
   })
 
   it('leaves nothing of itself to the next one', async () => {
@@ -681,7 +686,7 @@ describe('a review that goes on', () => {
     server.put({ id: 'a' }, GOING)
     await open('/review/a')
     await says('Batch 5 of 6')
-    await waitFor(() => expect(server.streams('a')).toBe(1))
+    await waitFor(() => expect(server.streams()).toBe(1))
     fireEvent.click(button('Pause'))
     await waitFor(() => expect(server.to('POST /api/runs/a/control')).toHaveLength(1))
     expect(bodyOf('POST /api/runs/a/control')).toEqual({ word: 'pause' })
@@ -745,7 +750,7 @@ describe('a review that goes on', () => {
   it('becomes the result when it ends', async () => {
     server.put({ id: 'a' }, GOING)
     await open('/review/a')
-    await waitFor(() => expect(server.streams('a')).toBe(1))
+    await waitFor(() => expect(server.streams()).toBe(1))
     server.results.set('a', [fileInfo('woo-tr-repaired.po', 'r1')])
     await act(async () => {
       server.emit('a', { type: 'done', summary: SUMMARY })
@@ -771,7 +776,7 @@ describe('a review that is over', () => {
     await open('/review/a')
     await says('woo-tr-repaired.po')
     expect(tiles()).toEqual({ 'can be approved': '1,110', repaired: '60', 'need you': '35', 'not translated yet': '159' })
-    expect(text()).toContain('title-case 70 · glossary 12')
+    expect(text()).toContain('Title case 70 · Glossary term not used 12')
     expect(text()).toContain('4 of them are guesses of the rules')
     expect(text()).toContain('no "the"')
     expect(within(main()).getByRole('link', { name: 'Review another file' }).getAttribute('href')).toBe('/review')
@@ -857,6 +862,18 @@ describe('a review that is over', () => {
     expect(server.to('POST /api/files/r1/reveal')).toHaveLength(1)
     fireEvent.click(button('Show in folder'))
     await waitFor(() => expect(server.to('POST /api/files/r1/reveal')).toHaveLength(2))
+  })
+
+  it('says what was found by names, and one that has none by its id', async () => {
+    put('done', ended({ byRule: { 'ai:meaning': 5, placeholder: 2, 'from-later': 1 } }))
+    await open('/review/a')
+    await says('What was found: Meaning (AI) 5 · Placeholder missing or added 2 · from-later 1')
+  })
+
+  it.each([['codex:gpt-6 (high)', 'ChatGPT, gpt-6 (high)'], ['antigravity', 'Google'], ['ollama:qwen3:8b', 'ollama:qwen3:8b'], ['rules only', 'rules only']])('names the reviewer %s as the settings do', async (reviewer, name) => {
+    put('done', ended().map((e) => (e.type === 'start' ? { ...e, reviewer } : e)))
+    await open('/review/a')
+    await waitFor(() => expect(main().querySelector('.ui-page-detail')?.textContent).toBe(`woo-tr.po · 1,359 strings · ${name}`))
   })
 
   it('says that all can be approved when nothing was found', async () => {
@@ -953,14 +970,14 @@ describe('a review that is over', () => {
     expect(text()).toContain('What was done is kept')
     expect(text()).not.toContain('Latest strings')
     expect(within(main()).getByRole('link', { name: 'Try it again' }).getAttribute('href')).toBe('/review?file=f1')
-    expect(text()).toContain('Put right what it says')
+    expect(text()).toContain('Fix the problem above, then try again.')
   })
 
   it('that failed without a word says that', async () => {
     put('failed', [])
     await open('/review/a')
     await says('It gave no reason')
-    expect(text()).not.toContain('Put right what it says')
+    expect(text()).not.toContain('Fix the problem above')
     expect(text()).not.toContain('What was done is kept')
   })
 
@@ -1012,7 +1029,7 @@ describe('the reply', () => {
     await open('/review/a')
     await waitFor(() => expect(reply().value).toContain('approved'))
     fireEvent.click(screen.getByRole('button', { name: /Template/ }))
-    fireEvent.click(await screen.findByRole('option', { name: 'declined' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Declined' }))
     await waitFor(() => expect(reply().value).toBe('<b>declined</b> for nobody'))
     expect(asks()).toEqual(['', 'template=declined'])
   })

@@ -46,18 +46,27 @@ function Ending({ job, state, errors: said, isNews }: ResultProps) {
   const { summary, intent } = state
   const errors = summary?.failed === undefined ? said : [inWindow(summary.failed), ...said]
   const file = job.files?.[0]
-  if (isWholeOf(job, state)) {
-    return <Callout tone="success" title={strings.finished} isAnnounced={isNews}>{summary!.pending === 0 ? strings.nothingToDo : strings.inFile}</Callout>
-  }
   // To the choices and not to a start at once: what was chosen for this run is
   // not known here, and to go over everything again is not to be guessed.
   const again = (label: string) => file && <Button variant="primary" icon={RotateCcw} href={withQuery('/translate', { file: file.id })}>{label}</Button>
   const gone = file === undefined && <p>{strings.gone(job.title)}</p>
+  // What the memory had is written into the file as a draft is.
+  const hasSome = state.translated + state.fuzzy + state.fromTm > 0
+  if (isWholeOf(job, state)) {
+    if (summary!.pending > 0 && !hasSome) {
+      return (
+        <Callout tone="warn" title={strings.noneTranslated} action={again(strings.tryAgain)} isAnnounced={isNews}>
+          {summary!.untranslated === undefined ? strings.noneWorked : strings.noneInMemory}
+        </Callout>
+      )
+    }
+    return <Callout tone="success" title={strings.finished} isAnnounced={isNews}>{summary!.pending === 0 ? strings.nothingToDo : strings.inFile}</Callout>
+  }
   if (job.state === 'failed') {
     return (
       <Callout tone="danger" title={strings.failed} action={again(strings.tryAgain)} isAnnounced={isNews}>
         {errors.length === 0 ? <p>{strings.noReason}</p> : errors.map((error, i) => <p key={i}>{error}</p>)}
-        {state.done > 0 && <p>{strings.kept}</p>}
+        {state.started && <p>{hasSome ? strings.kept : strings.nothingKept}</p>}
         {file ? <p>{errors.length === 0 ? strings.tryOnceMore : strings.putRight}</p> : gone}
       </Callout>
     )
@@ -71,7 +80,7 @@ function Ending({ job, state, errors: said, isNews }: ResultProps) {
   return (
     <Callout tone="warn" title={gaveUp ? strings.gaveUp : strings.stopped} action={again(strings.again)} isAnnounced={isNews}>
       {gaveUp && <p>{inWindow(summary?.stopped ?? '')}</p>}
-      <p>{strings.kept}</p>
+      <p>{hasSome ? strings.kept : strings.nothingKept}</p>
       {gone}
     </Callout>
   )

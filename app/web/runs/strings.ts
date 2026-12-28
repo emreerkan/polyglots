@@ -1,4 +1,5 @@
 import type { JobInfo, JobKind } from '../../src/serve/api-types.js'
+import { findingLabel } from '../../src/rules/names.js'
 import { aboutText, numberText } from '../ui/index.js'
 
 const KINDS: Record<JobKind, string> = { review: 'Review', translate: 'Translation', fetch: 'Fetch' }
@@ -23,6 +24,12 @@ export const timeLeft = (ms: number): string => `${aboutText(ms)} left`
  */
 export const timeNote = (batchesDone: number, batchesTotal: number, remainingMs: number | undefined): string | undefined =>
   batchesDone === 0 ? (batchesTotal > 1 ? strings.estimating : undefined) : remainingMs === undefined ? undefined : timeLeft(remainingMs)
+
+/** What a rule, or a kind of finding of the AI, is called: "Meaning (AI)" for ai:meaning. By its id when nothing names it, as one that a later version has. */
+export const ruleName = (id: string): string => findingLabel(id)?.name ?? id
+
+/** What a reply template is called. One that the person has named keeps that name. */
+export const templateName = (name: string): string => ({ approved: 'Approved', declined: 'Declined' } as Partial<Record<string, string>>)[name] ?? name
 
 /** The words that belong to every run, whatever it does. */
 export const strings = {
@@ -97,8 +104,7 @@ export const strings = {
   latest: 'Latest strings',
   noneYet: 'No string is decided yet.',
   outcomes: { approved: 'Approved', repaired: 'Repaired', flagged: 'Needs you', unreviewed: 'Not reviewed', memory: 'From memory', drafted: 'Translated', fuzzy: 'Fuzzy', skipped: 'Not translated' },
-  // The rules by their names, as the rules file of the locale has them.
-  rulesOf: (rules: readonly string[]) => rules.join(', '),
+  rulesOf: (rules: readonly string[]) => rules.map(ruleName).join(', '),
 
   // --- The reply ---
   reply: 'Reply',

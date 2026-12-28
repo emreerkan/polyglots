@@ -6,3 +6,6 @@ export function buildWeb(outDir: string): Promise<{ outputs: Record<string, { in
 
 /** What esbuild builds of the documents in `embed/` of this folder. */
 export function embedEntries(web: string): Array<{ in: string; out: string }>
+
+/** What tells one content of the page that the service worker keeps from another. */
+export function offlineVersion(files: Record<string, string>): string

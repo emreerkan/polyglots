@@ -86,7 +86,9 @@ export interface StatsServer {
 /** Whether a query failed because another connection held the store, rather than because something is broken. */
 export function isBusy(err: unknown): boolean {
   const code = (err as { code?: unknown } | null)?.code
-  return code === 'SQLITE_BUSY' || code === 'SQLITE_LOCKED'
+  // With what follows either: SQLITE_BUSY_SNAPSHOT is a transaction that has
+  // read before another connection wrote, and writes after.
+  return typeof code === 'string' && /^SQLITE_(BUSY|LOCKED)/.test(code)
 }
 
 const BASE_HEADERS = {

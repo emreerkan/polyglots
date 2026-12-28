@@ -42,6 +42,7 @@ import { importTmx } from './commands/tm-import.js'
 import { translateFile, type TranslateSummary } from './commands/translate.js'
 import { findServer, probeServer, serve, type WebInterface } from './commands/serve.js'
 import { SERVE_PORT, startServe } from './serve/server.js'
+import { addShellPath } from './serve/shell-path.js'
 import { DEFAULT_STATS_FILE, serveStats, writeStats } from './commands/stats.js'
 import { openJobsDb } from './jobs/db.js'
 import { runningRunCount, stopOwnRuns } from './jobs/runs.js'
@@ -1308,6 +1309,11 @@ function doctorInstallSteps(a: AgentStatus, configured: string): FixStep[] {
 const USAGE_QUESTION_NOTE =
   'Usage statistics: counts only, at most once a week; never locale, project names, files, strings or your username. polyglots usage-stats show prints it.'
 
+function webInterfaceLines(p: Painter, web: WebInterface): string {
+  const line = webInterfaceLine(p, web)
+  return web.startsAtSignIn ? `${line}\n${hintLine(p, 'It starts when you sign in to this computer.')}` : line
+}
+
 // Not running is no fault, so it has no mark of one, and only says what to type:
 // whoever uses the page may not know that a command starts it.
 function webInterfaceLine(p: Painter, web: WebInterface): string {
@@ -1341,7 +1347,7 @@ async function runDoctor(cli: Cli, flags: { json?: boolean; live?: boolean }): P
       cli.out(JSON.stringify({ configured, agents: [], webInterface }, null, 2))
       return EXIT_OK
     }
-    cli.out(webInterfaceLine(cli.ui.out, webInterface))
+    cli.out(webInterfaceLines(cli.ui.out, webInterface))
     cli.out(okLine(cli.ui.out, 'Review provider: none (rules only, no AI)'))
     cli.out(hintLine(cli.ui.out, 'Reviews run the rules only. Choose an agent with: polyglots config set reviewProvider claude'))
     return EXIT_OK
@@ -1427,7 +1433,7 @@ async function runDoctor(cli: Cli, flags: { json?: boolean; live?: boolean }): P
       cli.out(hintLine(p, codexHint(agentModel('codex', cli.config()))))
     }
   })
-  cli.out(webInterfaceLine(p, webInterface))
+  cli.out(webInterfaceLines(p, webInterface))
   // The closing line is the answer the exit code gives, so it carries the
   // glyph; the table above is detail.
   const status = (good: boolean, msg: string) => cli.out((good ? okLine : errorLine)(p, msg))
@@ -2215,9 +2221,10 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
     .description('Run the web interface on this computer, or use the one that already runs')
     .option('--port <number>', `Port on 127.0.0.1 (default: ${SERVE_PORT}); the browser keeps the app and its settings by port`)
     .option('--open', 'Open it in the browser, signed in')
+    .option('--background', 'Leave it running without this terminal, and return once it answers')
     .option('--stop', 'Stop the web interface that runs; refused while it has a run going')
     .option('--no-idle-stop', 'Keep running; by default it stops after 30 minutes with no page open and no run going')
-    .action(async (flags: { port?: string; open?: true; stop?: true; idleStop: boolean }) => {
+    .action(async (flags: { port?: string; open?: true; background?: true; stop?: true; idleStop: boolean }) => {
       const { port, ...rest } = flags
       const code = await cli.serve(
         { ...rest, ...(port === undefined ? {} : { port: parseServePort(port) }) },
@@ -2225,6 +2232,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
           probe: probeServer,
           start: startServe,
           openBrowser: cli.openBrowser,
+          readPath: () => addShellPath(),
           out: (line) => cli.out(okLine(cli.ui.out, line)),
           err: (line) => cli.err(errorLine(cli.ui.err, line)),
         },

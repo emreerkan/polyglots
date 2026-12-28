@@ -1,18 +1,19 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { saveConfig } from '../../../src/config.js'
 import { configFile, visibleDir } from '../../../src/paths.js'
 import { routes } from '../../../src/serve/api/index.js'
-import type { Services } from '../../../src/serve/services.js'
-import { sessionRoutes } from '../../../src/serve/session.js'
+import type { ApiError } from '../../../src/serve/router.js'
+import { newerVersion, type Services } from '../../../src/serve/services.js'
+import { createSessions, loadSecret, localCall, sessionRoutes } from '../../../src/serve/session.js'
 import { RELEASES_URL } from '../../../src/docs-links.js'
 import { askManifest } from '../../../src/serve/api/setup-published.js'
 import { DEFAULT_TUI_STATE } from '../../../src/tui/state.js'
 import { WHATS_NEW } from '../../../src/tui/whats-new.js'
 import { agentStatus, manifestWith, memoryTuiState, tmEntry } from '../../tui/helpers.js'
 import { send } from '../helpers.js'
-import { fakeServices, startApi, type Api } from '../services.js'
+import { fakeServices, startApi, type Api, type FakeJobs } from '../services.js'
 
 let api: Api | undefined
 afterEach(async () => {
@@ -189,4 +190,79 @@ it('has these routes without the session, and no other', () => {
   const marked = (as: 'open' | 'local') => all.filter((route) => route[as]).map(({ method, path }) => `${method} ${path}`).sort()
   expect(marked('open')).toEqual(['GET /api/session/challenge', 'POST /api/session', 'POST /api/session/claim', 'POST /api/session/request'])
   expect(marked('local')).toEqual(['POST /api/session/code', 'POST /api/system/stop'])
+})
+
+describe('another version', () => {
+  const secret = loadSecret
+  async function started(patch: Partial<Services> = {}) {
+    const services = fakeServices({ sessions: createSessions(secret()), version: '1.16.0', ...patch })
+    api = await startApi(services)
+    const told: string[] = []
+    services.changes.subscribe((what) => told.push(what))
+    const wants = (body: object) => localCall(api!.port, secret(), 'POST', '/api/system/stop', { pid: process.pid, ...body }).then(() => 'stops', (err: ApiError) => err.status)
+    const version = async () => (await api!.get('/api/system/version')).value
+    return { services, told, wants, version }
+  }
+
+  it('that found work going on is known to the pages until it can take over', async () => {
+    const { services, told, wants, version } = await started()
+    expect(await version()).toEqual({ version: '1.16.0' })
+    let end!: () => void
+    const work = services.busy.while(() => new Promise<void>((resolve) => (end = resolve)))
+    expect(await wants({ version: '1.17.0' })).toBe(409)
+    expect(told).toEqual(['setup'])
+    expect(await version()).toEqual({ version: '1.16.0', installed: { version: '1.17.0', waitsFor: 'work' } })
+    end()
+    await work
+    expect(await version()).toEqual({ version: '1.16.0', installed: { version: '1.17.0' } })
+  })
+
+  it('is told to wait for the runs, when it is those', async () => {
+    const { services, wants, version } = await started()
+    ;(services.jobs as FakeJobs).put({ id: 'a' })
+    await api!.server.close()
+    api = await startApi(services, undefined, undefined, () => services.jobs.running())
+    expect(await wants({ version: '1.17.0' })).toBe(409)
+    expect((await version()).installed).toEqual({ version: '1.17.0', waitsFor: 'runs' })
+  })
+
+  it('is none when it only asked to stop, is this one or an older one, or sends something else', async () => {
+    const { services, told, wants, version } = await started()
+    void services.busy.while(() => new Promise(() => {}))
+    for (const body of [{}, { version: '1.16.0' }, { version: '<b>1.17.0</b>' }, { version: 7 }, { version: '1.15.0' }, { version: '1.17.0-rc.1' }, { pid: 1, version: '1.17.0' }]) expect(await wants(body)).toBe(409)
+    expect(told).toEqual([])
+    expect(await version()).toEqual({ version: '1.16.0' })
+  })
+})
+
+describe('GET /api/system/update', () => {
+  it('has the newest version when it is a newer one, and the page that says how to get it', async () => {
+    api = await startApi(fakeServices({ version: '1.16.0', newerVersion: async () => '1.17.0' }))
+    expect((await api.get('/api/system/update')).value).toEqual({ latest: '1.17.0', page: 'https://ada.tools/polyglots/docs/install/#update' })
+    expect(readFileSync(join(import.meta.dirname, '../../../../docs/install.md'), 'utf8')).toMatch(/^## Update$/m)
+  })
+
+  it('has none when there is none', async () => {
+    api = await startApi(fakeServices())
+    expect((await api.get('/api/system/update')).value).not.toHaveProperty('latest')
+  })
+
+  it('does not name one that is installed and only waits', async () => {
+    const services = fakeServices({ sessions: createSessions(loadSecret()), version: '1.16.0', newerVersion: async () => '1.17.0' })
+    api = await startApi(services)
+    void services.busy.while(() => new Promise(() => {}))
+    await localCall(api.port, loadSecret(), 'POST', '/api/system/stop', { pid: process.pid, version: '1.17.0' }).catch(() => {})
+    expect((await api.get('/api/system/update')).value).not.toHaveProperty('latest')
+  })
+})
+
+// Off by the setting, or by the variable that other tools go by too.
+it('asks nobody for a newer version when that is switched off', async () => {
+  const asked: string[] = []
+  const ask = async () => (asked.push('npm'), '1.17.0')
+  expect(await newerVersion(() => ({ updateCheck: false }), {}, ask)).toBeUndefined()
+  expect(await newerVersion(() => ({}), { NO_UPDATE_NOTIFIER: '1' }, ask)).toBeUndefined()
+  expect(await newerVersion(() => { throw new Error('broken') }, {}, ask)).toBeUndefined()
+  expect(asked).toEqual([])
+  expect(await newerVersion(() => ({}), {}, ask)).toBe('1.17.0')
 })

@@ -9,7 +9,7 @@ import { ModelInUse } from '../../models/index.js'
 import { useSettled } from '../../lib/use-settled.js'
 import { RecentRuns, useStartRun } from '../../runs/index.js'
 import { Actions, Button, Callout, Checkbox, Dialog, Form, NumberField, PageHeader, Panel, RadioGroup, Table, TextField } from '../../ui/index.js'
-import { EngineChoice } from '../translate/EngineChoice.js'
+import { EngineChoice, useEngine } from '../translate/EngineChoice.js'
 import { Found, isSearch, nameOf, ProjectName } from './ProjectSearch.js'
 import { strings } from './strings.js'
 
@@ -51,6 +51,7 @@ export function ChooseProjects() {
   const [rulesOnly, setRulesOnly] = useState(false)
   const [fresh, setFresh] = useState(false)
   const [engine, setEngine] = useState<DraftEngineId>()
+  const writes = useEngine(engine)
   const [parallel, setParallel] = useState(1)
   // Beside what it was asked for: other strings are another number.
   const [work, setWork] = useState<{ get: FetchGet; readme: boolean; of: ProjectWork[] }>()
@@ -191,7 +192,7 @@ export function ChooseProjects() {
             value={get}
             onChange={setGet}
           />
-          {get === 'waiting' ? <p>{strings.replaces}</p> : <Callout tone="warn">{strings.keeps}</Callout>}
+          {get === 'waiting' ? <p>{strings.replaces}</p> : <Callout tone="warn">{writes === 'none' ? strings.keepsFromMemory : strings.keeps}</Callout>}
           <Checkbox label={strings.readme} description={strings.readmeWhat} isSelected={readme} onChange={setReadme} />
           {get === 'waiting' ? (
             <>

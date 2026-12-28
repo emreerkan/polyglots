@@ -10,6 +10,8 @@ export interface PayloadOptions {
   // A hard floor under every range: the CLI's --since. A range never reaches
   // past it, so "all" means "all since the floor".
   floor?: number
+  // One locale's runs alone; see StatsWindow.
+  locale?: string
 }
 
 function since(range: Range, now: Date, floor: number | undefined): number | undefined {
@@ -28,22 +30,23 @@ function since(range: Range, now: Date, floor: number | undefined): number | und
  */
 export function buildPayload(db: Database.Database, opts: PayloadOptions): StatsPayload {
   const at = since(opts.range, opts.now, opts.floor)
-  const window = at === undefined ? {} : { since: at }
+  const only = opts.locale === undefined ? {} : { locale: opts.locale }
+  const window = { ...only, ...(at === undefined ? {} : { since: at }) }
   const firstHeatDay = heatmapStart(opts.now.getTime())
   const heatSince = opts.floor === undefined ? firstHeatDay : Math.max(firstHeatDay, opts.floor)
   const lastMonth = since('30d', opts.now, opts.floor)!
-  const month = reviewStats(db, { since: lastMonth })
+  const month = reviewStats(db, { ...only, since: lastMonth })
   return {
     range: opts.range,
     generatedAt: opts.now.getTime(),
     review: reviewStats(db, window),
     translate: translateStats(db, window),
-    activity: reviewStats(db, { since: heatSince }).byDay,
+    activity: reviewStats(db, { ...only, since: heatSince }).byDay,
     recent: {
       submissions: month.submissions,
       entries: month.entries,
       flagged: month.flagged,
-      drafted: translateStats(db, { since: lastMonth }).entries,
+      drafted: translateStats(db, { ...only, since: lastMonth }).entries,
     },
   }
 }

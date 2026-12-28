@@ -60,6 +60,25 @@ export interface WhatsNewAnswer {
   releases: string
 }
 
+// --- Versions ---
+
+/** GET /api/system/version: the polyglots that answers, and one that is to take its place. */
+export interface VersionInfo {
+  version: string
+  // A newer version is installed, was started, and was refused the port because
+  // of what goes on here. waitsFor is absent once it could have it: the person
+  // has to open polyglots again.
+  installed?: { version: string; waitsFor?: 'runs' | 'work' }
+}
+
+/** GET /api/system/update: whether there is a newer polyglots to install. */
+export interface UpdateAnswer {
+  // Absent when there is none, when nobody may ask, and when it is installed.
+  latest?: string
+  // The page that says how, for the system that a person has.
+  page: string
+}
+
 // --- Signing in ---
 
 /**
@@ -410,6 +429,8 @@ export interface LocalModelInfo {
   // none: the config names no model.
   state: 'installed' | 'missing' | 'unreachable' | 'none'
   model?: string
+  // Whether it is among the choices: where it works, or is chosen already.
+  isOffered: { reviewer: boolean; engine: boolean }
 }
 
 /** GET /api/settings/usage */
@@ -728,13 +749,43 @@ export interface ProjectWork {
 export interface DraftEngines {
   // The one of the settings.
   chosen: DraftEngineId
+  // Without the local model where that is not offered: see LocalModelInfo.
   engines: Array<{
     id: DraftEngineId
-    // What has to be set before it can be used.
-    needs?: 'key' | 'model'
+    // What is missing before it can be used. program: what runs the local
+    // model does not answer.
+    needs?: 'key' | 'model' | 'program'
     // Which local model it is.
     model?: string
   }>
+}
+
+// --- Statistics and Glossary ---
+
+/**
+ * GET /api/stats/status: whether there is a finished run to count, of the
+ * locale of the settings, or of any while there is none. The numbers
+ * themselves, GET /api/stats?range=30d, 90d, 1y or all, are for the document in
+ * the frame alone: their type is StatsPayload (src/stats/page/model.ts), and a
+ * screen that imported it would have Node's types.
+ */
+export interface StatsStatus {
+  locale?: LocaleInfo
+  hasRuns: boolean
+}
+
+/**
+ * GET /api/glossary/status, for the locale of the settings. hasTerms: whether
+ * there is anything to edit, a term of translate.wordpress.org or one of the
+ * person's own. isComing: it is fetched or added now, or will be next.
+ *
+ * What the editor in the frame reads and sends is with its code, in
+ * src/glossary/editor/page/session-host.ts, for the same reason as above.
+ */
+export interface GlossaryStatus {
+  locale?: LocaleInfo
+  hasTerms: boolean
+  isComing: boolean
 }
 
 // --- The event stream ---
@@ -742,12 +793,10 @@ export interface DraftEngines {
 /**
  * One message of GET /api/events, as the data of a server-sent event.
  *
- * Without parameters the stream has the new events of every job. With
- * ?job=<id>&after=<seq> it has the events of that one job, those after the
- * number first; a page that lost its connection asks with the last number it
- * has seen. The notices come in either case, and say only what to ask for
- * again.
+ * It has the new events of every job, and none of before: those are GET
+ * /api/runs/:id's, after the last number that the page has seen. The notices
+ * say only what to ask for again.
  */
-export type StreamMessage = { job: string; seq: number; event: JobEvent['event'] } | { changed: Changed }
+export type StreamMessage = { job: string; seq: number; event: JobEvent['event'] } | { changed: Changed } | { stopping: true }
 
 export type Changed = 'setup' | 'settings' | 'jobs' | 'session'

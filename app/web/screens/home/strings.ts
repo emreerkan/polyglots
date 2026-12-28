@@ -23,9 +23,9 @@ export const strings = {
     rules: 'locale rules',
   } satisfies Record<SetupStepName, string>,
   noRun: 'No run yet',
-  noRunWhat: 'Review a file that you have, or fetch what waits for a review on WordPress.org.',
+  noRunWhat: 'Review a file that you have, or fetch what waits for a review on translate.wordpress.org.',
   review: 'Review a file',
-  fetch: 'Fetch from WordPress.org',
+  fetch: 'Fetch from translate.wordpress.org',
 
   // --- The runs that go on ---
   now: 'Running now',
