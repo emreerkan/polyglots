@@ -147,6 +147,12 @@ function beginWaiting(services: Services): void {
   }
 }
 
+/** Forgets that the last work of a kind has failed, once the person has decided to do without what it was for. */
+export function forgetFailure(services: Services, kind: Kind): void {
+  const all = worksOf(services)
+  if (all[kind]?.state === 'failed') delete all[kind]
+}
+
 // What ends the work of each kind.
 const stops = new WeakMap<Services, Partial<Record<Kind, AbortController>>>()
 

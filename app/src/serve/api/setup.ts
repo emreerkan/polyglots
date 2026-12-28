@@ -17,7 +17,7 @@ import { checkCatalogue, checkCsv } from './setup-files.js'
 import { failDuringRun, fetchGlossary, fetchMemory, fetchRules, getPart, isRunGoing, LOCALE_PARTS, partsOf, record } from './setup-parts.js'
 import { askManifest } from './setup-published.js'
 import { checkReviewers, chooseReviewer, connectReviewer, reviewersOf } from './setup-reviewers.js'
-import { cancelWork, SetupFailure, startWork, worksOf } from './setup-works.js'
+import { cancelWork, forgetFailure, SetupFailure, startWork, worksOf } from './setup-works.js'
 import { readSetup } from './system.js'
 import { changeTuiState, localeNow } from './tui-state.js'
 
@@ -290,6 +290,8 @@ export const routes: Route[] = [
     path: '/api/setup/skip',
     handler: change('setup', (services, { step }) => {
       const skipped = oneOf(step, ['keys', 'memory'] as const, 'step')
+      // Or the list would go on to tell what became of it.
+      if (skipped === 'memory') forgetFailure(services, 'memory')
       record(services, skipped === 'memory' ? localeOf(services) : undefined, 'skipped', skipped)
     }),
   },

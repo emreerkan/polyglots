@@ -1,8 +1,9 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { loadConfig, saveConfig } from '../../../src/config.js'
 import type { LocalesAnswer, PartsAnswer, SetupAnswer, SystemInfo } from '../../../src/serve/api-types.js'
+import { finishParts } from '../../../src/serve/api/setup-parts.js'
 import { stopWorks } from '../../../src/serve/api/setup-works.js'
 import type { Services } from '../../../src/serve/services.js'
 import { DEFAULT_TUI_STATE } from '../../../src/tui/state.js'
@@ -57,10 +58,11 @@ async function start(patch: Partial<Services> = {}): Promise<void> {
     }),
     applyGlossarySync: vi.fn(({ locale }) => ((has.glossary[locale] = 513), { entries: 513, kept: 0, removed: [] })),
     planTmFetch: vi.fn(async (locale) => ({ locale, entry: tmEntry(), existing: 0, summary: [] })),
-    runTmFetch: vi.fn(async ({ locale }, _client, { onProgress } = {}) => {
+    runTmFetch: vi.fn(async ({ locale }, _client, { onProgress, signal } = {}) => {
       await onProgress?.({ phase: 'importing', done: 5000, total: 8000 })
       has.memory[locale] = 5000
       await begins(`memory ${locale}`)
+      signal?.throwIfAborted()
       await onProgress?.({ phase: 'importing', done: 8000, total: 8000 })
       has.memory[locale] = 8000
       return { units: 8000, added: 8000, present: 0, projects: 3, ms: 1 }
@@ -165,6 +167,21 @@ describe('the choice of a locale', () => {
     expect((await parts())!.rules).toEqual({ state: 'none' })
   })
 
+  it('does not ask again for what it knows not to be published, nor says that it comes, for a while', async () => {
+    await choose('nl')
+    await settled()
+    await choose('tr')
+    await settled()
+    // The first time nobody knew.
+    expect((await choose('nl')).value).not.toHaveProperty('getting')
+    expect(order.filter((name) => name === 'glossary nl')).toHaveLength(1)
+    expect((await parts())!.glossary).toEqual({ state: 'none' })
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61 * 60_000)
+    onTestFinished(() => void vi.mocked(Date.now).mockRestore())
+    expect((await choose('nl')).value.getting).toContain('glossary')
+    await settled()
+  })
+
   it('has nothing to say without a locale', async () => {
     expect((await ask('GET', '/api/setup/parts')).value).toEqual({})
     expect((await again('memory')).status).toBe(409)
@@ -185,17 +202,83 @@ describe('a part that failed', () => {
     expect(services.planTmFetch).toHaveBeenCalledTimes(1)
   })
 
-  it('is a memory that broke off part of the way too, though some of it is here', async () => {
-    hold('memory tr')
-    await choose('tr')
-    await vi.waitFor(() => expect(order).toContain('memory tr'))
-    gates.get('memory tr')!.fail(Object.assign(new Error('database or disk is full'), { code: 'SQLITE_FULL' }))
-    await settled()
-    expect((await parts())!.memory).toEqual({ state: 'failed', problem: 'disk' })
-    gates.clear()
+  describe('is a memory that broke off part of the way', () => {
+    const breakOff = async () => {
+      hold('memory tr')
+      await choose('tr')
+      await vi.waitFor(() => expect(order).toContain('memory tr'))
+      gates.get('memory tr')!.fail(Object.assign(new Error('database or disk is full'), { code: 'SQLITE_FULL' }))
+      await settled()
+      gates.clear()
+    }
+    const steps = async () => (await ask<SetupAnswer>('GET', '/api/setup')).value.setup.steps
+
+    it('and is finished by a second try', async () => {
+      await breakOff()
+      expect((await parts())!.memory).toEqual({ state: 'failed', problem: 'disk', isIncomplete: true })
+      expect((await steps()).memory).toBe('missing')
+      await again('memory')
+      await settled()
+      expect((await parts())!.memory).toEqual(HERE.memory)
+      expect((await steps()).memory).toBe('done')
+      // Nothing is left to finish.
+      expect((await choose('tr')).value).not.toHaveProperty('getting')
+    })
+
+    it('and by coming back to its locale, which another one has been chosen after', async () => {
+      await breakOff()
+      await choose('de')
+      await settled()
+      hold('memory tr')
+      expect((await choose('tr')).value.getting).toEqual(['memory'])
+      gates.get('memory tr')!.fail(new Error('GET https://x failed: no'))
+      await settled()
+      expect((await parts())!.memory).toEqual({ state: 'failed', problem: 'no-answer', isIncomplete: true })
+      gates.clear()
+      await choose('de')
+      await choose('tr')
+      await settled()
+      expect((await parts())!.memory).toEqual(HERE.memory)
+    })
+
+    it('and by the next start of the server', async () => {
+      await breakOff()
+      const tuiState = services.loadTuiState()
+      await start(memoryTuiState(tuiState))
+      expect((await parts())!.memory).toEqual({ state: 'incomplete' })
+      finishParts(services)
+      await settled()
+      expect((await parts())!.memory).toEqual(HERE.memory)
+      expect(order.filter((name) => name.startsWith('memory'))).toHaveLength(2)
+      // Nothing to do at any other start.
+      finishParts(services)
+      expect(services.busy.count()).toBe(0)
+    })
+
+    it('but not when nothing of it was written over a memory that is whole', async () => {
+      has.memory.tr = 40
+      saveConfig({ defaultLocale: 'tr' })
+      vi.mocked(services.runTmFetch).mockRejectedValueOnce(new Error('GET https://x failed: no'))
+      await ask('POST', '/api/setup/memory', { from: 'published' })
+      await settled()
+      expect((await parts())!.memory).toEqual({ state: 'here', count: 40 })
+    })
+
+    it('and is let be by who does without it', async () => {
+      await breakOff()
+      await ask('POST', '/api/setup/skip', { step: 'memory' })
+      expect((await parts())!.memory).toEqual({ state: 'declined' })
+      expect((await choose('tr')).value).not.toHaveProperty('getting')
+    })
+  })
+
+  it('says why also for a memory that was declined and is wanted after all', async () => {
+    saveConfig({ defaultLocale: 'tr' })
+    await ask('POST', '/api/setup/skip', { step: 'memory' })
+    vi.mocked(services.runTmFetch).mockRejectedValueOnce(new Error('GET https://x failed: no'))
     await again('memory')
     await settled()
-    expect((await parts())!.memory).toEqual(HERE.memory)
+    expect((await parts())!.memory).toEqual({ state: 'failed', problem: 'no-answer' })
   })
 
   it('is one that a run would have been changed by', async () => {
@@ -244,6 +327,18 @@ describe('several at once', () => {
     expect(services.loadTuiState().wizard.locales.de?.confirmed.sort()).toEqual(['glossary', 'memory', 'rules'])
   })
 
+  it('does not fetch what has come by another way while it waited', async () => {
+    hold('glossary tr')
+    await choose('tr')
+    await choose('de')
+    expect((await parts())!.glossary).toEqual({ state: 'waiting' })
+    has.glossary.de = 7
+    gates.get('glossary tr')!.open()
+    await settled()
+    expect((await parts())!.glossary).toEqual({ state: 'here', count: 7 })
+    expect(order).not.toContain('glossary de')
+  })
+
   it('forgets a locale that was only passed on the way', async () => {
     hold('glossary tr', 'memory tr', 'rules tr')
     await choose('tr')
@@ -290,8 +385,8 @@ it('tells Home which of the missing are on their way', async () => {
   hold('glossary tr', 'memory tr', 'rules tr')
   await choose('tr')
   await vi.waitFor(() => expect(order).toHaveLength(3))
-  // A piece of the memory is in, so that one is missing no more.
-  expect(await setup()).toMatchObject({ steps: { glossary: 'missing', memory: 'done', rules: 'missing' }, coming: ['glossary', 'rules'] })
+  // A piece of the memory is in, which is not all of it.
+  expect(await setup()).toMatchObject({ steps: { glossary: 'missing', memory: 'missing', rules: 'missing' }, coming: ['glossary', 'memory', 'rules'] })
   await choose('de')
   expect((await setup()).coming).toEqual(['glossary', 'memory', 'rules'])
   for (const { open } of gates.values()) open()

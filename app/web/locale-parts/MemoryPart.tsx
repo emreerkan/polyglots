@@ -28,7 +28,7 @@ export function MemoryPart({ locale, now, works, isBusy }: PartProps) {
         </>
       )}
       <Refused why={get.problem} />
-      {(now.state === 'missing' || now.state === 'failed') && <WithoutIt locale={locale} />}
+      {(now.state === 'missing' || now.state === 'failed' || now.state === 'incomplete') && <WithoutIt locale={locale} />}
       <FromFile
         kind="memory"
         what={strings.memoryFileWhat}

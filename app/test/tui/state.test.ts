@@ -9,6 +9,12 @@ describe('parseTuiState locales', () => {
     expect(s.wizard.locales).toEqual({ tr: { skipped: ['memory'], confirmed: [], asked: true } })
   })
 
+  it('keeps that the download of a memory has broken off, and through a later answer', () => {
+    const s = parseTuiState(JSON.stringify({ wizard: { locales: { tr: { memoryUnfinished: true }, nl: { memoryUnfinished: 'yes' } } } }))
+    expect(s.wizard.locales).toEqual({ tr: { skipped: [], confirmed: [], memoryUnfinished: true }, nl: { skipped: [], confirmed: [] } })
+    expect(recordStep(migrateTuiState(s, 'tr'), 'tr', 'confirmed', 'rules').wizard.locales.tr).toMatchObject({ memoryUnfinished: true })
+  })
+
   it('reads a file without locales as none', () => {
     expect(parseTuiState(JSON.stringify({ wizard: { skipped: ['keys'] } })).wizard.locales).toEqual({})
   })

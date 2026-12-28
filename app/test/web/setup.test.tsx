@@ -455,6 +455,16 @@ describe('what belongs to the locale', () => {
     expect(link(strings.skip).getAttribute('href')).toBe('/setup/drafts')
   })
 
+  it.each<[string, Parts['memory'], string]>([
+    ['with the reason of now', { state: 'failed', problem: 'no-answer', isIncomplete: true }, words.problems['no-answer']],
+    ['after a start of the server', { state: 'incomplete' }, words.incompleteWhat],
+  ])('says of a memory that broke off that it is not whole, with no number: %s', async (_what, memory, why) => {
+    parts = { ...HERE, memory }
+    await open('/setup/ai')
+    expect((await row('Memory')).textContent).toBe(`Memory${words.states.incomplete}${why}${words.tryAgain}`)
+    expect((await row('Memory')).querySelector('.ui-tone-warn')).not.toBeNull()
+  })
+
   it.each([['missing', 'download'], ['declined', 'download']] as const)('can be fetched when it is %s', async (state, name) => {
     parts = { ...HERE, memory: { state } }
     server.on('POST /api/setup/parts', () => ({ locale: TURKISH, parts }))

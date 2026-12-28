@@ -4,6 +4,7 @@ import type { Locale } from '../types.js'
 import { VERSION } from '../version.js'
 import { createBusy, type Busy } from './busy.js'
 import { createChanges, type Changes } from './changes.js'
+import { fetchMemoryApart } from './fetch-memory.js'
 import type { JobManager } from './jobs.js'
 import { showInFolder } from './reveal.js'
 import { readConfig } from './safe-config.js'
@@ -43,5 +44,5 @@ export type Services = TuiCommands & {
 export function defaultServices(own: Pick<Services, 'jobs' | 'sessions' | 'onError'>): Services {
   // Asked each time, since the settings can change while the server runs.
   const folder = (): string => workingFolder(readConfig(defaultCommands))
-  return { ...defaultCommands, ...own, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, showInFolder: (path, file) => showInFolder(path, file), setStartAtSignIn: async () => {}, termCount: (locale) => glossaryRows(locale).length, version: VERSION }
+  return { ...defaultCommands, ...own, runTmFetch: fetchMemoryApart, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, showInFolder: (path, file) => showInFolder(path, file), setStartAtSignIn: async () => {}, termCount: (locale) => glossaryRows(locale).length, version: VERSION }
 }

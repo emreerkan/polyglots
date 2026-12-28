@@ -16,7 +16,8 @@ function look(part: LocalePart, now: PartState): Pick<StatusItem, 'state' | 'ton
     case 'waiting': return { state: strings.states.waiting, detail: strings.waitsWhat }
     // No warning: most locales have not all of it, and nobody here can change that.
     case 'none': return now.hasDraft === true ? { state: strings.states.draft, detail: strings.draftWhat } : { state: strings.states.none }
-    case 'failed': return { tone: 'warn', state: strings.states.failed, detail: strings.problems[now.problem] }
+    case 'failed': return { tone: 'warn', state: now.isIncomplete === true ? strings.states.incomplete : strings.states.failed, detail: strings.problems[now.problem] }
+    case 'incomplete': return { tone: 'warn', state: strings.states.incomplete, detail: strings.incompleteWhat }
     default: return { state: strings.states[now.state] }
   }
 }
@@ -44,7 +45,7 @@ export function PartsStatus({ from, hasWayOut = false }: { from: LoadedApi<Parts
             label={strings.partsOf(locale.name)}
             items={PARTS.map((part) => {
               const { state } = parts[part]
-              const words = state === 'failed' ? strings.tryAgain : state === 'missing' || state === 'declined' ? strings.download : undefined
+              const words = state === 'failed' || state === 'incomplete' ? strings.tryAgain : state === 'missing' || state === 'declined' ? strings.download : undefined
               return {
                 id: part, label: strings.names[part], ...look(part, parts[part]),
                 ...(words === undefined ? {} : { action: <Button isPending={get.isPending && asked === part} onPress={() => void get.run(part)}>{words}</Button> }),

@@ -109,7 +109,9 @@ export async function runTmFetch(
   // A listener may give a promise, which is waited for. The import itself never
   // lets go of the thread, so without that a server could neither send the
   // progress it is told of nor answer anybody else until the last row is in.
-  opts: { db?: Database.Database; onProgress?: (e: TmFetchProgress) => unknown } = {},
+  // The signal ends it before the next chunk is written, and throws its reason:
+  // what is in by then stays, and another fetch adds the rest.
+  opts: { db?: Database.Database; onProgress?: (e: TmFetchProgress) => unknown; signal?: AbortSignal } = {},
 ): Promise<TmFetchResult> {
   const started = Date.now()
   const { entry, locale } = plan
@@ -117,6 +119,7 @@ export async function runTmFetch(
   const temp = await client.download(entry.url, { maxBytes: entry.bytes, sha512: entry.sha512, dir: dataDir() })
   let xml: Buffer
   try {
+    opts.signal?.throwIfAborted()
     xml = await gunzipCapped(temp, entry.bytesUncompressed)
   } finally {
     await rm(temp, { force: true }).catch(() => undefined)
@@ -150,6 +153,7 @@ export async function runTmFetch(
     // Sliced here rather than inside insertTmIfAbsent so progress can be
     // reported per chunk; each slice is still one transaction.
     for (let i = 0; i < rows.length; i += CHUNK) {
+      opts.signal?.throwIfAborted()
       const slice = rows.slice(i, i + CHUNK)
       added += insertTmIfAbsent(db, slice, entry.built, CHUNK).added
       await opts.onProgress?.({ phase: 'importing', done: i + slice.length, total: rows.length })

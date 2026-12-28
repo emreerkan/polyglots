@@ -381,20 +381,6 @@ describe('the memory', () => {
     expect((await ask<SetupAnswer>('GET', '/api/setup')).value.setup.steps.memory).toBe('unknown')
   })
 
-  // The import has the only thread, and waits for nothing but its listener.
-  it('answers others while it goes', async () => {
-    let isAnswered = false
-    await withMemory({
-      runTmFetch: async (_plan, _client, { onProgress } = {}) => {
-        void works().then(() => (isAnswered = true))
-        for (let done = 1; done <= 20_000 && !isAnswered; done++) await onProgress?.({ phase: 'importing', done, total: 20_000 })
-        const added = isAnswered ? 1 : 0
-        return { units: 1, added, present: 0, projects: 1, ms: 1 }
-      },
-    })
-    expect(await through('memory', '/api/setup/memory', { from: 'published' })).toMatchObject({ added: 1 })
-  })
-
   it('counts while it goes', async () => {
     const seen: unknown[] = []
     await withMemory({
@@ -420,8 +406,7 @@ describe('the memory', () => {
     await ask('POST', '/api/setup/memory', { from: 'published' })
     await ask('PUT', '/api/locale', { locale: 'de' })
     run.end({ units: 1, added: 1, present: 0, projects: 1, ms: 1 })
-    // That of the new locale comes after it, and is told of in its place.
-    await vi.waitFor(async () => expect((await works()).memory).toMatchObject({ state: 'failed', locale: 'de' }))
+    await vi.waitFor(async () => expect((await works()).memory).toMatchObject({ state: 'done', locale: 'tr' }))
     expect(wizard().locales.tr?.confirmed).toEqual(['memory'])
     expect(wizard().locales.de?.confirmed ?? []).not.toContain('memory')
   })

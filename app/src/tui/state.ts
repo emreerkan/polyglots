@@ -25,6 +25,10 @@ export interface LocaleWizard {
   // Set once the person has been offered this locale's steps, so switching to
   // a locale that was never set up can tell it apart from one that was.
   asked?: true
+  // The download of the locale's memory has begun and has not ended well, so
+  // the rows that are there can be a part of it. Only the web interface writes
+  // and reads this: it fetches by itself, and must know what to finish.
+  memoryUnfinished?: true
 }
 
 export interface TuiState {
@@ -107,7 +111,7 @@ export function parseTuiState(raw: string): TuiState {
           .filter(([, v]) => v !== null && typeof v === 'object' && !Array.isArray(v))
           .map(([locale, v]): [string, LocaleWizard] => {
             const entry = obj(v)
-            return [locale, { skipped: steps(entry.skipped), confirmed: steps(entry.confirmed), ...(entry.asked === true ? { asked: true as const } : {}) }]
+            return [locale, { skipped: steps(entry.skipped), confirmed: steps(entry.confirmed), ...(entry.asked === true ? { asked: true as const } : {}), ...(entry.memoryUnfinished === true ? { memoryUnfinished: true as const } : {}) }]
           }),
       ),
     },
@@ -143,6 +147,11 @@ export function recordStep(state: TuiState, locale: string | undefined, kind: 'c
 
 export function markAsked(state: TuiState, locale: string): TuiState {
   return { ...state, wizard: { ...state.wizard, locales: { ...state.wizard.locales, [locale]: { ...localeWizard(state, locale), asked: true } } } }
+}
+
+export function markMemoryUnfinished(state: TuiState, locale: string, isUnfinished: boolean): TuiState {
+  const { memoryUnfinished: _before, ...entry } = localeWizard(state, locale)
+  return { ...state, wizard: { ...state.wizard, locales: { ...state.wizard.locales, [locale]: { ...entry, ...(isUnfinished ? { memoryUnfinished: true as const } : {}) } } } }
 }
 
 // Moves the per-locale answers an older file kept in the global lists into the
