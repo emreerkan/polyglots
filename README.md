@@ -165,6 +165,8 @@ Thank you to everyone who has improved polyglots:
   - what the memory may settle or repair [#94](https://github.com/emreerkan/polyglots/pull/94), [#104](https://github.com/emreerkan/polyglots/pull/104)
   - web addresses kept as they are [#96](https://github.com/emreerkan/polyglots/pull/96)
   - which Node.js is needed when it is too old [#97](https://github.com/emreerkan/polyglots/pull/97)
+- [goooseby](https://github.com/goooseby):
+  - the project path in fetched `.po` files [#116](https://github.com/emreerkan/polyglots/pull/116)
 
 ## License
 
