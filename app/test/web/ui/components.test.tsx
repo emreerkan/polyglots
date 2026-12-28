@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registeredKeys } from '../../../web/lib/keys.js'
 import {
   Actions, AppShell, Button, Callout, Checkbox, CheckboxGroup, ComboBox, CopyButton, Dialog, EmptyState, EntryList, ExternalLink, FileDrop, Form, KeyHint, LiveRegion, Loaded, NavItem,
-  aboutText, clockText, NumberField, PageHeader, Panel, ProgressBar, RadioGroup, Select, StatGrid, StatTile, Steps, Switch, Table, Tabs, Tag, TextField, timeText, ToastProvider, useToast,
+  aboutText, clockText, NumberField, PageHeader, Panel, ProgressBar, RadioGroup, Select, StatGrid, StatTile, StatusList, Steps, Switch, Table, Tabs, Tag, TextField, timeText, ToastProvider, useToast,
 } from '../../../web/ui/index.js'
 
 afterEach(() => {
@@ -23,6 +23,33 @@ function pressOn(element: HTMLElement, key: string): void {
   fireEvent.keyDown(element, { key })
   fireEvent.keyUp(element, { key })
 }
+
+describe('StatusList', () => {
+  const said = () => document.querySelector('.ui-hidden[aria-live]')!.textContent
+
+  it('has a row for each thing, with how it stands, why, and what to do about it', () => {
+    const onPress = vi.fn()
+    render(<StatusList label="Turkish" items={[
+      { id: 'glossary', label: 'Glossary', state: '513 terms', tone: 'success' },
+      { id: 'rules', label: 'Rules', state: 'Not downloaded', tone: 'warn', detail: 'There was no answer.', action: <Button onPress={onPress}>Try again</Button> },
+    ]} />)
+    const rows = within(screen.getByRole('list', { name: 'Turkish' })).getAllByRole('listitem')
+    expect(rows.map((row) => row.textContent)).toEqual(['Glossary513 terms', 'RulesNot downloadedThere was no answer.Try again'])
+    fireEvent.click(within(rows[1]!).getByRole('button', { name: 'Try again' }))
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads out how a thing ended, and neither how it stood at first nor each number on the way', () => {
+    const list = (state: string, isWorking: boolean) => <><LiveRegion /><StatusList label="Turkish" items={[{ id: 'memory', label: 'Memory', state, isWorking }]} /></>
+    const { rerender } = render(list('In progress', true))
+    rerender(list('5,000 of 8,000 strings', true))
+    expect(said()).toBe('')
+    rerender(list('8,000 strings', false))
+    expect(said()).toBe('Memory: 8,000 strings')
+    rerender(list('8,000 strings', false))
+    expect(said()).toBe('Memory: 8,000 strings')
+  })
+})
 
 describe('Button', () => {
   it.each(['Enter', ' '])('is pressed from the keyboard (%j) and with a click', (key) => {

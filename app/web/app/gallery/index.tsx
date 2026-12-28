@@ -8,7 +8,7 @@ import Sun from 'lucide-react/icons/sun'
 import { useState } from 'react'
 import {
   Actions, Button, Callout, Checkbox, CheckboxGroup, ComboBox, CopyButton, Dialog, Digits, Embedded, EmptyState, EntryList, ExternalLink, FileDrop, FileRow, Form, Icon,
-  aboutText, KeyHint, Loaded, NumberField, numberText, PageHeader, Panel, ProgressBar, RadioGroup, Segments, Select, Stack, StatGrid, StatTile, Steps, Switch, Table, Tabs,
+  aboutText, KeyHint, Loaded, NumberField, numberText, PageHeader, Panel, ProgressBar, RadioGroup, Segments, Select, Stack, StatGrid, StatTile, StatusList, Steps, Switch, Table, Tabs,
   Tag, TextField, timeText, useToast, type Entry,
 } from '../../ui/index.js'
 import { useRouter } from '../router.js'
@@ -230,6 +230,15 @@ function StatePart() {
           steps={[{ id: 'locale', label: 'Locale', isDone: true }, { id: 'ai', label: 'Review AI' }, { id: 'keys', label: 'Keys' }]}
           current={step}
           onSelect={setStep}
+        />
+        <StatusList
+          label="What belongs to a locale"
+          items={[
+            { id: 'glossary', label: 'Glossary', state: '513 terms', tone: 'success' },
+            { id: 'memory', label: 'Memory', state: '5,000 of 69,302 strings', isWorking: true },
+            { id: 'rules', label: 'Rules', state: 'Not downloaded', tone: 'warn', detail: 'There was no answer. Check your internet connection, then try again.', action: <Button onPress={() => {}}>Try again</Button> },
+            { id: 'more', label: 'Drafts', state: 'Not available for this locale yet' },
+          ]}
         />
         <Digits value="482913" />
         <ProgressBar label="Reading the file" />

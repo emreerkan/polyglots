@@ -500,6 +500,16 @@ const { query, navigate } = useRouter()
   steps={[{ id: 'locale', label: 'Locale', isDone: true }, { id: 'ai', label: 'Review AI' }]} />
 ```
 
+**StatusList**: a few things that are done side by side while the person does
+something else, and how each stands. One that ends is read out.
+
+```tsx
+<StatusList label="Turkish" items={[
+  { id: 'glossary', label: 'Glossary', state: '513 terms', tone: 'success' },
+  { id: 'memory', label: 'Memory', state: '5,000 of 69,302 strings', isWorking: true },
+  { id: 'rules', label: 'Rules', state: 'Not downloaded', tone: 'warn', detail: 'There was no answer.', action: <Button onPress={reload}>Try again</Button> }]} />
+```
+
 **EmptyState**: where something will be. `isPage` when it is all there is.
 
 ```tsx
