@@ -475,6 +475,23 @@ describe('the session, on the wire', () => {
       expect((await post(port, '/api/session', { code: url.searchParams.get('code') })).status).toBe(200)
     })
 
+    // An installed app has its storage with Chrome or Edge, and no tab in
+    // another browser reaches it.
+    it.each([
+      ['"Google Chrome";v="149", "Chromium";v="149", "Not)A;Brand";v="24"', 'chrome'],
+      ['"Chromium";v="149", "Microsoft Edge";v="149", "Not)A;Brand";v="24"', 'edge'],
+      // They call themselves Chrome in the other header, and are not.
+      ['"Brave";v="149", "Chromium";v="149", "Not)A;Brand";v="24"', undefined],
+      ['"Google Chrome /Applications/Evil.app"', undefined],
+      [undefined, undefined],
+    ])('says whose window asks, out of two (%s)', async (brands, browser) => {
+      const openSignIn = vi.fn()
+      const port = await start([], { openSignIn })
+      const agent = { 'user-agent': 'Mozilla/5.0 (Macintosh) Chrome/149.0.0.0 Safari/537.36' }
+      await post(port, '/api/session/request', { request: newId() }, { ...agent, ...(brands === undefined ? {} : { 'sec-ch-ua': brands }) })
+      expect(openSignIn.mock.calls).toEqual([[expect.stringContaining('/auth?code='), browser]])
+    })
+
     it('opens one in 10 seconds, whoever asks', async () => {
       let now = 0
       const openSignIn = vi.fn()

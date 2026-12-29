@@ -10,6 +10,10 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+### Changed
+
+- After a restart, the sign-in page for a window of the web interface in Chrome or Edge, the installed app included, opens in that browser and not in the default one.
+
 ### Fixed
 
 - Files with no PO header entry are refused with a clear error instead of a TypeError.

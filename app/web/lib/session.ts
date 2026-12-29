@@ -10,10 +10,11 @@ import { onStoredElsewhere, readStored, store } from './stored.js'
 // exchanges it and stores the token, and every other window hears of it from
 // the browser and goes on where it was.
 //
-// That tab opens in the person's usual browser, which can be another one than
-// this window's, and then nothing is heard. So the window shows a number as
-// well, and asks the server each second whether a page that is signed in has
-// allowed it. Whichever way is first ends the other.
+// That tab opens in this window's browser when it is Chrome or Edge, and in
+// the person's usual one otherwise. That can be another one, and then nothing
+// is heard. So the window shows a number as well, and asks the server each
+// second whether a page that is signed in has allowed it. Whichever way is
+// first ends the other.
 //
 // The token is in no address, no log and no error message.
 

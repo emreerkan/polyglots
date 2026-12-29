@@ -25,7 +25,7 @@ const plain = (text: string) => text.replaceAll('’', "'")
 
 /** Not on a screen: emphasis, not a label. */
 const EMPHASIS = [
-  'After polyglots was started again', 'In another browser', 'You can close the window during a run.',
+  'After polyglots was started again', 'When the tab opened in another browser', 'You can close the window during a run.',
   // The button has the name of the program after it.
   'Install',
   'If a save is refused', 'If the glossary has changed since you opened it', 'The letters of the sidebar',

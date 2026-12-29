@@ -16,6 +16,7 @@ import { ApiError } from '../serve/router.js'
 import { SERVE_PORT, type ServeHandle, type startServe } from '../serve/server.js'
 import { defaultServices, type Services } from '../serve/services.js'
 import { createSessions, loadSecret, localCall, signInUrl, WrongServerError } from '../serve/session.js'
+import type { AskingBrowser } from '../serve/open-page.js'
 import { openSignInPage, sweepSignInPages } from '../serve/sign-in.js'
 import { VERSION } from '../version.js'
 
@@ -72,7 +73,7 @@ export interface ServeDeps {
   probe(port: number): Promise<Probed>
   start: typeof startServe
   // Given the address of a file, never the one that signs in (src/serve/sign-in.ts).
-  openBrowser(address: string): Promise<boolean>
+  openBrowser(address: string, opts?: { browser?: AskingBrowser }): Promise<boolean>
   out(line: string): void
   err(line: string): void
   // Seams for tests. The defaults are a proven call with this person's
@@ -200,8 +201,8 @@ async function stopRunning(port: number, deps: ServeDeps): Promise<number> {
 }
 
 /** Opens the sign-in page and says where it is. Whether a browser opened. */
-async function openPage(url: string, deps: ServeDeps): Promise<boolean> {
-  const { file, opened, note } = await openSignInPage(url, deps.openBrowser)
+async function openPage(url: string, deps: ServeDeps, browser?: AskingBrowser): Promise<boolean> {
+  const { file, opened, note } = await openSignInPage(url, (address) => (browser === undefined ? deps.openBrowser(address) : deps.openBrowser(address, { browser })))
   if (note !== undefined) deps.out(note)
   // Said in every case: an opener that found a program to start says yes,
   // though the program may be an editor, or a browser that cannot read the
@@ -384,8 +385,8 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
       sessions,
       runningJobs: () => jobs.running(),
       staysUp: () => startsAtSignIn() === true,
-      openSignIn: async (url) => {
-        if (!(await openPage(url, deps))) throw new Error('no browser opened for the page that asked for a sign-in')
+      openSignIn: async (url, browser) => {
+        if (!(await openPage(url, deps, browser))) throw new Error('no browser opened for the page that asked for a sign-in')
       },
       onError,
       ...(flags.idleStop === false ? { idleMs: false } : {}),

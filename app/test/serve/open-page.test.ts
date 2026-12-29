@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { askDesktop, openPage } from '../../src/serve/open-page.js'
 import { openSignInPage } from '../../src/serve/sign-in.js'
 
@@ -204,4 +204,86 @@ it.skipIf(process.platform === 'win32')('goes by how the real launcher ends', as
   script('exit 2', 'gio')
   expect(await openPage(PAGE, opts)).toBe(true)
   expect(await lines(2)).toEqual([`gio launch ${file} ${PAGE}`, `xdg-open ${PAGE}`])
+})
+
+describe('for a window of Chrome or Edge that asks', () => {
+  /** A Mac or a Windows computer that starts nothing. `ends` is how each program ends. */
+  function computer(platform: 'darwin' | 'win32', ends: End[] = [], env: NodeJS.ProcessEnv = {}) {
+    const started: string[][] = []
+    const left = [...ends]
+    const hidden: unknown[] = []
+    const spawn = vi.fn((command: string, args: string[], options: { windowsHide?: boolean }) => {
+      started.push([command, ...args])
+      hidden.push(options.windowsHide)
+      const child = Object.assign(new EventEmitter(), { unref: () => {} })
+      const end = left.shift() ?? 0
+      queueMicrotask(() => {
+        if (end === 'error') return child.emit('error', new Error('no such program'))
+        child.emit('spawn')
+        if (end !== 'stays') child.emit('exit', end)
+      })
+      return child
+    })
+    return { started, hidden, opts: { platform, env, spawn: spawn as never, launchMs: 50 } }
+  }
+
+  it.each([['chrome', 'com.google.Chrome'], ['edge', 'com.microsoft.edgemac']] as const)('opens %s on macOS, whatever the default browser is', async (browser, id) => {
+    const c = computer('darwin')
+    expect(await openPage(PAGE, { ...c.opts, browser })).toBe(true)
+    expect(c.started).toEqual([['open', '-b', id, PAGE]])
+  })
+
+  it.each([[1], ['error']] as const)('goes to the default browser on macOS when that one cannot be opened (%s)', async (end) => {
+    const c = computer('darwin', [end])
+    expect(await openPage(PAGE, { ...c.opts, browser: 'chrome' })).toBe(true)
+    expect(c.started).toEqual([['open', '-b', 'com.google.Chrome', PAGE], ['open', PAGE]])
+  })
+
+  it('starts the program itself on Windows, where it is installed', async () => {
+    const program = join(home, 'local', 'Google', 'Chrome', 'Application', 'chrome.exe')
+    mkdirSync(dirname(program), { recursive: true })
+    writeFileSync(program, '')
+    const env = { ProgramFiles: join(home, 'none'), LOCALAPPDATA: join(home, 'local') }
+    const c = computer('win32', ['stays'], env)
+    expect(await openPage(PAGE, { ...c.opts, browser: 'chrome' })).toBe(true)
+    expect(c.started).toEqual([[program, PAGE]])
+    // It is the browser itself, whose first window would be hidden with it.
+    expect(c.hidden).toEqual([false])
+    const broken = computer('win32', ['error'], env)
+    expect(await openPage(PAGE, { ...broken.opts, browser: 'chrome' })).toBe(true)
+    expect(broken.started.map(([command]) => command)).toEqual([program, 'cmd'])
+    // Edge is not there. No program is started by a name that Windows has to
+    // look for: it would show a window with an error.
+    const other = computer('win32', [], env)
+    expect(await openPage(PAGE, { ...other.opts, browser: 'edge' })).toBe(true)
+    expect(other.started.map(([command]) => command)).toEqual(['cmd'])
+  })
+
+  it('starts its entry on Linux, from Flatpak too, and asks for no default', async () => {
+    const file = entry('com.google.Chrome.desktop')
+    entry('firefox.desktop')
+    const d = desktop({ settings: 'firefox.desktop' })
+    expect(await openPage(PAGE, { ...d.opts, browser: 'chrome' })).toBe(true)
+    expect([d.started, d.asked]).toEqual([[['gio', 'launch', file, PAGE]], []])
+  })
+
+  it('tries its second entry on Linux when the first does not start', async () => {
+    const files = [entry('google-chrome.desktop'), entry('com.google.Chrome.desktop')]
+    const d = desktop({ gio: [1, 0] })
+    expect(await openPage(PAGE, { ...d.opts, browser: 'chrome' })).toBe(true)
+    expect(d.started).toEqual(files.map((file) => ['gio', 'launch', file, PAGE]))
+  })
+
+  it('goes to the default browser on Linux when it has no entry', async () => {
+    const file = entry('firefox.desktop')
+    const d = desktop({ settings: 'firefox.desktop' })
+    expect(await openPage(PAGE, { ...d.opts, browser: 'edge' })).toBe(true)
+    expect(d.started).toEqual([['gio', 'launch', file, PAGE]])
+  })
+
+  it('opens nothing where nobody looks at the screen', async () => {
+    const c = computer('darwin', [], { SSH_CONNECTION: 'x' })
+    expect(await openPage(PAGE, { ...c.opts, browser: 'chrome' })).toBe(false)
+    expect(c.started).toEqual([])
+  })
 })

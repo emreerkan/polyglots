@@ -42,10 +42,12 @@ browser that has signed in. There is no password: the shortcut, and
 You notice it in two cases:
 
 - **After polyglots was started again**, an open window says "Signing in…". A
-  tab opens, signs the window in, and you can go on.
-- **In another browser**, the window shows a number, and polyglots asks in the
-  browser that is signed in: "A polyglots window asks to sign in". Compare the
-  numbers. Choose **Allow** only if one of your own windows shows the same one,
+  tab opens, signs the window in, and you can go on. For a window of Chrome or
+  Edge, the installed app included, it opens in that browser. For any other, it
+  opens in your default browser.
+- **When the tab opened in another browser**, or in another profile of the same
+  one, the window shows a number, and polyglots asks in the browser that is
+  signed in: "A polyglots window asks to sign in". Compare the numbers. Choose **Allow** only if one of your own windows shows the same one,
   and **Don't allow** if none does.
 
 If nothing opens, open polyglots from its shortcut again.

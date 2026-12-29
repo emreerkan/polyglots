@@ -40,7 +40,7 @@ import { watchControlFile } from './run-control-file.js'
 import { controlEvent, createRunControl, type RunState } from './run-control.js'
 import { importTmx } from './commands/tm-import.js'
 import { translateFile, type TranslateSummary } from './commands/translate.js'
-import { findServer, probeServer, serve, type WebInterface } from './commands/serve.js'
+import { findServer, probeServer, serve, type ServeDeps, type WebInterface } from './commands/serve.js'
 import { openPage } from './serve/open-page.js'
 import { SERVE_PORT, startServe } from './serve/server.js'
 import { addShellPath } from './serve/shell-path.js'
@@ -190,7 +190,7 @@ export interface CliDeps {
   dataClient?: DataClient
   // Opens a page in the desktop's browser (src/serve/open-page.ts), false when
   // it did not (over SSH, or with no display). Injected so no test, and no website demo, starts one.
-  openBrowser?: (url: string) => Promise<boolean>
+  openBrowser?: ServeDeps['openBrowser']
   // Asks the configured provider whether it can take a batch: antigravity's
   // sign-in and quota, codex's sign-in and model (src/agent/agy-check.ts).
   // Injected so no test, and no website demo, runs agy or codex. Given the
@@ -233,7 +233,7 @@ interface Cli {
   checkLocalModel: typeof checkLocalModel
   makePot: typeof makePot
   dataClient: DataClient
-  openBrowser: (url: string) => Promise<boolean>
+  openBrowser: ServeDeps['openBrowser']
   checkProvider: (opts?: { model?: string }) => Promise<ProviderCheck>
   sendReport: (body: Buffer) => Promise<SendResult>
   providerVersion: (provider: string) => Promise<string | undefined>

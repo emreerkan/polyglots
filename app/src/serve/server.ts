@@ -7,7 +7,7 @@ import { checkRequest, mediaType } from './fences.js'
 import { textForPage } from './page-text.js'
 import { ApiError, createRouter, isApiPath, type Route } from './router.js'
 import type { Services } from './services.js'
-import { PROOF_HEADER, SESSION_HEADER, sessionRoutes, type Sessions } from './session.js'
+import { PROOF_HEADER, SESSION_HEADER, sessionRoutes, type OpenSignIn, type Sessions } from './session.js'
 
 // The web interface's HTTP server, on 127.0.0.1 only. It serves the page and
 // a JSON API that can start agents and write files, so every request passes
@@ -83,7 +83,7 @@ export interface ServeOptions {
   // Opens the person's browser at this address, which signs the page in. The
   // address holds a one-time code. Omitted, a page with no session can only
   // say how to open polyglots.
-  openSignIn?: (url: string) => void | Promise<void>
+  openSignIn?: OpenSignIn
   // Errors after start: a handler that failed, or the HTTP server itself.
   // Omitted, they are dropped (the request already got a 500).
   onError?: (err: Error) => void

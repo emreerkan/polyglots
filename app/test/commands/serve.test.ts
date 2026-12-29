@@ -942,12 +942,16 @@ describe('the sign-in page', () => {
 
   it('prints no code when the server cannot open a page that asked for a sign-in', async () => {
     const seen: string[] = []
-    const openBrowser = async (address: string): Promise<boolean> => {
+    const asked: unknown[] = []
+    const openBrowser = async (address: string, opts?: unknown): Promise<boolean> => {
+      asked.push(opts)
       seen.push(codeIn(fileURLToPath(address)))
       return false
     }
     const { h, port } = await onAnyPort({}, { openBrowser })
-    expect((await post(port, '/api/session/request', { request: 'A'.repeat(43) })).body).toContain('"opened":false')
+    const chrome = { 'sec-ch-ua': '"Google Chrome";v="149"' }
+    expect((await post(port, '/api/session/request', { request: 'A'.repeat(43) }, chrome)).body).toContain('"opened":false')
+    expect(asked).toEqual([{ browser: 'chrome' }])
     expect(h.said.err).toHaveLength(1)
     expect(h.said.out.join('\n')).toContain('If no page opens, open ')
     expect(seen).toHaveLength(1)

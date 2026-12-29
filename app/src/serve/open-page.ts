@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { hasScreen, openInBrowser, OPENER_OPTIONS, spawnProcess, type OpenOptions } from '../stats/server.js'
+import { hasScreen, openInBrowser, OPENER_OPTIONS, spawnProcess, startOpener, type OpenOptions } from '../stats/server.js'
 
 // Opens a page in the browser, also when the page is a file.
 //
@@ -26,6 +26,29 @@ const ASK_MS = 2_000
 // gio ends as soon as it has started the browser.
 const LAUNCH_MS = 5_000
 
+/**
+ * A browser that a window asks from, and that a page can be opened in. These
+ * two, because they install the web interface as an app. Such a window has its
+ * storage with its browser, so a sign-in page in another one signs that one in
+ * and leaves the window to ask for permission, after every start.
+ */
+export type AskingBrowser = 'chrome' | 'edge'
+
+// Everything that is started for one of them is written here. What a request
+// says only chooses between the two.
+const BROWSERS: Record<AskingBrowser, { bundle: string; program: string[]; entries: string[] }> = {
+  chrome: {
+    bundle: 'com.google.Chrome',
+    program: ['Google', 'Chrome', 'Application', 'chrome.exe'],
+    entries: ['google-chrome.desktop', 'com.google.Chrome.desktop'],
+  },
+  edge: {
+    bundle: 'com.microsoft.edgemac',
+    program: ['Microsoft', 'Edge', 'Application', 'msedge.exe'],
+    entries: ['microsoft-edge.desktop', 'com.microsoft.Edge.desktop'],
+  },
+}
+
 // The answer of another program becomes part of a path.
 const ENTRY_NAME = /^[A-Za-z0-9._-]+\.desktop$/
 
@@ -34,6 +57,8 @@ export type Ask = (command: string, args: string[], env: NodeJS.ProcessEnv) => P
 export interface OpenPageOptions extends OpenOptions {
   ask?: Ask
   launchMs?: number
+  /** Tried before the default browser. */
+  browser?: AskingBrowser
 }
 
 /** What a program prints, or undefined when it is missing, fails or takes too long. */
@@ -57,26 +82,33 @@ function entryFolders(env: NodeJS.ProcessEnv): string[] {
   return [own, ...shared, ...others].filter((dir) => isAbsolute(dir)).map((dir) => join(dir, 'applications'))
 }
 
+const isFile = (path: string): boolean => {
+  try {
+    return statSync(path).isFile()
+  } catch {
+    return false
+  }
+}
+
 const findEntry = (name: string, env: NodeJS.ProcessEnv): string | undefined =>
   entryFolders(env)
     .map((dir) => join(dir, name))
-    .find((file) => {
-      try {
-        return statSync(file).isFile()
-      } catch {
-        return false
-      }
-    })
+    .find(isFile)
 
 /**
  * Starts the browser of a desktop entry. gio, because xdg-open uses it too,
- * while gtk-launch comes with GTK and can be missing. Its end is waited for,
- * since it starts just as well for an entry that it then cannot launch.
+ * while gtk-launch comes with GTK and can be missing.
  */
-function launch(entry: string, address: string, opts: OpenPageOptions): Promise<boolean> {
+const launch = (entry: string, address: string, opts: OpenPageOptions): Promise<boolean> => startAndWait('gio', ['launch', entry, address], opts)
+
+/**
+ * Starts a program that starts the browser. Its end is waited for, since it
+ * starts just as well for a browser that it then cannot launch.
+ */
+function startAndWait(command: string, args: string[], opts: OpenPageOptions): Promise<boolean> {
   return new Promise((resolve) => {
     try {
-      const child = (opts.spawn ?? spawnProcess)('gio', ['launch', entry, address], OPENER_OPTIONS)
+      const child = (opts.spawn ?? spawnProcess)(command, args, OPENER_OPTIONS)
       // Still there: it has the page, and another opener would open it twice.
       const timer = setTimeout(() => {
         child.unref()
@@ -94,13 +126,46 @@ function launch(entry: string, address: string, opts: OpenPageOptions): Promise<
   })
 }
 
+/** Opens the address in this browser. False when it is not installed, or does not start. */
+async function openIn(browser: AskingBrowser, address: string, opts: OpenPageOptions): Promise<boolean> {
+  const env = opts.env ?? process.env
+  const { bundle, program, entries } = BROWSERS[browser]
+  switch (opts.platform ?? process.platform) {
+    case 'darwin':
+      return startAndWait('open', ['-b', bundle, address], opts)
+    case 'win32': {
+      // By its path and not by `start chrome`, which shows a window with an
+      // error when there is none. It is the browser itself, and can stay for
+      // as long as that is open, so its end is not waited for. Nor is it
+      // hidden, as the programs are that only start another.
+      const file = [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA]
+        .filter((dir): dir is string => dir !== undefined && isAbsolute(dir))
+        .map((dir) => join(dir, ...program))
+        .find(isFile)
+      const start = opts.spawn ?? spawnProcess
+      return file !== undefined && startOpener([file, [address]], { ...opts, spawn: (command, args, options) => start(command, args, { ...options, windowsHide: false }) })
+    }
+    case 'linux': {
+      for (const name of entries) {
+        const entry = findEntry(name, env)
+        if (entry !== undefined && (await launch(entry, address, opts))) return true
+      }
+      return false
+    }
+    default:
+      return false
+  }
+}
+
 /**
- * Opens the address of a page in the default browser, with the answer that
- * openInBrowser gives. Every program that is started gets the address as an
- * argument, which `ps` shows to all users of the computer.
+ * Opens the address of a page in the browser that is asked for, or else in the
+ * default one, with the answer that openInBrowser gives. Every program that is
+ * started gets the address as an argument, which `ps` shows to all users of
+ * the computer.
  */
 export async function openPage(address: string, opts: OpenPageOptions = {}): Promise<boolean> {
   const env = opts.env ?? process.env
+  if (opts.browser !== undefined && hasScreen(opts) && (await openIn(opts.browser, address, opts))) return true
   if ((opts.platform ?? process.platform) === 'linux' && address.startsWith('file:') && hasScreen(opts)) {
     const ask = opts.ask ?? askDesktop
     for (const [command, args] of QUESTIONS) {

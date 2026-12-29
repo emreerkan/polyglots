@@ -4,6 +4,7 @@ import { dirname } from 'node:path'
 import { serveSecretFile } from '../paths.js'
 import type { ClaimAnswer, SignInAnswer, SignInRequest, SignInRequests } from './api-types.js'
 import { AnswerTooLargeError, localRequest } from './local-request.js'
+import type { AskingBrowser } from './open-page.js'
 import { ApiError, type Route } from './router.js'
 
 // Who may use the server. The fences keep other web sites out, but another
@@ -18,8 +19,9 @@ import { ApiError, type Route } from './router.js'
 // that no server takes any more. The page gets its token for a code in the
 // address that opens it, which works once and for a minute.
 //
-// That address opens in the person's usual browser, and what is stored there
-// reaches no window in another one. Such a window shows a number, a page that
+// That address opens in the browser of the window that asks, if that is Chrome
+// or Edge, and otherwise in the person's usual one. What is stored there
+// reaches no window in another browser. Such a window shows a number, a page that
 // is signed in asks the person about that number, and the window is given the
 // token if they allow it. It claims the token with an id that it made itself
 // and sends to nobody but whoever answers on the port. While that is this
@@ -175,6 +177,20 @@ function browserName(agent: string): string {
             : 'Another browser'
   const system = isMac ? ' on macOS' : has('Windows NT') ? ' on Windows' : has('Linux') ? ' on Linux' : ''
   return browser + system
+}
+
+/**
+ * The browser to open the sign-in page in, when the window that asks says that
+ * it is one of the two there are. By the brands and not by the User-Agent, in
+ * which Brave and others call themselves Chrome: their page would open in a
+ * Chrome that is not theirs, where the default browser may well be. Anybody
+ * can write the header, and gains no more by it than which of the person's own
+ * browsers is signed in.
+ */
+function askingBrowser(brands: unknown): AskingBrowser | undefined {
+  if (typeof brands !== 'string') return undefined
+  if (/(^|, ?)"Google Chrome";v=/.test(brands)) return 'chrome'
+  return /(^|, ?)"Microsoft Edge";v=/.test(brands) ? 'edge' : undefined
 }
 
 interface PendingSignIn extends SignInRequest {
@@ -368,10 +384,13 @@ export function createSessions(secret: Buffer, now: () => number = () => perform
   }
 }
 
+/** Opens the address in the browser named, or in the person's default one. */
+export type OpenSignIn = (url: string, browser?: AskingBrowser) => void | Promise<void>
+
 export interface SessionRouteOptions {
   // Asked on each request: the port is known only once the server listens.
   port: () => number
-  openSignIn?: (url: string) => void | Promise<void>
+  openSignIn?: OpenSignIn
   // A page has its token now, so somebody is there. Without this the server
   // could stop for being idle before the page has opened its event stream.
   onSignIn: () => void
@@ -396,10 +415,10 @@ const NO_REQUEST = 'This request to sign in was answered already, or is too old.
 
 /** The routes by which a page gets its token and a command is let in. */
 export function sessionRoutes(sessions: Sessions, opts: SessionRouteOptions): Route[] {
-  async function openTab(openSignIn: (url: string) => void | Promise<void>): Promise<boolean> {
+  async function openTab(openSignIn: OpenSignIn, browser: AskingBrowser | undefined): Promise<boolean> {
     const code = sessions.issueCode()
     try {
-      await openSignIn(signInUrl(opts.port(), code))
+      await openSignIn(signInUrl(opts.port(), code), browser)
       return true
     } catch (err) {
       // The words can hold the address, and the code with it. A new error
@@ -467,7 +486,7 @@ export function sessionRoutes(sessions: Sessions, opts: SessionRouteOptions): Ro
       handler: async ({ body, req }): Promise<SignInAnswer> => {
         const wantsTab = (body as { tab?: unknown } | undefined)?.tab !== false
         const number = sessions.requestSignIn(requestIdOf(body), browserName(req.headers['user-agent'] ?? ''))
-        if (wantsTab && opts.openSignIn !== undefined && sessions.maySignIn()) lastTab = openTab(opts.openSignIn)
+        if (wantsTab && opts.openSignIn !== undefined && sessions.maySignIn()) lastTab = openTab(opts.openSignIn, askingBrowser(req.headers['sec-ch-ua']))
         const opened = wantsTab && (await lastTab)
         // Only now: a window in the browser of the tab needs no request, so
         // it must not lose its tab to those who took all the places.
