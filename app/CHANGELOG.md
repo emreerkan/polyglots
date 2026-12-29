@@ -21,6 +21,7 @@ Entries say what changed. For why and how, read the commit.
 
 ### Fixed
 
+- The glossary check no longer looks for terms in backticks, in names with an underscore such as `menu_order` (#121), or in names that stay in English such as Open Graph and `X-Pingback` (#124). Strings with such terms are reviewed again.
 - Files with no PO header entry are refused with a clear error instead of a TypeError.
 
 ## [1.16.0] - 2026-12-28

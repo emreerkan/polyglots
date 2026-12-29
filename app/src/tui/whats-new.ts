@@ -13,7 +13,11 @@ import { isNewer } from '../update/index.js'
 // flags, and a patch like "the entry table is no longer written" is right
 // there and noise here.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
-  unreleased: ['A file with no PO header now says what is missing', 'Memory import refuses a file in another language'],
+  unreleased: [
+    'A file with no PO header now says what is missing',
+    'Memory import refuses a file in another language',
+    'The glossary check skips code and fixed names',
+  ],
   '1.16.0': [
     'Work in your browser: polyglots serve --open',
     'The shortcut opens polyglots in your browser',

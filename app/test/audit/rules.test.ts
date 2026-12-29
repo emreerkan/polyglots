@@ -766,6 +766,61 @@ describe('glossary terms in markup', () => {
     expect(terms('gallery', '<code>a</code> gallery <code>b</code>')).toHaveLength(1)
   })
 
+  // Core documents its fields this way as often as with <code>: 49 terms in 31
+  // of 12,004 approved Hindi strings were found nowhere else (#121).
+  it('does not find a term in backticks or in a name with an underscore', () => {
+    expect(terms('content', 'Icons must provide either `content` or `file_path`.')).toEqual([])
+    expect(terms('path', 'Icons must provide either `content` or `file_path`.')).toEqual([])
+    expect(terms('order', 'Limit result set to posts with a specific menu_order value.')).toEqual([])
+    expect(terms('image', 'The option _site-image_url is empty.')).toEqual([])
+    expect(terms('gallery', 'Use ```[gallery ids]``` here.')).toEqual([])
+  })
+
+  it('still finds a term in the text around such a name', () => {
+    expect(terms('content', 'The `content` of the content area')).toHaveLength(1)
+    expect(terms('value', 'Limit result set to posts with a specific menu_order value.')).toHaveLength(1)
+    expect(terms('order', '`a` order `b`')).toHaveLength(1)
+  })
+
+  // An old way to write quotes, with a backtick at the start alone.
+  it('does not take a lone backtick for the start of code', () => {
+    expect(terms('page', "Neither `this' page nor `that' one")).toHaveLength(1)
+    expect(terms('page', 'A ` on the page')).toHaveLength(1)
+  })
+
+  // One underscore on each side is emphasis, not a name.
+  it('still finds a term that is emphasised with underscores', () => {
+    expect(terms('gallery', 'Open the _gallery_ now')).toHaveLength(1)
+  })
+
+  // Translating these would be the mistake (#124).
+  it('does not find a term in a name that stays in English', () => {
+    expect(terms('open', 'Enable Open Graph tags')).toEqual([])
+    expect(terms('pingback', 'Remove the X-Pingback header')).toEqual([])
+    expect(terms('content', 'The Content-Type header is missing.')).toEqual([])
+    expect(terms('options', 'Sends X-Frame-Options with each page.')).toEqual([])
+    expect(terms('user', 'Block this User-Agent')).toEqual([])
+  })
+
+  it('still finds a term in the text around such a name', () => {
+    expect(terms('pingback', 'Send a pingback to the X-Pingback address')).toHaveLength(1)
+    expect(terms('open', 'Open the Open Graph settings')).toHaveLength(1)
+  })
+
+  it('does not take other words with a capital or a hyphen for a name', () => {
+    expect(terms('open', 'Open Settings')).toHaveLength(1)
+    expect(terms('add', 'Install the Add-On')).toHaveLength(1)
+    expect(terms('axis', 'Label of the X-Axis')).toHaveLength(1)
+    expect(terms('type', 'Pick a content-type')).toHaveLength(1)
+  })
+
+  // The team's own word on the name is followed.
+  it('follows a glossary that has the name itself', () => {
+    expect(terms('Open Graph', 'Enable Open Graph tags')).toHaveLength(1)
+    expect(terms('Open Graph image', 'Pick an Open Graph image')).toHaveLength(1)
+    expect(terms('User-Agent', 'Block this User-Agent')).toHaveLength(1)
+  })
+
   it('leaves a comparison sign alone', () => {
     expect(terms('items', 'Show when items < 5 and pages > 2')).toHaveLength(1)
   })

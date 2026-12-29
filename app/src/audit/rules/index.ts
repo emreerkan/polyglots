@@ -225,6 +225,43 @@ const WEB_ADDRESS = /https?:\/\/[^\s"'<>]*/gi
 // The element with what is in it, unlike HTML_TAG: what it holds is typed as is.
 const CODE_ELEMENT = /<code\b[^>]*>[\s\S]*?<\/code>/gi
 const NAMED_PLACEHOLDER = new RegExp(BRACE_PLACEHOLDER, 'g')
+// Closed right after a character, as it is opened right before one: in the
+// quotes of old Unix texts, `this' and `that', the second backtick opens.
+const BACKTICKS = /`[^\s`](?:[^`\n]*[^\s`])?`/g
+// An underscore between two letters or digits. One at the ends alone is
+// emphasis: _this_ is a word to translate.
+const UNDERSCORED = /(?<![\p{L}\p{N}_-])[\p{L}\p{N}_-]*[\p{L}\p{N}]_+[\p{L}\p{N}][\p{L}\p{N}_-]*/gu
+/**
+ * Names that a translation keeps, though they are made of words a glossary has:
+ * the Open Graph protocol and the headers of HTTP.
+ *
+ * A list and not a rule by their form, "words with capitals and a hyphen": that
+ * is the form of Add-On and Bug-Fix as well, and those are to be translated.
+ * After X- it takes two more words, or X-Axis and X-Large would be headers. With
+ * their capitals only, so a "content type" typed with a hyphen is still looked
+ * at.
+ */
+const KEPT_NAMES = new RegExp(
+  `(?<![\\p{L}\\p{N}-])(?:${[
+    'Open Graph',
+    'X-(?:Pingback|Sendfile)',
+    'X(?:-[\\p{L}\\p{N}]+){2,}',
+    'Accept-(?:Charset|Encoding|Language|Ranges)',
+    'Access-Control(?:-[A-Z][a-z]+)+',
+    'Cache-Control',
+    'Content-(?:Disposition|Encoding|Language|Length|Range|Type)',
+    'Content-Security-Policy(?:-Report-Only)?',
+    'Cross-Origin(?:-[A-Z][a-z]+)+',
+    'If-(?:Match|Modified-Since|None-Match|Range|Unmodified-Since)',
+    'Last-Modified',
+    '(?:Permissions|Referrer)-Policy',
+    'Set-Cookie',
+    'Strict-Transport-Security',
+    'Transfer-Encoding',
+    'User-Agent',
+  ].join('|')})(?![\\p{L}\\p{N}-])`,
+  'gu',
+)
 
 function tagCounts(value: string): Map<string, number> {
   const counts = new Map<string, number>()
@@ -898,9 +935,29 @@ function glossarySource(msgid: string): string {
   // And code and named placeholders, which must stay as written: "name" was
   // asked for in {{customer_name}}, and the model was told so too. Code before
   // the tags, which would otherwise leave its content behind as text.
-  return lowerSource(
-    msgid.replace(CODE_ELEMENT, ' ').replace(HTML_TAG, ' ').replace(WEB_ADDRESS, ' ').replace(NAMED_PLACEHOLDER, ' '),
-  )
+  // Code is written in backticks too, and core names its fields in plain text:
+  // "posts with a specific menu_order value" asked for "menu" and "order".
+  return lowerSource(withoutMarkup(msgid).replace(KEPT_NAMES, ' '))
+}
+
+function withoutMarkup(msgid: string): string {
+  return msgid
+    .replace(CODE_ELEMENT, ' ')
+    .replace(HTML_TAG, ' ')
+    .replace(WEB_ADDRESS, ' ')
+    .replace(NAMED_PLACEHOLDER, ' ')
+    .replace(BACKTICKS, ' ')
+    .replace(UNDERSCORED, ' ')
+}
+
+/**
+ * Whether the source has a term that a kept name is part of, such as "Open
+ * Graph" or "Open Graph image". The team that lists the name has decided how it
+ * is written, so its row is followed although the name is out of glossarySource.
+ */
+function hasNamedTerm(msgid: string, form: string): boolean {
+  const names = [...withoutMarkup(msgid).matchAll(KEPT_NAMES)].map(([name]) => lowerSource(name))
+  return names.some((name) => hasWord(form, name)) && hasWord(lowerSource(withoutMarkup(msgid)), form)
 }
 
 /**
@@ -924,7 +981,10 @@ function glossarySource(msgid: string): string {
  * rule checks the other forms against that wording.
  */
 export function glossaryMatches(msgid: string, ctx: RuleContext, msgidPlural?: string): GlossaryMatch[] {
-  const source = glossarySource(msgidPlural === undefined ? msgid : `${msgid}\n${msgidPlural}`)
+  const text = msgidPlural === undefined ? msgid : `${msgid}\n${msgidPlural}`
+  const source = glossarySource(text)
+  // Asked once for the string: hardly any has such a name.
+  const hasName = text.search(KEPT_NAMES) !== -1
   const byTerm = new Map<string, GlossaryMatch>()
   const { rows, terms } = loweredTerms(ctx)
   for (const { item, term, forms } of rows) {
@@ -932,7 +992,7 @@ export function glossaryMatches(msgid: string, ctx: RuleContext, msgidPlural?: s
     // The substring test first: hasWord builds a regex, and this runs for
     // every glossary row on every entry, which on a real glossary and file
     // was seconds of a run spent compiling patterns for terms not present.
-    const written = forms.filter((form) => source.includes(form) && hasWord(source, form))
+    const written = forms.filter((form) => (source.includes(form) && hasWord(source, form)) || (hasName && hasNamedTerm(text, form)))
     if (written.every((form) => terms.has(form) && isPluralOf(term, form))) continue
     const found = byTerm.get(term) ?? { term: item.sourceTerm, translations: [], rows: [] }
     // Compared under NFC, so a translation stored in both encodings is listed
