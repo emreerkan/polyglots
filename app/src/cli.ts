@@ -1730,12 +1730,14 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
     .description('Import TMX or .po exports into the local translation memory (additive)')
     .option('--locale <locale>', `Target locale, as a WordPress code or wp.org slug (tr_TR, tr, nl/formal); stored under the slug (${localeDefaultHelp(shown)})`)
     .option('--project <name>', 'Tag imported entries with a project name')
-    .action(async (patterns: string[], flags: { locale?: string; project?: string }) => {
+    .option('--any-language', "Import a .po even when its Language header names another language or none")
+    .action(async (patterns: string[], flags: { locale?: string; project?: string; anyLanguage?: boolean }) => {
       const files = expandFileArgs(patterns)
       const locale = requireLocale(flags.locale, cli.config())
       const result = await cli.importTmx(files, {
         locale,
         project: flags.project,
+        ...(flags.anyLanguage === true ? { anyLanguage: true } : {}),
         onProgress: (e) => cli.err(hintLine(cli.ui.err, `${e.file}: ${e.entries} entries, ${e.upserted} upserted`)),
       })
       cli.out(okLine(cli.ui.out, `Imported ${result.files} file(s): ${result.entries} entries, ${result.upserted} upserted (locale ${locale}).`))

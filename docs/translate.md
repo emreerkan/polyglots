@@ -98,6 +98,11 @@ under the slug, where translate and review look for them. A locale
 translate.wordpress.org does not list is refused, with the nearest ones it
 does.
 
+A `.po` whose `Language` header names another language than the locale, or no
+language, is refused, and then none of the files is imported. If you know that
+the file is right, add `--any-language`. A TMX names the language of each
+string, so only the strings of your locale are taken from it.
+
 The memory is built from your own work over time and cannot be downloaded
 again, so it is worth backing up:
 `~/.local/share/polyglots/polyglots.db`.

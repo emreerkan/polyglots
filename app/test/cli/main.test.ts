@@ -1003,6 +1003,19 @@ describe('tm import', () => {
     expect(h.stderr.text).toContain(`${file}: 5 entries, 4 upserted`)
     expect(h.stdout.text).toBe('✓ Imported 1 file(s): 5 entries, 4 upserted (locale de).\n')
   })
+
+  it('refuses a .po in another language, and takes it with --any-language', async () => {
+    const german = join(home, 'de.po')
+    await writeFile(german, 'msgid ""\nmsgstr ""\n"Language: de\\n"\n\nmsgid "Settings"\nmsgstr "Einstellungen"\n')
+    const refused = harness()
+    expect(await refused.run(['tm', 'import', german, '--locale', 'tr'])).not.toBe(0)
+    expect(refused.stderr.text).toContain(`${german}: it is for de, not tr`)
+    expect(refused.stdout.text).toBe('')
+
+    const taken = harness()
+    expect(await taken.run(['tm', 'import', german, '--locale', 'tr', '--any-language'])).toBe(0)
+    expect(taken.stdout.text).toContain('1 entries')
+  })
 })
 
 describe('no arguments', () => {

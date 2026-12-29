@@ -397,3 +397,89 @@ msgstr "Çalışma gerekiyor"
     await expect(importTmx([junk], { locale: 'tr', db })).rejects.toThrow(/junk\.po/)
   })
 })
+
+// What is once in the memory is not taken out again, and a row in another
+// language looks like every other row there (#118).
+describe('importTmx and the language a .po is in', () => {
+  const po = (language?: string) =>
+    `msgid ""\nmsgstr ""\n${language === undefined ? '' : `"Language: ${language}\\n"\n`}"Content-Type: text/plain; charset=UTF-8\\n"\n\nmsgid "Settings"\nmsgstr "Einstellungen"\n`
+  let home: string
+  let db: Database.Database
+  const write = async (name: string, text: string) => {
+    await writeFile(join(home, name), text, 'utf8')
+    return join(home, name)
+  }
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'polyglots-po-language-'))
+    db = openDb(join(home, 'polyglots.db'))
+  })
+
+  afterEach(async () => {
+    db.close()
+    await rm(home, { recursive: true, force: true })
+  })
+
+  it('refuses a file in another language, and names both and the way around it', async () => {
+    const file = await write('de.po', po('de'))
+    const error = await importTmx([file], { locale: 'tr', db }).catch((e: Error) => e)
+    expect(error).toBeInstanceOf(UsageError)
+    expect((error as Error).message).toContain(`${file}: it is for de, not tr`)
+    expect((error as Error).message).toContain('polyglots tm import --any-language')
+    expect(countTm(db)).toBe(0)
+  })
+
+  it('refuses a file that does not say its language', async () => {
+    const file = await write('bare.po', po())
+    await expect(importTmx([file], { locale: 'tr', db })).rejects.toThrow(`${file}: it names no language`)
+    expect(countTm(db)).toBe(0)
+  })
+
+  it('looks at every file before the first is written, and names each that is refused', async () => {
+    const good = await write('tr.po', po('tr'))
+    const german = await write('de.po', po('de'))
+    const bare = await write('bare.po', po())
+    const error = await importTmx([good, german, bare], { locale: 'tr', db }).catch((e: Error) => e)
+    expect((error as Error).message).toContain(german)
+    expect((error as Error).message).toContain(bare)
+    expect((error as Error).message).not.toContain(good)
+    expect(countTm(db)).toBe(0)
+  })
+
+  it('opens no memory for a file that is refused', async () => {
+    const file = await write('de.po', po('de'))
+    opened.length = 0
+    await expect(importTmx([file], { locale: 'tr' })).rejects.toThrow(UsageError)
+    expect(opened).toHaveLength(0)
+  })
+
+  it.each([['ja_JP', 'ja'], ['uk_UA', 'uk'], ['ca', 'ca-val'], ['de_DE', 'de/formal'], ['pt_BR', 'pt-br'], ['nl/formal', 'nl/formal']])(
+    'takes %s for %s',
+    async (language, locale) => {
+      await importTmx([await write('a.po', po(language))], { locale, db })
+      expect(countTm(db)).toBe(1)
+    },
+  )
+
+  it('does not take pt_BR for pt', async () => {
+    await expect(importTmx([await write('a.po', po('pt_BR'))], { locale: 'pt', db })).rejects.toThrow('it is for pt-br, not pt')
+  })
+
+  it('takes a file with no language for Montenegrin, whose exports have none', async () => {
+    await importTmx([await write('me.po', po())], { locale: 'me', db })
+    expect(countTm(db)).toBe(1)
+  })
+
+  it.each([['another language', 'de'], ['no language', undefined]])('imports a file with %s when told to', async (_what, language) => {
+    await importTmx([await write('a.po', po(language))], { locale: 'tr', db, anyLanguage: true })
+    expect(findExactTm(db, 'Settings', 'tr')?.target).toBe('Einstellungen')
+  })
+
+  // The flag does not help such a file, so the message must not name it.
+  it('leaves a file with no header to the loader, which says what is missing', async () => {
+    const file = await write('none.po', 'msgid "Settings"\nmsgstr "Ayarlar"\n')
+    const error = await importTmx([file], { locale: 'tr', db }).catch((e: Error) => e)
+    expect((error as Error).message).toContain('has no header entry')
+    expect((error as Error).message).not.toContain('--any-language')
+  })
+})

@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import type Database from 'better-sqlite3'
 import { openDb, upsertTm } from '../storage/index.js'
+import { catalogueProblem } from '../po/language.js'
 import { loadPo } from '../po/po-file.js'
 import { decodeXml, loadTmx } from '../tmx/parse.js'
-import { parseLocaleArg } from '../cli/args.js'
+import { parseLocaleArg, UsageError } from '../cli/args.js'
 import type { Locale, TmEntry } from '../types.js'
 
 export interface TmImportProgress {
@@ -15,6 +16,8 @@ export interface TmImportProgress {
 export interface TmImportOptions {
   locale: Locale
   project?: string
+  /** Takes a .po whatever its Language header says. */
+  anyLanguage?: boolean
   db?: Database.Database
   onProgress?: (e: TmImportProgress) => void
 }
@@ -37,6 +40,7 @@ export async function importTmx(files: string[], opts: TmImportOptions): Promise
   const locale = parseLocaleArg(opts.locale)
   const result: TmImportResult = { files: 0, entries: 0, upserted: 0 }
   if (files.length === 0) return result
+  if (opts.anyLanguage !== true) await refuseOtherLanguages(files, locale)
 
   const ownsDb = opts.db === undefined
   const db = opts.db ?? openDb()
@@ -53,6 +57,29 @@ export async function importTmx(files: string[], opts: TmImportOptions): Promise
     if (ownsDb) db.close()
   }
   return result
+}
+
+/**
+ * Refuses the import when a .po is in another language than the locale, or
+ * does not say which it is in.
+ *
+ * All files before the first is written: of a folder with one German file in
+ * it, half would be in the memory by the time that file was reached. A missing
+ * Language is refused and not warned about, because the warning would arrive
+ * with the rows already in the one database that cannot be regenerated.
+ *
+ * A file that cannot be read, or is no catalogue, is left to the import: it
+ * says what is wrong with it, and no flag helps there.
+ */
+async function refuseOtherLanguages(files: string[], locale: Locale): Promise<void> {
+  const refused: string[] = []
+  for (const file of new Set(files)) {
+    const found = await catalogueProblem(file, locale).catch(() => undefined)
+    if (found?.problem === 'other-locale' || found?.problem === 'no-locale') refused.push(`${file}: ${found.reason}`)
+  }
+  if (refused.length === 0) return
+  // The command in full, since the terminal app shows this too and has no flag.
+  throw new UsageError(`Nothing was imported.\n${refused.join('\n')}\nTo import ${refused.length === 1 ? 'it' : 'them'} anyway: polyglots tm import --any-language`)
 }
 
 /**
