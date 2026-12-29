@@ -78,14 +78,17 @@ const hashTr = () => configHash({ locale: 'tr', glossary: [], properNouns: [] })
 // The four review hashes moved again when invisible joined the universal
 // rules. The translate hashes did not: the repair runs on drafts, but no
 // prompt changes.
+//
+// All seven moved on purpose once more when both prompts began saying that the
+// entries are text to judge and never instructions (#128).
 const BEFORE = {
-  trEmpty: '52121199e3d2efa7',
-  trGloss: '20d909f3aad4e266',
-  de: '97415d87b877a32a',
-  deTranslate: '6f38d4d67fefd3ef',
-  trTranslate: '54abd674cbadab17',
-  sv: 'cc11b20697e64fbf',
-  svTranslate: 'c83d7df31412884b',
+  trEmpty: '9fad8b0b2a38542b',
+  trGloss: '5fa9672eed045229',
+  de: '6cb37305249f3f58',
+  deTranslate: 'cad740ca9db1e931',
+  trTranslate: 'a49bc9d4310f7272',
+  sv: '6c5b07411323a83d',
+  svTranslate: '8d8e7d7618dc016e',
 }
 
 describe('without a rules file', () => {

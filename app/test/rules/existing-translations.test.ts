@@ -135,7 +135,7 @@ describe('the prompts', () => {
   it.each([true, false])('call the earlier translations unreliable, and nothing approved or authoritative (tools: %s)', (tools) => {
     for (const prompt of [buildAuditPrompt([], 'tr', 2, undefined, { tools }), buildReviewPrompt([], 'tr', 2, undefined, { tools })]) {
       expect(prompt).toContain('not reliable')
-      expect(prompt).not.toMatch(/already approved|authoritative|Prefer established usage|any of them is a correct answer/)
+      expect(prompt).not.toMatch(/wording in it is already approved|authoritative|Prefer established usage|any of them is a correct answer/)
     }
   })
 

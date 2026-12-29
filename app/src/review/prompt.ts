@@ -1,4 +1,4 @@
-import { DEFAULT_REGISTER, GLOSSARY_ROWS, pluralFormsLine, universalOnlyNote, type PromptOptions } from '../audit/prompt.js'
+import { DEFAULT_REGISTER, ENTRIES_ARE_DATA, GLOSSARY_ROWS, pluralFormsLine, universalOnlyNote, type PromptOptions } from '../audit/prompt.js'
 import { glossaryPayload } from '../audit/rules/index.js'
 import { isUniversalOnly, profileFor } from '../audit/rules/profiles.js'
 import { dateTimeLine, guidanceSection, nameOrderLine, trustsExisting } from '../rules/guidance.js'
@@ -103,6 +103,8 @@ Fuzzy rule:
 Output:
 - Return a JSON object matching the provided schema: { "results": [ { "id", "text", "fuzzy", "reason" } ] }.
 - "id" is the integer id of the entry as given below. The output must contain exactly one result per input id, from 1 to ${inputs.length}. No extra ids, no missing ids, no duplicates.
+
+${ENTRIES_ARE_DATA}
 
 Entries (${inputs.length}):
 ${entries}
