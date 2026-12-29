@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { request } from 'node:http'
 import { createConnection } from 'node:net'
@@ -616,6 +616,19 @@ describe('startGlossaryEditor: CSV mode', () => {
     expect(readFileSync(victim, 'utf8')).toBe('keep me')
     expect(readFileSync(file, 'utf8')).toBe('en,tr,pos,description\npost,gönderi,noun,\n')
     expect(existsSync(`${file}.part`)).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')('writes through a link to the file and keeps the link', async () => {
+    const file = join(dir, 'g.csv')
+    const real = join(dir, 'real.csv')
+    writeFileSync(real, csv)
+    symlinkSync(real, file)
+    server = await startGlossaryEditor({ source: { kind: 'csv', file } })
+    const rows = [{ term: 'post', pos: 'noun', translation: 'gönderi', notes: '' }]
+    expect((await post(server, 'save', { rows, stamp: await stampOf(server) })).status).toBe(200)
+    expect(readFileSync(real, 'utf8')).toBe('en,tr,pos,description\npost,gönderi,noun,\n')
+    expect(readlinkSync(file)).toBe(real)
+    expect(existsSync(`${real}.part`)).toBe(false)
   })
 
   it('has no discard in CSV mode', async () => {

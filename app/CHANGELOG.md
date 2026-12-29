@@ -26,6 +26,7 @@ Entries say what changed. For why and how, read the commit.
 - The placeholder check reports a translation that loses one sign of `%%`, which stops the page in PHP 8, and no longer reads the suffix in `100%-os` as a placeholder (#125).
 - A server started at sign-in or by the shortcut no longer misses, now and then, the folders of your shell, and with them the installed agents.
 - Files with no PO header entry are refused with a clear error instead of a TypeError.
+- A save no longer replaces a file that is a symbolic link: the settings, the API keys, reply templates, rules files, a glossary CSV in the editor and the settings of agy (#127).
 
 ## [1.16.0] - 2026-12-28
 

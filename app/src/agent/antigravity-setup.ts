@@ -1,6 +1,6 @@
-import { constants, copyFileSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { constants, copyFileSync, readFileSync, realpathSync } from 'node:fs'
 import { excerpt } from '../logs/excerpt.js'
+import { replaceFile } from '../replace-file.js'
 import { findOnPath } from '../spawn-plan.js'
 import { normalizeLocale } from '../tmx/parse.js'
 import type { Locale } from '../types.js'
@@ -330,24 +330,13 @@ function applyRules(file: string, deps: AntigravityApplyDeps): Omit<AntigravityA
   const next = { ...parsed, permissions: { ...permissions, allow: [...allow, ...missing] } }
   let backup: string | undefined
   try {
-    mkdirSync(dirname(file), { recursive: true })
-    let mode: number | undefined
     if (raw !== undefined) {
-      mode = statSync(file).mode & 0o777
       // A colon is not allowed in a Windows file name, and the milliseconds
       // keep two runs in one second from refusing over the copy's name.
       backup = `${file}.polyglots-bak-${(deps.now ?? (() => new Date()))().toISOString().replace(/[:.]/g, '-')}`
       copyFileSync(file, backup, constants.COPYFILE_EXCL)
     }
-    // Written aside and renamed, as tui.json is, so a crash mid-write leaves
-    // the old file rather than half of the new one.
-    const tmp = `${file}.${process.pid}.tmp`
-    try {
-      writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', mode === undefined ? undefined : { mode })
-      renameSync(tmp, file)
-    } finally {
-      rmSync(tmp, { force: true })
-    }
+    replaceFile(file, JSON.stringify(next, null, 2) + '\n')
   } catch (err) {
     return { state: 'failed', detail: `could not write ${file}: ${message(err)}`, ...(backup === undefined ? {} : { backup }) }
   }

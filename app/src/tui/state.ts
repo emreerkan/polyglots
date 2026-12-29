@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { configDir } from '../paths.js'
+import { replaceFile } from '../replace-file.js'
 import { VERSION } from '../version.js'
 
 // What only the interactive app cares about: where the setup wizard was left,
@@ -192,16 +193,5 @@ export function loadTuiState(): TuiState {
 }
 
 export function saveTuiState(state: TuiState): void {
-  const path = tuiStateFile()
-  mkdirSync(dirname(path), { recursive: true })
-  // Written aside and renamed, as config.json is, so a crash mid-write leaves
-  // the old file rather than half of a new one.
-  const tmp = `${path}.${process.pid}.tmp`
-  try {
-    writeFileSync(tmp, JSON.stringify(state, null, 2) + '\n', { mode: 0o600 })
-    renameSync(tmp, path)
-  } catch (error) {
-    rmSync(tmp, { force: true })
-    throw error
-  }
+  replaceFile(tuiStateFile(), JSON.stringify(state, null, 2) + '\n', { mode: 0o600 })
 }

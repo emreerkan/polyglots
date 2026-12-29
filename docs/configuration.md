@@ -5,6 +5,10 @@ Settings live in `~/.config/polyglots/config.json` and API keys in
 read without exposing a key. Change them with `polyglots config`, from the
 app's menu or in the [web interface](web.md#settings) rather than by hand: every value is checked before it is saved.
 
+Either file can be a symbolic link, for example to a file in a dotfiles folder:
+polyglots writes to the file it leads to and keeps the link. The same is true of
+your reply templates and rules files.
+
 ```
 polyglots config get                     # every setting, keys masked
 polyglots config get batchSize

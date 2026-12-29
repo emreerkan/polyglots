@@ -1,9 +1,9 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
 import { parse as parseDotenv } from 'dotenv'
 import { z } from 'zod'
 import { isModelId } from './agent/model-names.js'
 import { configFile, secretsFile } from './paths.js'
+import { replaceFile } from './replace-file.js'
 import { DEFAULT_QWEN_BASE_URL, DEFAULT_QWEN_MODEL } from './draft/qwen.js'
 import { DEFAULT_LOCAL_IDLE_TIMEOUT_SECONDS } from './draft/local-chat.js'
 import type { Locale, PolyglotsConfig, Secrets } from './types.js'
@@ -168,18 +168,7 @@ const configSchema = z.object({
 // Exported for the problem report, which redacts these whatever their length.
 export const SECRET_KEYS: ReadonlyArray<keyof Secrets> = ['DEEPL_API_KEY', 'OPENAI_API_KEY']
 
-function writePrivate(path: string, content: string): void {
-  mkdirSync(dirname(path), { recursive: true })
-  const tmp = `${path}.${process.pid}.tmp`
-  try {
-    writeFileSync(tmp, content, { mode: 0o600 })
-    renameSync(tmp, path)
-  } catch (error) {
-    rmSync(tmp, { force: true })
-    throw error
-  }
-  chmodSync(path, 0o600)
-}
+const writePrivate = (path: string, content: string): void => replaceFile(path, content, { mode: 0o600 })
 
 function readConfigFile(): Record<string, unknown> {
   const path = configFile()

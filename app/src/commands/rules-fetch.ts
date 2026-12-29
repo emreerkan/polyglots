@@ -1,10 +1,9 @@
-import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname } from 'node:path'
 import type { DataClient } from '../data/download.js'
 import { compareVersions, DataError, findRulesEntryWithNotes, type RulesManifestEntry } from '../data/manifest.js'
 import { visible } from '../data/visible.js'
+import { replaceFile } from '../replace-file.js'
 import { localeRulesFile, parseLocaleRules, RulesFileError } from '../rules/load.js'
 import { MAX_SCHEMA, type CustomPattern, type LocaleRules } from '../rules/schema.js'
 import type { Locale } from '../types.js'
@@ -112,8 +111,7 @@ export class RulesFileChangedError extends DataError {
 
 /**
  * Writes the planned file exactly as downloaded, so its sha512 still matches
- * the manifest. Temp file and rename in the same folder, as saveTemplate
- * does: a review reading the rules part way through a write sees the old
+ * the manifest. Whole or not at all, by replaceFile: a review reading the rules part way through a write sees the old
  * file or the new one, never half of each.
  *
  * The summary the person agreed to described the file as it was when the plan
@@ -133,15 +131,7 @@ export async function writeRulesFetch(plan: RulesFetchPlan): Promise<void> {
   }
   const unchanged = now === undefined ? plan.local === undefined : plan.local !== undefined && now.equals(plan.local)
   if (!unchanged) throw new RulesFileChangedError(plan.path)
-  await mkdir(dirname(plan.path), { recursive: true })
-  const temp = `${plan.path}.tmp-${randomUUID()}`
-  try {
-    await writeFile(temp, plan.text, 'utf8')
-    await rename(temp, plan.path)
-  } catch (err) {
-    await rm(temp, { force: true }).catch(() => undefined)
-    throw err
-  }
+  replaceFile(plan.path, plan.text)
 }
 
 const PROMPT_TEXT = [

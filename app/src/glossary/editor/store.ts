@@ -1,7 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { readFileSync } from 'node:fs'
 import type Database from 'better-sqlite3'
 import { glossaryEditorSettingsFile } from '../../paths.js'
+import { replaceFile } from '../../replace-file.js'
 import {
   countGlossaryEdits,
   discardGlossaryEdits,
@@ -198,16 +198,7 @@ export function loadSettings(): EditorSettings {
 }
 
 // Through readSettings first, so only known keys and values reach the disk
-// whatever the body held; written aside and renamed, as tui.json is.
+// whatever the body held.
 export function saveSettings(settings: EditorSettings): void {
-  const path = glossaryEditorSettingsFile()
-  mkdirSync(dirname(path), { recursive: true })
-  const tmp = `${path}.${process.pid}.tmp`
-  try {
-    writeFileSync(tmp, JSON.stringify(settings, null, 2) + '\n', { mode: 0o600 })
-    renameSync(tmp, path)
-  } catch (error) {
-    rmSync(tmp, { force: true })
-    throw error
-  }
+  replaceFile(glossaryEditorSettingsFile(), JSON.stringify(settings, null, 2) + '\n', { mode: 0o600 })
 }

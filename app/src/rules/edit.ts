@@ -1,9 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, rename, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import { isMap, isNode, parseDocument, Scalar } from 'yaml'
 import { builtInProfileFor } from '../audit/rules/profiles.js'
 import { builtInProperNounsFor, type ProperNouns } from '../audit/rules/proper-nouns.js'
+import { replaceFile } from '../replace-file.js'
 import type { Locale } from '../types.js'
 import { renderDefaultRules } from './defaults.js'
 import { localeRulesFile, parseLocaleRules } from './load.js'
@@ -141,9 +140,6 @@ export async function saveRulesDraft(draft: RulesDraft, next: RulesValue): Promi
 
   const text = doc.toString()
   parseLocaleRules(text, draft.path)
-  await mkdir(dirname(draft.path), { recursive: true })
-  const tmp = `${draft.path}.tmp`
-  await writeFile(tmp, text, 'utf8')
-  await rename(tmp, draft.path)
+  replaceFile(draft.path, text)
   return openRulesDraft(draft.locale)
 }

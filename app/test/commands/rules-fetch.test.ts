@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -72,6 +72,17 @@ describe('planRulesFetch', () => {
     expect(existsSync(plan.path)).toBe(false)
     await writeRulesFetch(plan)
     expect(await readFile(plan.path)).toEqual(served)
+  })
+
+  it.skipIf(process.platform === 'win32')('writes through a link to the file and keeps the link', async () => {
+    await publish(served)
+    const real = join(home, 'dotfiles.yaml')
+    await writeFile(real, 'guidance: Old.\n')
+    await mkdir(dirname(localeRulesFile('tr')), { recursive: true })
+    await symlink(real, localeRulesFile('tr'))
+    await writeRulesFetch(await planRulesFetch('tr', dataClient))
+    expect(await readFile(real)).toEqual(served)
+    expect(await readlink(localeRulesFile('tr'))).toBe(real)
   })
 
   it('writes nothing and asks nothing when identical', async () => {

@@ -17,10 +17,11 @@
  * finished and only shapes what is printed and copied, so no cache key has to
  * cover it, and editing one never re-reviews anything.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { UsageError } from '../cli/args.js'
 import { configDir } from '../paths.js'
+import { replaceFile } from '../replace-file.js'
 import { localeFileTag, wpCodeOf } from '../wporg/locales.js'
 import type { Locale } from '../types.js'
 
@@ -299,18 +300,12 @@ export function createTemplate(locale: Locale, name: string): string {
 }
 
 /**
- * Replaces a template's text, from the TUI's editor. Written beside the file
- * and renamed over it, so a crash or a full disk part way leaves the old
- * wording rather than half of the new one. The temporary name starts with a
- * dot and has no .txt, so a listing taken meanwhile never shows it as a
- * template of its own.
+ * Replaces a template's text, from the TUI's editor. A crash or a full
+ * disk part way leaves the old wording rather than half of the new one.
  */
 export function saveTemplate(locale: Locale, name: string, text: string): string {
   const file = templateFile(locale, name)
-  mkdirSync(dirname(file), { recursive: true })
-  const temp = join(dirname(file), `.${name}.${process.pid}.tmp`)
-  writeFileSync(temp, text, 'utf8')
-  renameSync(temp, file)
+  replaceFile(file, text)
   return file
 }
 

@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { basename } from 'node:path'
 import type Database from 'better-sqlite3'
 import { configuredLocale, loadConfig } from '../../config.js'
+import { linkTarget } from '../../replace-file.js'
 import { isBusy } from '../../stats/server.js'
 import { openDb } from '../../storage/db.js'
 import { StaleGlossaryError } from '../../storage/glossary-edits.js'
@@ -275,7 +276,9 @@ export async function startGlossaryEditor(opts: GlossaryEditorOptions): Promise<
     }
     const { locale } = readCsv(file, current)
     const text = formatGlossaryCsv(rows, splitLocale(locale).slug)
-    const part = `${file}.part`
+    // Beside the file that a link leads to, as the rename would replace a link.
+    const target = linkTarget(file)
+    const part = `${target}.part`
     // A .part left by a crash is removed first, and the new one is created
     // exclusively: a .part that is a symlink, planted or left, would
     // otherwise send the write to wherever it points.
@@ -291,7 +294,7 @@ export async function startGlossaryEditor(opts: GlossaryEditorOptions): Promise<
       if (!sameRows(readGlossaryCsv(readFileSync(part, 'utf8')).rows, rows)) {
         throw new Error(`The written file did not read back as the rows sent, so ${file} was left as it was.`)
       }
-      renameSync(part, file)
+      renameSync(part, target)
     } catch (err) {
       // Only a .part this save created; a wx that failed because one appeared
       // in between is not ours to remove.
