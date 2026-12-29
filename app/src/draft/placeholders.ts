@@ -16,7 +16,16 @@ import type { DraftEngineName } from './errors.js'
 // left alone. Both sides of a translation carry the same URL, so the counts
 // cancel and nothing is reported; if a draft mangles the URL, saying so is
 // right.
-export const PRINTF_PLACEHOLDER = String.raw`%(?:\d+\$)?(?:[-+0#]|'[\s\S])*\d*(?:\.\d+)?[bcdeEfFgGosuxX]`
+//
+// Right after a digit a percent sign is most often one, and what follows is the
+// suffix that some languages write onto it: "100%-os" in Hungarian, "50%-owa"
+// in Polish, "100%er" in German. A placeholder does stand there now and then,
+// "Level 2%s", so a digit alone does not decide it. It is one there when it is
+// numbered, or when it has no flag and no letter follows. Latin letters only:
+// "1%s件" is one. And not \p{L}, which would need the u flag of everyone who
+// builds a pattern from this.
+const CONVERSION = '[bcdeEfFgGosuxX]'
+export const PRINTF_PLACEHOLDER = String.raw`(?:(?<!\d)|(?=%\d+\$|%\d*(?:\.\d+)?${CONVERSION}(?![A-Za-z\u00C0-\u024F])))%(?:\d+\$)?(?:[-+0#]|'[\s\S])*\d*(?:\.\d+)?${CONVERSION}`
 
 // Braces and ###TOKEN###, the non-printf shapes WordPress strings also carry.
 export const BRACE_PLACEHOLDER = String.raw`\{[A-Za-z_][\w.-]*\}|###[A-Za-z0-9_]+###`
@@ -78,6 +87,27 @@ export function movedPlaceholders(source: string, draft: string): string[] | und
   if (from.length < 2 || [...from, ...to].some((ph) => NUMBERED.test(ph))) return undefined
   if (from.join('\u0000') === to.join('\u0000') || [...from].sort().join('\u0000') !== [...to].sort().join('\u0000')) return undefined
   return from
+}
+
+/** Whether a percent sign is left that neither %% nor a placeholder accounts for. */
+function hasSinglePercent(text: string): boolean {
+  return text.replaceAll('%%', '').replace(placeholderPattern(), '').includes('%')
+}
+
+/**
+ * Whether the translation has a single percent sign that breaks the string.
+ *
+ * Where the code fills in placeholders, sprintf takes what follows a single
+ * sign for the next one: "%d% indirim" for "%d%% off" stops the page in PHP 8.
+ * The comparison above does not see it, since %% is no placeholder and neither
+ * is the sign that is left.
+ *
+ * Nothing is filled in without a printf placeholder in the source, and "100%
+ * off" is right as it is. A source with a single sign of its own, "%s is 100%
+ * done", is not given to sprintf either, or it would break in English.
+ */
+export function singlePercentAdded(source: string, text: string): boolean {
+  return placeholdersIn(source).some((ph) => ph.startsWith('%')) && !hasSinglePercent(source) && hasSinglePercent(text)
 }
 
 /** The source's placeholders the draft lacks, as the source writes them. */

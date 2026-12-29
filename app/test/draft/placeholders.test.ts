@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { missingPlaceholders } from '../../src/draft/placeholders.js'
+import { missingPlaceholders, placeholdersIn, singlePercentAdded } from '../../src/draft/placeholders.js'
 
 describe('missingPlaceholders and real placeholders', () => {
   it('reports one the draft dropped', () => {
@@ -88,5 +88,55 @@ describe('missingPlaceholders and numbering', () => {
 
   it('leaves a source that mixes numbered and unnumbered placeholders as written', () => {
     expect(missingPlaceholders('%1$s %s', '%2$s %1$s')).toEqual(['%s'])
+  })
+})
+
+describe('a percent sign after a number', () => {
+  // Hungarian and Polish write a suffix onto the sign: 100%-os, 50%-owa.
+  it.each(['100%-os kedvezmény', '50%-owa zniżka', '100%ige Privatsphäre', '100%os', 'eine 100%er Sache', '20%ban'])('is no placeholder in %j', (text) => {
+    expect(placeholdersIn(text)).toEqual([])
+  })
+
+  it.each([
+    ['Level 2%s', ['%s']],
+    ['Column 1%s and %s', ['%s', '%s']],
+    ['Zoom 100%d.', ['%d']],
+    ['1%s件', ['%s']],
+    ['h2%1$s and 3%2$sth', ['%1$s', '%2$s']],
+    ['%d%s', ['%d', '%s']],
+  ])('is one in %j', (text, found) => {
+    expect(placeholdersIn(text)).toEqual(found)
+  })
+
+  it('is read after %% as printf reads it', () => {
+    expect(placeholdersIn('%s ist 100%%ige Privatsphäre')).toEqual(['%s'])
+    expect(placeholdersIn('%%%d indirim')).toEqual(['%d'])
+  })
+})
+
+describe('singlePercentAdded', () => {
+  it.each([
+    ['%d%% off', '%d% indirim'],
+    ['%1$d%% of %2$s', '%2$s için %1$d%'],
+    ['%d%% off', '%%%d indirim, %50'],
+    ['%d percent', '%d%'],
+    ['%s in 100%% wool', '%s 100%-os gyapjúból'],
+  ])('finds the one that breaks %j as %j', (source, text) => {
+    expect(singlePercentAdded(source, text)).toBe(true)
+  })
+
+  it.each([
+    ['%d%% off', '%%%d indirim'],
+    ['%d%% off', '%d%% indirim'],
+    ['%d%% off', '%d indirim'],
+    ['%s is 100%% private', '%s ist 100%%ige Privatsphäre'],
+    // Nothing is filled in here, so the sign is only a sign.
+    ['100% off', '%100 indirim'],
+    ['100%% off', '%100 indirim'],
+    ['Hello {name}', 'Merhaba {name}, %50'],
+    // The source has one too: the code cannot be using sprintf.
+    ['%s is 100% done', '%s %100 tamam'],
+  ])('finds none in %j as %j', (source, text) => {
+    expect(singlePercentAdded(source, text)).toBe(false)
   })
 })

@@ -11,7 +11,7 @@ import type { CustomPattern, DateTimeRules, SentenceEndRules } from '../../rules
 import { dateFormatProblems, isDateFormat } from './date-format.js'
 import { nameOrderProblem, type NameRules } from './name-order.js'
 import { withoutPointing } from './pointing.js'
-import { BRACE_PLACEHOLDER, missingPlaceholders, movedPlaceholders, placeholderKeys, placeholdersIn } from '../../draft/placeholders.js'
+import { BRACE_PLACEHOLDER, missingPlaceholders, movedPlaceholders, placeholderKeys, placeholdersIn, singlePercentAdded } from '../../draft/placeholders.js'
 import type { PluralDistribution } from '../../po/plural-forms.js'
 import {
   acronymStem,
@@ -428,6 +428,13 @@ const placeholder: Rule = (entry, ctx) => {
         rule: 'placeholder',
         severity: 'error',
         message: `translation adds placeholder(s) ${added.join(', ')} the source does not have`,
+      })
+    }
+    if (singlePercentAdded(source, text)) {
+      findings.push({
+        rule: 'placeholder',
+        severity: 'error',
+        message: 'translation has a single % where the code fills in placeholders; write %% for a percent sign',
       })
     }
   }

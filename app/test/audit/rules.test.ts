@@ -105,6 +105,35 @@ describe('placeholder rule', () => {
 // A plural form answers to the numbers the catalogue's formula sends it, not to
 // its position: msgstr[0] is "one" in English and German, but also 21 and 31 in
 // Russian, and every number in Japanese. The headers are translate.wordpress.org's.
+// sprintf reads what follows a single percent sign as the next placeholder.
+// PHP 8 stops the page there, and the review approved it (#125).
+describe('placeholder rule and a lost %%', () => {
+  const said = (e: AuditEntry) => check(e).filter((f) => f.rule === 'placeholder').map((f) => `${f.severity}: ${f.message}`)
+  const BROKEN = 'error: translation has a single % where the code fills in placeholders; write %% for a percent sign'
+
+  it('reports it, and takes the sign in its other place', () => {
+    expect(said(entry('%d%% off', '%d% indirim'))).toEqual([BROKEN])
+    expect(said(entry('%d%% off', '%%%d indirim'))).toEqual([])
+  })
+
+  it('leaves a sign alone where nothing is filled in', () => {
+    expect(said(entry('100% off', '%100 indirim'))).toEqual([])
+  })
+
+  it('takes a suffix after the sign', () => {
+    expect(said(entry('100% off', '100%-os kedvezmény'))).toEqual([])
+    expect(said(entry('50% off', '50%-owa zniżka'))).toEqual([])
+  })
+
+  it('still reports a placeholder that was lost after a number', () => {
+    expect(said(entry('Level 2%s', 'Seviye 2'))).toEqual(['error: translation is missing placeholder(s) %s'])
+  })
+
+  it('looks at each plural form', () => {
+    expect(said(entry('%d%% off', ['%%%d indirim', '%d% indirim'], { msgidPlural: '%d%% off' }))).toEqual([BROKEN])
+  })
+})
+
 describe('placeholder rule on plural forms', () => {
   const ARABIC =
     'nplurals=6; plural=(n == 0) ? 0 : ((n == 1) ? 1 : ((n == 2) ? 2 : ((n % 100 >= 3 && n % 100 <= 10) ? 3 : ((n % 100 >= 11 && n % 100 <= 99) ? 4 : 5))));'
