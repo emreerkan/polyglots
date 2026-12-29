@@ -26,6 +26,19 @@ describe.skipIf(process.platform === 'win32')('the PATH of a program that no ter
     expect(await pathWith({ SHELL: shell(SAYS) }, 'linux')).toBe('/opt/tools/bin:/usr/bin:/own')
   })
 
+  // Under load the end of the shell is known before what it said has arrived:
+  // once in 300 times. Here it comes later each time.
+  it('is taken from an answer that arrives after the end of the shell', async () => {
+    const late = shell(`PATH=/opt/tools/bin:/usr/bin; (/bin/sleep 0.1; eval "$2") &`)
+    expect(await pathWith({ SHELL: late })).toBe('/opt/tools/bin:/usr/bin:/own')
+  })
+
+  it('does not wait long for something the shell has left behind', async () => {
+    const began = performance.now()
+    expect(await pathWith({ SHELL: shell('/bin/sleep 5 &') }, 'darwin', 4000)).toBe('/usr/bin:/own')
+    expect(performance.now() - began).toBeLessThan(3000)
+  })
+
   it('is left as it is in a terminal, on Windows, and with no shell to ask', async () => {
     const SHELL = shell(SAYS)
     expect(await pathWith({ SHELL, TERM: 'xterm' })).toBe('/usr/bin:/own')

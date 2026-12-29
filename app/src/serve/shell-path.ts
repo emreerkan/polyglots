@@ -8,6 +8,8 @@ import { isAbsolute } from 'node:path'
 
 const MARK = '__polyglots_path__'
 const TIMEOUT_MS = 3000
+// How long to listen after the shell has ended.
+const REST_MS = 500
 
 function ask(shell: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<string> {
   return new Promise((resolve) => {
@@ -16,8 +18,10 @@ function ask(shell: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<
     // file starts can wait for a person.
     const child = spawn(shell, ['-ilc', `printf '${MARK}%s${MARK}' "$PATH"`], { env, detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
     let said = ''
+    let rest: NodeJS.Timeout | undefined
     const end = (): void => {
       clearTimeout(timer)
+      clearTimeout(rest)
       child.stdout.destroy()
       child.unref()
       resolve(said)
@@ -36,7 +40,14 @@ function ask(shell: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<
       if (said.split(MARK).length === 3) end()
     })
     child.on('error', end)
-    child.on('exit', () => setImmediate(end))
+    // "close" is when the pipe has ended too. "exit" alone can come before the
+    // answer has been read, and an agent was then not found, once in 300 starts
+    // on a busy computer. The pipe may never end, when the shell has left
+    // something behind that holds it, so it gets a moment and no more.
+    child.on('close', end)
+    child.on('exit', () => {
+      rest = setTimeout(end, REST_MS)
+    })
   })
 }
 
