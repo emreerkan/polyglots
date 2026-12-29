@@ -89,10 +89,10 @@ describe('the check of a file', () => {
     expect(JSON.stringify(found)).not.toContain('\\n')
   })
 
-  // Issue #117: the loader throws a TypeError there, whose words say nothing to anybody.
+  // Issue #117: these were the words of a TypeError once.
   it.each([['with no header', 'msgid "Cart"\nmsgstr "Sepet"\n'], ['with nothing in it', '\n']])('says it of one %s, in words for a person', async (_what, content) => {
     const { value: file } = await upload('a.po', content)
-    expect(await checked(file.id)).toEqual({ state: 'unreadable', reason: 'It does not begin with a header, as a .po file does.' })
+    expect(await checked(file.id)).toEqual({ state: 'unreadable', reason: 'a.po has no header entry (msgid ""); add one before loading the catalogue' })
   })
 
   it('reads each once, however often it is asked for, until it changes on the disk', async () => {
@@ -212,7 +212,7 @@ describe('the check of a file', () => {
     await checked(file.id)
     const calls = started.mock.calls.length
     for (const body of [{ kind: 'review', fileId: file.id }, { kind: 'translate', fileId: file.id, mode: 'pending', engine: 'none' }]) {
-      expect(await run(body)).toMatchObject({ status: 409, value: { message: 'This file cannot be read. It does not begin with a header, as a .po file does.' } })
+      expect(await run(body)).toMatchObject({ status: 409, value: { message: 'This file cannot be read. a.po has no header entry (msgid ""); add one before loading the catalogue' } })
     }
     // One that nobody has checked is started, and not read for it.
     expect((await run({ kind: 'review', fileId: other.id })).status).toBe(200)
