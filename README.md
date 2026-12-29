@@ -184,6 +184,8 @@ Thank you to everyone who has improved polyglots:
   - which Node.js is needed when it is too old [#97](https://github.com/emreerkan/polyglots/pull/97)
 - [goooseby](https://github.com/goooseby):
   - the project path in fetched `.po` files [#116](https://github.com/emreerkan/polyglots/pull/116)
+- [Yousaf Nasurullah](https://github.com/YousufJumani):
+  - a clear message for a file with no header [#119](https://github.com/emreerkan/polyglots/pull/119)
 
 ## License
 
