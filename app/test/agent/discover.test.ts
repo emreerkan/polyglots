@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -466,7 +466,6 @@ describe('the model shown', () => {
 
   it('is the one that was chosen in polyglots, by the name the engine id has', async () => {
     saveConfig({ antigravity: { model: 'gemini-4-hydrogen-low' }, claude: { model: 'sonnet' } })
-    onTestFinished(() => rmSync(configFile(), { force: true }))
     const statuses = await discover(fakeExec())
     expect(statusOf(statuses, 'antigravity').model).toBe('Gemini 4 Hydrogen (Low)')
     expect(statusOf(statuses, 'claude').model).toBe('sonnet')
@@ -474,7 +473,6 @@ describe('the model shown', () => {
 
   it('is said to be gone when agy, asked itself, does not list it', async () => {
     saveConfig({ antigravity: { model: 'gemini-3-8-flash-low' } })
-    onTestFinished(() => rmSync(configFile(), { force: true }))
     const exec = fakeExec({ agy: (args) => (args[0] === 'models' ? { stdout: 'gemini-4-argon-low\tGemini Argon (Low)\n' } : undefined) })
     const agy = statusOf(await discoverAgents({ env, home, platform: 'darwin', exec, account: true }), 'antigravity')
     expect(agy.notes).toContain('antigravity no longer offers the model gemini-3-8-flash-low; choose another with polyglots config set antigravity.model <id>')
@@ -483,7 +481,6 @@ describe('the model shown', () => {
   it('is left to the agent when the config cannot be read', async () => {
     mkdirSync(dirname(configFile()), { recursive: true })
     writeFileSync(configFile(), '{ broken')
-    onTestFinished(() => rmSync(configFile(), { force: true }))
     expect(statusOf(await discover(fakeExec()), 'antigravity').model).toBe('Gemini 3.8 Flash (Medium)')
   })
 })

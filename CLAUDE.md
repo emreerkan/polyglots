@@ -330,6 +330,13 @@ Vitest. `test/` mirrors `src/`. TUI tests use `ink-testing-library` through
 Ink wraps output to the terminal width, so assert against a whitespace-normalised
 frame rather than a raw substring that spans a wrap.
 
+**No test reaches your own home folder.** `test/setup/isolate-home.ts` gives each
+test a home of its own, and between the tests a folder of nobody's. It removes
+the test's home by itself, so a test cleans up nothing in it. `onTestFinished`
+runs after every `afterEach`: `configFile()` there is another path than it was
+in the test. Three such cleanups removed the maintainer's `config.json` with
+each run of the suite.
+
 **No test reaches the network.** `test/setup/no-network.ts` refuses every
 connection that leaves the computer, in the test and in each node process it
 starts, and fails the test that tried. Most of what asks here takes a failure

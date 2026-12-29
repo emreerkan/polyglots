@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach } from 'vitest'
+import { afterAll, afterEach, beforeEach } from 'vitest'
 
 // Every test gets its own POLYGLOTS_HOME, because everything that resolves a
 // path reads the variable fresh on each call.
@@ -31,6 +31,24 @@ let previousHome: Partial<Record<(typeof HOME_VARS)[number], string>> = {}
 // developer's exported CODEX_HOME, and the model in its config.toml, in every
 // codex test. It goes to the .codex folder codex would use under the new home.
 let previousCodexHome: string | undefined
+
+// Between the tests there is a folder of nobody's, and never the real home.
+// The hooks below put back what they found, and what they find is this. Until
+// 1.16.0 it was the developer's own home, and code that ran after the last
+// hook, or while a test file was loaded, had it: three tests cleaned up in
+// onTestFinished, which comes after every afterEach, and removed the
+// developer's config.json with each run of the suite.
+const between = mkdtempSync(join(tmpdir(), 'polyglots-between-'))
+process.env.POLYGLOTS_HOME = between
+process.env.CODEX_HOME = join(between, '.codex')
+for (const name of HOME_VARS) process.env[name] = between
+afterAll(() => {
+  try {
+    rmSync(between, { recursive: true, force: true, maxRetries: 3 })
+  } catch {
+    // ignored: see the afterEach below
+  }
+})
 
 // Where an opted-in usage send goes. Port 9 on loopback is the discard port,
 // which nothing listens on, so a test that turns usage statistics on by
