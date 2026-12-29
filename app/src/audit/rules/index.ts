@@ -9,6 +9,7 @@ import { CUSTOM_RULE } from '../../rules/names.js'
 import { runRegexOps, skippedFor, type RegexOp } from '../../rules/sandbox.js'
 import type { CustomPattern, DateTimeRules, SentenceEndRules } from '../../rules/schema.js'
 import { dateFormatProblems, isDateFormat } from './date-format.js'
+import { markupFindings } from './markup.js'
 import { nameOrderProblem, type NameRules } from './name-order.js'
 import { withoutPointing } from './pointing.js'
 import { BRACE_PLACEHOLDER, missingPlaceholders, movedPlaceholders, placeholderKeys, placeholdersIn, singlePercentAdded } from '../../draft/placeholders.js'
@@ -263,15 +264,6 @@ const KEPT_NAMES = new RegExp(
   'gu',
 )
 
-function tagCounts(value: string): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const [, name] of value.matchAll(HTML_TAG)) {
-    const tag = name.toLowerCase()
-    counts.set(tag, (counts.get(tag) ?? 0) + 1)
-  }
-  return counts
-}
-
 interface PlaceholderCheck {
   text: string
   // The wording whose every placeholder the form must carry.
@@ -446,19 +438,9 @@ const placeholder: Rule = (entry, ctx) => {
   return findings.slice(0, 1)
 }
 
-const html: Rule = (entry) => {
+const html: Rule = (entry, ctx) => {
   const text = entry.msgstr.find(Boolean)
-  if (!text) return []
-  const source = tagCounts(entry.msgid)
-  const target = tagCounts(text)
-  if (source.size === 0 && target.size === 0) return []
-
-  const differing: string[] = []
-  for (const tag of new Set([...source.keys(), ...target.keys()])) {
-    if ((source.get(tag) ?? 0) !== (target.get(tag) ?? 0)) differing.push(`<${tag}>`)
-  }
-  if (differing.length === 0) return []
-  return [{ rule: 'html', severity: 'error', message: `HTML tags differ from the source: ${differing.join(', ')}` }]
+  return text ? markupFindings(entry.msgid, text, ctx.locale) : []
 }
 
 const pluralCount: Rule = (entry, ctx) => {

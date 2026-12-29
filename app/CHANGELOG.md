@@ -16,6 +16,7 @@ Entries say what changed. For why and how, read the commit.
 
 ### Changed
 
+- The `html` check reports changed links, added attributes and tags that are not closed in order. A link to the same page on the locale's own site is accepted (#126).
 - `polyglots tm import` and the terminal app refuse a .po in another language than the locale, or with no `Language` header (#118).
 - After a restart, the sign-in page for a window of the web interface in Chrome or Edge, the installed app included, opens in that browser and not in the default one.
 

@@ -351,12 +351,12 @@ msgid "A placeholder such as %s or {name} in the source is missing from the tran
 msgstr "Kaynaktaki %s ya da {name} gibi bir yer tutucu çeviride yok ya da çeviriye fazladan eklenmiş."
 
 msgctxt "rule:html"
-msgid "HTML tags differ"
-msgstr "HTML etiketleri farklı"
+msgid "HTML or link differs"
+msgstr "HTML ya da bağlantı farklı"
 
 msgctxt "rule:html:desc"
-msgid "The translation has different HTML tags from the source."
-msgstr "Çevirideki HTML etiketleri kaynaktakilerden farklı."
+msgid "The translation has different HTML tags, attributes or links from the source."
+msgstr "Çevirideki HTML etiketleri, öznitelikler ya da bağlantılar kaynaktakilerden farklı."
 
 msgctxt "rule:plural-count"
 msgid "Wrong number of plural forms"

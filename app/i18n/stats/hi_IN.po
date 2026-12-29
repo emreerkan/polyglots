@@ -352,12 +352,14 @@ msgctxt "rule:placeholder:desc"
 msgid "A placeholder such as %s or {name} in the source is missing from the translation, or one was added."
 msgstr "सोर्स में मौजूद %s या {name} जैसा कोई प्लेसहोल्डर अनुवाद में नहीं है, या अनुवाद में नया प्लेसहोल्डर जोड़ा गया है।"
 
+#, fuzzy
 msgctxt "rule:html"
-msgid "HTML tags differ"
+msgid "HTML or link differs"
 msgstr "HTML टैग अलग हैं"
 
+#, fuzzy
 msgctxt "rule:html:desc"
-msgid "The translation has different HTML tags from the source."
+msgid "The translation has different HTML tags, attributes or links from the source."
 msgstr "अनुवाद में सोर्स से अलग HTML टैग हैं।"
 
 msgctxt "rule:plural-count"

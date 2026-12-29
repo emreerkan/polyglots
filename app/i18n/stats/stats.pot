@@ -372,12 +372,12 @@ msgstr ""
 
 #. The name of a check ("html") in the legend of "What gets flagged". Sentence case.
 msgctxt "rule:html"
-msgid "HTML tags differ"
+msgid "HTML or link differs"
 msgstr ""
 
 #. One line explaining the check "html", shown in a tooltip.
 msgctxt "rule:html:desc"
-msgid "The translation has different HTML tags from the source."
+msgid "The translation has different HTML tags, attributes or links from the source."
 msgstr ""
 
 #. The name of a check ("plural-count") in the legend of "What gets flagged". Sentence case.

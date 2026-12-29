@@ -291,7 +291,7 @@ describe('LocaleRules: built-in rules', () => {
     await waitForText(view.lastFrame, /title-case/)
     expect(flat(view.lastFrame())).toContain('Placeholder missing or added')
     view.stdin.write(keys.down)
-    await waitForText(view.lastFrame, /HTML tags differ/)
+    await waitForText(view.lastFrame, /HTML or link differs/)
     expect(flat(view.lastFrame())).not.toContain('Placeholder missing or added')
   })
 

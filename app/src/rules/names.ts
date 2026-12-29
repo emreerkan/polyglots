@@ -94,7 +94,10 @@ const RULE_LABELS: Record<BuiltInRule | typeof CUSTOM_RULE | 'repaired', Label> 
     name: 'Placeholder missing or added',
     description: 'A placeholder such as %s or {name} in the source is missing from the translation, or one was added.',
   },
-  html: { name: 'HTML tags differ', description: 'The translation has different HTML tags from the source.' },
+  html: {
+    name: 'HTML or link differs',
+    description: 'The translation has different HTML tags, attributes or links from the source.',
+  },
   'plural-count': {
     name: 'Wrong number of plural forms',
     description: 'The translation fills a different number of plural forms than the language has.',

@@ -82,7 +82,7 @@ Entries with no translation are skipped and counted as "not submitted".
 | Rule | Catches |
 |---|---|
 | `placeholder` | a `%s`, `%1$d` or `{name}` the translation drops or invents |
-| `html` | tags that differ from the source |
+| `html` | tags that differ from the source or are not closed in order, an added attribute, and a changed link. A changed link is a hint, since a page in your language can be right, and one to the same page on your locale's own site (`tr.wordpress.org` for `wordpress.org`) is accepted |
 | `plural-count` | the wrong number of plural forms for the locale |
 | `whitespace` | leading or trailing spaces that differ from the source (repaired) |
 | `invisible` | an invisible character the source does not have, such as a left-to-right mark (U+200E), a word joiner (U+2060), a zero width space (U+200B) or a byte order mark (U+FEFF) (repaired). Characters a script uses are kept: direction marks in right-to-left locales, joiners in Persian and the Indic scripts, the zero width space in Thai, Lao, Khmer, Burmese and Tibetan |
