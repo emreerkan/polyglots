@@ -6,12 +6,10 @@ import { checkReason } from '../../src/serve/check-reason.js'
 
 // Why a file cannot be read, in a line for a person.
 
-const HEADER = 'It does not begin with a header, as a .po file does.'
-
-it('knows a file without a header by the very slip that the loader makes there (#117)', async () => {
+it('says of a file without a header what the loader says, without the path (#117)', async () => {
   const path = join(process.env.POLYGLOTS_HOME!, 'a.po')
   writeFileSync(path, 'msgid "Cart"\nmsgstr "Sepet"\n')
-  expect(checkReason(await loadPo(path).catch((err: unknown) => err), path)).toBe(HEADER)
+  expect(checkReason(await loadPo(path).catch((err: unknown) => err), path)).toBe('a.po has no header entry (msgid ""); add one before loading the catalogue')
 })
 
 it('gives every other mistake its own first line, without the path', () => {
