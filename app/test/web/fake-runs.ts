@@ -111,7 +111,7 @@ export function fakeRuns(): FakeRuns {
   }
 
   function startFetch(body: Record<string, unknown>): Response {
-    if (body.get !== 'waiting' && body.get !== 'untranslated') return refuse(400, 'What to get must be waiting or untranslated.')
+    if (body.get !== 'waiting' && body.get !== 'untranslated' && body.get !== 'approved') return refuse(400, 'What to get must be waiting, untranslated or approved.')
     const paths = pathsOf(body.projectIds)
     if (paths instanceof Response) return paths
     if (fake.info.locale === undefined) return refuse(409, 'Choose your locale first, in the setup.')

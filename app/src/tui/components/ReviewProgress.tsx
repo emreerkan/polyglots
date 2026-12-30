@@ -82,7 +82,10 @@ export function ReviewProgress({ events, wporgUsername = '', templates = [], req
   const [copied, setCopied] = useState<'yes' | 'no' | undefined>(undefined)
   const [templateIndex, setTemplateIndex] = useState(0)
   const [opened, setOpened] = useState(false)
-  const report = state.summary === undefined ? undefined : buildReport(state.summary, wporgUsername)
+  // Nobody asked for the review of an approved string, so there is no message
+  // and no reply, and nothing is said of a template that is not there.
+  const answers = state.summary !== undefined && !state.summary.approved
+  const report = state.summary === undefined || !answers ? undefined : buildReport(state.summary, wporgUsername)
   const noLink = state.summary === undefined ? undefined : noLinkReason(state.summary, wporgUsername)
   // The whole reply, around the report. Unlike the report it is offered on a
   // clean run too, since "no problems, PTE approved" is exactly the reply a
@@ -90,7 +93,7 @@ export function ReviewProgress({ events, wporgUsername = '', templates = [], req
   // have been judged by nobody, and the reply would be a verdict on them.
   const template = templates[templateIndex % Math.max(1, templates.length)]
   const reply =
-    state.summary === undefined || state.summary.pending > 0 || template === undefined
+    state.summary === undefined || !answers || state.summary.pending > 0 || template === undefined
       ? undefined
       : fillTemplate(template.text, {
           ...(requester === '' ? {} : { username: requester }),
@@ -203,7 +206,7 @@ export function ReviewProgress({ events, wporgUsername = '', templates = [], req
       {summary && (
         <Box flexDirection="column" marginTop={1}>
           <Text bold>
-            Done. {summary.problems + summary.needsReview} problems, {summary.approvable} approvable,{' '}
+            Done. {summary.problems + summary.needsReview} problems, {summary.approvable} {summary.approved ? 'fine' : 'approvable'},{' '}
             {summary.skipped} not submitted
             {summary.unreviewed > 0 ? `, ${summary.unreviewed} unreviewed` : ''}.
           </Text>
@@ -268,7 +271,7 @@ export function ReviewProgress({ events, wporgUsername = '', templates = [], req
               exists, so without this a person who never uses the CLI would
               never learn either is there. Not on a stopped run, which gets
               no reply even with templates. */}
-          {templates.length === 0 && summary.pending === 0 && (
+          {answers && templates.length === 0 && summary.pending === 0 && (
             <Box marginTop={1}>
               <Text dimColor>No reply template for this locale yet. Create one in Configuration › Reply templates.</Text>
             </Box>
@@ -280,7 +283,7 @@ export function ReviewProgress({ events, wporgUsername = '', templates = [], req
               {opened && <Text color="green">Opening it now.</Text>}
             </>
           ) : (
-            summary.pending === 0 && <Text color="green">Nothing flagged; the whole submission looks approvable.</Text>
+            summary.pending === 0 && <Text color="green">{summary.approved ? 'Nothing flagged.' : 'Nothing flagged; the whole submission looks approvable.'}</Text>
           )}
         </Box>
       )}

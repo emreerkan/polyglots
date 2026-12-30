@@ -83,8 +83,9 @@ parts. You can stop it and run the same command again, and it carries on where i
 stopped. With `--no-ai` only the rules run, which takes seconds and is often
 enough after a glossary change.
 
-This is a choice of `fetch` on the command line. `polyglots review` on the
-downloaded file is an ordinary review, with the memory.
+In the app and in the web interface, it is a choice on **Fetch**: **Approved
+strings, to review again**, or **What is approved already**. A review of the
+downloaded file by itself is an ordinary review, with the memory.
 
 ## What happens to each entry
 

@@ -145,6 +145,19 @@ it('asks for the rules alone only where something is reviewed', async () => {
   expect(args()[0]).not.toContain('--no-ai')
 })
 
+// The strings are others than those that wait, and so are the files.
+it('reviews approved strings again, in files of their own', async () => {
+  const [plugin] = await idsOf('wp-plugins/koji/dev')
+  expect((await start({ projectIds: [plugin], get: 'waiting' })).status).toBe(200)
+  expect((await start({ projectIds: [plugin], get: 'approved', noAi: true, engine: 'openai' })).status).toBe(200)
+  expect(args()[1]).toEqual(['wp-plugins/koji/dev', '--get', 'approved', '--no-ai'])
+  for (const end of ['', '-repaired', '-problems']) {
+    const name = `wp-plugins-koji-dev-tr-approved${end}.po`
+    expect([name, jobs.holderOf(join(folder, name))?.id]).toEqual([name, 'job2'])
+  }
+  expect((await start({ projectIds: [plugin], get: 'approved' })).status).toBe(409)
+})
+
 it('takes no more than a hundred projects', async () => {
   const lines = (from: number, n: number) => Array.from({ length: n }, (_, i) => `p${from + i}`)
   const projectIds = [...(await idsOf(...lines(0, 60))), ...(await idsOf(...lines(60, 41)))]

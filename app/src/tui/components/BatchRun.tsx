@@ -56,6 +56,9 @@ export interface Prepared {
 
 export interface BatchRunProps {
   action: 'review' | 'translate'
+  // Review only: the strings are approved ones, looked at again. See
+  // ReviewOptions.approved. Nobody asked, so no requester is asked for.
+  approved?: true
   // What one line is: a project for fetch, a file for marked local files.
   noun: { one: string; many: string }
   // Every line, in the order the tables list them.
@@ -141,8 +144,9 @@ export function BatchRun(props: BatchRunProps) {
   const offersRequester = useMemo(
     () =>
       review &&
+      !props.approved &&
       (fixedLocale === undefined ? safely(listTemplateLocales).length > 0 : safely(() => listTemplates(fixedLocale)).length > 0),
-    [review, fixedLocale],
+    [review, props.approved, fixedLocale],
   )
   const fields: Field[] = [
     ...(localeField ? (['locale'] as Field[]) : []),
@@ -367,6 +371,7 @@ export function BatchRun(props: BatchRunProps) {
             return bin === undefined ? {} : { bin }
           })(),
           ...(review && noAi ? { noAi: true } : {}),
+          ...(props.approved ? { approved: true } : {}),
           ...(fresh ? { fresh: true } : {}),
           wporgUsername: config.wporgUsername,
           debug: debugEnabled({ config, env: process.env }),

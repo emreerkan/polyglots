@@ -22,7 +22,7 @@ export function shareOf({ state, review, translate }: ProjectProgress): number {
 const notGot = (reason: string, otherwise: string): string => (reason.startsWith('rate limited') ? strings.slowDown : otherwise)
 
 /** What there is to say of a project beside its state. */
-function sayOf({ state, reason, count, review, translate }: ProjectProgress): string {
+function sayOf({ state, reason, count, review, translate }: ProjectProgress, get: FetchProgressState['get']): string {
   if (state === 'not-found') return strings.notThere
   // The state says it already, and its reason says it in other words.
   if (state === 'nothing') return ''
@@ -39,7 +39,7 @@ function sayOf({ state, reason, count, review, translate }: ProjectProgress): st
   if (review?.summary) {
     const { approvable, repaired, written, pending, unreviewed } = review.summary
     return [
-      strings.reviewed(approvable, repaired, written - repaired),
+      (get === 'approved' ? strings.reviewedAgain : strings.reviewed)(approvable, repaired, written - repaired),
       ...(unreviewed > 0 ? [strings.inFailedBatches(unreviewed)] : []),
       ...(pending > 0 ? [strings.leftUndone(pending)] : []),
     ].join(', ')
@@ -77,7 +77,7 @@ export function ProjectTable({ state: { projects, get } }: { state: FetchProgres
         rows={projects.map((project) => ({ id: project.input, project }))}
         columns={[
           { id: 'name', label: strings.columns.name, render: ({ project }) => <bdi>{project.input}</bdi> },
-          { id: 'state', label: strings.columns.state, render: ({ project }) => <><Tag tone={TONES[project.state] ?? 'neutral'}>{strings.states[project.state]}</Tag><div>{sayOf(project)}<BatchTime project={project} /></div><BatchLookups project={project} /></> },
+          { id: 'state', label: strings.columns.state, render: ({ project }) => <><Tag tone={TONES[project.state] ?? 'neutral'}>{strings.states[project.state]}</Tag><div>{sayOf(project, get)}<BatchTime project={project} /></div><BatchLookups project={project} /></> },
         ]}
       />
       {projects.filter(({ suggestions }) => suggestions.length > 0).map(({ input, suggestions }) => (

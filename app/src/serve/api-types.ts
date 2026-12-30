@@ -789,7 +789,8 @@ export interface SetupWorks {
 
 // --- Fetch, and Translate ---
 
-export type FetchGet = 'waiting' | 'untranslated'
+// approved: reviewed again, as `--get approved` does. See ReviewOptions.approved.
+export type FetchGet = 'waiting' | 'untranslated' | 'approved'
 
 /** A project of translate.wordpress.org that a fetch can be given. The id is good until the server stops. */
 export interface ProjectInfo {

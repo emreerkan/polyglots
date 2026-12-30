@@ -33,6 +33,7 @@ function exportsOf(ref: ProjectRef, locale: string, get: FetchGet): string[] {
 
 export const fetch: RunKind = async (body, services) => {
   const get = getOf(body.get)
+  const isReview = get !== 'untranslated'
   const readme = choice(body, 'readme', true)
   const fresh = choice(body, 'fresh')
   const noAi = choice(body, 'noAi')
@@ -53,12 +54,12 @@ export const fetch: RunKind = async (body, services) => {
       ...names, '--get', get,
       ...(readme ? [] : ['--no-readme']),
       ...(fresh ? ['--fresh'] : []),
-      ...(noAi && get === 'waiting' ? ['--no-ai'] : []),
+      ...(noAi && isReview ? ['--no-ai'] : []),
       ...engine,
       ...(parallel === 1 ? [] : ['--parallel', String(parallel)]),
     ],
     files: [],
-    writes: exports.flatMap((file) => (get === 'waiting' ? [file, outputPath(file, {}), outputPath(file, { noAi: true })] : [file])),
+    writes: exports.flatMap((file) => (isReview ? [file, outputPath(file, {}), outputPath(file, { noAi: true })] : [file])),
     title: names.length === 1 ? names[0]! : `${names[0]} and ${names.length - 1} more`,
   }
 }

@@ -14,7 +14,7 @@ import { isNewer } from '../update/index.js'
 // there and noise here.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
   unreleased: [
-    'A file with no PO header now says what is missing',
+    'Fetch can review approved strings again',
     'Memory import refuses a file in another language',
     'The glossary check skips code and fixed names',
   ],

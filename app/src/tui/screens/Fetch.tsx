@@ -29,6 +29,14 @@ export interface FetchProps {
   onBack: () => void
 }
 
+// The order on screen. Approved strings are last: they are looked at now and
+// then, and the other two every day.
+const CHOICES: ReadonlyArray<{ status: FetchStatus; label: string }> = [
+  { status: 'waiting', label: 'Waiting strings, to review' },
+  { status: 'untranslated', label: 'Untranslated strings, to translate' },
+  { status: 'approved', label: 'Approved strings, to review again' },
+]
+
 // After resolved, the batch's own stages (options, running, summary) belong
 // to BatchRun, which local files marked in the review and translate pickers
 // share.
@@ -92,7 +100,7 @@ function FetchInLocale({ cwd, onBack, locale }: FetchProps & { locale: Locale })
   const abort = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => abort.current?.abort(), [])
 
-  const review = status === 'waiting'
+  const review = status !== 'untranslated'
   const ready = resolutions.filter((r): r is Ready => r.state === 'ready')
   const shown = stage
   useFooterStage(shown === 'batch' ? (batchStage === 'summary' ? 'done' : batchStage) : undefined)
@@ -246,7 +254,13 @@ function FetchInLocale({ cwd, onBack, locale }: FetchProps & { locale: Locale })
       type: listing ? type : undefined,
     },
     fetchGet: {
-      choose: shown === 'get' ? () => setStatus((s) => (s === 'waiting' ? 'untranslated' : 'waiting')) : undefined,
+      choose:
+        shown === 'get'
+          ? (_input, key) => {
+              const step = key.upArrow || key.leftArrow ? CHOICES.length - 1 : 1
+              setStatus((s) => CHOICES[(CHOICES.findIndex((c) => c.status === s) + step) % CHOICES.length]!.status)
+            }
+          : undefined,
       readme: shown === 'get' ? () => setReadme((r) => !r) : undefined,
       check: shown === 'get' ? () => resolve(status) : undefined,
     },
@@ -289,8 +303,12 @@ function FetchInLocale({ cwd, onBack, locale }: FetchProps & { locale: Locale })
       {shown === 'get' && (
         <>
           <Text>What to get for {plural(parseProjectLines(lines.join('\n')).length, 'project', 'projects')}:</Text>
-          <Text>{status === 'waiting' ? '❯ ' : '  '}Waiting strings, to review</Text>
-          <Text>{status === 'untranslated' ? '❯ ' : '  '}Untranslated strings, to translate</Text>
+          {CHOICES.map((choice) => (
+            <Text key={choice.status}>
+              {status === choice.status ? '❯ ' : '  '}
+              {choice.label}
+            </Text>
+          ))}
           <Text dimColor>Plugin readme: {readme ? 'also fetched' : 'not fetched, code only'}</Text>
           <Hint>↑↓ choose · r readme · enter check the list · esc back to menu</Hint>
         </>
@@ -325,7 +343,16 @@ function FetchInLocale({ cwd, onBack, locale }: FetchProps & { locale: Locale })
               <Hint>{DONE_HINT}</Hint>
             </>
           ) : (
-            <Hint>enter to continue · esc back to menu</Hint>
+            <>
+              {/* Here and not for the others: this is the choice that can be
+                  every string of a project, and the last place before it costs. */}
+              {status === 'approved' && (
+                <Text>
+                  {ready.reduce((sum, r) => sum + r.count, 0)} approved strings in all. You can stop a long run, and the same list goes on from there.
+                </Text>
+              )}
+              <Hint>enter to continue · esc back to menu</Hint>
+            </>
           )}
         </>
       )}
@@ -333,6 +360,7 @@ function FetchInLocale({ cwd, onBack, locale }: FetchProps & { locale: Locale })
       {shown === 'batch' && (
         <BatchRun
           action={review ? 'review' : 'translate'}
+          {...(status === 'approved' ? { approved: true as const } : {})}
           noun={{ one: 'project', many: 'projects' }}
           inputs={resolutions.map((r) => r.input)}
           prepare={prepare}

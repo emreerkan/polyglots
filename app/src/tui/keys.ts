@@ -241,7 +241,7 @@ export const KEYS = {
     type: { keys: 'type', does: 'a name to search, a slug, a path or a translate.wordpress.org URL', match: printable },
   },
   fetchGet: {
-    choose: { keys: '←↑↓→  space', does: 'waiting or untranslated strings', match: any(arrows, space) },
+    choose: { keys: '←↑↓→  space', does: 'waiting, untranslated or approved strings', match: any(arrows, space) },
     readme: { keys: 'r', does: "a plugin's readme too, or its code only", match: char('r') },
     check: { keys: 'enter', does: 'check the list', match: enter },
   },

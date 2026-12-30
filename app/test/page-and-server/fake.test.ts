@@ -58,6 +58,7 @@ async function answersOf(ask: Ask, end: (id: string) => Promise<void>): Promise<
   await note('no project', 'POST', '/api/projects', { text: ' ' })
   const added = (await note('a project, and a line that is none', 'POST', '/api/projects', { text: 'wp-themes/koji\nyoast seo' })) as { projects: Array<{ id: string }> }
   await note('a check of a project that is not there', 'POST', '/api/projects/check', { get: 'waiting', projectIds: ['nope'] })
+  await note('a fetch of strings of no kind', 'POST', '/api/runs', { kind: 'fetch', get: 'all', projectIds: [added.projects[0]!.id] })
   await note('a fetch with an engine that has no key', 'POST', '/api/runs', { kind: 'fetch', get: 'untranslated', engine: 'openai', projectIds: [added.projects[0]!.id] })
   await note('a review of a file that is not there', 'POST', '/api/runs', { kind: 'review', fileId: 'nope' })
   const { id } = (await note('a review', 'POST', '/api/runs', { kind: 'review', fileId: file.id })) as { id: string }

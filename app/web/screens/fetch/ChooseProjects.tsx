@@ -19,6 +19,9 @@ const TYPING_PAUSE_MS = 300
 // MAX_PARALLEL in src/commands/batch.ts, which the server holds it to.
 const MOST_AT_A_TIME = 8
 
+/** What the address asks for. Waiting strings for whatever else stands there. */
+const getOf = (asked: string | null): FetchGet => (asked === 'untranslated' || asked === 'approved' ? asked : 'waiting')
+
 /** What the lookup of a project gave, in a line. */
 function thereIs({ found }: ProjectWork): string {
   const ready = found.filter(({ state }) => state === 'ready')
@@ -48,7 +51,8 @@ export function ChooseProjects() {
   // The text of the box in the dialog, while that is open.
   const [pasted, setPasted] = useState<string>()
 
-  const [get, setGet] = useState<FetchGet>(query.get('get') === 'untranslated' ? 'untranslated' : 'waiting')
+  const [get, setGet] = useState<FetchGet>(getOf(query.get('get')))
+  const isReview = get !== 'untranslated'
   const [readme, setReadme] = useState(true)
   const [rulesOnly, setRulesOnly] = useState(false)
   const [fresh, setFresh] = useState(false)
@@ -60,6 +64,7 @@ export function ChooseProjects() {
 
   const hasNoReviewer = info?.reviewer === 'none'
   const workOf = (id: string): ProjectWork | undefined => (work?.get === get && work.readme === readme ? work.of.find((one) => one.id === id) : undefined)
+  const inAll = chosen.flatMap(({ id }) => workOf(id)?.found ?? []).reduce((sum, { count = 0 }) => sum + count, 0)
 
   function put(projects: ReadonlyArray<ProjectInfo>): void {
     setChosen((had) => [...had, ...projects.filter((project, i) => ![...had, ...projects.slice(0, i)].some(({ id }) => id === project.id))])
@@ -106,7 +111,7 @@ export function ChooseProjects() {
     if (chosen.length === 0) return setMissing(true)
     const request: FetchRequest = {
       kind: 'fetch', projectIds: chosen.map(({ id }) => id), get, readme, fresh, parallel,
-      ...(get === 'waiting' ? { noAi: hasNoReviewer || rulesOnly } : engine === undefined ? {} : { engine }),
+      ...(isReview ? { noAi: hasNoReviewer || rulesOnly } : engine === undefined ? {} : { engine }),
     }
     await start(request)
   }
@@ -191,13 +196,15 @@ export function ChooseProjects() {
             options={[
               { id: 'waiting', label: strings.waiting, description: strings.waitingWhat },
               { id: 'untranslated', label: strings.untranslated, description: strings.untranslatedWhat },
+              { id: 'approved', label: strings.approved, description: strings.approvedWhat },
             ]}
             value={get}
             onChange={setGet}
           />
-          {get === 'waiting' ? <p>{strings.replaces}</p> : <Callout tone="warn">{writes === 'none' ? strings.keepsFromMemory : strings.keeps}</Callout>}
+          {get === 'approved' && <p>{`${inAll > 0 ? strings.approvedInAll(inAll) : strings.approvedLong} ${strings.approvedStop}`}</p>}
+          {isReview ? <p>{strings.replaces}</p> : <Callout tone="warn">{writes === 'none' ? strings.keepsFromMemory : strings.keeps}</Callout>}
           <Checkbox label={strings.readme} description={strings.readmeWhat} isSelected={readme} onChange={setReadme} />
-          {get === 'waiting' ? (
+          {isReview ? (
             <>
               <Checkbox label={strings.rulesOnly} description={hasNoReviewer ? strings.rulesOnlyAlways : strings.rulesOnlyWhat} isSelected={hasNoReviewer || rulesOnly} onChange={setRulesOnly} isDisabled={hasNoReviewer} />
               {!rulesOnly && <ModelInUse info={info} />}
@@ -205,11 +212,11 @@ export function ChooseProjects() {
           ) : (
             <EngineChoice value={engine} onChange={setEngine} info={info} />
           )}
-          <Checkbox label={strings.fresh} description={get === 'waiting' ? strings.freshReview : strings.freshTranslate} isSelected={fresh} onChange={setFresh} />
+          <Checkbox label={strings.fresh} description={isReview ? strings.freshReview : strings.freshTranslate} isSelected={fresh} onChange={setFresh} />
           <NumberField label={strings.parallel} description={strings.parallelWhat} min={1} max={MOST_AT_A_TIME} value={parallel} onChange={(value) => setParallel(value ?? 1)} />
           {[problem, check.problem].map((one, i) => one !== undefined && <Callout key={i} tone="danger" isAnnounced>{one}</Callout>)}
           <Actions>
-            <Button isSubmit variant="primary" isPending={isStarting}>{get === 'waiting' ? strings.startReview : strings.startTranslate}</Button>
+            <Button isSubmit variant="primary" isPending={isStarting}>{isReview ? strings.startReview : strings.startTranslate}</Button>
             <Button isPending={check.isPending} isDisabled={chosen.length === 0} onPress={() => void check.run()}>{strings.check}</Button>
           </Actions>
           <p>{strings.checkWhat}</p>

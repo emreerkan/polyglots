@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { saveConfig } from '../../src/config.js'
 import React from 'react'
@@ -6,6 +8,7 @@ import type { TranslateOptions } from '../../src/commands/translate.js'
 import { CommandsProvider, type ReviewFileOptions, type TuiCommands } from '../../src/tui/commands.js'
 import { App } from '../../src/tui/App.js'
 import { Fetch } from '../../src/tui/screens/Fetch.js'
+import { templateFile } from '../../src/reply/templates.js'
 import type { ProjectRef } from '../../src/wporg/projects.js'
 import {
   fakeCommands,
@@ -73,8 +76,8 @@ async function enterList(view: View, lines: string[]) {
 }
 
 // From the "what to get" step to the options, choosing untranslated when asked.
-async function chooseAndResolve(view: View, status: 'waiting' | 'untranslated') {
-  if (status === 'untranslated') {
+async function chooseAndResolve(view: View, status: 'waiting' | 'untranslated' | 'approved') {
+  for (let i = 0; i < ['waiting', 'untranslated', 'approved'].indexOf(status); i++) {
     view.stdin.write(keys.down)
     await tick()
   }
@@ -209,6 +212,21 @@ describe('Fetch resolution', () => {
     await enterList(view, ['missing', 'quiet'])
     view.stdin.write(keys.enter)
     await waitForText(view.lastFrame, /Nothing to do/)
+  })
+})
+
+describe('Fetch what to get', () => {
+  it('goes through the three choices in both directions, and round', async () => {
+    const view = mount()
+    await enterList(view, ['koji'])
+    const chosen = () => /❯ (\w+) strings/.exec(view.lastFrame()!)?.[1]
+    const seen = [chosen()]
+    for (const key of [keys.down, keys.down, keys.down, keys.up, keys.up, ' ']) {
+      view.stdin.write(key)
+      await tick()
+      seen.push(chosen())
+    }
+    expect(seen).toEqual(['Waiting', 'Untranslated', 'Approved', 'Waiting', 'Approved', 'Untranslated', 'Approved'])
   })
 })
 
@@ -354,6 +372,72 @@ describe('Fetch run', () => {
     view.stdin.write(keys.enter)
     await waitForText(view.lastFrame, /1 done/)
     expect(calls[0]).toMatchObject({ mode: 'pending', draftEngine: 'openai' })
+  })
+
+  // Nobody waits for an answer, so nothing on the way may offer one, though the
+  // locale has a template and the review repaired something.
+  it('reviews approved strings again as the command does, with nobody to answer', async () => {
+    const template = templateFile('tr', 'approved')
+    mkdirSync(dirname(template), { recursive: true })
+    writeFileSync(template, 'Hello {username}. {results}')
+    const calls: ReviewFileOptions[] = []
+    const asked: Array<string | undefined> = []
+    const view = mount({
+      resolveProjects: async (refs, opts) => {
+        asked.push(opts.status)
+        return resolveProjects(refs, opts)
+      },
+      reviewFile: vi.fn(async (opts: ReviewFileOptions) => {
+        calls.push(opts)
+        const summary = reviewSummaryOf(opts.file, { repaired: 3, approved: true })
+        opts.onProgress?.({ type: 'start', file: opts.file, total: 50, reviewable: 50 } as never)
+        opts.onProgress?.({ type: 'done', summary })
+        return summary
+      }),
+    })
+    await enterList(view, ['koji', 'sydney'])
+    await chooseAndResolve(view, 'approved')
+    expect(asked).toEqual(['approved'])
+    // Counted before anything is paid for.
+    expect(flat(view.lastFrame())).toContain('10 approved strings in all')
+    await toOptions(view)
+    expect(view.lastFrame()).toMatch(/Skip AI/)
+    expect(view.lastFrame()).toMatch(/Review 2 projects/)
+    expect(view.lastFrame()).not.toMatch(/Requester/)
+    for (let i = 0; i < 4; i++) {
+      view.stdin.write(keys.down)
+      await tick()
+    }
+    view.stdin.write(keys.enter)
+    await waitForText(view.lastFrame, /2 done/)
+    expect(calls.map((c) => c.approved)).toEqual([true, true])
+    expect(view.lastFrame()).not.toMatch(/Reply|Message/)
+    view.stdin.write(keys.enter)
+    await waitForText(view.lastFrame, /back to the summary/)
+    const frame = flat(view.lastFrame())
+    expect(frame).toContain('3 repaired')
+    expect(frame).not.toMatch(/approvable|requester|Hello|[Rr]eply/)
+  })
+
+  it('says nothing of approved strings to a review of waiting ones', async () => {
+    const calls: ReviewFileOptions[] = []
+    const view = mount({
+      reviewFile: vi.fn(async (opts: ReviewFileOptions) => {
+        calls.push(opts)
+        return reviewSummaryOf(opts.file)
+      }),
+    })
+    await enterList(view, ['koji'])
+    await chooseAndResolve(view, 'waiting')
+    expect(flat(view.lastFrame())).not.toContain('in all')
+    await toOptions(view)
+    for (let i = 0; i < 4; i++) {
+      view.stdin.write(keys.down)
+      await tick()
+    }
+    view.stdin.write(keys.enter)
+    await waitForText(view.lastFrame, /1 done/)
+    expect(calls[0]).not.toHaveProperty('approved')
   })
 
   it('lists how each project ended, failures included', async () => {

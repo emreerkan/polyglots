@@ -9,8 +9,7 @@ import { reduceProgress, type ProgressState } from './translate.js'
 //
 // The shapes of the lookups and the downloads are written out here and not
 // taken from src/commands/fetch.ts, which brings Node's types into the page.
-// test/progress/fetch.test.ts holds the two together. `get` has what the page
-// can ask for, which leaves out the approved strings: only the command has those.
+// test/progress/fetch.test.ts holds the two together.
 
 /** What a line of the list turned out to be. A line can bring more than one: a plugin its readme, and a release of WordPress its parts. */
 export type Checked =
@@ -28,7 +27,7 @@ type ItemEvent = (
 ) & { item: Item }
 
 export type FetchEvent =
-  | { type: 'projects'; get: 'waiting' | 'untranslated'; locale: string; parallel: number; inputs: string[] }
+  | { type: 'projects'; get: 'waiting' | 'untranslated' | 'approved'; locale: string; parallel: number; inputs: string[] }
   | { type: 'check'; input: string; state: 'checking' }
   | { type: 'check'; input: string; state: 'checked'; results: Checked[] }
   | { type: 'suggested'; input: string; projects: Suggestion[] }
@@ -65,7 +64,7 @@ export interface ProjectProgress {
 
 export interface FetchProgressState {
   phase: 'checking' | 'downloading' | 'working' | 'over'
-  get?: 'waiting' | 'untranslated'
+  get?: 'waiting' | 'untranslated' | 'approved'
   locale?: string
   projects: ProjectProgress[]
   // Lines of the list, which can be fewer than the projects.

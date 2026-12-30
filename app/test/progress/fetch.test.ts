@@ -153,6 +153,12 @@ describe('a fetch', () => {
     expect(states([PROJECTS, { type: 'check', input: 'koji', state: 'checking' }], { now: 0, isOver: true })).toMatchObject({ koji: 'not-started', quiet: 'not-started' })
   })
 
+  it('reduces a review of approved strings as a review', () => {
+    const state = reduce([{ ...PROJECTS, get: 'approved' }, ...RUNNING.slice(1)])
+    expect(state.get).toBe('approved')
+    expect(state.projects[0]!.review).toMatchObject({ batchIndex: 1 })
+  })
+
   it('reduces a translate as one', () => {
     const events = [{ ...PROJECTS, get: 'untranslated', inputs: ['koji'] }, checked('koji', ready('koji', 'koji', 50)), downloaded(koji), { type: 'item-start', item: koji, t: 1 }, { type: 'start', file: koji.file, total: 50, pending: 40, item: koji }]
     const [project] = reduce(events).projects

@@ -23,8 +23,8 @@ function untilGone(res: ServerResponse): AbortSignal {
 }
 
 export function getOf(value: unknown): FetchGet {
-  if (value === 'waiting' || value === 'untranslated') return value
-  throw new ApiError(400, 'What to get must be waiting or untranslated.')
+  if (value === 'waiting' || value === 'untranslated' || value === 'approved') return value
+  throw new ApiError(400, 'What to get must be waiting, untranslated or approved.')
 }
 
 /** The locale that every lookup is about. */

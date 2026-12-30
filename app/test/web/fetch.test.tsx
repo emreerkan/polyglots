@@ -185,6 +185,31 @@ describe('starting a fetch', () => {
     await waitFor(() => expect(bodies()).toEqual([{ kind: 'fetch', projectIds: ['id-of-koji'], get: 'untranslated', readme: false, fresh: true, engine: 'none', parallel: 1 }]))
   })
 
+  it('reviews approved strings again, with the choices of a review, and counts them first', async () => {
+    server.on('POST /api/projects/check', () => [
+      { id: 'id-of-wp/dev', found: [{ path: 'wp/dev', state: 'ready', count: 8312 }, { path: 'wp/dev/admin', state: 'ready', count: 3692 }], suggestions: [] },
+      { id: 'id-of-koji', found: [{ path: 'koji', state: 'nothing' }], suggestions: [] },
+    ])
+    await open(`/fetch?project=${encodeURIComponent('wp/dev\nkoji')}`)
+    await waitFor(() => expect(chosen()).toEqual(['wp/dev', 'koji']))
+    fireEvent.click(radio(/^What is approved already/))
+    expect(text()).toContain('It can be a long run')
+    fireEvent.click(button('See what there is'))
+    await says('12,004 approved strings in all')
+    expect(bodies('POST /api/projects/check')).toMatchObject([{ get: 'approved' }])
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Rules only' }))
+    fireEvent.click(button('Fetch and review'))
+    await waitFor(() => expect(bodies()).toEqual([{ kind: 'fetch', projectIds: ['id-of-wp/dev', 'id-of-koji'], get: 'approved', readme: true, fresh: false, noAi: true, parallel: 1 }]))
+  })
+
+  it('has chosen what the address names', async () => {
+    for (const [get, name] of [['approved', /^What is approved/], ['untranslated', /^What is untranslated/], ['nonsense', /^What waits/]] as const) {
+      await open(`/fetch?get=${get}`)
+      expect((radio(name) as HTMLInputElement).checked).toBe(true)
+      cleanup()
+    }
+  })
+
   // A file from before is not downloaded again, and is somebody's work.
   it('says what becomes of the files of before', async () => {
     await open()
@@ -412,6 +437,20 @@ describe('a fetch that is over', () => {
     await waitFor(() => expect(reply(both)).toBe('<b>wp-plugins/woo</b> for jane'), { timeout: 3000 })
     expect(reply('Reply for koji')).toBe('<b>koji</b> for nobody')
     expect(panel(both).getByRole('button', { name: 'Copy the reply' })).toBeDefined()
+  })
+
+  it('has no reply after a review of approved strings, and does not call them approvable', async () => {
+    const events = DONE.map((event) => (event.type === 'projects' ? { ...event, get: 'approved' } : event))
+    put([...events, ...END()], { state: 'done', endedAt: T })
+    server.results.set('a', [fileInfo('one-approved-repaired.po', 'r1')])
+    await open('/fetch/a')
+    await says('The fetch is finished')
+    expect(text()).toContain('What is approved already')
+    expect(text()).toContain('The files are below.')
+    expect(states().koji).toBe('Finished: 45 are fine, 3 repaired, 2 need you')
+    expect(text()).not.toMatch(/[Rr]eply|replies/)
+    expect(server.to('GET /api/runs/a/replies')).toHaveLength(0)
+    expect(main().querySelector('a[href*="get=approved"]')).not.toBeNull()
   })
 
   it('says once that there is no template', async () => {

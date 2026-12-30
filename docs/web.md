@@ -202,14 +202,16 @@ translate.wordpress.org, then reviews or translates each project.
 1. Type a part of a project's name into **Project** and add it from what is
    found, or paste its address on translate.wordpress.org. **Paste a list**
    takes many at once, one on each line.
-2. Choose **What waits for a review** or **What is untranslated**.
+2. Choose **What waits for a review**, **What is untranslated** or **What is
+   approved already**, which
+   [reviews approved strings again](review.md#reviewing-approved-strings).
 3. If you want to know how much there is, press **See what there is**.
 4. Press **Fetch and review**, or **Fetch and translate**.
 
 A plugin brings its readme too, unless you turn that off. **Projects at a time**
 lets several go side by side, which also uses the limit of your AI account
 faster. At the end there are the files, and after a review a reply for each
-project.
+project. A review of approved strings has no reply, because nobody asked for it.
 
 ## The model and the batch size
 
