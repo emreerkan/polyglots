@@ -85,6 +85,9 @@ export interface AgentRunOptions {
   onLookups?: (count: number) => void
   // How often that is looked at. For tests.
   lookupsEveryMs?: number
+  // Only the glossary may be looked up. The other two lookups return approved
+  // strings, which a review of approved strings must not lean on.
+  glossaryOnly?: boolean
   // Set by askAgent alone: where the lookup server is to count.
   lookupsFile?: string
   timeoutMs?: number

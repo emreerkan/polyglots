@@ -129,6 +129,11 @@ describe('resolveServerOptions', () => {
     })
   })
 
+  it('has the glossary alone when the run says so', () => {
+    expect(resolveServerOptions({ POLYGLOTS_GLOSSARY_ONLY: '1' }, DEFAULT_CONFIG)).toMatchObject({ glossaryOnly: true })
+    expect(resolveServerOptions({ POLYGLOTS_GLOSSARY_ONLY: '' }, DEFAULT_CONFIG)).not.toHaveProperty('glossaryOnly')
+  })
+
   it('honors POLYGLOTS_LOCALE, POLYGLOTS_CONSISTENCY_TTL_DAYS and POLYGLOTS_DB', () => {
     expect(
       resolveServerOptions(

@@ -27,7 +27,7 @@ describe('translation sets in wp.org URLs', () => {
   it('reads a plugin branch from a sub-project link in a set', () => {
     const html = `<table><tr><td class="set-name"><a href="/projects/wp-plugins/acme/stable/nl/formal/">Stable</a></td>
       <td class="stats untranslated">2</td><td class="stats waiting">7</td></tr></table>`
-    expect(readSubProjects(html, 'wp-plugins')).toEqual([{ branch: 'stable', untranslated: 2, waiting: 7, fuzzy: 0 }])
+    expect(readSubProjects(html, 'wp-plugins')).toEqual([{ branch: 'stable', untranslated: 2, waiting: 7, fuzzy: 0, approved: 0 }])
   })
 
   it('names the file without a slash, and reads the set back for the requester link', () => {

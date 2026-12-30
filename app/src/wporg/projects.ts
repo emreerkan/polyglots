@@ -16,19 +16,22 @@ export const isPathType = (type: ProjectType | undefined): type is PathType =>
   type === 'wp' || type === 'meta' || type === 'apps'
 
 // Which strings to fetch. It also decides the action: untranslated strings are
-// translated and waiting ones reviewed, so a run can never translate over the
+// translated and the others reviewed, so a run can never translate over the
 // submissions other contributors are waiting on.
-export type FetchStatus = 'waiting' | 'untranslated'
+export type FetchStatus = 'waiting' | 'untranslated' | 'approved'
 
 // What each choice asks GlotPress for. "waiting" is the name a person picks,
 // and it means everything a reviewer has to decide on: fuzzy strings are that
 // too, whether a contributor left them so or an import of changed originals
 // did. Asking for waiting alone skipped projects whose open strings were all
 // fuzzy, and left the fuzzy ones out of every export that did run.
-const STATUS_FILTER: Record<FetchStatus, string> = { waiting: 'waiting_or_fuzzy', untranslated: 'untranslated' }
+//
+// "approved" is what GlotPress calls current, and that alone: a fuzzy string
+// was approved once, and is in "waiting" already.
+const STATUS_FILTER: Record<FetchStatus, string> = { waiting: 'waiting_or_fuzzy', untranslated: 'untranslated', approved: 'current' }
 
 // The same choice as the counts and messages name it.
-export const STATUS_WORDS: Record<FetchStatus, string> = { waiting: 'waiting or fuzzy', untranslated: 'untranslated' }
+export const STATUS_WORDS: Record<FetchStatus, string> = { waiting: 'waiting or fuzzy', untranslated: 'untranslated', approved: 'approved' }
 
 /**
  * A project as a line of input named it.
@@ -129,11 +132,12 @@ export interface SubProject {
   untranslated: number
   waiting: number
   fuzzy: number
+  approved: number
 }
 
 /** The strings in a sub-project that a run in this status would work on. */
 export function workIn(row: SubProject, status: FetchStatus): number {
-  return status === 'waiting' ? row.waiting + row.fuzzy : row.untranslated
+  return status === 'waiting' ? row.waiting + row.fuzzy : row[status]
 }
 
 const count = (text: string): number => Number.parseInt(text.replace(/[^\d]/g, ''), 10) || 0
@@ -161,6 +165,7 @@ export function readSubProjects(html: string, type: DirectoryType): SubProject[]
       untranslated: stat('untranslated'),
       waiting: stat('waiting'),
       fuzzy: stat('fuzzy'),
+      approved: stat('translated'),
     })
   }
   return rows
@@ -194,6 +199,7 @@ export function readTranslationSet(body: string, locale: Locale): SubProject | '
     untranslated: number('untranslated_count'),
     waiting: number('waiting_count'),
     fuzzy: number('fuzzy_count'),
+    approved: number('current_count'),
   }
 }
 

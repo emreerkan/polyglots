@@ -172,7 +172,11 @@ reviews or translates each one:
 ```
 polyglots fetch --get waiting example-plugin another-theme
 polyglots fetch --get untranslated example-plugin
+polyglots fetch --get approved example-plugin
 ```
+
+`--get approved` reviews strings that are approved already, for example after a
+glossary change. See [Reviewing approved strings](review.md#reviewing-approved-strings).
 
 Names are slugs, `wp-plugins/<slug>` (with a sub-project after it if you
 want one) or `wp-themes/<slug>`, or translate.wordpress.org URLs. Core, meta

@@ -213,6 +213,8 @@ export interface FileBatchOptions {
   fresh?: boolean
   // Review only.
   noAi?: boolean
+  // Review only: the strings are approved ones. See ReviewOptions.approved.
+  approved?: boolean
   outDir?: string
   // Translate only: always pending mode. A batch re-translating every entry
   // of every file in place is not something to reach by a field on a form.
@@ -270,6 +272,7 @@ export async function runFileBatch(items: BatchItem[], jobs: FileBatchJobs, opts
                 ...(opts.bin === undefined ? {} : { bin: opts.bin }),
                 ...(opts.outDir === undefined ? {} : { outDir: opts.outDir }),
                 ...(opts.noAi ? { noAi: true } : {}),
+                ...(opts.approved ? { approved: true } : {}),
                 ...(opts.fresh ? { fresh: true } : {}),
                 ...(opts.debug ? { debug: true } : {}),
                 ...(opts.onWarn === undefined ? {} : { onWarn: (line: string) => opts.onWarn?.(line, file) }),

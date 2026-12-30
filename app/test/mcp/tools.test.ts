@@ -66,6 +66,23 @@ describe('mcp tools', () => {
     }
   })
 
+  it('has the glossary alone for a run that must not see how strings were translated', async () => {
+    const alone = new McpServer({ name: 'test', version: '0.0.0' })
+    registerTools(alone, { db, locale: 'tr', ttlDays: 30, fetchConsistency, glossaryOnly: true })
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    await alone.connect(serverTransport)
+    const own = new Client({ name: 'test-client', version: '0.0.0' })
+    await own.connect(clientTransport)
+    try {
+      expect((await own.listTools()).tools.map((t) => t.name)).toEqual(['glossary_lookup'])
+      const result = await own.callTool({ name: 'tm_lookup', arguments: { text: 'Save changes' } })
+      expect(JSON.stringify(result)).not.toContain('kaydet')
+    } finally {
+      await own.close()
+      await alone.close()
+    }
+  })
+
   it('glossary_lookup returns GlossaryEntry[] JSON for the default locale', async () => {
     const result = await client.callTool({ name: 'glossary_lookup', arguments: { term: 'settings' } })
     expect((result as TextResult).isError).not.toBe(true)

@@ -24,6 +24,8 @@ export interface McpServerOptions {
   locale?: Locale
   ttlDays: number
   dbPath: string | undefined
+  // The run may look up the glossary and nothing else.
+  glossaryOnly?: true
 }
 
 export const MCP_ENV = {
@@ -34,6 +36,10 @@ export const MCP_ENV = {
   // Where the server counts its calls for the run that waits (askAgent in
   // src/agent/run.ts). Another file for each call of an agent.
   lookups: 'POLYGLOTS_LOOKUPS_FILE',
+  // Set to 1 for a run that must not see how strings were translated before:
+  // the server then has glossary_lookup alone. Told for each call of an agent
+  // too (src/agent/run.ts), and never written into the shared mcp.json.
+  glossaryOnly: 'POLYGLOTS_GLOSSARY_ONLY',
 } as const
 
 export function serverLaunch(here = fileURLToPath(import.meta.url)): Pick<McpServerEntry, 'command' | 'args'> {
@@ -53,6 +59,7 @@ export function resolveServerOptions(env: NodeJS.ProcessEnv, config: PolyglotsCo
     ...(chosen ? { locale: normalizeLocale(chosen) } : {}),
     ttlDays: Number.isInteger(ttl) && ttl > 0 ? ttl : config.consistencyTtlDays,
     dbPath: dbPath || undefined,
+    ...(env[MCP_ENV.glossaryOnly]?.trim() === '1' ? { glossaryOnly: true as const } : {}),
   }
 }
 

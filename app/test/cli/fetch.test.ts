@@ -325,6 +325,27 @@ describe('fetch', () => {
     expect(r.stdout).toContain('in the plugin and another')
   })
 
+  it('reviews the approved strings as approved, and has no message for anyone', async () => {
+    const wporg = fakeWporg()
+    const calls: ReviewOptions[] = []
+    const reviewFile = async (opts: ReviewOptions) => {
+      calls.push(opts)
+      return reviewSummary(opts.file, { byGroup: { terminology: 2 }, ...(opts.approved ? { approved: true as const } : {}) })
+    }
+    const r = await run(['fetch', 'koji', '--get', 'approved', '--out-dir', home], { ...wporg, reviewFile })
+    expect(r.code).toBe(0)
+    expect(calls).toMatchObject([{ approved: true }])
+    // The model takes part unless it is told not to, as for what waits.
+    expect(calls[0]!.noAi).toBeUndefined()
+    expect(r.stdout).toContain('20 reviewed, 3 flagged, 2 repaired')
+    expect(r.stdout).not.toContain('Message for the requester')
+
+    await run(['fetch', 'koji', '--get', 'approved', '--no-ai', '--out-dir', home], { ...wporg, reviewFile })
+    expect(calls[1]).toMatchObject({ approved: true, noAi: true })
+    await run(['fetch', 'koji', '--get', 'waiting', '--out-dir', home], { ...wporg, reviewFile })
+    expect(calls[2]).not.toHaveProperty('approved')
+  })
+
   it('saves in the current folder, then in fetchDir once set, and --out-dir wins', async () => {
     const wporg = fakeWporg()
     const deps = { ...wporg, reviewFile: async (opts: ReviewOptions) => reviewSummary(opts.file) }
@@ -594,6 +615,16 @@ describe('fetch --json-events', () => {
     const [unit] = end!.replyUnits as Array<{ message: string }>
     expect(unit!.message).not.toBe('')
     expect(plain.stdout).toContain(unit!.message)
+  })
+
+  it('has nothing to post back for the approved strings', async () => {
+    const r = await run(['fetch', 'koji', '--get', 'approved', '--out-dir', home, '--json-events'], {
+      ...reportingWporg(),
+      reviewFile: async (opts) => reviewSummary(opts.file, { approved: true }),
+    })
+    const events = eventsIn(r.stdout)
+    expect(events).toContainEqual(expect.objectContaining({ type: 'projects', get: 'approved' }))
+    expect(events.find((e) => e.type === 'batch-end')).toMatchObject({ tally: { done: 1 }, replyUnits: [] })
   })
 
   it('has the suggestions for a project it did not find', async () => {

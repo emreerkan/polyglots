@@ -79,8 +79,9 @@ export interface AuditContext {
   // entry whose whitespace was fixed and the same entry submitted already
   // clean would share a key while having been asked different questions.
   repaired: boolean
-  // A digest of the prompt template when it is not the agents' one: the local
-  // reviewer has no tools, so its prompt says so and states the reply shape.
+  // A digest of the prompt template when it is not the agents' usual one: the
+  // local reviewer has no tools, so its prompt says so and states the reply
+  // shape, and the one for approved strings has no memory to speak of.
   // Per entry rather than in the configuration hash, because pruning deletes
   // every row whose configuration differs, whatever its engine, and a local
   // run would then wipe the agents' verdicts. Appended only when set, so every

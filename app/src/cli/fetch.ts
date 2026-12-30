@@ -51,20 +51,21 @@ export interface FetchCli extends BatchCli {
 }
 
 function parseFetchStatus(raw: string | undefined): FetchStatus {
-  if (raw === 'waiting' || raw === 'untranslated') return raw
+  if (raw === 'waiting' || raw === 'untranslated' || raw === 'approved') return raw
   throw new UsageError(
     raw === undefined
-      ? '--get is required: waiting (to review) or untranslated (to translate)'
-      : `--get must be waiting (to review) or untranslated (to translate), got "${raw}"`,
+      ? '--get is required: waiting (to review), untranslated (to translate) or approved (to review again)'
+      : `--get must be waiting (to review), untranslated (to translate) or approved (to review again), got "${raw}"`,
   )
 }
 
 /**
- * `polyglots fetch`: resolve a list of projects, download their waiting or
- * untranslated strings, and review or translate every one.
+ * `polyglots fetch`: resolve a list of projects, download their waiting,
+ * untranslated or approved strings, and review or translate every one.
  *
  * The status decides the action. Waiting strings are somebody's submission and
- * are reviewed; untranslated ones are translated. Never both, so a run can never
+ * are reviewed, and approved ones are reviewed again (ReviewOptions.approved);
+ * untranslated ones are translated. Never both, so a run can never
  * translate over the submissions other contributors are waiting on.
  *
  * Both databases are opened once for the batch and handed to every job. Each
@@ -95,7 +96,7 @@ export async function runFetch(cli: FetchCli, names: string[], flags: FetchFlags
         : config.batchSize
   cli.onReportFacts?.({ batchSize, parallel })
   const outDir = flags.outDir ?? fetchOutDir(config)
-  const review = status === 'waiting'
+  const review = status !== 'untranslated'
 
   // A pasted list arrives on stdin; a terminal on stdin means nobody piped one.
   const piped = cli.stdin.isTTY === true ? '' : await text(cli.stdin)
@@ -270,6 +271,7 @@ export async function runFetch(cli: FetchCli, names: string[], flags: FetchFlags
           draftEngine,
           secrets,
           ...(flags.ai === false ? { noAi: true } : {}),
+          ...(status === 'approved' ? { approved: true } : {}),
           ...(flags.fresh ? { fresh: true } : {}),
           kept: new Set(toRun.filter((f) => f.state === 'kept').map((f) => f.file)),
           noun: 'project',

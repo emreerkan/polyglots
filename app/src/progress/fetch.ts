@@ -9,7 +9,8 @@ import { reduceProgress, type ProgressState } from './translate.js'
 //
 // The shapes of the lookups and the downloads are written out here and not
 // taken from src/commands/fetch.ts, which brings Node's types into the page.
-// test/progress/fetch.test.ts holds the two together.
+// test/progress/fetch.test.ts holds the two together. `get` has what the page
+// can ask for, which leaves out the approved strings: only the command has those.
 
 /** What a line of the list turned out to be. A line can bring more than one: a plugin its readme, and a release of WordPress its parts. */
 export type Checked =

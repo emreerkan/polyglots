@@ -8,6 +8,7 @@ import {
   projectFileName,
   readSubProjects,
   readTranslationSet,
+  workIn,
 } from '../../src/wporg/projects.js'
 
 const fixture = (name: string) => readFileSync(join(import.meta.dirname, '..', 'fixtures', 'wporg', name), 'utf8')
@@ -138,12 +139,12 @@ describe('readSubProjects', () => {
   it('reads every sub-project of a plugin, with its branch and counts', () => {
     const rows = readSubProjects(fixture('plugin-page.html'), 'wp-plugins')
     expect(rows.map((r) => r.branch).sort()).toEqual(['dev', 'dev-readme', 'stable', 'stable-readme'])
-    expect(rows.find((r) => r.branch === 'stable')).toEqual({ branch: 'stable', untranslated: 0, waiting: 0, fuzzy: 0 })
+    expect(rows.find((r) => r.branch === 'stable')).toEqual({ branch: 'stable', untranslated: 0, waiting: 0, fuzzy: 0, approved: 445 })
   })
 
   it('reads a theme as one row with no branch', () => {
     expect(readSubProjects(fixture('theme-page.html'), 'wp-themes')).toEqual([
-      { branch: undefined, untranslated: 3, waiting: 111, fuzzy: 0 },
+      { branch: undefined, untranslated: 3, waiting: 111, fuzzy: 0, approved: 0 },
     ])
   })
 
@@ -151,13 +152,21 @@ describe('readSubProjects', () => {
   it('reads a count printed with a thousands separator', () => {
     const html = `<table><tr><td class="set-name"><a href="/projects/wp-plugins/big/dev/tr/default/">Dev</a></td>
       <td class="stats untranslated"><a>1,204</a></td><td class="stats waiting"><a>14,530</a></td></tr></table>`
-    expect(readSubProjects(html, 'wp-plugins')).toEqual([{ branch: 'dev', untranslated: 1204, waiting: 14530, fuzzy: 0 }])
+    expect(readSubProjects(html, 'wp-plugins')).toEqual([{ branch: 'dev', untranslated: 1204, waiting: 14530, fuzzy: 0, approved: 0 }])
   })
 
   it('reads the fuzzy count beside the waiting one', () => {
     const html = `<table><tr><td class="set-name"><a href="/projects/wp-plugins/acme/dev/tr/default/">Dev</a></td>
       <td class="stats fuzzy"><a>5</a></td><td class="stats untranslated"><a>2</a></td><td class="stats waiting"><a>0</a></td></tr></table>`
-    expect(readSubProjects(html, 'wp-plugins')).toEqual([{ branch: 'dev', untranslated: 2, waiting: 0, fuzzy: 5 }])
+    expect(readSubProjects(html, 'wp-plugins')).toEqual([{ branch: 'dev', untranslated: 2, waiting: 0, fuzzy: 5, approved: 0 }])
+  })
+
+  it('reads how many strings are approved, which the page calls translated', () => {
+    const html = `<table><tr><td class="set-name"><a href="/projects/wp-plugins/acme/dev/tr/default/">Dev</a></td>
+      <td class="stats translated"><a>1,310</a></td><td class="stats waiting"><a>4</a></td></tr></table>`
+    const [row] = readSubProjects(html, 'wp-plugins')
+    expect(workIn(row!, 'approved')).toBe(1310)
+    expect(workIn(row!, 'waiting')).toBe(4)
   })
 
   it('finds nothing in a page without the table', () => {
@@ -181,6 +190,12 @@ describe('URLs and names', () => {
     )
   })
 
+  it('asks for the current strings alone when the approved ones are wanted', () => {
+    expect(exportUrl('wp', 'dev', undefined, 'hi', 'approved')).toBe(
+      'https://translate.wordpress.org/projects/wp/dev/hi/default/export-translations/?filters%5Bstatus%5D=current&format=po',
+    )
+  })
+
   // The name the requester-message link is read back from.
   it('names the file the way the requester link reads it back', () => {
     expect(projectFileName('wp-themes', 'koji', undefined, 'tr')).toBe('wp-themes-koji-tr.po')
@@ -201,11 +216,11 @@ describe('core, meta and app projects', () => {
     )
   })
 
-  const set = (locale: string, slug: string, waiting: number) => ({ locale, slug, untranslated_count: 7, waiting_count: waiting, fuzzy_count: 1 })
+  const set = (locale: string, slug: string, waiting: number) => ({ locale, slug, untranslated_count: 7, waiting_count: waiting, fuzzy_count: 1, current_count: 9 })
 
   it('reads the counts of the locale and set asked for', () => {
     const body = JSON.stringify({ translation_sets: [set('nl', 'default', 2), set('nl', 'formal', 5)] })
-    expect(readTranslationSet(body, 'nl/formal')).toEqual({ branch: undefined, untranslated: 7, waiting: 5, fuzzy: 1 })
+    expect(readTranslationSet(body, 'nl/formal')).toEqual({ branch: undefined, untranslated: 7, waiting: 5, fuzzy: 1, approved: 9 })
     expect(readTranslationSet(body, 'nl')).toMatchObject({ waiting: 2 })
     expect(readTranslationSet(body, 'tr')).toBe('no-set')
   })

@@ -111,6 +111,25 @@ describe('the lookups of an agent', () => {
     expect(told).toEqual([1])
   })
 
+  // mcp.json is one file for every run on the machine, so what one run must not
+  // see is told in the config of the call and never written into that file.
+  it.each(['claude', 'antigravity', 'codex'] as const)('are the glossary alone for %s when the run asks for that', async (provider) => {
+    const seen = join(dir, 'seen')
+    const work = `fs.writeFileSync(${JSON.stringify(seen)}, String(${FILE_OF[provider].replaceAll('POLYGLOTS_LOOKUPS_FILE', 'POLYGLOTS_GLOSSARY_ONLY').replace('argv.find(', '(argv.find(').replace(".split('=')", " ?? '=null').split('=')")}))`
+    const shared = readFileSync(mcpConfigPath, 'utf8')
+    await run(provider, work, { glossaryOnly: true })
+    expect(readFileSync(seen, 'utf8')).toBe('1')
+    // With nobody counting too: no option may open the lookups again.
+    await run(provider, work, { glossaryOnly: true, onLookups: undefined })
+    expect(readFileSync(seen, 'utf8')).toBe('1')
+    expect(readFileSync(mcpConfigPath, 'utf8')).toBe(shared)
+    // And not from the run that this process may have been started by.
+    vi.stubEnv('POLYGLOTS_GLOSSARY_ONLY', '1')
+    onTestFinished(() => void vi.unstubAllEnvs())
+    await run(provider, work)
+    expect(readFileSync(seen, 'utf8')).not.toBe('1')
+  })
+
   // Each of these is a line in the events of the run and a drawing of the page.
   it('are looked at every two seconds', async () => {
     const every = vi.spyOn(globalThis, 'setInterval')
