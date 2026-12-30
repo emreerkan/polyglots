@@ -178,6 +178,7 @@ Thank you to everyone who has improved polyglots:
   - the statistics page in Hindi [#78](https://github.com/emreerkan/polyglots/pull/78)
 - [Mayank Majeji](https://github.com/mayankmajeji):
   - core, meta and app projects in `fetch` [#101](https://github.com/emreerkan/polyglots/pull/101)
+  - approved strings in `fetch`, reviewed again [#129](https://github.com/emreerkan/polyglots/pull/129)
   - fewer false glossary findings, and `glossaryForms` [#95](https://github.com/emreerkan/polyglots/pull/95), [#102](https://github.com/emreerkan/polyglots/pull/102), [#106](https://github.com/emreerkan/polyglots/pull/106)
   - what the memory may settle or repair [#94](https://github.com/emreerkan/polyglots/pull/94), [#104](https://github.com/emreerkan/polyglots/pull/104)
   - web addresses kept as they are [#96](https://github.com/emreerkan/polyglots/pull/96)
