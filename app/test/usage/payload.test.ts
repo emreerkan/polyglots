@@ -90,6 +90,22 @@ describe('buildUsagePayload', () => {
     })
   })
 
+  // The same strings are reviewed again after each change to the glossary.
+  it('leaves out a review of approved strings', () => {
+    run({ command: 'review', project: 'wp-plugins/akismet' }, { entries: 100, repaired: 7, byCategory: { glossary: 3 } })
+    run({ command: 'review', project: 'wp/dev', approved: true }, { entries: 12_000, repaired: 5, byCategory: { glossary: 900 } })
+    db.close()
+    expect(buildUsagePayload({ installId: ID, version: '1.2.3', jobsPath: path })).toMatchObject({ reviewed: 100, repaired: 7, projects: 1, findings: { glossary: 3 } })
+  })
+
+  // Read-only, so nothing has added the column to the file by then.
+  it('counts the runs of a file from before approved strings could be reviewed', () => {
+    run({ command: 'review' }, { entries: 100, repaired: 7 })
+    db.exec('ALTER TABLE run DROP COLUMN approved')
+    db.close()
+    expect(buildUsagePayload({ installId: ID, version: '1.2.3', jobsPath: path })).toMatchObject({ reviewed: 100, repaired: 7, projects: 1 })
+  })
+
   // The opt-in rules run only for the locales whose pack enables them
   // (apostrophe for Turkish, title-case for Turkish and Swedish), so a count
   // under their own names would say which locale an install reviews. They

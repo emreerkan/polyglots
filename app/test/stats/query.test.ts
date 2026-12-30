@@ -35,6 +35,7 @@ interface Reviewed {
   repaired?: number
   approvable?: number
   byCategory?: Record<string, number>
+  approved?: boolean
 }
 
 function reviewed(over: Reviewed): void {
@@ -48,6 +49,7 @@ function reviewed(over: Reviewed): void {
       nplurals: 2,
       batchSize: 25,
       engine: 'claude',
+      ...(over.approved ? { approved: true } : {}),
     },
     () => over.startedAt,
   )
@@ -505,5 +507,24 @@ describe('runs still in progress', () => {
     const dead = spawnSync(process.execPath, ['-e', '']).pid
     db.prepare('UPDATE run SET pid = ? WHERE id = ?').run(dead, id)
     expect(reviewStats(db).running).toBe(0)
+  })
+})
+
+// They are no submissions, and the same strings are reviewed again after each
+// change to the glossary.
+describe('reviews of approved strings', () => {
+  const approved = { file: '/tmp/dev-approved.po', command: 'review', locale: 'tr', nplurals: 2, batchSize: 25, engine: 'claude', approved: true } as const
+
+  it('are in none of the numbers', () => {
+    reviewed({ startedAt: MONDAY, tookMs: 60_000, entries: 10, flagged: 1, project: 'Alpha' })
+    const before = reviewStats(db)
+    reviewed({ startedAt: MONDAY + DAY, tookMs: DAY / 24, entries: 12_000, flagged: 900, project: 'Core', byCategory: { glossary: 900 }, approved: true })
+    expect(reviewStats(db)).toEqual(before)
+  })
+
+  it('are not counted as unfinished or in progress either', () => {
+    endRun(db, startRun(db, approved), 'failed')
+    startRun(db, approved)
+    expect(reviewStats(db)).toMatchObject({ incomplete: 0, running: 0 })
   })
 })

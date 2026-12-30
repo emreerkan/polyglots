@@ -1,4 +1,5 @@
 import { basename } from 'node:path'
+import { isCounted } from '../jobs/db.js'
 import { parseTally } from '../jobs/json.js'
 import { jobsDbFile } from '../paths.js'
 import { UNIVERSAL_RULES } from '../audit/rules/profiles.js'
@@ -110,7 +111,7 @@ export function buildUsagePayload(opts: { installId: string; version: string; jo
     (db) =>
       total(
         db
-          .prepare<[], Row>(`SELECT command, project, file, entries, repaired, by_category FROM run WHERE state = 'done'`)
+          .prepare<[], Row>(`SELECT command, project, file, entries, repaired, by_category FROM run WHERE state = 'done' AND ${isCounted(db)}`)
           .all(),
       ),
     ZERO,

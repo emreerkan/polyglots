@@ -547,6 +547,18 @@ msgstr "Ayrıntıları Gizle"
       expect(approved.byRule).toMatchObject({ untranslated: 2 })
     })
 
+    // The statistics go by this mark (stats/query.ts).
+    it('marks its run, and leaves the run of an ordinary review as it was', async () => {
+      const jobsDb = openJobsDb(join(home, 'jobs.db'))
+      try {
+        await reviewFile({ file, locale: 'tr', db, jobsDb, noAi: true })
+        await reviewFile({ file, locale: 'tr', db, jobsDb, noAi: true, approved: true })
+        expect(jobsDb.prepare('SELECT approved FROM run ORDER BY id').pluck().all()).toEqual([null, 1])
+      } finally {
+        jobsDb.close()
+      }
+    })
+
     // The question is another one, so neither may answer for the other. A run
     // that goes on after a stop finds its own.
     it('keeps its verdicts apart from those of an ordinary review', async () => {

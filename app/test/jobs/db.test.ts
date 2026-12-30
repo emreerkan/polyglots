@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { openJobsDb } from '../../src/jobs/db.js'
-import { endCause, limitedBatches } from '../../src/jobs/runs.js'
+import { endCause, finishRun, limitedBatches, startRun } from '../../src/jobs/runs.js'
+import { reviewStats } from '../../src/stats/query.js'
 
 async function tempDb(): Promise<{ path: string; cleanup: () => Promise<void> }> {
   const dir = await mkdtemp(join(tmpdir(), 'polyglots-jobs-'))
@@ -74,6 +75,7 @@ describe('a file from before a column was added', () => {
   const older = (path: string): void => {
     const db = openJobsDb(path)
     db.exec('ALTER TABLE run DROP COLUMN ended_by')
+    db.exec('ALTER TABLE run DROP COLUMN approved')
     db.exec('ALTER TABLE batch_failure DROP COLUMN limited')
     db.close()
   }
@@ -106,10 +108,16 @@ describe('a file from before a column was added', () => {
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('can still be read when nothing may write to it', async () => {
     const { path, cleanup } = await tempDb()
+    const before = openJobsDb(path)
+    const input = { file: '/f/a.po', command: 'review', locale: 'tr', nplurals: 2, batchSize: 10, engine: 'claude' } as const
+    finishRun(before, startRun(before, input), { entries: 7, flagged: 1, repaired: 0, unreviewed: 0, approvable: 6, byCategory: {} })
+    startRun(before, input)
+    before.close()
     older(path)
     await chmod(path, 0o444)
     const db = openJobsDb(path)
     expect(endCause(db, 1)).toBeUndefined()
+    expect(reviewStats(db)).toMatchObject({ submissions: 1, entries: 7, running: 1 })
     expect(limitedBatches(db, 1)).toEqual(new Set())
     db.close()
     await cleanup()

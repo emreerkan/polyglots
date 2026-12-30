@@ -41,7 +41,10 @@ CREATE TABLE IF NOT EXISTS run (
   repaired    INTEGER,
   unreviewed  INTEGER,
   approvable  INTEGER,
-  by_category TEXT
+  by_category TEXT,
+  -- 1 for a review of strings that are approved already. NULL for any other
+  -- run, and on a row written before this column. See isCounted.
+  approved    INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS audit_verdict (
@@ -116,12 +119,20 @@ const ADDED: ReadonlyArray<[table: string, column: string, type: string]> = [
   ['run', 'pid', 'INTEGER'],
   ['run', 'ended', 'TEXT'],
   ['run', 'ended_by', 'TEXT'],
+  ['run', 'approved', 'INTEGER'],
   ['batch_failure', 'limited', 'INTEGER'],
 ]
 
 /** Whether the file has the column. One that nothing may write to can be from before it. */
 export const hasColumn = (db: Database.Database, table: string, column: string): boolean =>
   (db.pragma(`table_info(${table})`) as Array<{ name: string }>).some((c) => c.name === column)
+
+/**
+ * The SQL condition for a run that the statistics count. A review of approved
+ * strings is none: nobody submitted them, and the same ones are reviewed again
+ * after each change to the glossary. A file without the column has no such run.
+ */
+export const isCounted = (db: Database.Database): string => (hasColumn(db, 'run', 'approved') ? 'approved IS NULL' : 'TRUE')
 
 function addMissingColumns(db: Database.Database): void {
   const missing = () => ADDED.filter(([table, column]) => !hasColumn(db, table, column))

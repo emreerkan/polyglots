@@ -74,6 +74,9 @@ It downloads the current strings and no others, to a file whose name ends in
   nor how translate.wordpress.org translates the same string elsewhere. It can
   still look up the glossary.
 - **There is no message or reply.** Nobody is waiting for an answer.
+- **It is not in your statistics.** Nor in the [usage
+  statistics](usage-statistics.md), if you share them: the same strings would be
+  counted again each time.
 
 A whole project can be a long run: `wp/dev` has almost 13,000 strings with all its
 parts. You can stop it and run the same command again, and it carries on where it
