@@ -1,5 +1,6 @@
 import type { GlossaryDiff, GlossaryRow } from '../../types.js'
 import { FIELDS, type EditorModel, type EditorRow, type Field, type Problem } from '../model.js'
+import { hasMess, type Hint } from '../hints.js'
 import type { EditorSettings, SortKey } from '../settings.js'
 import type { SidecarRecord } from '../sidecar.js'
 import { iconHtml, type IconName } from './icons.js'
@@ -25,6 +26,19 @@ const PROBLEM_LABEL: Record<Problem, string> = {
   duplicate: 'duplicate row',
 }
 
+const HINT_LABEL: Record<Hint['kind'], (field: 'term' | 'translation') => string> = {
+  unseen: (field) => `an invisible character in the ${field}`,
+  'mixed-script': (field) => `letters of two alphabets in one word of the ${field}`,
+  'html-code': (field) => `HTML code in the ${field}`,
+  note: () => 'a note in brackets in the translation, for which there is the comment',
+  'end-mark': () => 'a mark at the end of the translation that the term does not have',
+  'case-twin': () => 'another row differs only in capitals',
+}
+const hintText = (hints: Hint[]): string => hints.map(({ kind, field }) => HINT_LABEL[kind](field)).join(', ')
+/** What the hints of a row are, and a way out where nobody could type one. */
+const hintsHtml = (hints: Hint[]): string =>
+  `Hint: ${hintText(hints)}${hasMess(hints) ? ' <button type="button" class="ge-link" data-action="clean">Clean the row</button>' : ''}`
+
 // Both kinds of quotes, though every attribute here is written with the double
 // one: in the web interface this markup shares its origin with a page that
 // holds a token, and an attribute that somebody writes with the other kind
@@ -45,7 +59,7 @@ export interface RowState {
   changedFields: Field[]
 }
 
-export function rowHtml(row: EditorRow, state: RowState, problems: Problem[] | undefined, cursor: Field | undefined): string {
+export function rowHtml(row: EditorRow, state: RowState, problems: Problem[] | undefined, cursor: Field | undefined, hints: Hint[] = []): string {
   const has = (p: Problem): boolean => problems?.includes(p) ?? false
   const termMark = state.added ? ' ge-added' : state.changed ? ' ge-changed' : state.local ? ' ge-local' : ''
   const td = (field: Field, cls: string, inner: string, title = ''): string =>
@@ -58,6 +72,10 @@ export function rowHtml(row: EditorRow, state: RowState, problems: Problem[] | u
   const pos = has('bad-pos') ? warn(esc(row.pos)) : esc(row.pos)
   const translation = row.translation ? esc(row.translation) : has('empty-translation') ? warn('empty translation') : ''
 
+  const hintsIn = (field: Field): Hint[] => hints.filter((h) => h.field === field)
+  const tagged = (field: Field, inner: string): string => (hintsIn(field).length > 0 ? `${inner} <span class="ge-tag ge-hint">hint</span>` : inner)
+  const said = (field: Field, first = ''): string => [first, hintText(hintsIn(field))].filter(Boolean).join(', ')
+
   // The row's own undo, beside it: a struck-through row is restored where it
   // is, which is why a delete stays visible until the save.
   const action = row.deleted
@@ -68,9 +86,9 @@ export function rowHtml(row: EditorRow, state: RowState, problems: Problem[] | u
 
   return (
     `<tr data-id="${row.id}"${row.deleted ? ' class="ge-deleted"' : ''}>` +
-    td('term', termMark, term, problems ? problems.map((p) => PROBLEM_LABEL[p]).join(', ') : '') +
+    td('term', termMark, tagged('term', term), said('term', problems ? problems.map((p) => PROBLEM_LABEL[p]).join(', ') : '')) +
     td('pos', '', pos, has('bad-pos') ? PROBLEM_LABEL['bad-pos'] : '') +
-    td('translation', '', translation) +
+    td('translation', '', tagged('translation', translation), said('translation')) +
     td('notes', '', esc(row.notes)) +
     `<td class="ge-acts">${action}</td></tr>`
   )
@@ -109,6 +127,8 @@ export function posOptionsHtml(pos: string[]): string {
 export interface ChipState {
   problems: number
   problemsOn: boolean
+  hints: number
+  hintsOn: boolean
   local: boolean | undefined
   /** What the local filter's chip says: local edits in polyglots mode, changed for a CSV. */
   localLabel: string
@@ -124,6 +144,7 @@ export function chipsHtml(c: ChipState): string {
   // The problems chip stays while it is on, so filtering down to the last
   // problem and fixing it does not take away the control that undoes the filter.
   if (c.problems > 0 || c.problemsOn) out.push(chip('problems', `problems ${c.problems}`, c.problemsOn))
+  if (c.hints > 0 || c.hintsOn) out.push(chip('hints', `hints ${c.hints}`, c.hintsOn))
   if (c.contested !== undefined) out.push(chip('contested', `contested ${c.contested}`, c.contestedOn))
   return out.join('')
 }
@@ -176,10 +197,11 @@ export function confirmHtml(title: string, text: string, yes: string, yesAction:
  * problems, and the analysis sidecar's record when one is loaded. Read-only.
  */
 /** What the panel says of a row when there is no analysis, in one line below the table. The problems come first, as the end can be cut. */
-export function lineHtml(row: EditorRow | undefined, mode: 'db' | 'csv', state: RowState | undefined, problems: Problem[] | undefined): string {
+export function lineHtml(row: EditorRow | undefined, mode: 'db' | 'csv', state: RowState | undefined, problems: Problem[] | undefined, hints: Hint[] = []): string {
   if (!row) return '<span class="ge-muted">No row in focus.</span>'
   const out = [`<b>${shown(row.term)}${row.pos ? ` · ${esc(row.pos)}` : ''}</b>`]
   if (problems) out.push(`<span class="ge-warn">${problems.map((p) => PROBLEM_LABEL[p]).join(', ')}</span>`)
+  if (hints.length > 0) out.push(hintsHtml(hints))
   if (mode === 'db' || row.origin === 'new') out.push(originText(row, state))
   return out.join(' <span aria-hidden="true">|</span> ')
 }
@@ -191,6 +213,7 @@ export function panelHtml(
   problems: Problem[] | undefined,
   record: SidecarRecord | undefined,
   hasSidecar: boolean,
+  hints: Hint[] = [],
 ): string {
   if (!row) return '<p class="ge-muted">No row in focus.</p>'
   const out: string[] = []
@@ -199,6 +222,7 @@ export function panelHtml(
   if (mode === 'db') out.push(`<p>${originText(row, state)}</p>`)
   else if (row.origin === 'new') out.push('<p>New on this page, not saved yet.</p>')
   if (problems) out.push(`<p class="ge-warn">${problems.map((p) => PROBLEM_LABEL[p]).join(', ')}</p>`)
+  if (hints.length > 0) out.push(`<p>${hintsHtml(hints)}</p>`)
 
   if (record) {
     const list = (title: string, items: string[]): void => {

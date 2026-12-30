@@ -138,6 +138,8 @@ th[aria-sort] { color: var(--ge-text); }
   display: inline-block; padding: 0 6px; border-radius: 3px; background: var(--ge-warn-soft); color: var(--ge-warn);
   font-size: 11px; text-transform: none; letter-spacing: 0; font-weight: 400;
 }
+/* No warning: a row with a hint can be right, and is saved. */
+.ge-tag.ge-hint { background: var(--ge-changed-soft); color: var(--ge-text); }
 .ge-empty { padding: 16px; color: var(--ge-muted); margin: 0; }
 .ge-panel {
   border-left: 1px solid var(--ge-line); padding: 10px 12px; background: var(--ge-panel); font-size: 12px;

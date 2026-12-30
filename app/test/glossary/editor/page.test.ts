@@ -1168,6 +1168,34 @@ describe('mountEditor', () => {
     expect(norm(root.querySelector('.ge-reason')?.textContent)).toContain('Fix 2 rows first')
   })
 
+  it('marks a cell with a hint, says what it is, and saves all the same', async () => {
+    const host = fakeHost({ rows: [eff('term', 'група (таксономії)'), eff('post', 'запис')] })
+    await mountEditor(root, host)
+    expect(norm(cell(1, 'translation').textContent)).toBe('група (таксономії) hint')
+    expect(cell(1, 'translation').title).toContain('a note in brackets')
+    expect(norm(cell(2, 'translation').textContent)).toBe('запис')
+    cell(1, 'term').focus()
+    expect(norm(root.querySelector('.ge-line')!.textContent)).toContain('Hint: a note in brackets')
+    byText('hints 1').click()
+    expect(visibleTerms()).toEqual(['term'])
+    edit(1, 'translation', 'група (таксономій)')
+    expect((byText('Save') as HTMLButtonElement).disabled).toBe(false)
+    byText('Save').click()
+    await flush()
+    expect(host.saves).toHaveLength(1)
+  })
+
+  // Nobody can delete by hand what is not on the screen.
+  it('takes invisible characters and HTML code out of a row at a press', async () => {
+    const { model } = await mountEditor(root, fakeHost({ rows: [eff('Drag &amp; drop', 'sü\u200Brükle')] }))
+    cell(1, 'term').focus()
+    byText('Clean the row').click()
+    expect(currentRows(model())).toEqual([{ term: 'Drag & drop', pos: 'noun', translation: 'sürükle', notes: '' }])
+    expect(byText('Clean the row')).toBeUndefined()
+    expect(byText('hints')).toBeUndefined()
+    expect(count()).toBe('1 changed · 0 added')
+  })
+
   it('holds back an export over duplicates in a CSV, touched or not', async () => {
     const host = fakeHost({ mode: 'csv', rows: [eff('Post', 'yazı'), eff('post', 'yazı')] }, { saveLabel: 'Export' })
     delete host.discard

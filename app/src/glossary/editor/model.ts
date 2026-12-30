@@ -1,6 +1,7 @@
 import { GLOSSARY_POS, normaliseGlossaryRow, normaliseGlossaryValue } from '../csv.js'
 import { importDiff } from '../import.js'
 import type { EffectiveRow, GlossaryDiff, GlossaryRow, RowOrigin } from '../types.js'
+import { hintsOf } from './hints.js'
 import { sidecarKey, type SidecarRecord } from './sidecar.js'
 
 /**
@@ -37,6 +38,7 @@ export interface Filter {
   query: string
   pos?: string
   problems?: boolean
+  hints?: boolean
   local?: boolean
   contested?: boolean
   /** Which fields the query is looked for in; all of them unless the settings say the term alone. */
@@ -225,11 +227,13 @@ export function visibleRows(m: EditorModel, f: Filter, sidecar?: Map<string, Sid
   const q = f.query.trim()
   const whole = f.wholeWord ?? false
   const problems = f.problems ? problemsOf(m) : undefined
+  const hints = f.hints ? hintsOf(m) : undefined
   return m.rows.filter((r) => {
     const fields = f.searchIn === 'term' ? [r.term] : [r.term, r.translation, r.notes]
     if (q && !fields.some((v) => textMatches(v, q, whole))) return false
     if (f.pos !== undefined && f.pos !== '' && r.pos !== f.pos) return false
     if (problems && !problems.has(r.id)) return false
+    if (hints && !hints.has(r.id)) return false
     if (f.local && !(r.origin !== 'wporg' || rowChanged(r))) return false
     if (f.contested && sidecar?.get(sidecarKey(r.term, r.pos))?.confidence !== 'contested') return false
     return true

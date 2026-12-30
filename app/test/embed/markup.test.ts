@@ -80,6 +80,7 @@ describe('markup in a glossary', () => {
   })
   const state = { changed: true, added: false, local: true, canRevert: true, changedFields: [] }
   const problems = ['bad-pos' as const, 'duplicate' as const]
+  const hints = [{ kind: 'note' as const, field: 'translation' as const }, { kind: 'html-code' as const, field: 'term' as const }]
 
   it('is text in every piece that is drawn of a row', () => {
     const m = createModel([loaded('row')], 'db')
@@ -89,14 +90,14 @@ describe('markup in a glossary', () => {
       glossary: [{ tr: evil('tr'), pos: evil('pos'), description: evil('description') }], otherPlugins: [{ project: evil('project'), tr: evil('tr') }], tm: [{ en: evil('en'), tr: evil('tr') }], examples: [evil('example')],
     } as unknown as Parameters<typeof panelHtml>[4]
     for (const html of [
-      `<table><tbody>${rowHtml(row, state, problems, 'term')}</tbody></table>`,
-      panelHtml(row, 'db', state, problems, record, true),
-      lineHtml(row, 'db', state, problems),
+      `<table><tbody>${rowHtml(row, state, problems, 'term', hints)}</tbody></table>`,
+      panelHtml(row, 'db', state, problems, record, true, hints),
+      lineHtml(row, 'db', state, problems, hints),
       reasonHtml(m, new Map([[row.id, problems]])),
       changesHtml({ added: [loaded('added')], changed: [{ from: loaded('from'), to: loaded('to') }], deleted: [loaded('deleted')] }),
       confirmHtml(evil('title'), evil('text'), evil('yes'), 'confirm-discard'),
       `<select>${posOptionsHtml([evil('pos')])}</select>`,
-      chipsHtml({ problems: 1, problemsOn: false, local: false, localLabel: evil('label'), contested: 1, contestedOn: false }),
+      chipsHtml({ problems: 1, problemsOn: false, hints: 1, hintsOn: false, local: false, localLabel: evil('label'), contested: 1, contestedOn: false }),
     ]) {
       const box = draw(html)
       expect(planted(box)).toEqual([])

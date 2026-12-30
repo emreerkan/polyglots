@@ -1,3 +1,5 @@
+import { plainCell } from '../../cell.js'
+import { hintsOf, type Hint } from '../hints.js'
 import { formatGlossaryCsv, GLOSSARY_POS, normaliseGlossaryValue } from '../../csv.js'
 import type { GlossaryRow } from '../../types.js'
 import {
@@ -69,6 +71,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
   let problems = new Map<number, Problem[]>()
   // The subset that holds back a save; see blockingProblems.
   let blocking = new Map<number, Problem[]>()
+  let hints = new Map<number, Hint[]>()
   let busy = false
   // From a write until the glossary is loaded again. The page still has what
   // was written among its changes, and put back, it would be made once more.
@@ -321,6 +324,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     const hadFocus = tbody.contains(doc.activeElement)
     editing = undefined
     ;({ shown: problems, blocking } = checkProblems(m))
+    hints = hintsOf(m)
     if (!cursor || !visible.includes(cursor.id)) {
       const first = visible[0]
       cursor = first === undefined ? undefined : { id: first, field: cursor?.field ?? 'term' }
@@ -329,7 +333,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     tbody.innerHTML = visible
       .map((id) => {
         const r = byId.get(id)!
-        return rowHtml(r, stateOf(r), problems.get(id), cursor?.id === id ? cursor.field : undefined)
+        return rowHtml(r, stateOf(r), problems.get(id), cursor?.id === id ? cursor.field : undefined, hints.get(id))
       })
       .join('')
     const empty = $<HTMLElement>('.ge-empty')
@@ -355,7 +359,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
       const el = tr(id)
       const r = row(id)
       if (!el || !r) continue
-      holder.innerHTML = rowHtml(r, stateOf(r), problems.get(id), cursor?.id === id ? cursor.field : undefined)
+      holder.innerHTML = rowHtml(r, stateOf(r), problems.get(id), cursor?.id === id ? cursor.field : undefined, hints.get(id))
       const fresh = holder.firstElementChild as HTMLTableRowElement
       el.className = fresh.className
       for (let i = 0; i < fresh.cells.length; i++) {
@@ -380,11 +384,16 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
    */
   function changed(ids: number[], refocus = true): void {
     const before = problems
+    const hinted = hints
     ;({ shown: problems, blocking } = checkProblems(m))
+    hints = hintsOf(m)
     const touched = new Set(ids)
     for (const id of new Set([...before.keys(), ...problems.keys()])) {
       if ((before.get(id) ?? []).join() !== (problems.get(id) ?? []).join()) touched.add(id)
     }
+    // A twin is a property of two rows as well.
+    const kindsOf = (list: Hint[] = []): string => list.map((h) => h.kind + h.field).join()
+    for (const id of new Set([...hinted.keys(), ...hints.keys()])) if (kindsOf(hinted.get(id)) !== kindsOf(hints.get(id))) touched.add(id)
     patchRows(touched, refocus)
     drawChrome()
     keep()
@@ -401,6 +410,8 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     setHtml($<HTMLElement>('.ge-chips'), chipsHtml({
       problems: problems.size,
       problemsOn: filter.problems ?? false,
+      hints: hints.size,
+      hintsOn: filter.hints ?? false,
       local: filter.local ?? false,
       localLabel: m.mode === 'db' ? 'local edits' : 'changed',
       contested: sidecar
@@ -473,7 +484,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
     if (!show) {
       // Written only when it says something else: a screen reader tells it at
       // each writing, and it is to be heard once for a row.
-      const now = lineHtml(r, m.mode, r ? stateOf(r) : undefined, r ? problems.get(r.id) : undefined)
+      const now = lineHtml(r, m.mode, r ? stateOf(r) : undefined, r ? problems.get(r.id) : undefined, r ? hints.get(r.id) : undefined)
       if (now !== lineSays) {
         lineSays = now
         lineText.innerHTML = now
@@ -488,6 +499,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
       r ? problems.get(r.id) : undefined,
       r ? sidecar?.get(sidecarKey(r.term, r.pos)) : undefined,
       sidecar !== undefined,
+      r ? hints.get(r.id) : undefined,
     )
   }
 
@@ -949,6 +961,7 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
       case 'chip': {
         const chip = el.dataset.chip ?? ''
         if (chip === 'problems') filter = { ...filter, problems: !filter.problems }
+        else if (chip === 'hints') filter = { ...filter, hints: !filter.hints }
         else if (chip === 'local') filter = { ...filter, local: !filter.local }
         else if (chip === 'contested') filter = { ...filter, contested: !filter.contested }
         refilter()
@@ -958,6 +971,15 @@ export async function mountEditor(root: HTMLElement, host: EditorHost): Promise<
         filter = { ...filter, problems: true }
         refilter()
         break
+      case 'clean': {
+        const r = cursor ? row(cursor.id) : undefined
+        if (!r) break
+        for (const field of ['term', 'translation'] as const) setCell(m, r.id, field, plainCell(r[field]))
+        changed([r.id])
+        // The button is gone, and the focus would go with it.
+        cellEl(r.id, cursor!.field)?.focus()
+        break
+      }
       case 'add':
         addBelow()
         break

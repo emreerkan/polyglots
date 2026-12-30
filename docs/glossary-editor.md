@@ -57,6 +57,25 @@ The line below the table says where the row you are in comes from, what wp.org h
 when the row is a local edit, and what is wrong with it. **Show all** opens a line
 that is cut.
 
+### Hints
+
+A cell marked **hint** has something in it that may be a mistake and is hard to
+see. The line below the table says what it is, and **hints** above the table shows
+only these rows. A hint can be right as it is, so it never stops a save.
+
+| Hint | Example |
+|---|---|
+| An invisible character, such as a zero-width space | |
+| Letters of two alphabets in one word | `зaпись` with a Latin `a` |
+| HTML code | `Drag &amp; drop` |
+| A note in brackets that the term does not have | `група (таксономії)` |
+| A mark at the end that the term does not have | `dokumentacja:` |
+| Two rows that differ only in capitals | `Link` and `link` |
+
+**Clean the row** removes the invisible characters and turns HTML code into the
+characters it stands for. Review reads such cells, a note in brackets included, as
+they are meant. A word with letters of two alphabets it finds in no translation.
+
 The server stops on Ctrl+C, on **Close**, and after 30 minutes with no browser
 open on it. The page tells the server it is open every five minutes, so a tab
 you leave open does not stop it.
