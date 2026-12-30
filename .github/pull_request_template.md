@@ -1,5 +1,9 @@
 <!-- See CONTRIBUTING.md. Delete what does not apply. -->
 
+Closes #
+
+<!-- An issue that is triaged and assigned to you. Documentation, spelling and translations need none. -->
+
 ## What changes for someone using polyglots
 
 <!-- Before and after output when the change is visible. -->

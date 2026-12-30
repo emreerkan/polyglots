@@ -71,6 +71,18 @@ output shows up on the site.
 - **Typecheck covers the tests.** `npm run typecheck` must pass; there is no
   separate lint step.
 
+## Before you start on an issue
+
+A new issue has the label `needs triage` until the maintainer has read it. It is
+ready to work on when it has a type and a milestone, and the label is gone.
+
+- **Ask for the issue first.** Write a comment on it, and the maintainer
+  assigns it to you. This keeps two people from doing the same work.
+- **Wait for triage before you open a pull request.** The report can be right
+  while the fix it suggests is not, and that is settled in the issue.
+- Corrections to the documentation, spelling mistakes and translations of the
+  statistics page need no issue.
+
 ## Commits and pull requests
 
 - A commit message is an imperative sentence describing the change in

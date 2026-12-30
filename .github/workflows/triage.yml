@@ -1,0 +1,38 @@
+name: Triage
+
+# An issue is ready to work on when the maintainer has given it a type and a
+# milestone. GitHub has no setting that asks for either, so this label says
+# which issues still wait for that, and CONTRIBUTING.md says what it means.
+on:
+  issues:
+    types: [opened, reopened, typed, untyped, milestoned, demilestoned]
+
+# It changes the labels of an issue and nothing else, and checks out no code.
+permissions:
+  issues: write
+
+# Type and milestone are often set within a second of each other. One run at a
+# time for an issue, and each reads the issue as it is then rather than as its
+# event found it, so whichever comes last leaves the right label.
+concurrency:
+  group: triage-${{ github.event.issue.number }}
+
+jobs:
+  label:
+    # The maintainer's own issues are triaged by whoever wrote them.
+    if: github.event.issue.user.login != github.repository_owner
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Set or remove the label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          ready=$(gh api "repos/$GH_REPO/issues/$ISSUE" --jq '.type != null and .milestone != null')
+          if [ "$ready" = true ]; then
+            gh issue edit "$ISSUE" --remove-label 'needs triage'
+          else
+            gh issue edit "$ISSUE" --add-label 'needs triage'
+          fi
