@@ -10,6 +10,8 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-30
+
 ### Added
 
 - `polyglots fetch --get approved`, and the same choice on Fetch in the terminal app and the web interface, downloads the approved strings of a project and reviews them again, without the translation memory and without a message for a contributor. The statistics leave these reviews out (#122, #130).

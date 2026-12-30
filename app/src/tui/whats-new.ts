@@ -13,7 +13,7 @@ import { isNewer } from '../update/index.js'
 // flags, and a patch like "the entry table is no longer written" is right
 // there and noise here.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
-  unreleased: [
+  '1.17.0': [
     'Fetch can review approved strings again',
     'Memory import refuses a file in another language',
     'The glossary check skips code and fixed names',
