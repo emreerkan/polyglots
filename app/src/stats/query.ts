@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { basename } from 'node:path'
+import { isCounted } from '../jobs/db.js'
 import { parseTally } from '../jobs/json.js'
 import { liveRuns } from '../jobs/runs.js'
 
@@ -162,7 +163,7 @@ function finishedRuns(db: Database.Database, command: 'review' | 'translate', si
     .prepare<[string, number, string | null], Row>(
       `SELECT file, project, engine, started_at, finished_at, entries, flagged, repaired, approvable, by_category
        FROM run
-       WHERE command = ? AND state = 'done' AND started_at >= ? AND locale = coalesce(?, locale)
+       WHERE command = ? AND state = 'done' AND started_at >= ? AND locale = coalesce(?, locale) AND ${isCounted(db)}
        ORDER BY started_at`,
     )
     .all(command, since, locale)
@@ -175,7 +176,9 @@ function finishedRuns(db: Database.Database, command: 'review' | 'translate', si
 // otherwise say "in progress" about a process that is gone. liveRuns reads and
 // never writes, which keeps the server read-only.
 function runningRuns(db: Database.Database, command: 'review' | 'translate', locale: string | null): number {
-  return liveRuns(db).filter((r) => r.command === command && (locale === null || r.locale === locale)).length
+  // The page says that these are not counted yet, so one that never will be is not among them.
+  const counted = new Set(db.prepare<[], number>(`SELECT id FROM run WHERE state = 'running' AND ${isCounted(db)}`).pluck().all())
+  return liveRuns(db).filter((r) => r.command === command && (locale === null || r.locale === locale) && counted.has(r.id)).length
 }
 
 function dayOf(at: number): string {
@@ -208,7 +211,7 @@ function unfinishedRuns(db: Database.Database, command: 'review' | 'translate', 
   return db
     .prepare<[string, number, string | null], { n: number }>(
       `SELECT COUNT(*) AS n FROM run
-       WHERE command = ? AND ended IN ('failed', 'abandoned') AND started_at >= ? AND locale = coalesce(?, locale)`,
+       WHERE command = ? AND ended IN ('failed', 'abandoned') AND started_at >= ? AND locale = coalesce(?, locale) AND ${isCounted(db)}`,
     )
     .get(command, since, locale)!.n
 }

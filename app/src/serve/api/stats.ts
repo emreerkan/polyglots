@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { configuredLocale } from '../../config.js'
+import { isCounted } from '../../jobs/db.js'
 import { openJobsDb } from '../../jobs/index.js'
 import { parseRange } from '../../stats/page/model.js'
 import { buildPayload } from '../../stats/payload.js'
@@ -54,7 +55,7 @@ export const routes: Route[] = [
       const { locale } = localeOf(ctx)
       const info = infoOf(locale)
       // Finished ones alone, as the numbers count no other.
-      const hasRuns = read((db) => db.prepare("SELECT 1 FROM run WHERE state = 'done' AND command IN ('review', 'translate') AND locale = coalesce(?, locale) LIMIT 1").get(locale ?? null) !== undefined)
+      const hasRuns = read((db) => db.prepare(`SELECT 1 FROM run WHERE state = 'done' AND command IN ('review', 'translate') AND locale = coalesce(?, locale) AND ${isCounted(db)} LIMIT 1`).get(locale ?? null) !== undefined)
       return { ...(info === undefined ? {} : { locale: info }), hasRuns }
     },
   },

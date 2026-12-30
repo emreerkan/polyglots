@@ -20,7 +20,8 @@ At most once a week, one small JSON payload:
   derived from anything about you or your machine.
 - `version`: the polyglots version.
 - `reviewed`, `drafted`, `repaired`: all-time counts of strings reviewed,
-  machine-drafted and repaired by finished runs.
+  machine-drafted and repaired by finished runs. Reviews of [approved
+  strings](review.md#reviewing-approved-strings) are left out of every total.
 - `projects`: how many different projects those runs covered. A number only.
 - `findings`: how often each built-in check fired, for example
   `{"glossary": 12, "placeholder": 3}`. Only the fixed list of check names

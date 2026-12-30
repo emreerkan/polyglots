@@ -27,11 +27,12 @@ interface Ran {
   daysAgo?: number
   ends?: 'done' | 'failed' | 'going'
   project?: string
+  approved?: true
 }
-function ran({ locale = 'tr', command = 'review', entries = 10, daysAgo = 1, ends = 'done', project = 'Alpha' }: Ran = {}): void {
+function ran({ locale = 'tr', command = 'review', entries = 10, daysAgo = 1, ends = 'done', project = 'Alpha', approved }: Ran = {}): void {
   const db = openJobsDb()
   const at = Date.now() - daysAgo * 86_400_000
-  const id = startRun(db, { file: '/tmp/a.po', project, command, locale, nplurals: 2, batchSize: 25, engine: 'claude' }, () => at)
+  const id = startRun(db, { file: '/tmp/a.po', project, command, locale, nplurals: 2, batchSize: 25, engine: 'claude', ...(approved && { approved }) }, () => at)
   if (ends === 'done') finishRun(db, id, { entries, flagged: 1, repaired: 0, unreviewed: 2, approvable: 0, byCategory: {} }, () => at + 1000)
   if (ends === 'failed') endRun(db, id, 'failed')
   db.close()
@@ -94,6 +95,7 @@ describe('GET /api/stats/status', () => {
     expect(await status()).toEqual({ locale: { id: 'tr', wp: 'tr_TR', name: 'Turkish' }, hasRuns: false })
     ran({ locale: 'de' })
     ran({ ends: 'failed' })
+    ran({ approved: true })
     expect((await status()).hasRuns).toBe(false)
     ran({ command: 'translate' })
     expect((await status()).hasRuns).toBe(true)

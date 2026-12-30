@@ -59,6 +59,9 @@ export interface StartRunInput {
   nplurals: number
   batchSize: number
   engine: string
+  // A review of strings that are approved already, which the statistics leave
+  // out (isCounted in db.ts).
+  approved?: boolean
 }
 
 export interface RunTotals {
@@ -89,8 +92,8 @@ export interface RunRow extends StartRunInput {
 export function startRun(db: Database.Database, input: StartRunInput, now: Clock = () => Date.now()): number {
   const result = db
     .prepare(
-      `INSERT INTO run (file, project, command, locale, nplurals, batch_size, engine, state, pid, started_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?)`,
+      `INSERT INTO run (file, project, command, locale, nplurals, batch_size, engine, approved, state, pid, started_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?)`,
     )
     .run(
       input.file,
@@ -100,6 +103,7 @@ export function startRun(db: Database.Database, input: StartRunInput, now: Clock
       input.nplurals,
       input.batchSize,
       input.engine,
+      input.approved ? 1 : null,
       process.pid,
       now(),
     )
@@ -215,6 +219,7 @@ interface Row {
   approvable: number | null
   by_category: string | null
   ended: string | null
+  approved: number | null
 }
 
 function optional(value: number | null): number | undefined {
@@ -234,6 +239,7 @@ export function getRun(db: Database.Database, runId: number): RunRow | undefined
     nplurals: row.nplurals,
     batchSize: row.batch_size,
     engine: row.engine,
+    ...(row.approved ? { approved: true } : {}),
     state: row.state as RunRowState,
     startedAt: row.started_at,
     ...(row.finished_at === null ? {} : { finishedAt: row.finished_at }),

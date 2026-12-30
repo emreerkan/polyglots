@@ -488,6 +488,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
       // History cannot be backfilled, and a per-engine quality breakdown built
       // on it later would be reading rule findings as Claude's opinions.
       engine: noAi ? 'rules' : engine,
+      ...(opts.approved ? { approved: true } : {}),
     })
     const id = runId
     opts.onRunStarted?.(id)
