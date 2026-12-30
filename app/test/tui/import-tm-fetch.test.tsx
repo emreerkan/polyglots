@@ -210,4 +210,51 @@ describe('ImportTm: fetch from polyglots-data', () => {
     await tick()
     expect(view.commands.runTmFetch).not.toHaveBeenCalled()
   })
+
+  describe('with strings that polyglots-data has replaced', () => {
+    const replaced = { rows: Array.from({ length: 201 }, (_, i) => ({ id: i + 1, date: 'x' })), kept: [{ project: 'wp-plugins/woo/dev', count: 12 }] }
+    async function fetched(over: Partial<TuiCommands> = {}, onBack?: () => void) {
+      const view = mount({ dataClient: listed(), planTmFetch: vi.fn(async () => plan()), runTmFetch: vi.fn(async () => ({ units: 5, added: 1, present: 4, projects: 1, ms: 10, replaced })), ...over }, onBack)
+      await chooseFetch(view)
+      await waitForText(view.lastFrame, '1,002 strings')
+      view.stdin.write('y')
+      await waitForText(view.lastFrame, 'r remove them')
+      return view
+    }
+
+    it('offers to remove them, asks first, and keeps them on a no', async () => {
+      let back = 0
+      const view = await fetched({}, () => back++)
+      expect(flat(view.lastFrame())).toContain('201 strings here are not in polyglots-data any more')
+      expect(flat(view.lastFrame())).toContain('12 strings stay')
+      view.stdin.write('r')
+      await waitForText(view.lastFrame, 'Remove these 201 strings')
+      // An answer to the question, and not the way out of the screen.
+      view.stdin.write(keys.enter)
+      view.stdin.write(keys.esc)
+      await tick(ESC_DELAY)
+      await waitForText(view.lastFrame, 'r remove them')
+      expect(back).toBe(0)
+      expect(view.commands.removeReplaced).not.toHaveBeenCalled()
+    })
+
+    it('removes them on a yes, once', async () => {
+      const view = await fetched()
+      view.stdin.write('r')
+      await waitForText(view.lastFrame, 'Remove these 201 strings')
+      view.stdin.write('y')
+      await waitForText(view.lastFrame, 'Removed 201 strings.')
+      expect(view.commands.removeReplaced).toHaveBeenCalledWith(replaced)
+      expect(view.commands.runTmFetch).toHaveBeenCalledTimes(1)
+      expect(flat(view.lastFrame())).not.toContain('r remove them')
+    })
+
+    it('says why when it cannot', async () => {
+      const view = await fetched({ removeReplaced: vi.fn(async () => { throw new Error('A review of a.po is going.') }) })
+      view.stdin.write('r')
+      await waitForText(view.lastFrame, 'Remove these 201 strings')
+      view.stdin.write('y')
+      await waitForText(view.lastFrame, 'Nothing removed: A review of a.po is going.')
+    })
+  })
 })

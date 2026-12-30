@@ -84,6 +84,7 @@ const COMMANDS = {
   writeRulesFetch: true,
   planTmFetch: true,
   runTmFetch: true,
+  removeReplaced: true,
   startStatsServer: true,
   startGlossaryEditor: true,
   openInBrowser: true,

@@ -25,6 +25,9 @@ export interface TmManifestEntry {
   sha512: string
   units: number
   built: string
+  // Every `built` this locale's memory was ever published with (contract point
+  // 6). Absent in a manifest from before there was the list.
+  builds?: string[]
   // `kind` is `long-text` for readme and release-note projects, whose
   // strings rank below the rest (contract point 9). Kept as any string, so a
   // kind added later is shown rather than refusing the whole manifest.
@@ -100,6 +103,9 @@ const tmEntry = z.object({
   sha512: z.string().regex(/^[0-9a-f]{128}$/i),
   units: z.number().int().nonnegative(),
   built: z.string(),
+  // Only --refresh needs it, so a list that cannot be read is none, and no reason
+  // to refuse a fetch.
+  builds: z.array(z.string()).optional().catch(undefined),
   projects: z.array(
     z.object({
       path: z.string(),

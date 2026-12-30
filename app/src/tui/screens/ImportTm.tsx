@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import { useEffect, useState } from 'react'
 import { Box, Text } from 'ink'
+import { keptLine } from '../../commands/tm-fetch.js'
 import type { TmFetchPlan, TmFetchProgress, TmFetchResult } from '../../commands/tm-fetch.js'
 import type { TmImportProgress, TmImportResult } from '../../commands/tm-import.js'
 import { configuredLocale } from '../../config.js'
@@ -189,6 +190,8 @@ export function TmFetch({ locale, client, onBack, onDone, doneHint = DONE_HINT }
   const plan = useTask<TmFetchPlan>()
   const run = useTask<TmFetchResult>()
   const [progress, setProgress] = useState<TmFetchProgress>()
+  const removal = useTask<number>()
+  const [isAsking, setAsking] = useState(false)
 
   useEffect(() => {
     plan.run(() => commands.planTmFetch(locale, client))
@@ -197,19 +200,34 @@ export function TmFetch({ locale, client, onBack, onDone, doneHint = DONE_HINT }
   const ready = plan.state.status === 'done' ? plan.state.result : undefined
   const importing = run.state.status === 'running'
   const finished = run.state.status === 'done' || run.state.status === 'error'
+  // Offered once the import is in, and gone after a yes, whatever came of it.
+  const replaced = run.state.status === 'done' ? run.state.result.replaced : undefined
+  const old = replaced?.rows.length ?? 0
+  const canRemove = old > 0 && removal.state.status === 'idle'
+  const isBusy = importing || removal.state.status === 'running'
   const done = () => onDone(run.state.status === 'done' ? 'imported' : 'failed')
 
   // Not while importing: the rows are going in, and leaving would only hide
   // the result. Once it has finished, every way out is the way on.
-  useBackKeys(finished ? done : onBack, { enabled: !importing })
+  useBackKeys(finished ? done : onBack, { enabled: !isBusy && !isAsking })
   useKeys({
+    tmReplaced: {
+      offer: canRemove && !isAsking ? () => setAsking(true) : undefined,
+      yes: isAsking && replaced !== undefined
+        ? () => {
+            setAsking(false)
+            removal.run(() => commands.removeReplaced(replaced))
+          }
+        : undefined,
+      no: isAsking ? () => setAsking(false) : undefined,
+    },
     tmFetch: {
       start:
         ready !== undefined && run.state.status === 'idle'
           ? () => run.run(() => commands.runTmFetch(ready, client, { onProgress: setProgress }))
           : undefined,
     },
-    finished: { close: finished ? done : undefined },
+    finished: { close: finished && !isAsking && !isBusy ? done : undefined },
   })
 
   if (plan.state.status === 'idle' || plan.state.status === 'running') return <Text>Checking polyglots-data…</Text>
@@ -239,8 +257,23 @@ export function TmFetch({ locale, client, onBack, onDone, doneHint = DONE_HINT }
           {(run.state.result.ms / 1000).toFixed(1)}s.
         </Text>
       )}
+      {canRemove && replaced !== undefined && (
+        <>
+          <Text>{n(old)} {old === 1 ? 'string' : 'strings'} here {old === 1 ? 'is' : 'are'} not in polyglots-data any more, because your locale has replaced or removed {old === 1 ? 'it' : 'them'}.</Text>
+          {keptLine(replaced) !== undefined && <Text dimColor>{keptLine(replaced)}</Text>}
+        </>
+      )}
+      {isAsking && (
+        <>
+          <Text color="yellow">Remove {old === 1 ? 'it' : `these ${n(old)} strings`} from your memory? Your own strings stay.</Text>
+          <Hint>y remove · n keep</Hint>
+        </>
+      )}
+      {removal.state.status === 'running' && <Text>Removing…</Text>}
+      {removal.state.status === 'done' && <Text bold>Removed {n(removal.state.result)} {removal.state.result === 1 ? 'string' : 'strings'}.</Text>}
+      {removal.state.status === 'error' && <Text color="red">Nothing removed: {removal.state.message}</Text>}
       {run.state.status === 'error' && <Text color="red">Fetch failed: {run.state.message}</Text>}
-      {finished && <Hint>{doneHint}</Hint>}
+      {finished && !isAsking && !isBusy && <Hint>{canRemove ? `r remove them · ${doneHint}` : doneHint}</Hint>}
     </>
   )
 }

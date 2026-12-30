@@ -14,7 +14,7 @@ import { exportTm } from '../commands/tm-export.js'
 import { importTmx } from '../commands/tm-import.js'
 import { reviewFile } from '../commands/review.js'
 import { planRulesFetch, writeRulesFetch } from '../commands/rules-fetch.js'
-import { planTmFetch, runTmFetch } from '../commands/tm-fetch.js'
+import { planTmFetch, removeReplaced, runTmFetch } from '../commands/tm-fetch.js'
 import { dataClient, type DataClient } from '../data/download.js'
 import { splitPo } from '../commands/split.js'
 import { writeStats } from '../commands/stats.js'
@@ -77,6 +77,7 @@ export interface TuiCommands {
   writeRulesFetch: typeof writeRulesFetch
   planTmFetch: typeof planTmFetch
   runTmFetch: typeof runTmFetch
+  removeReplaced: typeof removeReplaced
   startStatsServer: StartStatsServer
   // The glossary editor's server, which the Edit glossary screen owns for as
   // long as it is open. Handed in so no test, and no website demo, listens.
@@ -144,6 +145,7 @@ export const defaultCommands: TuiCommands = {
   writeRulesFetch,
   planTmFetch,
   runTmFetch,
+  removeReplaced,
   startStatsServer,
   startGlossaryEditor,
   openInBrowser,

@@ -6,12 +6,14 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { planTmFetch, runTmFetch, type TmFetchProgress } from '../../src/commands/tm-fetch.js'
+import { applyTmRefresh, planTmFetch, previewTmRefresh, refreshLines, removeReplaced, runTmFetch, type TmFetchProgress } from '../../src/commands/tm-fetch.js'
 import { dataClient } from '../../src/data/download.js'
 import { DataError } from '../../src/data/manifest.js'
 import { dataDir, dbFile } from '../../src/paths.js'
+import { openJobsDb } from '../../src/jobs/db.js'
+import { startRun } from '../../src/jobs/runs.js'
 import { openDb } from '../../src/storage/db.js'
-import { upsertTm } from '../../src/storage/tm.js'
+import { insertTmIfAbsent, upsertTm } from '../../src/storage/tm.js'
 import { bytes, serve, type TestServer } from '../data/server.js'
 
 const fixtureDir = fileURLToPath(new URL('../fixtures/data/', import.meta.url))
@@ -280,5 +282,86 @@ describe('tm fetch', () => {
     await publish({ projects: [{ path: 'wp/dev', units: 1 }, { path: 'wp/other', units: 1, kind: 'something-new' }] })
     const plan = await planTmFetch('tr', dataClient, db)
     expect(plan.summary.join('\n')).not.toContain('long-text')
+  })
+})
+
+describe('what polyglots-data does not have any more', () => {
+  const OLD = '2026-12-01T03:31:08.554Z'
+  const NEW = '2026-12-26T07:29:57.953Z'
+  const unit = (source: string, target: string, project?: string, context?: string) =>
+    `<tu>${context === undefined ? '' : `<prop type="x-context">${context}</prop>`}${project === undefined ? '' : `<prop type="x-project">${project}</prop>`}<tuv xml:lang="en"><seg>${source}</seg></tuv><tuv xml:lang="tr-TR"><seg>${target}</seg></tuv></tu>`
+  const BUILD = {
+    built: NEW,
+    builds: [OLD, NEW],
+    projects: [{ path: 'wp/dev', units: 3 }],
+  }
+  const row = (source: string, target: string, project: string, context?: string) => ({ source, target, locale: 'tr', project, ...(context === undefined ? {} : { context }) })
+  const held = () => (db.prepare("SELECT source, target FROM tm WHERE locale = 'tr' ORDER BY source, target").all() as Array<{ source: string; target: string }>).map((r) => `${r.source}: ${r.target}`)
+
+  beforeEach(async () => {
+    await publishTmx(unit('None', 'Hiçbir', 'wp/dev') + unit('Post', 'Yazı', 'wp/dev', 'noun') + unit('Bare', 'Çıplak'), BUILD)
+    insertTmIfAbsent(db, [row('None', 'Hiç bir', 'wp/dev'), row('Post', 'Yazı', 'wp/dev', 'noun'), row('Post', 'Yazı', 'wp/dev', 'verb'), row('Bare', 'Yalın', 'polyglots-data'), row('Left', 'Sol', 'wp-plugins/woo/dev')], OLD)
+    insertTmIfAbsent(db, [row('Undated', 'Tarihsiz', 'wp/dev')], '2026-11-01T00:00:00.000Z')
+    insertTmIfAbsent(db, [{ ...row('None', 'Kein', 'wp/dev'), locale: 'de' }], OLD)
+    upsertTm(db, [row('Mine', 'Benim', 'wp/dev')])
+  })
+
+  const STAYS = ['Left: Sol', 'Mine: Benim', 'Post: Yazı', 'Undated: Tarihsiz']
+
+  it('is found by a plain fetch, which removes nothing', async () => {
+    const before = held()
+    const { replaced, added } = await runTmFetch(await planTmFetch('tr', dataClient, db), dataClient, { db })
+    expect(added).toBe(2)
+    expect(replaced!.rows).toHaveLength(3)
+    expect(held()).toEqual(expect.arrayContaining(before))
+  })
+
+  it('goes with a refresh, and the rows of the person, of another locale, of an unknown date and of a project that is missing stay', async () => {
+    const before = held()
+    const preview = await previewTmRefresh(await planTmFetch('tr', dataClient, db, { refresh: true }), dataClient, { db })
+    expect(held()).toEqual(before)
+    expect(refreshLines(preview)).toEqual([
+      'New: 2 strings. To remove: 3 strings that polyglots-data does not have any more.',
+      '1 string stays, because this build does not have its project: wp-plugins/woo/dev (1).',
+      'Your own strings stay as they are.',
+    ])
+    expect(await applyTmRefresh(preview, { db })).toEqual({ removed: 3, added: 2 })
+    expect(held()).toEqual([...STAYS, 'Bare: Çıplak', 'None: Hiçbir'].sort())
+    expect(count("locale = 'de'")).toBe(1)
+    // The index of the search goes with them.
+    expect(db.prepare("SELECT COUNT(*) n FROM tm_fts WHERE tm_fts MATCH 'none'").get()).toEqual({ n: 2 })
+    expect((await previewTmRefresh(preview.plan, dataClient, { db })).replaced!.rows).toEqual([])
+  })
+
+  // The person has made it theirs between the question and the answer.
+  it('leaves a row that was imported since', async () => {
+    const { replaced } = await runTmFetch(await planTmFetch('tr', dataClient, db), dataClient, { db })
+    upsertTm(db, [row('None', 'Hiç bir', 'wp/dev')])
+    expect(await removeReplaced(replaced!, db)).toBe(2)
+    expect(held()).toContain('None: Hiç bir')
+  })
+
+  it.each([[undefined], ['2026-12-01'], [[1, 2]]])('cannot be told from the rest without a list of the builds: %s', async (builds) => {
+    await server!.close()
+    await publishTmx(unit('None', 'Hiçbir', 'wp/dev'), { ...BUILD, builds, units: 1 })
+    const plan = await planTmFetch('tr', dataClient, db)
+    const preview = await previewTmRefresh(plan, dataClient, { db })
+    expect(preview.replaced).toBeUndefined()
+    expect(refreshLines(preview)[1]).toContain('nothing can be removed')
+    expect(await applyTmRefresh(preview, { db })).toEqual({ removed: 0, added: 1 })
+    expect((await runTmFetch(plan, dataClient, { db })).replaced).toBeUndefined()
+  })
+
+  it('is not removed while a run goes', async () => {
+    const plan = await planTmFetch('tr', dataClient, db)
+    const preview = await previewTmRefresh(plan, dataClient, { db })
+    const jobs = openJobsDb()
+    startRun(jobs, { file: '/f/a.po', command: 'review', locale: 'tr', nplurals: 2, batchSize: 10, engine: 'claude' })
+    jobs.close()
+    const before = held()
+    for (const attempt of [() => previewTmRefresh(plan, dataClient, { db }), () => applyTmRefresh(preview, { db }), () => removeReplaced(preview.replaced!, db)]) {
+      await expect(attempt()).rejects.toThrow(/A review of a.po is going, and it works with the translation memory/)
+    }
+    expect(held()).toEqual(before)
   })
 })

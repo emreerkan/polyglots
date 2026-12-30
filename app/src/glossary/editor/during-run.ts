@@ -25,23 +25,26 @@ export function recordedRun(): string | undefined {
   return run && isGoing(run.command, basename(run.file))
 }
 
+/** What a run works with and nobody may change meanwhile. */
+export type InUse = 'glossary' | 'translation memory'
+
 /** The words of the refusal, for a run that is named, or for one that cannot be. */
-export const refusalDuringRun = (run = 'A run is going'): string =>
-  `${run}, and it works with the glossary as it was when it began. Wait for it to end, or stop it, and try again.`
+export const refusalDuringRun = (run = 'A run is going', what: InUse = 'glossary'): string =>
+  `${run}, and it works with the ${what} as it was when it began. Wait for it to end, or stop it, and try again.`
 
 /**
  * The refusal when nobody can tell whether a run goes. It is still one, since
  * a run may well go, but in words of its own: nobody can wait for the end of a
  * run that there may never have been, so it names the file that is in the way.
  */
-export const refusalUnread = (): string =>
-  `polyglots cannot tell whether a run is working with the glossary, because its record of the runs cannot be read: ${jobsDbFile()}. Try again in a moment. If that does not help and nothing runs, delete that file: your statistics then begin anew, and what was reviewed is reviewed again.`
+export const refusalUnread = (what: InUse = 'glossary'): string =>
+  `polyglots cannot tell whether a run is working with the ${what}, because its record of the runs cannot be read: ${jobsDbFile()}. Try again in a moment. If that does not help and nothing runs, delete that file: your statistics then begin anew, and what was reviewed is reviewed again.`
 
 /** The refusal while any run of this installation goes, or may go. */
-export function recordedRefusal(): string | undefined {
+export function recordedRefusal(what: InUse = 'glossary'): string | undefined {
   const count = runningRunCount()
   if (count === 0) return undefined
-  return count === 'unknown' ? refusalUnread() : refusalDuringRun(recordedRun())
+  return count === 'unknown' ? refusalUnread(what) : refusalDuringRun(recordedRun(), what)
 }
 
 /** That refusal as an error. It is no failure: the same will do once the run has ended. */
@@ -49,7 +52,7 @@ export class GlossaryInUseError extends Error {
   override name = 'GlossaryInUseError'
 }
 
-export function refuseDuringRun(): void {
-  const refusal = recordedRefusal()
+export function refuseDuringRun(what: InUse = 'glossary'): void {
+  const refusal = recordedRefusal(what)
   if (refusal !== undefined) throw new GlossaryInUseError(refusal)
 }

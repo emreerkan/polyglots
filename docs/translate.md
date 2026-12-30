@@ -127,15 +127,36 @@ manifest, and refused when it does not match. Strings land under the locale
 slug (`tr`), the same as your own imports. Each string keeps the first project
 polyglots-data tags it with, or `polyglots-data` when it has none.
 
-The fetch only adds. A string your memory already holds, with the same
+A plain fetch only adds. A string your memory already holds, with the same
 context and the same translation, is left as it is: its project and date do
 not change. New strings carry the date of the polyglots-data build, so they do
 not rank above your own alternatives only because they arrived later. So:
 
 - A second fetch adds the strings that are new in polyglots-data. It does not
   refresh the strings you already have.
-- A string that polyglots-data removes stays in your memory. Removals never
-  reach a memory that already holds the string.
+- A string that polyglots-data does not have any more stays in your memory, for
+  example a wording that your locale has corrected. The fetch says how many there
+  are.
+
+To remove those too:
+
+```
+polyglots tm fetch tr --refresh
+```
+
+It downloads the memory, shows how many strings it will add and remove, and asks
+once. With `--yes` it does not ask. In the app, the screen offers the same after a
+fetch, with `r`.
+
+- **Your own strings stay.** Everything you imported yourself, or changed in the
+  memory's editor, is yours, also when polyglots-data had the same wording. That
+  includes a polyglots-data file that you imported with `polyglots tm import`.
+- **Strings of a project that is missing from the new build stay.** A project whose
+  download failed is left out of a build and comes back with the next, so its
+  strings are not wrong. The command names these projects.
+- **Not during a run.** While a review, a translation or a fetch from
+  translate.wordpress.org is going, it is refused, because the run works with the
+  memory.
 
 Some polyglots-data projects are long text: plugin readmes and release notes.
 A string that comes only from those projects ranks below the rest. When a

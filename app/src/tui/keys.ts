@@ -279,6 +279,13 @@ export const KEYS = {
   tmFetch: {
     start: { keys: 'y', does: 'after the summary: download and import', match: char('y') },
   },
+  // After a fetch, for the strings that polyglots-data does not have any more.
+  // Asked, as they cannot be had back.
+  tmReplaced: {
+    offer: { keys: 'r', does: 'after a fetch: remove what polyglots-data has replaced, asking first', match: char('r') },
+    yes: { keys: 'y', does: 'remove them', match: char('y') },
+    no: { keys: 'n  esc', does: 'keep them', match: any(char('n'), esc) },
+  },
   stats: {
     write: { keys: 'w', does: 'write a standalone HTML copy', match: char('w') },
     open: { keys: 'o', does: 'open the page in a browser', match: char('o') },
@@ -573,7 +580,7 @@ export const SCREENS: Record<ScreenId, ScreenKeys> = {
   split: { shown: [fields.pickAndSplit], more: [picker.sort, finished.close] },
   'import-tm': {
     shown: [KEYS.importChoice.move, KEYS.importChoice.choose, fields.importFile],
-    more: [KEYS.tmFetch.start, picker.sort, finished.close, KEYS.needsLocale.setup],
+    more: [KEYS.tmFetch.start, KEYS.tmReplaced.offer, KEYS.tmReplaced.yes, KEYS.tmReplaced.no, picker.sort, finished.close, KEYS.needsLocale.setup],
   },
   'export-tm': {
     shown: [KEYS.exportFormat.format, KEYS.exportFormat.next, KEYS.target.folder],

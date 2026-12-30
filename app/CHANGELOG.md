@@ -14,6 +14,7 @@ Entries say what changed. For why and how, read the commit.
 
 - `polyglots fetch --get approved`, and the same choice on Fetch in the terminal app and the web interface, downloads the approved strings of a project and reviews them again, without the translation memory and without a message for a contributor. The statistics leave these reviews out (#122, #130).
 - The glossary editor marks cells that may have a mistake which is hard to see, such as an invisible character, HTML code or a note in brackets. These hints never stop a save. The idea is from the GlotPress Glossary Auditor (#132).
+- `polyglots tm fetch --refresh` also removes the strings that polyglots-data has replaced, and asks first. Your own strings stay. The terminal app offers it after a fetch (#120).
 - `polyglots tm import --any-language` imports a .po whatever its `Language` header says.
 
 ### Changed

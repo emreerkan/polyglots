@@ -7,11 +7,13 @@ import type { DataClient } from '../data/download.js'
 import { DataError, findTmEntry, type TmManifestEntry } from '../data/manifest.js'
 import { visible } from '../data/visible.js'
 import { dataDir, dbFile } from '../paths.js'
+import { refuseDuringRun } from '../glossary/editor/during-run.js'
 import { openDb } from '../storage/db.js'
 import { readOnly } from '../storage/read-only.js'
 import { insertTmIfAbsent } from '../storage/tm.js'
+import { countAbsent, findReplaced, removeReplaced as removeRows, type Replaced } from '../storage/tm-replaced.js'
 import { decodeXml, parseTmx } from '../tmx/parse.js'
-import type { Locale } from '../types.js'
+import type { Locale, TmEntry } from '../types.js'
 import { localeDisplayName, splitLocale } from '../wporg/locales.js'
 
 // A sanity ceiling, not a budget: real locales are tens of MiB. The whole
@@ -42,6 +44,17 @@ export interface TmFetchResult {
   present: number
   projects: number
   ms: number
+  /** What the memory still has of older builds. Absent when the manifest cannot say which those were. */
+  replaced?: Replaced
+}
+
+/** What a refresh would do, before anything is written. */
+export interface TmRefreshPreview {
+  plan: TmFetchPlan
+  entries: TmEntry[]
+  added: number
+  /** Absent when the manifest has no list of builds, so nothing can be told from the person's own. */
+  replaced?: Replaced
 }
 
 const plural = (n: number, word: string): string => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`
@@ -64,7 +77,7 @@ export function formatBytes(bytes: number): string {
  * database is given: the plan only looks, and openDb runs migrations, which
  * is a write to the one file polyglots cannot regenerate.
  */
-export async function planTmFetch(locale: Locale, client: DataClient, db?: Database.Database): Promise<TmFetchPlan> {
+export async function planTmFetch(locale: Locale, client: DataClient, db?: Database.Database, opts: { refresh?: boolean } = {}): Promise<TmFetchPlan> {
   const manifest = await client.manifest()
   const entry = findTmEntry(manifest, locale)
   if (entry.bytesUncompressed > TM_CEILING) {
@@ -87,7 +100,7 @@ export async function planTmFetch(locale: Locale, client: DataClient, db?: Datab
       ? [`${plural(longText, 'long-text project')} (readmes, release notes); ${longText === 1 ? 'its' : 'their'} strings rank below the rest.`]
       : []),
     existing > 0
-      ? `You already have ${plural(existing, 'string')} for ${locale}. This adds what is new; it never changes or deletes your rows.`
+      ? `You already have ${plural(existing, 'string')} for ${locale}.${opts.refresh ? '' : ' This adds what is new; it never changes or deletes your rows.'}`
       : `Your memory has no ${locale} strings yet.`,
   ])
   return { locale, entry, existing, summary }
@@ -114,6 +127,94 @@ export async function runTmFetch(
   opts: { db?: Database.Database; onProgress?: (e: TmFetchProgress) => unknown; signal?: AbortSignal } = {},
 ): Promise<TmFetchResult> {
   const started = Date.now()
+  const rows = await loadBuild(plan, client, opts)
+  return withDb(opts.db, async (db) => {
+    const added = await importRows(db, plan, rows, opts)
+    const replaced = replacedBy(db, plan, rows)
+    return {
+      units: rows.length, added, present: rows.length - added, projects: plan.entry.projects.length, ms: Date.now() - started,
+      ...(replaced === undefined ? {} : { replaced }),
+    }
+  })
+}
+
+type LoadOptions = Pick<NonNullable<Parameters<typeof runTmFetch>[2]>, 'onProgress' | 'signal'>
+
+async function withDb<T>(given: Database.Database | undefined, use: (db: Database.Database) => T | Promise<T>): Promise<T> {
+  const db = given ?? openDb()
+  try {
+    return await use(db)
+  } finally {
+    if (given === undefined) db.close()
+  }
+}
+
+function replacedBy(db: Database.Database, { entry, locale }: TmFetchPlan, rows: readonly TmEntry[]): Replaced | undefined {
+  if (entry.builds === undefined) return undefined
+  // The rows without a project are filed under a name that is none.
+  const projects = new Set([VAULT_PROJECT, ...entry.projects.map((p) => p.path)])
+  return findReplaced(db, { locale, builds: [...entry.builds, entry.built], projects }, rows)
+}
+
+/**
+ * `tm fetch --refresh` up to its question: the build is downloaded, and nothing
+ * is written. The number of rows that go is known only with the file at hand,
+ * and a question without it would ask for a yes to anything.
+ *
+ * Refused while a run goes, before the download and again before the write: the
+ * agent looks strings up in the memory all through a run (tm_lookup). A plain
+ * fetch is not, since a row more changes no answer that was given.
+ */
+export async function previewTmRefresh(plan: TmFetchPlan, client: DataClient, opts: { db?: Database.Database } & LoadOptions = {}): Promise<TmRefreshPreview> {
+  refuseDuringRun('translation memory')
+  const entries = await loadBuild(plan, client, opts)
+  return withDb(opts.db, (db) => {
+    const replaced = replacedBy(db, plan, entries)
+    return { plan, entries, added: countAbsent(db, entries), ...(replaced === undefined ? {} : { replaced }) }
+  })
+}
+
+/** Removes first: a refresh that is ended part way then lacks rows that the next fetch adds, and has no wrong ones left. */
+export async function applyTmRefresh(preview: TmRefreshPreview, opts: { db?: Database.Database } & LoadOptions = {}): Promise<{ added: number; removed: number }> {
+  return withDb(opts.db, async (db) => {
+    refuseDuringRun('translation memory')
+    const removed = preview.replaced === undefined ? 0 : removeRows(db, preview.replaced)
+    return { removed, added: await importRows(db, preview.plan, preview.entries, opts) }
+  })
+}
+
+/** Removes what a fetch has found to be replaced, for a screen that offers it afterwards. */
+export async function removeReplaced(replaced: Replaced, db?: Database.Database): Promise<number> {
+  return withDb(db, (d) => {
+    refuseDuringRun('translation memory')
+    return removeRows(d, replaced)
+  })
+}
+
+const strings = (n: number): string => plural(n, 'string')
+
+/** Which rows stay and why, with the projects by name. Those are the manifest's words of an older day, so they are escaped as the summary is. */
+export function keptLine({ kept }: Replaced): string | undefined {
+  if (kept.length === 0) return undefined
+  const total = kept.reduce((n, { count }) => n + count, 0)
+  const named = kept.slice(0, 5).map(({ project, count }) => `${project} (${count.toLocaleString('en-US')})`)
+  const more = kept.length > 5 ? `, and ${plural(kept.length - 5, 'more project')}` : ''
+  return visible([`${strings(total)} stay${total === 1 ? 's' : ''}, because this build does not have ${total === 1 ? 'its' : 'their'} project: ${named.join(', ')}${more}.`])[0]
+}
+
+/** What a refresh would do, in the lines above its question. */
+export function refreshLines({ added, replaced }: TmRefreshPreview): string[] {
+  if (replaced === undefined) return [`New: ${strings(added)}.`, 'This build has no list of the earlier ones, so nothing can be removed.']
+  const kept = keptLine(replaced)
+  return [
+    `New: ${strings(added)}. To remove: ${strings(replaced.rows.length)} that polyglots-data does not have any more.`,
+    ...(kept === undefined ? [] : [kept]),
+    'Your own strings stay as they are.',
+  ]
+}
+
+/** Downloads the plan's file and reads it, with nothing written to the memory. */
+async function loadBuild(plan: TmFetchPlan, client: DataClient, opts: LoadOptions): Promise<TmEntry[]> {
   const { entry, locale } = plan
   await opts.onProgress?.({ phase: 'downloading' })
   const temp = await client.download(entry.url, { maxBytes: entry.bytes, sha512: entry.sha512, dir: dataDir() })
@@ -147,21 +248,20 @@ export async function runTmFetch(
     throw new DataError(`The polyglots-data memory for ${locale} has no ${entry.locale} units; nothing was imported.`)
   }
 
-  const db = opts.db ?? openDb()
-  try {
-    let added = 0
-    // Sliced here rather than inside insertTmIfAbsent so progress can be
-    // reported per chunk; each slice is still one transaction.
-    for (let i = 0; i < rows.length; i += CHUNK) {
-      opts.signal?.throwIfAborted()
-      const slice = rows.slice(i, i + CHUNK)
-      added += insertTmIfAbsent(db, slice, entry.built, CHUNK).added
-      await opts.onProgress?.({ phase: 'importing', done: i + slice.length, total: rows.length })
-    }
-    return { units: rows.length, added, present: rows.length - added, projects: entry.projects.length, ms: Date.now() - started }
-  } finally {
-    if (opts.db === undefined) db.close()
+  return rows
+}
+
+async function importRows(db: Database.Database, { entry }: TmFetchPlan, rows: TmEntry[], opts: LoadOptions): Promise<number> {
+  let added = 0
+  // Sliced here rather than inside insertTmIfAbsent so progress can be
+  // reported per chunk; each slice is still one transaction.
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    opts.signal?.throwIfAborted()
+    const slice = rows.slice(i, i + CHUNK)
+    added += insertTmIfAbsent(db, slice, entry.built, CHUNK).added
+    await opts.onProgress?.({ phase: 'importing', done: i + slice.length, total: rows.length })
   }
+  return added
 }
 
 // The producer's rule for the target's xml:lang (contract point 4): the WP

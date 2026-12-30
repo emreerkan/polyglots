@@ -434,6 +434,7 @@ export function fakeCommands(overrides: Partial<TuiCommands> = {}): TuiCommands 
       throw new Error(`No polyglots-data entry for ${locale}; the manifest lists none.`)
     }),
     runTmFetch: vi.fn(async () => ({ units: 0, added: 0, present: 0, projects: 0, ms: 0 })),
+    removeReplaced: vi.fn(async (replaced) => replaced.rows.length),
     startStatsServer: vi.fn(async () => ({ url: 'http://127.0.0.1:4321/t0k3n/', port: 4321, close: vi.fn(async () => {}) })),
     // Never a listening server: one that stays up until the screen closes it.
     startGlossaryEditor: vi.fn(async () => {

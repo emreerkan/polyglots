@@ -29,7 +29,7 @@ import { describeTemplates, editTemplate, renderReply, resolveReplyTemplate } fr
 import { DEFAULT_TEMPLATE, deleteTemplate, fillBatchReply, listTemplates, normaliseRequester, templateFile, templatesDir } from './reply/templates.js'
 import { loadLocaleRules, localeRulesFile } from './rules/load.js'
 import { planRulesFetch, writeRulesFetch } from './commands/rules-fetch.js'
-import { formatBytes, planTmFetch, runTmFetch } from './commands/tm-fetch.js'
+import { applyTmRefresh, formatBytes, planTmFetch, previewTmRefresh, refreshLines, runTmFetch, type TmFetchProgress } from './commands/tm-fetch.js'
 import { openRulesDraft, saveRulesDraft, type RulesDraft } from './rules/edit.js'
 import { moveLegacyProperNouns } from './rules/legacy-names.js'
 import { removedEditLine, syncGlossary, syncedLine } from './commands/glossary-sync.js'
@@ -1744,12 +1744,17 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
     })
 
   tm.command('fetch [locale]')
-    .description("Download the locale's translation memory from polyglots-data and add what is new (never changes or deletes a row)")
+    .description("Download the locale's translation memory from polyglots-data and add what is new (never changes or deletes a row, unless --refresh)")
+    .option('--refresh', 'Also remove the strings that came from polyglots-data and are not in it any more. Your own stay')
     .option('--yes', 'Download and import without asking (required when stdin or stderr is not a terminal)')
-    .action(async (raw: string | undefined, flags: { yes?: boolean }) => {
+    .action(async (raw: string | undefined, flags: { yes?: boolean; refresh?: boolean }) => {
       const locale = requireLocale(raw, cli.config(), { argument: 'polyglots tm fetch' })
-      const plan = await planTmFetch(locale, cli.dataClient)
+      const isRefresh = flags.refresh === true
+      const plan = await planTmFetch(locale, cli.dataClient, undefined, { refresh: isRefresh })
       for (const line of plan.summary) cli.out(line)
+      const n = (v: number) => v.toLocaleString('en-US')
+      const onProgress = (e: TmFetchProgress) =>
+        cli.err(hintLine(cli.ui.err, e.phase === 'downloading' ? `Downloading ${formatBytes(plan.entry.bytes)}` : `Imported ${n(e.done)} of ${n(e.total)}`))
       // Asked every time, unlike rules fetch's new file: the import cannot
       // be undone, it is tens of MiB, and the summary is the one place the
       // person sees how many rows it will add to a memory they cannot
@@ -1757,22 +1762,36 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
       if (flags.yes !== true) {
         const interactive = cli.streams.stdin.isTTY === true && cli.streams.stderr.isTTY === true
         if (!interactive) throw new UsageError('tm fetch needs --yes when stdin or stderr is not a terminal')
+      }
+      if (isRefresh) {
+        // One question, and after the download: only the file says how many go.
+        const preview = await previewTmRefresh(plan, cli.dataClient, { onProgress })
+        for (const line of refreshLines(preview)) cli.out(line)
+        const toRemove = preview.replaced?.rows.length ?? 0
+        if (preview.added + toRemove === 0) return cli.out(okLine(cli.ui.out, 'Nothing to change.'))
+        if (flags.yes !== true && !(await confirm(cli.streams, `${toRemove > 0 ? `Remove ${n(toRemove)} and add ${n(preview.added)}` : `Add ${n(preview.added)}`}? [y/N] `))) {
+          return cli.err(warnLine(cli.ui.err, 'Nothing changed.'))
+        }
+        const { added, removed } = await applyTmRefresh(preview, { onProgress })
+        return cli.out(okLine(cli.ui.out, `Removed ${n(removed)} ${removed === 1 ? 'string' : 'strings'} and added ${n(added)}.`))
+      }
+      if (flags.yes !== true) {
         if (!(await confirm(cli.streams, 'Download and import? [y/N] '))) {
           cli.err(warnLine(cli.ui.err, 'Nothing downloaded.'))
           return
         }
       }
-      const result = await runTmFetch(plan, cli.dataClient, {
-        onProgress: (e) =>
-          cli.err(hintLine(cli.ui.err, e.phase === 'downloading' ? `Downloading ${formatBytes(plan.entry.bytes)}` : `Imported ${e.done.toLocaleString('en-US')} of ${e.total.toLocaleString('en-US')}`)),
-      })
-      const n = (v: number) => v.toLocaleString('en-US')
+      const result = await runTmFetch(plan, cli.dataClient, { onProgress })
       cli.out(
         okLine(
           cli.ui.out,
           `Imported ${n(result.added)} new strings (${n(result.present)} already present) from ${n(result.projects)} projects in ${(result.ms / 1000).toFixed(1)}s.`,
         ),
       )
+      const old = result.replaced?.rows.length ?? 0
+      if (old > 0) {
+        cli.out(`${n(old)} ${old === 1 ? 'string' : 'strings'} here ${old === 1 ? 'is' : 'are'} not in polyglots-data any more. Remove ${old === 1 ? 'it' : 'them'} with: polyglots tm fetch ${locale} --refresh`)
+      }
     })
 
   const fetchCommand = program
