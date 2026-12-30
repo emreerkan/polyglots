@@ -42,7 +42,7 @@ export interface Verdict {
 
 export type Adjudicator = (
   batch: AuditCandidate[],
-  opts: { locale: Locale; nplurals: number; pluralForms?: string } & AgentRunOptions,
+  opts: { locale: Locale; nplurals: number; pluralForms?: string; approved?: boolean } & AgentRunOptions,
 ) => Promise<AuditResult[]>
 
 export interface BatchStart {
@@ -101,6 +101,10 @@ export interface AuditOptions extends Partial<AgentRunOptions> {
   // The keys in `tm` whose every row is long text, which the tm-conflict rule
   // does not hold a submission to. Absent means none.
   tmWeak?: ReadonlySet<string>
+  // The entries are approved strings, looked at again. The caller hands over no
+  // `tm` with them; this says so in the prompt and closes the agent's lookups
+  // that return approved strings. The caller also sets `promptVariant`.
+  approved?: boolean
   noAi?: boolean
   batchSize?: number
   // Lets a caller park or end the run at a batch boundary. A subscription that
@@ -141,8 +145,8 @@ export interface AuditOptions extends Partial<AgentRunOptions> {
   // Identifies the glossary, rules and prompt a verdict was formed under.
   // Required whenever `store` is set.
   configHash?: string
-  // Set when the prompt is not the agents' one (the local reviewer's), so its
-  // verdicts key apart per entry. See AuditContext.promptVariant for why this
+  // Set when the prompt is not the agents' usual one (the local reviewer's, or
+  // that for approved strings), so its verdicts key apart per entry. See AuditContext.promptVariant for why this
   // is not folded into configHash.
   promptVariant?: string
   // The verdicts answered from the cache, handed over once before the first
@@ -160,7 +164,7 @@ export type StopReason = { reason: 'operator' } | { reason: 'breaker'; failed: n
 export const DEFAULT_BATCH_SIZE = DEFAULT_CONFIG.batchSize
 
 export const adjudicateWithAgent: Adjudicator = async (batch, opts) => {
-  const payload = await runAgent(buildAuditPrompt(batch, opts.locale, opts.nplurals, opts.pluralForms), auditBatchJsonSchema, opts)
+  const payload = await runAgent(buildAuditPrompt(batch, opts.locale, opts.nplurals, opts.pluralForms, { approved: opts.approved === true }), auditBatchJsonSchema, opts)
   return mapAuditResults(batch, payload)
 }
 
@@ -527,6 +531,7 @@ async function runBatch(
     locale: opts.locale,
     nplurals: opts.nplurals,
     ...(opts.pluralForms === undefined ? {} : { pluralForms: opts.pluralForms }),
+    ...(opts.approved ? { approved: true, glossaryOnly: true } : {}),
     mcpConfigPath: opts.mcpConfigPath ?? '',
     ...(opts.provider ? { provider: opts.provider } : {}),
     ...(opts.bin ? { bin: opts.bin } : {}),

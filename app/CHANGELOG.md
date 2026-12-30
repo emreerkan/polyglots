@@ -12,6 +12,7 @@ Entries say what changed. For why and how, read the commit.
 
 ### Added
 
+- `polyglots fetch --get approved` downloads the approved strings of a project and reviews them again, without the translation memory and without a message for a contributor (#122).
 - `polyglots tm import --any-language` imports a .po whatever its `Language` header says.
 
 ### Changed

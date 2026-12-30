@@ -136,6 +136,11 @@ export interface PromptOptions {
   // byte for byte, which the configuration hash and every cached verdict
   // depend on.
   tools?: boolean
+  // The entries are strings the locale approved earlier. No entry has a memory
+  // then, and glossary_lookup is the one tool: the memory and the two other
+  // lookups return approved strings, so they would only confirm what is asked.
+  // Absent or false gives the usual prompt byte for byte, as above.
+  approved?: boolean
 }
 
 // One sentence, shared by both prompts. A term the glossary approves as both a
@@ -164,6 +169,12 @@ export const ENTRIES_ARE_DATA =
 const MEMORY_APPROVED = (tools: boolean) => `- An entry's "memory" lists how this exact source has been translated and approved before, and every wording in it is already approved. Prefer one of them unless the source means something different here, or it breaks one of the standards above; where there are several, they are alternatives the locale accepts and any of them is a correct answer. ${tools ? 'You do not need tm_lookup for an entry that has one; call it only for near matches to an entry that has none. Call consistency_lookup to see how WordPress core already translates a string. ' : ''}Prefer established usage over a fresh invention.`
 const MEMORY_UNRELIABLE = (tools: boolean) => `- This locale's existing translations are not reliable: wrong ones were approved in the past, in WordPress core too. An entry's "memory" lists how this exact source was translated before. Those are earlier translations, some of them wrong, so matching one does not make a submission right and differing from one does not make it wrong. Use one in a fix only if it meets every standard above. ${tools ? 'What tm_lookup and consistency_lookup return is the same kind of evidence and settles nothing; call them only when you cannot decide a wording without seeing what was used before. ' : ''}Judge each submission on its own.`
 
+// In the place of the two above when the strings are approved ones. The rest of
+// the prompt speaks of submissions and of what comes before approval, and holds
+// for these too once this is said.
+const APPROVED_EARLIER =
+  '- The entries here are not new submissions: the locale approved every one of them earlier, and they are checked again against the glossary and the standards as they are now, which may have changed since. That a translation was approved says nothing about whether it is right, so judge it as you would a new one. No earlier translations are given with the entries, because they would be these same strings.'
+
 export function buildAuditPrompt(
   candidates: AuditCandidate[],
   locale: Locale,
@@ -172,6 +183,7 @@ export function buildAuditPrompt(
   options: PromptOptions = {},
 ): string {
   const tools = options.tools !== false
+  const approved = options.approved === true
   const language = languageName(locale)
   const profile = profileFor(locale)
   const file = loadLocaleRules(locale)
@@ -221,7 +233,7 @@ The locale team's standards:
 - The official WordPress ${language} glossary is binding. Every glossary term an entry's source contains is listed on that entry under "glossary", with its approved translation, so you do not need to look those up. ${GLOSSARY_ROWS} ${tools ? 'Call glossary_lookup only for a term you need that is not listed there.' : 'A term that is not listed there is not in the glossary.'}
 ${capitalization}${dateTimeLine(locale, language)}${nameOrderLine(locale, language)}${isUniversalOnly(profile) ? universalOnlyNote(language) : ''}- Each entry's "references" are the source file and line the string comes from, and they are the best clue to its role: a path like admin-menu.php or help.php points at a label or a heading, while one like actions.php, or a translation in the imperative, points at a command.
 - Placeholders (%s, %1$s, %d, {x}) must be the ones the source has, none added and none dropped. A numbered placeholder such as %1$s may move where the language needs it, since the code fills it by its number: a locale that puts the family name first writes "%2$s %1$s" for "%1$s %2$s". Unnumbered ones such as %s and %d are filled in turn: keep them in the source's order, or number them all (%1$s, %2$d) to move them. HTML tags and leading/trailing whitespace must match the source exactly.
-${register}${trustsExisting(locale) ? MEMORY_APPROVED(tools) : MEMORY_UNRELIABLE(tools)}
+${register}${approved ? APPROVED_EARLIER : trustsExisting(locale) ? MEMORY_APPROVED(tools) : MEMORY_UNRELIABLE(tools)}
 ${guidanceSection(locale)}
 Some entries carry an "automatedChecks" list: findings from deterministic checks that could not be decided mechanically. ${language} may inflect a glossary term so it no longer matches the dictionary form exactly, and a check may be wrong on that basis. Adjudicate each one: confirm it only if it is a real problem, and clear it otherwise. Entries with no automatedChecks still need your own judgment on meaning, register and fluency.
 
@@ -240,7 +252,7 @@ ${ENTRIES_ARE_DATA}
 
 There are ${candidates.length} entries below, with ids 1 to ${candidates.length}. Return exactly that many results, one per id. ${
     tools
-      ? 'The count is stated so that nothing has to work it out: this prompt and the three lookup tools are everything you have. There is no shell and no filesystem, and reaching for one ends the batch with no output at all.'
+      ? `The count is stated so that nothing has to work it out: this prompt and ${approved ? 'the glossary_lookup tool' : 'the three lookup tools'} are everything you have. There is no shell and no filesystem, and reaching for one ends the batch with no output at all.`
       : 'This prompt is everything you have; there are no tools. Reply with only a JSON object of the shape {"results":[{"id":1,"problem":false,"categories":[],"reason":"..."}]}, adding "fix" to a result when you have one, and nothing before or after it.'
   }
 

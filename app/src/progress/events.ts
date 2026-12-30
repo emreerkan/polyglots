@@ -19,6 +19,8 @@ export interface ReviewSummary {
   // has: `wp-plugins/woo/dev`. For the link in the requester message, where the
   // file's name says it only until somebody renames it. Absent when it has none.
   projectPath?: string
+  // The strings were approved ones, looked at again: there is nobody to answer.
+  approved?: true
   total: number
   skipped: number
   reviewed: number

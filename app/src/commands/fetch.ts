@@ -392,10 +392,14 @@ export async function resolveProjects(
  * name. Sharing one would let a translate run find a waiting export left by an
  * earlier review, keep it as somebody's work, and translate a file with no
  * empty entries: nothing done, and the project reported finished.
+ *
+ * The approved strings have a name of their own too. They are other strings of
+ * the same project, and under one name either export would replace the other,
+ * and its review the file with the other's repairs.
  */
 export function exportFileName(r: Ready, locale: Locale, status: FetchStatus): string {
   const name = projectFileName(r.type, r.slug, r.branch, locale)
-  return status === 'waiting' ? name : name.replace(/\.po$/, '-untranslated.po')
+  return status === 'waiting' ? name : name.replace(/\.po$/, `-${status}.po`)
 }
 
 const exists = (path: string) =>
@@ -417,8 +421,8 @@ function withProject(body: string, path: string): string {
  *
  * Review and translate treat an existing file differently, because they treat
  * the file differently. Review reads the export and writes its output beside
- * it, and waiting strings keep arriving, so an old export is only stale and is
- * replaced. Translate writes into the file it is given, so an existing one may
+ * it, and the strings on the site keep changing, so an old export is only stale
+ * and is replaced. Translate writes into the file it is given, so an existing one may
  * be a half-finished run or somebody's hand edits, and is kept unless `force`
  * says otherwise. Translate's own cache makes reusing it cheap.
  *

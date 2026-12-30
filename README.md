@@ -24,8 +24,8 @@ Documentation: https://ada.tools/polyglots/docs/
 - **Translate.** Pending entries are filled from translation memory first,
   then drafted by DeepL, OpenAI or a local model, and reviewed by the agent
   before they are written.
-- **Fetch from translate.wordpress.org.** Download waiting or untranslated
-  strings for themes and plugins and review or translate each project.
+- **Fetch from translate.wordpress.org.** Download waiting, untranslated or
+  approved strings for themes and plugins and review or translate each project.
 - **See your work.** A statistics page served on your own machine: submissions
   reviewed, what was flagged, projects, and a share image.
 - **The web interface.** Open polyglots from its shortcut, or run

@@ -17,7 +17,8 @@ export interface ProjectEnd {
   message?: string
   // What a reply template needs from a finished review: the locale whose
   // templates fill it, and the counts its {zero|some} choice reads. Absent on
-  // a stopped review, which gets no reply for the reason renderReply gives.
+  // a stopped review, which gets no reply for the reason renderReply gives, and
+  // on one of approved strings, which has nobody to reply to.
   review?: ReviewedEnd
   // Set when a provider refusal stopped this line: stopped, because no run
   // failed, but the command still did not do what was asked and needs the
@@ -112,8 +113,11 @@ export function endOfJob(outcome: ProjectOutcome<BatchSummary>, wporgUsername: s
     // Calling that done would read like a finished review in the table.
     if (s.failed !== undefined) return gaveUpEnd(`${counts}, ${s.pending} not reviewed yet`, s.failed)
     if (s.pending > 0) return { tally: 'stopped', detail: `${counts}, ${s.pending} not reviewed yet` }
-    const message = buildReport(s, wporgUsername)
     const written = s.problemsFile ? `, wrote ${s.problemsFile}` : ''
+    // Nobody asked for the review of an approved string, so there is no one to
+    // answer: no message, and nothing for a reply template to fill.
+    if (s.approved) return { tally: 'done', detail: `${counts}${written}` }
+    const message = buildReport(s, wporgUsername)
     return {
       tally: 'done',
       detail: `${counts}${written}`,

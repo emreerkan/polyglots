@@ -55,6 +55,34 @@ reviewer's decision.
 
 Entries with no translation are skipped and counted as "not submitted".
 
+## Reviewing approved strings
+
+When your team changes its glossary or its rules, the strings to look at are the
+ones already approved. `fetch` can get those too:
+
+```
+polyglots fetch --get approved wp/dev
+polyglots fetch --get approved --no-ai wp/dev
+```
+
+It downloads the current strings and no others, to a file whose name ends in
+`-approved.po`, and reviews them with these differences:
+
+- **Your translation memory is not used.** It is built from approved strings, so
+  an approved string would find itself there and pass unread. The memory settles
+  nothing, `tm-conflict` does not run, and the reviewer sees neither the memory
+  nor how translate.wordpress.org translates the same string elsewhere. It can
+  still look up the glossary.
+- **There is no message or reply.** Nobody is waiting for an answer.
+
+A whole project can be a long run: `wp/dev` has almost 13,000 strings with all its
+parts. You can stop it and run the same command again, and it carries on where it
+stopped. With `--no-ai` only the rules run, which takes seconds and is often
+enough after a glossary change.
+
+This is a choice of `fetch` on the command line. `polyglots review` on the
+downloaded file is an ordinary review, with the memory.
+
 ## What happens to each entry
 
 1. **The rules.** Deterministic checks run first, and decide the hard

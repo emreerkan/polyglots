@@ -62,7 +62,7 @@ describe('resolveProjects', () => {
     const answer = (waiting: number, untranslated = 0, parts: string[] = [], fuzzy = 1) => ({
       status: 200,
       body: JSON.stringify({
-        translation_sets: [{ locale: 'tr', slug: 'default', waiting_count: waiting, untranslated_count: untranslated, fuzzy_count: fuzzy }],
+        translation_sets: [{ locale: 'tr', slug: 'default', waiting_count: waiting, untranslated_count: untranslated, fuzzy_count: fuzzy, current_count: 0 }],
         sub_projects: parts.map((path) => ({ path })),
       }),
     })
@@ -113,6 +113,24 @@ describe('resolveProjects', () => {
       expect(
         describeChecked([part('dev', 5), { input: 'wp/dev/admin', state: 'unreachable', reason: 'timeout' }], 'waiting'),
       ).toBe('project, 5 waiting or fuzzy + admin, could not check: timeout')
+    })
+
+    it('counts the approved strings alone, in every part of core', async () => {
+      const approved = (current: number, parts: string[] = []) => ({
+        status: 200,
+        body: JSON.stringify({
+          translation_sets: [{ locale: 'tr', slug: 'default', current_count: current, waiting_count: 3, untranslated_count: 0, fuzzy_count: 2 }],
+          sub_projects: parts.map((path) => ({ path })),
+        }),
+      })
+      const http = serve({
+        [projectApiUrl('wp', 'dev')]: approved(8312, ['wp/dev/cc', 'wp/dev/admin']),
+        [projectApiUrl('wp', 'dev/cc')]: approved(0),
+        [projectApiUrl('wp', 'dev/admin')]: approved(3692),
+      })
+      const results = await resolveProjects(parseProjectLines('wp/dev'), { ...opts, status: 'approved', http })
+      expect(results).toMatchObject([{ input: 'wp/dev', count: 8312 }, { input: 'wp/dev/admin', count: 3692 }])
+      expect(describeChecked(results, 'approved')).toBe('project, 8312 approved + admin, 3692 approved')
     })
 
     it('is empty when nothing has the chosen status', async () => {
@@ -403,6 +421,20 @@ describe('fetchProjects', () => {
     const [f] = await fetchProjects([theme], { locale: 'tr', status: 'untranslated', outDir: out, http, pauseMs: 0 })
     expect(f).toMatchObject({ state: 'fetched', file: join(out, 'wp-themes-koji-tr-untranslated.po') })
     expect(await readFile(join(out, 'wp-themes-koji-tr.po'), 'utf8')).toBe('waiting export')
+  })
+
+  // Two exports of one project hold other strings, and a review can still be
+  // going on over the first. The same approved export is only stale.
+  it('saves the approved strings beside a waiting export, and replaces its own', async () => {
+    const waiting = join(out, 'wp-themes-koji-tr.po')
+    const approved = join(out, 'wp-themes-koji-tr-approved.po')
+    await writeFile(waiting, 'waiting export', 'utf8')
+    await writeFile(approved, 'old', 'utf8')
+    const http = serve({ [exportUrl('wp-themes', 'koji', undefined, 'tr', 'approved')]: { status: 200, body: PO } })
+    const [f] = await fetchProjects([theme], { locale: 'tr', status: 'approved', outDir: out, http, pauseMs: 0 })
+    expect(f).toMatchObject({ state: 'fetched', file: approved })
+    expect(await readFile(approved, 'utf8')).toBe(themePO)
+    expect(await readFile(waiting, 'utf8')).toBe('waiting export')
   })
 
   // wp.org can answer 200 with a page, for a login or an error. Saving that as a

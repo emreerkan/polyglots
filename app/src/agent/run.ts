@@ -241,6 +241,8 @@ export function spawnAgent(argv: string[], prompt: string, opts: AgentRunOptions
     // started with, which is another run's.
     if (opts.lookupsFile === undefined) delete env[MCP_ENV.lookups]
     else env[MCP_ENV.lookups] = opts.lookupsFile
+    if (opts.glossaryOnly) env[MCP_ENV.glossaryOnly] = '1'
+    else delete env[MCP_ENV.glossaryOnly]
     const plan = agentSpawnPlan(command, argv, env, process.platform)
     // A caller's own folder is kept, and is the caller's to clear.
     const workDir = opts.cwd === undefined ? makeWorkDir() : undefined
@@ -418,16 +420,27 @@ export function readAgentOutput(output: AgentOutput, opts: AgentRunOptions): unk
 // short enough that a person who looks sees it move.
 const LOOKUPS_EVERY_MS = 2_000
 
-/** The config of this one call, for the agents that are handed one. The run's own is shared by all its calls. */
-function configThatCounts(opts: AgentRunOptions, dir: string, file: string): string {
+/**
+ * The config of this one call, for the agents that are handed one. The run's
+ * own is shared by all its calls, and by every other run on the machine: each
+ * writes the same mcp.json as it starts. So what this run must not look up is
+ * said here, or a run beside it would open it again, or lose its own lookups.
+ */
+function configOfCall(opts: AgentRunOptions, dir: string, file: string | undefined): string {
   // agy has its server registered and is handed nothing: it is told through
   // the environment, in spawnAgent.
   if (opts.provider === 'antigravity') return opts.mcpConfigPath
   try {
     const path = join(dir, 'mcp.json')
-    writeFileSync(path, withServerEnv(readFileSync(opts.mcpConfigPath, 'utf8'), MCP_ENV.lookups, file), { mode: 0o600 })
+    let config = readFileSync(opts.mcpConfigPath, 'utf8')
+    if (file !== undefined) config = withServerEnv(config, MCP_ENV.lookups, file)
+    if (opts.glossaryOnly) config = withServerEnv(config, MCP_ENV.glossaryOnly, '1')
+    writeFileSync(path, config, { mode: 0o600 })
     return path
-  } catch {
+  } catch (err) {
+    // The run's own config has every lookup, and verdicts formed on those would
+    // be kept as if they were not.
+    if (opts.glossaryOnly) throw err
     // No count is worth a batch. What is wrong with the config, the agent says.
     return opts.mcpConfigPath
   }
@@ -447,9 +460,21 @@ function configThatCounts(opts: AgentRunOptions, dir: string, file: string): str
  */
 export async function askAgent(prompt: string, jsonSchema: unknown, opts: AgentRunOptions): Promise<AgentOutput> {
   const { onLookups } = opts
-  if (onLookups === undefined) return spawnAgent(buildAgentArgs(jsonSchema, opts), prompt, opts)
+  if (onLookups === undefined && !opts.glossaryOnly) return spawnAgent(buildAgentArgs(jsonSchema, opts), prompt, opts)
   const dir = makeWorkDir()
-  const file = join(dir, 'lookups')
+  const file = onLookups && join(dir, 'lookups')
+  const stopCounting = onLookups && file ? tellLookups(file, onLookups, opts.lookupsEveryMs ?? LOOKUPS_EVERY_MS) : () => {}
+  try {
+    const own = { ...opts, ...(file === undefined ? {} : { lookupsFile: file }), mcpConfigPath: configOfCall(opts, dir, file) }
+    return await spawnAgent(buildAgentArgs(jsonSchema, own), prompt, own)
+  } finally {
+    stopCounting()
+    removeWorkDir(dir)
+  }
+}
+
+/** Looks at the count now and then, and tells it when it is another one. Gives what ends that. */
+function tellLookups(file: string, onLookups: (count: number) => void, everyMs: number): () => void {
   let last = 0
   const timer = setInterval(() => {
     let now = 0
@@ -461,15 +486,9 @@ export async function askAgent(prompt: string, jsonSchema: unknown, opts: AgentR
     if (now === last) return
     last = now
     onLookups(now)
-  }, opts.lookupsEveryMs ?? LOOKUPS_EVERY_MS)
+  }, everyMs)
   timer.unref()
-  try {
-    const own = { ...opts, lookupsFile: file, mcpConfigPath: configThatCounts(opts, dir, file) }
-    return await spawnAgent(buildAgentArgs(jsonSchema, own), prompt, own)
-  } finally {
-    clearInterval(timer)
-    removeWorkDir(dir)
-  }
+  return () => clearInterval(timer)
 }
 
 /**

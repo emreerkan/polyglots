@@ -17,6 +17,10 @@ export interface ToolDeps {
   locale?: Locale
   ttlDays: number
   fetchConsistency?: typeof defaultFetchConsistency
+  // Leaves out the two lookups that return approved strings. Left out here
+  // rather than refused by each agent's own means: antigravity's allowed tools
+  // are in the person's settings, which no run changes.
+  glossaryOnly?: boolean
 }
 
 function json(value: unknown) {
@@ -168,6 +172,8 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
       lookupEffectiveGlossary(deps.db, term, resolveLocale(locale)),
     ),
   )
+
+  if (deps.glossaryOnly) return
 
   // "Unless your instructions say otherwise": a locale can say its existing
   // translations are not reliable (existingTranslations in its rules file),

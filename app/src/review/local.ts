@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Adjudicator } from '../audit/audit.js'
-import { buildAuditPrompt } from '../audit/prompt.js'
+import { buildAuditPrompt, type PromptOptions } from '../audit/prompt.js'
 import { auditBatchJsonSchema, mapAuditResults } from '../audit/schema.js'
 import type { LocalChat } from '../draft/local-chat.js'
 import { extractJson } from '../draft/qwen.js'
@@ -50,12 +50,13 @@ function digest(text: string): string {
 }
 
 /**
- * What the no-tools audit prompt says that the agents' one does not, as a key
- * part. Hashing the whole template rather than the three sentences that differ
- * means a later edit to either is covered without anyone remembering which.
+ * What an audit prompt says that the agents' usual one does not, as a key part:
+ * the one without tools, and the one for approved strings. Hashing the whole
+ * template rather than the sentences that differ means a later edit to either
+ * is covered without anyone remembering which.
  */
-export function auditPromptVariant(locale: Locale): string {
-  return digest(buildAuditPrompt([], locale, 2, undefined, { tools: false }))
+export function auditPromptVariant(locale: Locale, options: PromptOptions = { tools: false }): string {
+  return digest(buildAuditPrompt([], locale, 2, undefined, options))
 }
 
 /** The same for translate's draft review prompt. */
@@ -79,7 +80,7 @@ export function createLocalAdjudicator(chat: LocalChat, model: string): Adjudica
     let reply: string
     try {
       reply = await chat({
-        user: buildAuditPrompt(batch, opts.locale, opts.nplurals, opts.pluralForms, { tools: false }),
+        user: buildAuditPrompt(batch, opts.locale, opts.nplurals, opts.pluralForms, { tools: false, approved: opts.approved === true }),
         schema: auditBatchJsonSchema,
         schemaName: 'audit',
       })

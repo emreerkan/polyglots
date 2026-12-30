@@ -63,6 +63,22 @@ describe('the audit prompt without tools', () => {
   })
 })
 
+describe('the audit prompt for approved strings', () => {
+  it('names the glossary lookup alone, and gives no weight to what was approved', () => {
+    const prompt = buildAuditPrompt([candidate()], 'tr', 2, undefined, { approved: true })
+    expect(prompt).toContain('glossary_lookup')
+    expect(prompt).not.toMatch(/tm_lookup|consistency_lookup|three lookup tools/)
+    expect(prompt).not.toMatch(/An entry's "memory"/)
+    expect(prompt).toMatch(/approved every one of them earlier/)
+  })
+
+  it('names no tool at all for a model that has none', () => {
+    const prompt = buildAuditPrompt([candidate()], 'tr', 2, undefined, { approved: true, tools: false })
+    expect(prompt).not.toMatch(TOOL_NAMES)
+    expect(prompt).toMatch(/approved every one of them earlier/)
+  })
+})
+
 describe('the draft review prompt without tools', () => {
   const input: ReviewInput = {
     key: 'Open the sidebar',

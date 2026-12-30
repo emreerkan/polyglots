@@ -11,6 +11,7 @@ import { batchFailures } from '../../../src/jobs/runs.js'
 
 const latestRunId = (jobs: Database.Database) => (jobs.prepare('SELECT max(id) AS id FROM run').get() as { id: number }).id
 import type { ReviewEvent } from '../../../src/types.js'
+import type { AuditCandidate } from '../../../src/audit/prompt.js'
 import { useLocaleFixture } from '../../locale-fixture.js'
 
 const PO = `msgid ""
@@ -516,6 +517,55 @@ msgstr "Ayrıntıları Gizle"
     const repaired = await loadPo(summary.problemsFile!)
     const large = repaired.auditEntries().find((e) => e.msgid === 'Large')
     expect(large?.msgstr).toEqual(['Geniş'])
+  })
+
+  // The memory is built from approved strings, so each of these would find itself.
+  describe('of approved strings', () => {
+    it('settles nothing, keeps the memory from the model, and tells it so', async () => {
+      const adjudicate = vi.fn(async (batch: AuditCandidate[], _opts: { approved?: boolean; glossaryOnly?: boolean }) =>
+        batch.map((c) => ({ id: c.id, problem: false, categories: [] as never[], reason: 'ok' })),
+      )
+      const events: ReviewEvent[] = []
+      const summary = await reviewFile({ file, locale: 'tr', db, adjudicate, approved: true, onProgress: (e) => events.push(e) })
+      const sent = adjudicate.mock.calls.flatMap(([batch]) => batch)
+      expect(sent.map((c) => c.msgid)).toEqual(['Font Size', 'Large', 'Sharp', 'Hide Details'])
+      expect(sent.every((c) => c.memory === undefined)).toBe(true)
+      expect(adjudicate.mock.calls[0]![1]).toMatchObject({ approved: true, glossaryOnly: true })
+      expect(events).toContainEqual(expect.objectContaining({ type: 'rules-done', memoryApproved: 0, memoryRepaired: 0 }))
+      expect(summary.approved).toBe(true)
+    })
+
+    it('reports no difference from the memory on a rules-only run', async () => {
+      const text = MEMORY_PO.replace('Ayrıntıları Gizle', 'Detayları sakla')
+      await writeFile(file, text, 'utf8')
+      const waiting = await reviewFile({ file, locale: 'tr', db, noAi: true })
+      expect(waiting.byRule).toHaveProperty('tm-conflict')
+      const approved = await reviewFile({ file, locale: 'tr', db, noAi: true, approved: true })
+      expect(approved.byRule).not.toHaveProperty('tm-conflict')
+      // Left in English, which the memory would have repaired in silence.
+      expect(approved.repaired).toBe(0)
+      expect(approved.byRule).toMatchObject({ untranslated: 2 })
+    })
+
+    // The question is another one, so neither may answer for the other. A run
+    // that goes on after a stop finds its own.
+    it('keeps its verdicts apart from those of an ordinary review', async () => {
+      const jobsDb = openJobsDb(join(home, 'jobs.db'))
+      try {
+        const asked = async (over: Partial<ReviewOptions>) => {
+          const adjudicate = clearAll()
+          await reviewFile({ file, locale: 'tr', db, jobsDb, adjudicate, ...over })
+          return adjudicate.mock.calls.flatMap(([batch]) => batch).length
+        }
+        await writeFile(file, MEMORY_PO.replaceAll('"Yazı Tipi Boyutu"', '"Yazı boyutu"').replace('"Font Size"', '"Text Size"'), 'utf8')
+        expect(await asked({})).toBe(2)
+        expect(await asked({ approved: true })).toBe(4)
+        expect(await asked({ approved: true })).toBe(0)
+        expect(await asked({})).toBe(0)
+      } finally {
+        jobsDb.close()
+      }
+    })
   })
 
   function clearAll() {

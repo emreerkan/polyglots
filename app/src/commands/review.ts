@@ -74,6 +74,11 @@ export interface ReviewOptions extends Partial<Omit<AgentRunOptions, 'provider'>
   noAi?: boolean
   batchSize?: number
   properNouns?: string[]
+  // The strings in the file are approved already and are looked at again. The
+  // memory is built from approved strings, so each would find itself there and
+  // pass unread: it settles nothing, reaches no prompt, and is held against
+  // nothing. The lookups that return the same strings are off as well.
+  approved?: boolean
   // Ignore the verdicts an earlier run cached for this file and ask the model
   // again. The cache is still written, so the next run resumes from this one.
   fresh?: boolean
@@ -629,14 +634,13 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
           }
         : undefined
 
-      const remembered = readMemory(reviewable, opts.locale, opts.db)
+      const remembered = opts.approved ? undefined : readMemory(reviewable, opts.locale, opts.db)
       // A verdict carries the key, which glues the msgctxt on; the list shows the msgid.
       const entryOf = new Map(reviewable.map((e) => [e.key, e]))
       const verdicts = await auditEntries({
         entries: reviewable,
-        tm: remembered.memory,
-        memoryExact: remembered.exact,
-        ...(remembered.weak.size > 0 ? { tmWeak: remembered.weak } : {}),
+        ...(remembered === undefined ? { approved: true } : { tm: remembered.memory, memoryExact: remembered.exact }),
+        ...(remembered !== undefined && remembered.weak.size > 0 ? { tmWeak: remembered.weak } : {}),
         locale: opts.locale,
         nplurals: po.nplurals,
         ...(pluralForms === undefined ? {} : { pluralForms }),
@@ -647,7 +651,9 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
         batchSize,
         engine,
         configHash: config,
-        ...(local ? { promptVariant: auditPromptVariant(opts.locale) } : {}),
+        ...(local || opts.approved
+          ? { promptVariant: auditPromptVariant(opts.locale, { tools: local === undefined, approved: opts.approved === true }) }
+          : {}),
         ...(noAi ? { noAi: true } : opts.noAi === undefined ? {} : { noAi: opts.noAi }),
         ...(store ? { store } : {}),
         ...(opts.control ? { control: opts.control } : {}),
@@ -678,7 +684,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
             suspects: r.suspects,
             memoryApproved: r.memoryApproved,
             memoryRepaired: r.memoryRepaired,
-            ...(trustsExisting(opts.locale) ? {} : { memoryNotTrusted: true as const }),
+            ...(opts.approved || trustsExisting(opts.locale) ? {} : { memoryNotTrusted: true as const }),
           }),
         ...(beforeBatches ? { beforeBatches } : {}),
         onBatchStart: (b) => emit({ type: 'batch-start', index: b.index, of: b.of, size: b.size, at: Date.now() }),
@@ -755,6 +761,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
       const result: ReviewSummary = {
         file: opts.file,
         locale: opts.locale,
+        ...(opts.approved ? { approved: true as const } : {}),
         ...(projectPath === undefined ? {} : { projectPath }),
         total: all.length,
         skipped: all.length - reviewable.length,
