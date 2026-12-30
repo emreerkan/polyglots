@@ -25,6 +25,7 @@ Entries say what changed. For why and how, read the commit.
 ### Fixed
 
 - The glossary check no longer looks for terms in backticks, in names with an underscore such as `menu_order` (#121), or in names that stay in English such as Open Graph and `X-Pingback` (#124). Strings with such terms are reviewed again.
+- The glossary check reads cells with a note in brackets, HTML code, invisible characters, or `;` or `|` between wordings as they are meant (#131). Strings with such terms are reviewed again.
 - The placeholder check reports a translation that loses one sign of `%%`, which stops the page in PHP 8, and no longer reads the suffix in `100%-os` as a placeholder (#125).
 - A server started at sign-in or by the shortcut no longer misses, now and then, the folders of your shell, and with them the installed agents.
 - Files with no PO header entry are refused with a clear error instead of a TypeError.

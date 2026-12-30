@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AuditEntry, GlossaryEntry } from '../../src/types.js'
-import { buildRuleContext, glossaryAlternatives, runRules, termForms, tmKey } from '../../src/audit/rules/index.js'
+import { buildRuleContext, glossaryAlternatives, glossaryMatches, runRules, termForms, tmKey } from '../../src/audit/rules/index.js'
 import { profileFor } from '../../src/audit/rules/profiles.js'
 import { pluralDistribution } from '../../src/po/plural-forms.js'
 import { useLocaleFixture } from '../locale-fixture.js'
@@ -742,6 +742,62 @@ describe('glossary term forms', () => {
   it('does not find a term inside a longer word', () => {
     expect(terms('course', 'kurs', 'Of coursework')).toHaveLength(0)
     expect(terms('add-on', 'modül', 'Addons-manager')).toHaveLength(1)
+  })
+})
+
+// Cells as they stand on wp.org, which hold more than the wording.
+describe('glossary cells with more in them than the wording', () => {
+  const terms = (locale: string, sourceTerm: string, translation: string, msgid: string, msgstr: string) => {
+    const e = entry(msgid, msgstr)
+    const ctx = buildRuleContext({ locale, glossary: [{ locale, sourceTerm, translation }], nplurals: 2, entries: [e] })
+    return { found: runRules(e, ctx).filter((f) => f.rule === 'glossary').length, rows: glossaryMatches(msgid, ctx).flatMap((g) => g.rows.map((r) => r.translation)) }
+  }
+  const found = (...of: Parameters<typeof terms>) => terms(...of).found
+
+  it('takes a note in brackets for a note', () => {
+    expect(found('uk', 'term', 'група (таксономії)', 'Edit term', 'Редагувати група')).toBe(0)
+    expect(found('zh-cn', 'GMT time', '标准时间（GMT）', 'Use GMT time', '使用标准时间')).toBe(0)
+    expect(found('uk', 'item', 'елемент, пункт (меню)', 'Menu item', 'Пункт')).toBe(0)
+    // Two signs are a word there, though not in an alphabet.
+    expect(found('zh-cn', 'menu', '菜单 (导航)', 'Open menu', '打开菜单')).toBe(0)
+    expect(found('uk', 'term', 'група (таксономії)', 'Edit term', 'Редагувати термін')).toBe(1)
+    expect(found('zh-cn', 'menu', '菜单 (导航)', 'Open menu', '打开选项')).toBe(1)
+    // The note is still shown to the model, which can read it.
+    expect(terms('uk', 'term', 'група (таксономії)', 'Edit term', 'x').rows).toEqual(['група (таксономії)'])
+  })
+
+  it('does not take what a bracket leaves of a word for a wording', () => {
+    expect(found('tr', 'they', '(on)lar', 'If they ask', 'Sorular')).toBe(1)
+    expect(found('tr', 'item', 'öge(ler)', 'Add item', 'Öge ekle')).toBe(0)
+  })
+
+  it('reads ; and | between wordings as it reads a comma', () => {
+    for (const cell of ['ilke; politika', 'ilke | politika', 'ilke；politika']) {
+      expect([cell, found('tr', 'policy', cell, 'New policy', 'Yeni politika')]).toEqual([cell, 0])
+      expect([cell, found('tr', 'policy', cell, 'New policy', 'Yeni kural')]).toEqual([cell, 1])
+    }
+  })
+
+  it('reads HTML code as the character it stands for, on both sides', () => {
+    const cell = ['de', 'Drag &amp; drop', 'Ziehen &amp; Ablegen'] as const
+    for (const msgid of ['Drag & drop files', 'Drag &amp; drop files']) {
+      expect(found(...cell, msgid, 'Dateien verschieben')).toBe(1)
+      expect(found(...cell, msgid, 'Dateien per Ziehen & Ablegen')).toBe(0)
+      expect(found(...cell, msgid, 'Dateien per Ziehen &amp; Ablegen')).toBe(0)
+    }
+    expect(terms(...cell, 'Drag & drop', 'x').rows).toEqual(['Ziehen & Ablegen'])
+    // Code for a tag is text, and stays that.
+    expect(found('de', 'strong', 'stark', 'Use &lt;strong&gt; here', 'x')).toBe(1)
+  })
+
+  it('looks past characters that nobody can see', () => {
+    for (const unseen of ['\u200B', '\u00AD', '\u2060', '\uFEFF']) {
+      expect(found('tr', 'folder', `kla${unseen}sör`, 'New folder', 'Yeni klasör')).toBe(0)
+      expect(found('tr', `fol${unseen}der`, 'klasör', 'New folder', 'Yeni dizin')).toBe(1)
+      expect(terms('tr', 'folder', `kla${unseen}sör`, 'New folder', 'x').rows).toEqual(['klasör'])
+    }
+    // These join and part letters in Persian and in Indian scripts.
+    expect(terms('fa', 'user', 'می\u200Cشود', 'A user', 'x').rows).toEqual(['می\u200Cشود'])
   })
 })
 

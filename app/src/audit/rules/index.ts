@@ -11,6 +11,7 @@ import type { CustomPattern, DateTimeRules, SentenceEndRules } from '../../rules
 import { dateFormatProblems, isDateFormat } from './date-format.js'
 import { markupFindings } from './markup.js'
 import { nameOrderProblem, type NameRules } from './name-order.js'
+import { plainCell, withoutHtmlCode, withoutNotes, withoutUnseen } from '../../glossary/cell.js'
 import { withoutPointing } from './pointing.js'
 import { BRACE_PLACEHOLDER, missingPlaceholders, movedPlaceholders, placeholderKeys, placeholdersIn, singlePercentAdded } from '../../draft/placeholders.js'
 import type { PluralDistribution } from '../../po/plural-forms.js'
@@ -845,7 +846,10 @@ const LOWERED = new WeakMap<readonly GlossaryEntry[], LoweredTerms>()
 function loweredTerms(ctx: RuleContext): LoweredTerms {
   const cached = LOWERED.get(ctx.glossary)
   if (cached) return cached
-  const rows = ctx.glossary.map((item) => {
+  // Read as they are meant, for the check and for the model alike: de has "Drag
+  // &amp; drop", which no source was found to contain.
+  const rows = ctx.glossary.map((stored) => {
+    const item = { ...stored, sourceTerm: plainCell(stored.sourceTerm), translation: plainCell(stored.translation) }
     const term = lowerSource(item.sourceTerm)
     return { item, term, forms: termForms(term) }
   })
@@ -926,7 +930,8 @@ function glossarySource(msgid: string): string {
   // the tags, which would otherwise leave its content behind as text.
   // Code is written in backticks too, and core names its fields in plain text:
   // "posts with a specific menu_order value" asked for "menu" and "order".
-  return lowerSource(withoutMarkup(msgid).replace(KEPT_NAMES, ' '))
+  // HTML code last: `&lt;b&gt;` is text about a tag, and must not become one.
+  return lowerSource(withoutHtmlCode(withoutMarkup(msgid).replace(KEPT_NAMES, ' ')))
 }
 
 function withoutMarkup(msgid: string): string {
@@ -1054,22 +1059,36 @@ export function glossaryKey(match: GlossaryMatch): string {
  * ("guardar o ahorrar, según contexto") splits into pieces no translation
  * contains, which leaves it flagged, as it was; a human reads the row there.
  *
+ * A note in brackets is no part of the wording: uk has "група (таксономії)" for
+ * term and ar "واجهة المستخدم (UI)" for UI, and a translation without the note
+ * was reported. So the wording counts without its notes as well as with them.
+ * What is left is held to the same three characters, but to two in a script
+ * that writes no spaces, where that is a whole word.
+ *
  * Every comparison of a translation against a glossary row goes through this,
  * so the rule, and anything that asks it, cannot disagree about what a row
  * allows.
  */
 export function glossaryAlternatives(translation: string): string[] {
   const parts: string[] = []
-  for (const raw of translation.split(/[/,\u060C]/)) {
+  const add = (raw: string, isLong: (part: string) => boolean): void => {
     const part = raw.trim().normalize('NFC')
-    if ([...part].length < 3 || parts.includes(part)) continue
-    parts.push(part)
+    if (isLong(part) && !parts.includes(part)) parts.push(part)
   }
-  return parts.length > 0 ? parts : [translation]
+  const isThree = (part: string): boolean => [...part].length >= 3
+  for (const raw of translation.split(BETWEEN_WORDINGS)) add(raw, isThree)
+  const whole = parts.length > 0 ? [] : [translation]
+  const bare = withoutNotes(translation)
+  if (bare !== translation) for (const raw of bare.split(BETWEEN_WORDINGS)) add(raw, (part) => isThree(part) || TWO_SIGNS.test(part))
+  return [...whole, ...parts]
 }
 
+// A comma, a slash, a semicolon or a bar, and those of Arabic and Chinese.
+const BETWEEN_WORDINGS = /[/,;|\u060C\u061B\uFF1B]/
+const TWO_SIGNS = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]{2}$/u
+
 function glossaryComparable(value: string, locale: Locale): string {
-  return withoutPointing(comparable(value, locale))
+  return withoutPointing(comparable(withoutUnseen(withoutHtmlCode(value)), locale))
 }
 
 // Keyed by the glossary's wording as the check compares it.
