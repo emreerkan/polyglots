@@ -62,6 +62,46 @@ describe('links', () => {
     expect(said(source, text)).toEqual([])
   })
 
+  // It ended at the first letter that is not ASCII, so two pages of one site
+  // whose names begin with one read as the same address (#139).
+  it.each([
+    ['https://ru.wikipedia.org/wiki/Привет', 'https://ru.wikipedia.org/wiki/Пока'],
+    ['https://el.wikipedia.org/wiki/Αθήνα', 'https://el.wikipedia.org/wiki/Πάτρα'],
+    ['https://ar.wikipedia.org/wiki/مرحبا', 'https://ar.wikipedia.org/wiki/سلام'],
+    ['https://de.wikipedia.org/wiki/Übung', 'https://de.wikipedia.org/wiki/Öl'],
+    ['https://hi.wikipedia.org/wiki/हिन्दी', 'https://hi.wikipedia.org/wiki/भारत'],
+  ])('reads the letters of %s', (address, other) => {
+    expect(said(`See ${address}.`, `Bkz. ${address}`)).toEqual([])
+    expect(said(`See ${address}`, `Bkz. ${other}`)).toEqual([`suspect: link differs from the source: ${other} instead of ${address}`])
+  })
+
+  // These are written on without a space, so the letter after an address is
+  // more often the next word than a part of it.
+  it.each(['에서 보기', 'を開く', 'ー', 'เปิด', 'បើក', 'ເປີດ', 'ဖွင့်', '打开', 'ＯＫ'])('ends an address before %s', (after) => {
+    expect(said('See https://a.org/docs', `https://a.org/docs${after}`)).toEqual([])
+  })
+
+  it.each(['،', '؟', '։', '।', '…', '»', '”', '，'])('ends an address before the mark %s', (mark) => {
+    expect(said('See https://a.org/docs', `https://a.org/docs${mark}`)).toEqual([])
+  })
+
+  // Persian joins the parts of a word with a character that has no width.
+  it('reads past a joiner between two letters', () => {
+    const at = (word: string) => `https://fa.wikipedia.org/wiki/${word}`
+    expect(said(at('می\u200Cروم'), at('می\u200Cخواهم'))).toHaveLength(1)
+    expect(said(at('می'), `${at('می')}\u200C`)).toEqual([])
+  })
+
+  it('takes a letter stored in two ways for the same one', () => {
+    const address = 'https://fr.wikipedia.org/wiki/Été'
+    expect(said(address.normalize('NFC'), address.normalize('NFD'))).toEqual([])
+  })
+
+  it('reads every ASCII letter, in either case', () => {
+    const letters = 'https://a.org/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    expect(said(letters, 'HTTPS://b.org/kK')[0]).toContain(`instead of ${letters}`)
+  })
+
   it('takes no script for an address', () => {
     expect(said(LINK, '<a href="javascript:alert(1)">x</a>')).toEqual(['error: link runs a script: javascript:alert(1)'])
     expect(said('<a href="javascript:void(0)">x</a>', '<a href="javascript:void(0)">y</a>')).toEqual([])

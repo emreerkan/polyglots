@@ -31,9 +31,23 @@ const ADDRESSES = new Set(['href', 'src', 'action', 'formaction'])
 // These run a script, or can lay an element over the whole page.
 const HARMFUL = /^(?:on.+|style|srcdoc|formaction)$/
 const RUNS_SCRIPT = /^\s*(?:javascript|vbscript|data):/i
-// Up to the first character that is not ASCII: Japanese writes on without a
-// space, and the comma or the quote after an address is the locale's own.
-const PLAIN_ADDRESS = /https?:\/\/[^\s<>"'`\u0080-\uFFFF]+/gi
+// ASCII, and the letters of other alphabets, as in ru.wikipedia.org/wiki/Привет.
+// The scripts named here are written on without a space after an address, or
+// attach a particle to it, so a letter of theirs is more often the next word
+// than a part of the address. Two addresses that differ only in such letters
+// still read as one. The list holds the scripts where that is the rule. A few
+// more can attach an ending, Georgian and Malayalam among them, and there the
+// address and the ending are read as one: a hint too many, for the model to
+// weigh. Any other character ends it, as the comma or the quote after an
+// address is the locale's own, but for the joiners inside a Persian word.
+//
+// No "i" flag. With "u" beside it K and S fall together with the Kelvin sign
+// and the long s, which the range shuts out, and it would shut out k and s too.
+const RUNS_ON = ['Han', 'Hiragana', 'Katakana', 'Hangul', 'Bopomofo', 'Thai', 'Lao', 'Khmer', 'Myanmar', 'Tibetan']
+const PLAIN_ADDRESS = new RegExp(
+  `[Hh][Tt][Tt][Pp][Ss]?://(?:[^\\s<>"'\`\\u0080-\\u{10FFFF}]|(?![${RUNS_ON.map((script) => `\\p{Script_Extensions=${script}}`).join('')}\\uFF00-\\uFFEF])[\\p{L}\\p{M}\\p{N}]|[\\u200C\\u200D](?=\\p{L}))+`,
+  'gu',
+)
 const SHOWN = 120
 
 interface Tag {
@@ -147,8 +161,8 @@ function misplaced(tags: Tag[]): string | undefined {
   return open.at(-1)
 }
 
-// The same address in two spellings.
-const plainForm = (address: string): string => address.replace(/&(?:amp|#0?38);/g, '&').replace(/\/$/, '')
+// The same address in two spellings, or with a letter stored in two ways.
+const plainForm = (address: string): string => address.normalize('NFC').replace(/&(?:amp|#0?38);/g, '&').replace(/\/$/, '')
 
 /**
  * Whether a link goes to the same page on the locale's own site:
