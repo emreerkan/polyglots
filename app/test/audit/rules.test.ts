@@ -1020,12 +1020,13 @@ describe('apostrophe rule', () => {
    * then matched any translation word merely starting with it: `and` made
    * `anda` an offender, `list` made `Liste` one, `sun` made `sunt` one.
    */
-  it('does not learn a word the same file also writes in lower case', () => {
+  it('does not take a capital in mid-sentence for a name', () => {
     const all = [
       // One source capitalises it mid-sentence, as UI copy often does.
-      entry('Choose a List to import', 'İçe aktarmak için bir liste seçin'),
+      entry('Choose a List to import', 'İçe aktarmak için Listeyi seçin'),
       entry('Delete the list', 'Listeyi sil'),
     ]
+    expect(rules(all[0]!, all)).not.toContain('apostrophe')
     expect(rules(all[1]!, all)).not.toContain('apostrophe')
   })
 
@@ -1048,12 +1049,65 @@ describe('apostrophe rule', () => {
 
   // A curated brand is authoritative: a source that happens to write it in
   // lower case somewhere must not disarm the check.
-  it('keeps a curated brand even when the corpus lower-cases it', () => {
+  it('finds a brand although another entry writes it in lower case', () => {
     const all = [
       entry('the wordpress way', 'wordpress yolu'),
       entry('Update WordPress now', 'WordPressi şimdi güncelle'),
     ]
     expect(rules(all[1]!, all)).toContain('apostrophe')
+  })
+
+  it('does not take an ordinary word with a capital for a name', () => {
+    expect(rules(entry('Open the Program now', 'Programı şimdi aç'))).not.toContain('apostrophe')
+    expect(rules(entry('Visit the Portal', 'Portalı ziyaret et'))).not.toContain('apostrophe')
+  })
+
+  it('takes a word with a capital inside for a name', () => {
+    expect(rules(entry('Convert to bbPress', 'bbPresse dönüştür'))).toContain('apostrophe')
+  })
+
+  it('reads a suffix in the letters of another script', () => {
+    expect(rules(entry('Update WordPress', 'WordPressом'))).toContain('apostrophe')
+  })
+
+  it('accepts a word that is in the source itself', () => {
+    expect(rules(entry("Google's crawler (Googlebot)", 'Google tarayıcısı (Googlebot)'))).not.toContain('apostrophe')
+  })
+
+  it('accepts a plural with a case after it, which takes no apostrophe', () => {
+    expect(rules(entry('From WordPress sites', 'WordPresslerden'))).not.toContain('apostrophe')
+  })
+
+  it('wants the name typed as the source types it', () => {
+    expect(rules(entry('Update WordPress', 'wordpressi güncelle'))).not.toContain('apostrophe')
+    expect(rules(entry('Update Wordpress', 'Wordpressi güncelle'))).toContain('apostrophe')
+  })
+
+  it.each([
+    ['Get <b>GitHub</b>', 'GitHubı al'],
+    ['Get it (GitHub)', 'GitHubdan al'],
+    ['Search in WordPress.org', 'WordPressde ara'],
+    ['Share on LinkedIn', 'LinkedInde paylaş'],
+    ['Go to %sGitHub%s', '%sGitHuba%s git'],
+    ['%1$sWordPress%2$s settings', '%1$sWordPressi%2$s ayarla'],
+    ['Share on Instagram', 'Instagramda paylaş'],
+  ])('finds the name in %s', (msgid, msgstr) => {
+    expect(rules(entry(msgid, msgstr))).toContain('apostrophe')
+  })
+
+  it('names a word once, although two names match it', () => {
+    const found = check(entry('GitHub or GitHubs', 'GitHubsa bak')).filter((f) => f.rule === 'apostrophe')
+    expect(found.map((f) => f.message)).toEqual(['proper noun takes a suffix without an apostrophe: GitHubsa'])
+  })
+
+  it('names a word once, although the translation repeats it', () => {
+    const found = check(entry('Update WordPress', 'WordPressin, WordPressin ve WordPressi')).filter((f) => f.rule === 'apostrophe')
+    expect(found.map((f) => f.message)).toEqual(['proper noun takes a suffix without an apostrophe: WordPressin, WordPressi'])
+  })
+
+  it('checks each plural form', () => {
+    const e = entry('%s GitHub fork', ["%s GitHub'ı", '%s GitHubı'], { msgidPlural: '%s GitHub forks' })
+    expect(rules(e)).toContain('apostrophe')
   })
 })
 

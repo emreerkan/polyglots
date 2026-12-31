@@ -66,13 +66,7 @@
   },
   {
     "msgid": "Published on %s May",
-    "findings": [
-      {
-        "rule": "apostrophe",
-        "severity": "suspect",
-        "message": "proper noun takes a suffix without an apostrophe: Mayıs"
-      }
-    ]
+    "findings": []
   },
   {
     "msgid": "Every month, in May",
@@ -81,11 +75,6 @@
         "rule": "title-case",
         "severity": "suspect",
         "message": "capitalizes Mayıs mid-string; Turkish capitalizes only the first word and proper nouns"
-      },
-      {
-        "rule": "apostrophe",
-        "severity": "suspect",
-        "message": "proper noun takes a suffix without an apostrophe: Mayıs"
       }
     ]
   },

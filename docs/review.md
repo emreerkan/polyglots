@@ -140,7 +140,7 @@ and run only where a locale's rules turn them on:
 | Rule | Catches |
 |---|---|
 | `title-case` | English Title Case copied into a language that capitalises only the first word |
-| `apostrophe` | a suffix on a proper noun without the apostrophe (`WordPressi`) |
+| `apostrophe` | a suffix without the apostrophe on a well-known brand, or on a name with a capital inside (`WordPressi`, `GitHubdan`) |
 | `ampersand` | an `&` kept where the language writes the conjunction as a word |
 | `number-format` | a percent sign set apart from its number (`% 25`) |
 

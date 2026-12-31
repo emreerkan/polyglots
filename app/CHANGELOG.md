@@ -10,6 +10,10 @@ Entries say what changed. For why and how, read the commit.
 
 ## [Unreleased]
 
+### Changed
+
+- The `apostrophe` rule checks only well-known brands and names with a capital inside, such as GitHub, and no longer looks for Turkish letters only. Ordinary words are no longer reported (#135).
+
 ## [1.17.0] - 2026-12-30
 
 ### Added

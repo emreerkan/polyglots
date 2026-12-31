@@ -25,6 +25,7 @@ import {
   lower,
   lowerSource,
   scan,
+  strip,
   words,
   type Word,
 } from './text.js'
@@ -40,8 +41,6 @@ export interface RuleContext {
   nplurals: number
   glossary: GlossaryEntry[]
   brands: Set<string>
-  // Brands safe to match a suffix against; see buildRuleContext.
-  certainBrands: Set<string>
   properNouns: ProperNouns
   profile: RuleProfile
   namePhrases: string[][]
@@ -109,6 +108,7 @@ const DEFAULT_BRANDS = [
   'GitHub',
   'reCAPTCHA',
 ]
+const KNOWN_BRANDS = new Set(DEFAULT_BRANDS.map(lowerSource))
 
 export function buildRuleContext(opts: BuildRuleContextOptions): RuleContext {
   const file = loadLocaleRules(opts.locale)
@@ -132,30 +132,22 @@ export function buildRuleContext(opts: BuildRuleContextOptions): RuleContext {
   }
   const translationsByMsgid = new Map<string, Set<string>>()
 
-  // Learned separately from the curated list, and kept only where the corpus
-  // never contradicts it. A single mid-sentence capital is weak evidence on its
-  // own: UI copy capitalises ordinary nouns freely, and on a real submission
-  // this taught `footer`, `header`, `block`, `create`, `new` and `to` as proper
-  // nouns. The same word written in lower case anywhere in the file settles it.
-  const learned = new Set<string>()
-  const lowercased = new Set<string>()
-
   for (const entry of opts.entries) {
     // A capital in the middle of a sentence-case source is a proper noun, so it is
     // legitimate in the translation too. Title Case sources carry no such signal,
     // which is exactly where DEFAULT_BRANDS has to do the work.
+    //
+    // Weak evidence, as UI copy capitalises ordinary nouns freely, and good
+    // enough here: `brands` only excuses a capital in a translation, and losing
+    // `Philadelphia` or `Lorem` from it makes title-case flag an address and a
+    // placeholder. The apostrophe rule reports instead of excusing, so it does
+    // not read this set; see namesIn.
     if (!isTitleCase(entry.msgid, opts.locale, () => false)) {
       for (const word of words(entry.msgid).slice(1)) {
         if (isUpperFirst(word, opts.locale) && !isAcronym(word, opts.locale)) {
-          learned.add(lower(word, opts.locale))
+          brands.add(lower(word, opts.locale))
         }
       }
-    }
-    // Counter-evidence. A word already in lower case was written that way by
-    // the author, wherever it sits; a capital at position 0 is the sentence's
-    // doing and says nothing either way, so it is neither learned nor counted.
-    for (const word of words(entry.msgid)) {
-      if (lower(word, opts.locale) === word) lowercased.add(word)
     }
     // Normalised, or two encodings of one translation count as two wordings.
     const text = entry.msgstr.filter(Boolean).join('\0').normalize('NFC')
@@ -165,31 +157,11 @@ export function buildRuleContext(opts: BuildRuleContextOptions): RuleContext {
     translationsByMsgid.set(entry.msgid, seen)
   }
 
-  /**
-   * Two sets, because the two rules that read them want opposite things.
-   *
-   * `brands` is permissive and excuses a capital in a translation, so it wants
-   * every word that might be a proper noun: losing `Philadelphia` or `Lorem`
-   * from it makes title-case flag an address and a placeholder.
-   *
-   * `certainBrands` drives a prefix match against whole translated words, so a
-   * wrong member invents offenders: `list` made `Liste` one. It keeps only what
-   * the corpus never contradicts. The curated list is authoritative in both and
-   * is never overruled, so a source that writes `wordpress` in lower case
-   * somewhere cannot disarm the check for entries that spell it properly.
-   */
-  const certainBrands = new Set(brands)
-  for (const word of learned) {
-    brands.add(word)
-    if (!lowercased.has(word)) certainBrands.add(word)
-  }
-
   return {
     locale: opts.locale,
     nplurals: opts.nplurals,
     glossary: opts.glossary,
     brands,
-    certainBrands,
     properNouns,
     profile: profileFor(opts.locale),
     namePhrases,
@@ -1196,29 +1168,53 @@ function wholeWord(needle: string, flags: string): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(needle)}(?![\\p{L}\\p{N}])`, flags)
 }
 
-const apostrophe: Rule = (entry, ctx) => {
+// Without its placeholders, or the name in `%sGitHub%s` reads as `sGitHub`.
+function sourceWords(msgid: string): string[] {
+  return strip(msgid).match(/\p{L}[\p{L}\p{N}]*/gu) ?? []
+}
+
+/**
+ * The names in a source that a suffix can hang on: a brand from the list, or a
+ * word with a capital inside it, as the source types them.
+ *
+ * It used to be every word the file ever capitalised in mid-sentence, and
+ * interface copy capitalises `Program` and `Portal` as freely as a name. On the
+ * approved Turkish memory, cut into files of 400 strings, that made 682
+ * findings, most of them ordinary words (`Programı`, `Portalı`, and `Mayıs` for
+ * `May`); this makes 22, of which 18 lack an apostrophe. The price is a name in
+ * plain letters that is not on the list, which nothing in a source tells from a
+ * noun.
+ */
+function namesIn(msgid: string): string[] {
+  return sourceWords(msgid).filter(
+    (word) => word.length >= 3 && /\p{Lu}/u.test(word) && (KNOWN_BRANDS.has(lowerSource(word)) || /\p{Ll}\p{Lu}/u.test(word)),
+  )
+}
+
+// Any script's small letters, so no language's alphabet is written down here.
+// Four at most: a longer ending is mostly the Turkish plural with a case after
+// it, and that takes no apostrophe (`WordPresslerden`). A bare plural
+// (`WordPressler`) is short enough to be reported all the same: to know it, the
+// code would have to hold a language's suffixes, and the memory has none.
+const BARE_SUFFIX = /^\p{Ll}{1,4}$/u
+
+const apostrophe: Rule = (entry) => {
   const text = entry.msgstr.find(Boolean)
   if (!text) return []
-  const offenders: string[] = []
-  // Only the proper nouns this entry's own source names. The rule reads a
-  // translation word as "brand plus suffix" on a prefix match, so every brand
-  // the file ever mentioned used to be tried against every translation in it:
-  // `list` made `Liste` an offender, `and` made `anda` one, `sun` made `sunt`
-  // one. A suffixed proper noun in a translation answers to one in the source.
-  const source = lower(entry.msgid, ctx.locale)
-  const mentioned = [...ctx.certainBrands].filter((brand) => brand.length >= 3 && hasWord(source, brand))
-  if (mentioned.length === 0) return []
-
-  for (const word of words(text)) {
-    if (word.includes("'") || word.includes('’')) continue
-    const lowered = lower(word, ctx.locale)
-    for (const brand of mentioned) {
-      if (!lowered.startsWith(brand) || lowered === brand) continue
-      const suffix = lowered.slice(brand.length)
-      if (/^[a-zçğıöşü]{1,4}$/.test(suffix)) offenders.push(word)
-    }
-  }
-  if (offenders.length === 0) return []
+  // Only this entry's own source: a suffixed name in a translation answers to
+  // one there, typed the same way.
+  const names = namesIn(entry.msgid)
+  if (names.length === 0) return []
+  // `Googlebot` starts with a brand and is a name of its own.
+  const own = new Set(sourceWords(entry.msgid).map(lowerSource))
+  const found = words(text).filter(
+    (word) =>
+      !/['’]/.test(word) &&
+      !own.has(lowerSource(word)) &&
+      names.some((name) => word.startsWith(name) && BARE_SUFFIX.test(word.slice(name.length))),
+  )
+  if (found.length === 0) return []
+  const offenders = [...new Set(found)]
   return [
     {
       rule: 'apostrophe',

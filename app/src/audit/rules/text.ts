@@ -54,7 +54,7 @@ export function isAcronym(word: string, locale: Locale): boolean {
   return letters.every((c) => c !== lower(c, locale))
 }
 
-function strip(value: string): string {
+export function strip(value: string): string {
   return value
     .replace(/<[^>]*>/g, ' ')
     // A placeholder next to a month name is almost always the date number, so it
