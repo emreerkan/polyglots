@@ -240,6 +240,8 @@ const KEPT_NAMES = new RegExp(
 )
 
 interface PlaceholderCheck {
+  // Its place in msgstr.
+  form: number
   text: string
   // The wording whose every placeholder the form must carry.
   source: string
@@ -323,13 +325,13 @@ function placeholderChecks(entry: AuditEntry, ctx: RuleContext): PlaceholderChec
   if (plural && distribution) {
     const { singleNumber, upToOne } = distribution
     return entry.msgstr.flatMap((text, form) =>
-      text ? [{ text, source: plural, alsoFrom: entry.msgid, mayOmit: singleNumber.has(form) || upToOne.has(form) }] : [],
+      text ? [{ form, text, source: plural, alsoFrom: entry.msgid, mayOmit: singleNumber.has(form) || upToOne.has(form) }] : [],
     )
   }
   const sources = plural ? [entry.msgid, plural] : [entry.msgid]
-  return entry.msgstr
-    .filter(Boolean)
-    .map((text, i) => ({ text, source: sources[Math.min(i, sources.length - 1)]!, mayOmit: false }))
+  return entry.msgstr.flatMap((text, form) =>
+    text ? [{ form, text, source: sources[Math.min(form, sources.length - 1)]!, mayOmit: false }] : [],
+  )
 }
 
 /**
@@ -365,52 +367,56 @@ function glotpressWarning(entry: AuditEntry, plural: string, ctx: RuleContext, f
   return undefined
 }
 
+/**
+ * Every placeholder problem of the entry, one finding for each.
+ *
+ * It used to report the first alone. A model told of msgstr[0] repaired that,
+ * its fix was refused for msgstr[2], and nobody had been told of either the
+ * second problem or the form to look in. So an entry with several forms names
+ * them, and forms with the same problem share a finding: six Arabic forms that
+ * all lost the %d are one mistake, not six lines saying so.
+ */
 const placeholder: Rule = (entry, ctx) => {
-  const findings: Finding[] = []
+  const problems = new Map<string, number[]>()
 
-  for (const { text, source, alsoFrom, mayOmit } of placeholderChecks(entry, ctx)) {
+  for (const { form, text, source, alsoFrom, mayOmit } of placeholderChecks(entry, ctx)) {
+    const report = (message: string): void => {
+      problems.set(message, [...(problems.get(message) ?? []), form])
+    }
+    if (singlePercentAdded(source, text)) {
+      report('translation has a single % where the code fills in placeholders; write %% for a percent sign')
+    }
     const moved = movedPlaceholders(source, text)
     if (moved) {
       const numbered = moved.map((ph, k) => `%${k + 1}$${ph.slice(1)}`)
-      findings.push({
-        rule: 'placeholder',
-        severity: 'error',
-        message: `translation moves ${moved.join(', ')} out of the order the code fills them in; number them (${numbered.join(', ')}) to move them`,
-      })
+      report(`translation moves ${moved.join(', ')} out of the order the code fills them in; number them (${numbered.join(', ')}) to move them`)
       continue
     }
     const lost = missingPlaceholders(source, text)
     const missing = mayOmit && spellsOutTheNumber(source, text) ? [] : lost
     const beyondSingular = alsoFrom === undefined ? undefined : missingPlaceholders(text, alsoFrom)
     const added = missingPlaceholders(text, source).filter((ph) => beyondSingular?.includes(ph) ?? true)
-    if (missing.length > 0) {
-      findings.push({
-        rule: 'placeholder',
-        severity: 'error',
-        message: `translation is missing placeholder(s) ${missing.join(', ')}`,
-      })
-    }
-    if (added.length > 0) {
-      findings.push({
-        rule: 'placeholder',
-        severity: 'error',
-        message: `translation adds placeholder(s) ${added.join(', ')} the source does not have`,
-      })
-    }
-    if (singlePercentAdded(source, text)) {
-      findings.push({
-        rule: 'placeholder',
-        severity: 'error',
-        message: 'translation has a single % where the code fills in placeholders; write %% for a percent sign',
-      })
-    }
+    if (missing.length > 0) report(`translation is missing placeholder(s) ${missing.join(', ')}`)
+    // The %s left of "%d items in %s" takes the first argument, so it counts as
+    // a lost %s and as a new one, and a second {a} in the place of {b} is one
+    // mistake as well. The line for the lost one says it; a second line would
+    // tell the model that the source has no such placeholder.
+    const spelled = missing.length > 0 ? placeholdersIn(source) : []
+    const isNew = added.filter((ph) => !spelled.includes(ph))
+    if (isNew.length > 0) report(`translation adds placeholder(s) ${isNew.join(', ')} the source does not have`)
   }
+  const where = (forms: number[]) => (entry.msgstr.length > 1 ? `${forms.map((form) => `msgstr[${form}]`).join(', ')}: ` : '')
+  const findings = [...problems].map(([message, forms]): Finding => ({
+    rule: 'placeholder',
+    severity: 'error',
+    message: `${where(forms)}${message}`,
+  }))
   const distribution = ctx.pluralDistribution
   if (findings.length === 0 && entry.msgidPlural && distribution) {
     const warning = glotpressWarning(entry, entry.msgidPlural, ctx, distribution.formForOne)
     if (warning) findings.push(warning)
   }
-  return findings.slice(0, 1)
+  return findings
 }
 
 const html: Rule = (entry, ctx) => {

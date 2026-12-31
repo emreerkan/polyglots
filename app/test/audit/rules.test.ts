@@ -130,7 +130,7 @@ describe('placeholder rule and a lost %%', () => {
   })
 
   it('looks at each plural form', () => {
-    expect(said(entry('%d%% off', ['%%%d indirim', '%d% indirim'], { msgidPlural: '%d%% off' }))).toEqual([BROKEN])
+    expect(said(entry('%d%% off', ['%%%d indirim', '%d% indirim'], { msgidPlural: '%d%% off' }))).toEqual([BROKEN.replace('error: ', 'error: msgstr[1]: ')])
   })
 })
 
@@ -212,7 +212,7 @@ describe('placeholder rule on plural forms', () => {
       { msgidPlural: '%d items' },
     )
     expect(placeholderFindings('ar', ARABIC, 6, e)).toEqual([
-      'error: translation is missing placeholder(s) %d',
+      'error: msgstr[3]: translation is missing placeholder(s) %d',
     ])
   })
 
@@ -223,7 +223,7 @@ describe('placeholder rule on plural forms', () => {
       { msgidPlural: '%d items' },
     )
     expect(placeholderFindings('ar', ARABIC, 6, e)).toEqual([
-      'error: translation adds placeholder(s) %s the source does not have',
+      'error: msgstr[1]: translation adds placeholder(s) %s the source does not have',
     ])
   })
 
@@ -233,12 +233,12 @@ describe('placeholder rule on plural forms', () => {
     const forms = (one: string) => ['لا عناصر لدى %s', one, 'لدى %s عنصران', 'لدى %s %d عناصر', 'لدى %s %d عنصرًا', 'لدى %s %d عنصر']
     const plural = { msgidPlural: '%s has %d items' }
     expect(placeholderFindings('ar', ARABIC, 6, entry('%s has %d item', forms('لديه عنصر واحد'), plural))).toEqual([
-      'error: translation is missing placeholder(s) %s, %d',
+      'error: msgstr[1]: translation is missing placeholder(s) %s, %d',
     ])
     // The form's only placeholder takes the first argument, the name, so the
     // count is lost as well as the %s.
     expect(placeholderFindings('ar', ARABIC, 6, entry('%s has %d item', forms('لدى %d عنصر'), plural))).toEqual([
-      'error: translation is missing placeholder(s) %s, %d',
+      'error: msgstr[1]: translation is missing placeholder(s) %s, %d',
     ])
     expect(placeholderFindings('ar', ARABIC, 6, entry('%s has %d item', forms('لدى %s عنصر واحد'), plural))).toEqual([glotpress('%d', 0)])
   })
@@ -256,7 +256,7 @@ describe('placeholder rule on plural forms', () => {
       msgidPlural: '%d items and %d selected',
     })
     expect(placeholderFindings('de', 'nplurals=2; plural=n != 1;', 2, e)).toEqual([
-      'error: translation is missing placeholder(s) %d',
+      'error: msgstr[0]: translation is missing placeholder(s) %d',
     ])
   })
 
@@ -272,7 +272,7 @@ describe('placeholder rule on plural forms', () => {
       msgidPlural: '%1$s ran %2$.1f miles',
     })
     expect(placeholderFindings('de', 'nplurals=2; plural=n != 1;', 2, e)).toEqual([
-      'error: translation is missing placeholder(s) %1$s',
+      'error: msgstr[0]: translation is missing placeholder(s) %1$s',
     ])
   })
 
@@ -286,7 +286,7 @@ describe('placeholder rule on plural forms', () => {
     )
     // The %s left standing takes the count, so the title is lost too.
     expect(placeholderFindings('ar', ARABIC, 6, e)).toEqual([
-      'error: translation is missing placeholder(s) %d, %s',
+      'error: msgstr[0], msgstr[1], msgstr[2]: translation is missing placeholder(s) %d, %s',
     ])
   })
 
@@ -296,14 +296,14 @@ describe('placeholder rule on plural forms', () => {
     const plural = { msgidPlural: '%d items and %d selected' }
     const drop = (one: string) =>
       placeholderFindings('de', 'nplurals=2; plural=n != 1;', 2, entry('%d item and %d selected', [one, '%d Elemente, %d ausgewählt'], plural))
-    expect(drop('Ein Element, %d ausgewählt')).toEqual(['error: translation is missing placeholder(s) %d'])
+    expect(drop('Ein Element, %d ausgewählt')).toEqual(['error: msgstr[0]: translation is missing placeholder(s) %d'])
     // A form that numbers the one it kept says which argument it means.
     expect(drop('Ein Element, %2$d ausgewählt')).toEqual([glotpress('%d', 0)])
     expect(drop('%1$d Element, eins ausgewählt')).toEqual([glotpress('%d', 0)])
     const e = entry('%s item in %s', ['لا عناصر في %s', 'عنصر واحد في %s', 'عنصران في %s', '%s عناصر في %s', '%s عنصرًا في %s', '%s عنصر في %s'], {
       msgidPlural: '%s items in %s',
     })
-    expect(placeholderFindings('ar', ARABIC, 6, e)).toEqual(['error: translation is missing placeholder(s) %s'])
+    expect(placeholderFindings('ar', ARABIC, 6, e)).toEqual(['error: msgstr[0], msgstr[1], msgstr[2]: translation is missing placeholder(s) %s'])
     // Beside %1$d, the source's one bare %d is the same argument, so the form's %d is not ambiguous.
     const total = entry('%d item (%1$d total)', ['Ein Element (%d insgesamt)', '%d Elemente (%1$d insgesamt)'], {
       msgidPlural: '%d items (%1$d total)',
@@ -321,7 +321,7 @@ describe('placeholder rule on plural forms', () => {
       msgidPlural: '%1$s responses to %2$s',
     })
     expect(placeholderFindings('he', HEBREW, 2, e)).toEqual([
-      'error: translation is missing placeholder(s) %1$s, %2$s',
+      'error: msgstr[0]: translation is missing placeholder(s) %1$s, %2$s',
     ])
   })
 
@@ -333,7 +333,7 @@ describe('placeholder rule on plural forms', () => {
     const wrong = entry('One file removed', ['Один файл удалён', '%d файла удалено', '%d файлов удалено'], plural)
     expect(placeholderFindings('ru', RUSSIAN, 3, right)).toEqual([glotpress('%d', 0)])
     expect(placeholderFindings('ru', RUSSIAN, 3, wrong)).toEqual([
-      'error: translation is missing placeholder(s) %d',
+      'error: msgstr[0]: translation is missing placeholder(s) %d',
     ])
   })
 
@@ -350,7 +350,7 @@ describe('placeholder rule on plural forms', () => {
       { msgidPlural: 'The text contains %4$d instances where %3$d or more consecutive sentences start with the same word.' },
     )
     expect(placeholderFindings('ru', RUSSIAN, 3, e)).toEqual([
-      'error: translation is missing placeholder(s) %4$d',
+      'error: msgstr[0]: translation is missing placeholder(s) %4$d',
     ])
   })
 
@@ -372,7 +372,61 @@ describe('placeholder rule on plural forms', () => {
   it('keeps reading the first form as the singular without a formula', () => {
     const e = entry('%d item', ['عنصر واحد', '%d عناصر'], { msgidPlural: '%d items' })
     expect(placeholderFindings('ar', 'nplurals=2;', 2, e)).toEqual([
-      'error: translation is missing placeholder(s) %d',
+      'error: msgstr[0]: translation is missing placeholder(s) %d',
+    ])
+  })
+})
+
+// Only the first problem was reported, so a repair of msgstr[0] left the one in
+// msgstr[2] for the next review to find (#141).
+describe('placeholder rule on several plural forms', () => {
+  const RUSSIAN =
+    'nplurals=3; plural=(n % 10 == 1 && n % 100 != 11) ? 0 : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? 1 : 2);'
+  const said = (e: AuditEntry) => {
+    const pluralDistributionOf = pluralDistribution(RUSSIAN, 3)!
+    const ctx = buildRuleContext({ locale: 'ru', glossary: [], nplurals: 3, entries: [e], pluralDistribution: pluralDistributionOf })
+    return runRules(e, ctx).filter((f) => f.rule === 'placeholder').map((f) => f.message)
+  }
+  const files = (...forms: string[]) => entry('%d file', forms, { msgidPlural: '%d files' })
+
+  it('reports each problem, with the form it is in', () => {
+    expect(said(files('файл', '%d файла', '%d файлов %s'))).toEqual([
+      'msgstr[0]: translation is missing placeholder(s) %d',
+      'msgstr[2]: translation adds placeholder(s) %s the source does not have',
+    ])
+  })
+
+  it('names the forms with the same problem in one finding', () => {
+    expect(said(files('файл', '%d файла', 'файлов'))).toEqual(['msgstr[0], msgstr[2]: translation is missing placeholder(s) %d'])
+  })
+
+  it('counts a form by its place, not by the filled ones before it', () => {
+    const e = entry('%d file', ['', 'dosyalar'], { msgidPlural: '%d files' })
+    expect(check(e).filter((f) => f.rule === 'placeholder').map((f) => f.message)).toEqual([
+      'msgstr[1]: translation is missing placeholder(s) %d',
+    ])
+  })
+
+  it('reports a lost %% beside placeholders that moved', () => {
+    expect(check(entry('%d%% of %s', '%s %d%')).filter((f) => f.rule === 'placeholder').map((f) => f.message)).toEqual([
+      expect.stringMatching(/^translation has a single % /),
+      expect.stringMatching(/^translation moves /),
+    ])
+  })
+
+  it.each([
+    ['%d items in %s', '%s içinde %s öğe', '%d'],
+    ['{a} and {b}', '{a} ve {a}', '{b}'],
+  ])('does not say that %j has no such placeholder when one was written twice for another', (source, text, lost) => {
+    expect(check(entry(source, text)).filter((f) => f.rule === 'placeholder').map((f) => f.message)).toEqual([
+      `translation is missing placeholder(s) ${lost}`,
+    ])
+  })
+
+  it('reports a lost and an added placeholder of one text', () => {
+    expect(check(entry('%s files', '%d dosya')).filter((f) => f.rule === 'placeholder').map((f) => f.message)).toEqual([
+      'translation is missing placeholder(s) %s',
+      'translation adds placeholder(s) %d the source does not have',
     ])
   })
 })

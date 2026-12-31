@@ -113,7 +113,7 @@ downloaded file by itself is an ordinary review, with the memory.
 
 | Rule | Catches |
 |---|---|
-| `placeholder` | a `%s`, `%1$d` or `{name}` the translation drops or invents |
+| `placeholder` | a `%s`, `%1$d` or `{name}` the translation drops or invents, in each plural form |
 | `html` | tags that differ from the source or are not closed in order, an added attribute, and a changed link. A changed link is a hint, since a page in your language can be right, and one to the same page on your locale's own site (`tr.wordpress.org` for `wordpress.org`) is accepted |
 | `plural-count` | the wrong number of plural forms for the locale |
 | `whitespace` | leading or trailing spaces that differ from the source (repaired) |
