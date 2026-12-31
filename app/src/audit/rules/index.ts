@@ -44,7 +44,9 @@ export interface RuleContext {
   properNouns: ProperNouns
   profile: RuleProfile
   namePhrases: string[][]
-  translationsByMsgid: Map<string, Set<string>>
+  // Each wording this file has for a source, with the contexts it stands
+  // under, '' for an entry that has none.
+  translationsByMsgid: Map<string, Map<string, Set<string>>>
   // Every wording the translation memory holds for a source, keyed by tmKey.
   // Resolved by the caller because the rules read no database. Absent when
   // the caller did not look, which is not the same as the memory being empty.
@@ -130,7 +132,7 @@ export function buildRuleContext(opts: BuildRuleContextOptions): RuleContext {
     always: localeNouns.always.filter((n) => !isPhrase(n)).map((n) => lower(n, opts.locale)),
     dateOnly: localeNouns.dateOnly.map((n) => lower(n, opts.locale)),
   }
-  const translationsByMsgid = new Map<string, Set<string>>()
+  const translationsByMsgid: RuleContext['translationsByMsgid'] = new Map()
 
   for (const entry of opts.entries) {
     // A capital in the middle of a sentence-case source is a proper noun, so it is
@@ -152,9 +154,9 @@ export function buildRuleContext(opts: BuildRuleContextOptions): RuleContext {
     // Normalised, or two encodings of one translation count as two wordings.
     const text = entry.msgstr.filter(Boolean).join('\0').normalize('NFC')
     if (!text) continue
-    const seen = translationsByMsgid.get(entry.msgid) ?? new Set<string>()
-    seen.add(text)
-    translationsByMsgid.set(entry.msgid, seen)
+    const wordings = translationsByMsgid.get(entry.msgid) ?? new Map<string, Set<string>>()
+    wordings.set(text, (wordings.get(text) ?? new Set<string>()).add(entry.msgctxt ?? ''))
+    translationsByMsgid.set(entry.msgid, wordings)
   }
 
   return {
@@ -1384,16 +1386,28 @@ const tmConflict: Rule = (entry, ctx) => {
   ]
 }
 
+/**
+ * One source translated several ways in one file.
+ *
+ * Two entries that both have a context, and not the same one, are not compared:
+ * the context is there because the source means something else in each, "Post"
+ * as a noun and as a verb. Grouping by source and context together, as the
+ * memory's key does, would say that too and switch the rule off, since a .po
+ * holds each such pair once. An entry with no context is compared with all of
+ * them, as nothing there says that the meaning differs.
+ */
 const inconsistent: Rule = (entry, ctx) => {
   const text = entry.msgstr.filter(Boolean).join('\0')
   if (!text) return []
-  const variants = ctx.translationsByMsgid.get(entry.msgid)
-  if (!variants || variants.size < 2) return []
+  const own = entry.msgctxt ?? ''
+  const wordings = [...(ctx.translationsByMsgid.get(entry.msgid)?.values() ?? [])]
+  const variants = wordings.filter((contexts) => own === '' || contexts.has('') || contexts.has(own)).length
+  if (variants < 2) return []
   return [
     {
       rule: 'inconsistent',
       severity: 'suspect',
-      message: `the same source is translated ${variants.size} different ways in this file`,
+      message: `the same source is translated ${variants} different ways in this file`,
     },
   ]
 }

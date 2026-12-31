@@ -1208,17 +1208,48 @@ describe('apostrophe rule', () => {
 })
 
 describe('inconsistent rule', () => {
+  const save = (msgstr: string, msgctxt?: string) => ({
+    ...entry('Save', msgstr),
+    key: `${msgctxt ?? ''} ${msgstr}`,
+    ...(msgctxt === undefined ? {} : { msgctxt }),
+  })
+  const said = (e: AuditEntry, entries: AuditEntry[]) =>
+    check(e, entries).filter((f) => f.rule === 'inconsistent').map((f) => f.message)
+
   it('flags the same source translated two different ways in one file', () => {
-    const a = entry('Save', 'Kaydet')
-    const b = { ...entry('Save', 'Sakla'), key: 'ctxSave', msgctxt: 'ctx' }
+    const a = save('Kaydet')
+    const b = save('Sakla', 'ctx')
     expect(rules(a, [a, b])).toContain('inconsistent')
     expect(rules(b, [a, b])).toContain('inconsistent')
   })
 
   it('accepts consistent repeats', () => {
-    const a = entry('Save', 'Kaydet')
-    const b = { ...entry('Save', 'Kaydet'), key: 'ctxSave', msgctxt: 'ctx' }
+    const a = save('Kaydet')
+    const b = save('Kaydet', 'ctx')
     expect(rules(a, [a, b])).not.toContain('inconsistent')
+  })
+
+  // A context is there to say that the source means something else here.
+  it('accepts two translations when each has a context of its own', () => {
+    const a = save('Kaydet', 'verb')
+    const b = save('Kayıt', 'noun')
+    expect(rules(a, [a, b])).not.toContain('inconsistent')
+    expect(rules(b, [a, b])).not.toContain('inconsistent')
+  })
+
+  it('counts only the wordings an entry can be compared with', () => {
+    const bare = save('Sakla')
+    const verb = save('Kaydet', 'verb')
+    const noun = save('Kayıt', 'noun')
+    const all = [bare, verb, noun]
+    expect(said(bare, all)).toEqual(['the same source is translated 3 different ways in this file'])
+    expect(said(verb, all)).toEqual(['the same source is translated 2 different ways in this file'])
+  })
+
+  it('takes an empty context for none', () => {
+    const a = save('Kaydet', '')
+    const b = save('Sakla', 'ctx')
+    expect(rules(a, [a, b])).toContain('inconsistent')
   })
 })
 

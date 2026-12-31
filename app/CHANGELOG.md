@@ -14,6 +14,7 @@ Entries say what changed. For why and how, read the commit.
 
 - The AI also gets the glossary row of a verb when the source has it in -ed or -ing, such as "deleted". The glossary check reports the same as before (#138).
 - The `apostrophe` rule checks only well-known brands and names with a capital inside, such as GitHub, and no longer looks for Turkish letters only. Ordinary words are no longer reported (#135).
+- The `inconsistent` check no longer compares two strings that each have a context of their own (#134).
 
 ### Fixed
 

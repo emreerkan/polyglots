@@ -254,31 +254,32 @@ describe('a verdict formed in one file is not served for another', () => {
   // applies -- and quietly break the per-entry invalidation this project
   // promises.
   it('re-asks about an entry whose hint changed because a different entry was edited', async () => {
-    const shares = (msgctxt: string, msgstr: string): AuditEntry => ({
-      key: `${msgctxt}\u0004Save`,
+    const shares = (msgctxt: string | undefined, msgstr: string): AuditEntry => ({
+      key: msgctxt === undefined ? 'Save' : `${msgctxt}\u0004Save`,
       msgid: 'Save',
-      msgctxt,
+      ...(msgctxt === undefined ? {} : { msgctxt }),
       msgstr: [msgstr],
       comments: [],
-      references: [`admin/${msgctxt}.php:1`],
+      references: [`admin/${msgctxt ?? 'bare'}.php:1`],
       fuzzy: false,
     })
 
     const store = memoryCache()
-    // Two distinct translations of "Save", so every entry is told the file
-    // translates it two different ways.
-    const before = [shares('a', 'Kaydet'), shares('b', 'Sakla'), shares('c', 'Sakla')]
+    // The entry with no context is compared with both others, so it is told the
+    // file translates "Save" two different ways.
+    const before = [shares(undefined, 'Kaydet'), shares('b', 'Sakla'), shares('c', 'Sakla')]
     const first = await auditEntries({ ...base, glossary: [], entries: before, store, adjudicate: clean })
     expect(first.every((v) => v.findings.length === 0 || v.problem)).toBe(true)
 
-    // Only entry c is edited. Now the file translates "Save" three ways, so a
-    // and b are asked a different question than they were the first time.
-    const after = [shares('a', 'Kaydet'), shares('b', 'Sakla'), shares('c', 'Depola')]
+    // Only entry c is edited. Now the first entry is told of three ways, so it is
+    // asked a different question than it was the first time. b is not: its
+    // context and c's differ, so what it is told has not changed.
+    const after = [shares(undefined, 'Kaydet'), shares('b', 'Sakla'), shares('c', 'Depola')]
     const adjudicate = vi.fn(clean)
     await auditEntries({ ...base, glossary: [], entries: after, store, adjudicate })
 
     const asked = adjudicate.mock.calls.flatMap(([batch]) => batch.map((c) => c.msgctxt))
-    expect(asked).toEqual(['a', 'b', 'c'])
+    expect(asked).toEqual([undefined, 'c'])
   })
 
   it('still answers the same file from the cache, which is what resume is', async () => {
