@@ -1,5 +1,6 @@
 import { localeRulesSchema, type PatternLevel } from '../../../../app/src/rules/schema.js';
 import { dateFormatProblems, isDateFormat } from '../../../../app/src/audit/rules/date-format.js';
+import { lowerSource } from '../../../../app/src/audit/rules/text.js';
 import type { BuilderGlossaryForms, BuilderPattern, BuilderState } from '../../../../app/src/rules/emit.js';
 
 // What the live tester runs for one sample: which mistakes and patterns apply
@@ -63,7 +64,8 @@ export const compiles = (source: string): boolean => {
 
 /** Every non-blank mistake and pattern, in file order, with what to run for this sample. */
 export function checksFor(state: BuilderState, source: string, translation: string, tag: string): Check[] {
-  const has = (needle: string) => source.toLocaleLowerCase(tag).includes(needle.toLocaleLowerCase(tag));
+  // As English, not by tag: the source is English whatever the locale.
+  const has = (needle: string) => lowerSource(source).includes(lowerSource(needle));
   const translated = translation.trim() !== '';
   const checks: Check[] = [];
   state.mistakes.forEach((m, index) => {

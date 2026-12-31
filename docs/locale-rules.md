@@ -178,8 +178,8 @@ Every section is optional.
   source: with `source`, it runs only when the source contains that text;
   with `notSource`, only when the source does not. With both, both must hold.
   Both are plain text, not regular expressions, matched without regard to
-  case. `notSource` needs `schema: 2`. In Spanish, "blog" is usually "sitio",
-  unless the English says blog:
+  case, in the singular and the plural source. `notSource` needs `schema: 2`.
+  In Spanish, "blog" is usually "sitio", unless the English says blog:
 
   ```yaml
   schema: 2

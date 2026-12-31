@@ -45,7 +45,7 @@ export function tryRules(draft: RulesDraft, value: RulesValue, sample: TrySample
   // The same order as a review, so the preview agrees with the run it previews.
   const visible = removeInvisible(entry.msgid, entry.msgstr, locale)?.forms ?? entry.msgstr
   const restored = repairMechanically({ ...entry, msgstr: visible }) ?? visible
-  const fixed = applyFixPatterns({ msgid: entry.msgid, msgstr: restored }, rules.patterns, locale)?.forms ?? restored
+  const fixed = applyFixPatterns({ ...entry, msgstr: restored }, rules.patterns, locale)?.forms ?? restored
   const findings = runRules({ ...entry, msgstr: fixed }, ctx)
   return fixed[0] !== sample.translation ? { findings, fixed: fixed[0]! } : { findings }
 }

@@ -15,6 +15,10 @@ Entries say what changed. For why and how, read the commit.
 - The AI also gets the glossary row of a verb when the source has it in -ed or -ing, such as "deleted". The glossary check reports the same as before (#138).
 - The `apostrophe` rule checks only well-known brands and names with a capital inside, such as GitHub, and no longer looks for Turkish letters only. Ordinary words are no longer reported (#135).
 
+### Fixed
+
+- `when: { source, notSource }` in a rules file finds a word with a capital I in Turkish and Azerbaijani, such as "Image", and also reads the plural source (#133).
+
 ## [1.17.0] - 2026-12-30
 
 ### Added

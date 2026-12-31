@@ -1,3 +1,4 @@
+import { lowerSource } from '../audit/rules/text.js'
 import type { Finding, Locale } from '../types.js'
 import { intlTag } from '../wporg/locales.js'
 import { CUSTOM_RULE } from './names.js'
@@ -6,6 +7,7 @@ import type { CustomPattern } from './schema.js'
 
 interface Text {
   msgid: string
+  msgidPlural?: string
   msgstr: string[]
 }
 
@@ -129,10 +131,16 @@ function regexOf(p: CustomPattern, locale: Locale): RegExp {
   return p.text !== undefined ? literalRegex(p.text, locale) : new RegExp(p.find!, `gu${p.ignoreCase ? 'i' : ''}`)
 }
 
-function applies(p: CustomPattern, source: string, locale: Locale): boolean {
+// The source is English whatever the locale, so its case is read as English.
+// Read as Turkish, "Image" is "ımage", and a condition on "image" missed it.
+//
+// The plural source counts as well: the pattern is tried on every form of the
+// translation, and most of those forms translate the plural. For notSource, one
+// of the two that has the text is enough to keep the pattern quiet.
+function applies(p: CustomPattern, entry: Text): boolean {
   if (p.whenSource === undefined && p.whenNotSource === undefined) return true
-  const tag = intlTag(locale)
-  const has = (text: string) => source.toLocaleLowerCase(tag).includes(text.toLocaleLowerCase(tag))
+  const sources = [entry.msgid, entry.msgidPlural ?? ''].map(lowerSource)
+  const has = (text: string) => sources.some((source) => source.includes(lowerSource(text)))
   return (p.whenSource === undefined || has(p.whenSource)) && (p.whenNotSource === undefined || !has(p.whenNotSource))
 }
 
@@ -213,7 +221,7 @@ export function customFindings(entry: Text, patterns: readonly CustomPattern[], 
   const asked: { p: CustomPattern; id: string; wasSkipped: boolean }[] = []
   const forms = entry.msgstr.filter(translated)
   patterns.forEach((p, index) => {
-    if (p.level === 'fix' || !applies(p, entry.msgid, locale) || forms.length === 0) return
+    if (p.level === 'fix' || !applies(p, entry) || forms.length === 0) return
     const re = regexOf(p, locale)
     const id = patternId(index, re)
     asked.push({ p, id, wasSkipped: skippedFor(id) })
@@ -261,7 +269,7 @@ export function applyFixPatterns(
   const notes: string[] = []
   const label = labelsOf(patterns)
   patterns.forEach((p, index) => {
-    if (p.level !== 'fix' || p.replace === undefined || !applies(p, entry.msgid, locale)) return
+    if (p.level !== 'fix' || p.replace === undefined || !applies(p, entry)) return
     const re = regexOf(p, locale)
     const id = patternId(index, re)
     const at = forms.flatMap((form, i) => (translated(form) ? [i] : []))

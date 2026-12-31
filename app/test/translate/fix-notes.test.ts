@@ -26,6 +26,10 @@ beforeEach(async () => {
       '  - text: önizleme',
       '    replace: ön izleme',
       '    level: fix',
+      '  - text: kişi',
+      '    replace: kullanıcı',
+      '    level: fix',
+      '    when: { source: individuals }',
       '',
     ].join('\n'),
     'utf8',
@@ -61,6 +65,12 @@ describe('the notes of the fixes a draft checker made', () => {
     const out = checkerFor(u).finalize(u, { key: u.key, text: ['Önizleme yada şu'], fuzzy: false, reason: '' })
     expect(out.text).toEqual(['Ön izleme ya da şu'])
     expect(out.notes).toEqual(['polyglots: locale rule: two words', 'polyglots: locale rule: replaced önizleme with "ön izleme"'])
+  })
+
+  it('gives a condition the plural source of the unit', () => {
+    const u = { ...unit('One person'), msgidPlural: '%s Individuals' }
+    const out = checkerFor(u).finalize(u, { key: u.key, text: ['Bir kişi', '%s kişi'], fuzzy: false, reason: '' })
+    expect(out.text).toEqual(['Bir kullanıcı', '%s kullanıcı'])
   })
 
   // The usual path: prepare fixes the draft before the AI pass, the AI keeps

@@ -222,7 +222,7 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
     const restored = repairMechanically(visible)
     // Then the locale file's fix patterns, on the restored text: both are
     // mechanical, and the rules should judge what the two produced together.
-    const fixed = applyFixPatterns({ msgid: original.msgid, msgstr: restored ?? visible.msgstr }, ctx.customPatterns ?? [], ctx.locale)
+    const fixed = applyFixPatterns({ ...original, msgstr: restored ?? visible.msgstr }, ctx.customPatterns ?? [], ctx.locale)
     const repaired = fixed?.forms ?? restored ?? cleaned?.forms
     const entry = repaired ? { ...original, msgstr: repaired } : original
     const mechanical: Finding[] = [
@@ -285,7 +285,7 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
       // The fix patterns are applied first, as they are to a submission. They
       // are never reported as findings, so a wording one of them replaces would
       // pass this check and be written in as the memory has it.
-      const corrected = applyFixPatterns({ msgid: entry.msgid, msgstr: decision.text }, ctx.customPatterns ?? [], ctx.locale)
+      const corrected = applyFixPatterns({ ...entry, msgstr: decision.text }, ctx.customPatterns ?? [], ctx.locale)
       const text = corrected?.forms ?? decision.text
       const after = runRules({ ...entry, msgstr: text }, ctx)
       if (!after.some((f) => f.severity === 'error' || speaksForTeam(f))) {

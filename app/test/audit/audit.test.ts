@@ -1081,6 +1081,19 @@ describe('auditEntries deciding from the memory', () => {
     expect(verdict!.findings.find((f) => f.rule === 'repaired')?.message).toMatch(/^locale rule: .*Ön izle/)
   })
 
+  it('gives the fix patterns the plural source', async () => {
+    mkdirSync(join(configDir(), 'locales'), { recursive: true })
+    writeFileSync(
+      join(configDir(), 'locales', 'tr_TR.yaml'),
+      'patterns:\n  - find: Önizle\n    level: fix\n    replace: Ön izle\n    when: { source: all previews }\n',
+    )
+    const [verdict] = await auditEntries({
+      entries: [{ ...entry('a', 'Preview', 'Önizle'), msgidPlural: 'All previews', msgstr: ['Önizle', 'Önizle'] }],
+      ...base({ noAi: true }),
+    })
+    expect(verdict!.text).toEqual(['Ön izle', 'Ön izle'])
+  })
+
   it('repairs an entry left in English without asking the model', async () => {
     const adjudicate = vi.fn(async (batch: { id: number; key: string }[]) => ok(batch))
     const verdicts = await auditEntries({

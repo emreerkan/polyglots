@@ -104,7 +104,7 @@ export function createDraftChecker(opts: DraftCheckerOptions): DraftChecker {
     // their prefix names.
     const visible = removeInvisible(unit.msgid, forms, ctx.locale, unit.msgidPlural)?.forms ?? forms
     const restored = repairMechanically(asEntry(unit, visible)) ?? visible
-    const fixed = applyFixPatterns({ msgid: unit.msgid, msgstr: restored }, ctx.customPatterns ?? [], ctx.locale)
+    const fixed = applyFixPatterns(asEntry(unit, restored), ctx.customPatterns ?? [], ctx.locale)
     return { forms: fixed?.forms ?? restored, notes: fixed?.notes ?? [] }
   }
   // The notes of the fixes prepare made, held until finalize. Prepare's fix is

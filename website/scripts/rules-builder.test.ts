@@ -172,6 +172,18 @@ test('tester: a literal keeps its edge spaces, as the file does', () => {
   assert.equal(checks[0]!.ops[0]!.source, literalSource(' ki ', 'fr'))
 })
 
+// The app reads the source as English. Read as Turkish, Image is ımage, and the
+// tester said that a pattern does not run where the review runs it.
+test('tester: a condition reads the source as English, whatever the locale', () => {
+  const state = {
+    ...emptyBuilderState('tr_TR'),
+    patterns: [pattern({ value: 'resim', whenSource: 'image' }), pattern({ value: 'resim', whenNotSource: 'image' })],
+  }
+  for (const source of ['Image size', 'image size']) {
+    assert.deepEqual(checksFor(state, source, 'resim boyutu', 'tr').map((c) => c.applies), [true, false], source)
+  }
+})
+
 test('tester: an empty translation runs nothing', () => {
   const state = { ...emptyBuilderState('es_ES'), patterns: [pattern({ value: 'blog' })] }
   assert.equal(checksFor(state, 'blog', '  ', 'es')[0]!.applies, false)

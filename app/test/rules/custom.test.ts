@@ -18,6 +18,7 @@ const mistake = (wrong: string, right?: string, note?: string): CustomPattern =>
 })
 
 const entry = (msgid: string, ...msgstr: string[]) => ({ msgid, msgstr })
+const plural = (msgid: string, msgidPlural: string, ...msgstr: string[]) => ({ msgid, msgidPlural, msgstr })
 
 describe('customFindings', () => {
   it('reports a common mistake as a suspect, with the right form and the note', () => {
@@ -60,12 +61,25 @@ describe('customFindings', () => {
     expect(customFindings(entry('Visit the page', 'Visita el blog'), [p], 'es')).toHaveLength(0)
   })
 
-  // Lowercased in the locale, like source: in Turkish İŞ is iş, and in
-  // English it is i plus a combining dot, which does not contain iş.
-  it('notSource matches case-insensitively in the locale, like source', () => {
-    const p: CustomPattern = { kind: 'pattern', text: 'görev', level: 'hint', ignoreCase: true, whenNotSource: 'iş' }
-    expect(customFindings(entry('İŞ LIST', 'görev listesi'), [p], 'tr')).toHaveLength(0)
-    expect(customFindings(entry('İŞ LIST', 'görev listesi'), [p], 'en')).toHaveLength(1)
+  // The source is English whatever the locale. Lowercased as Turkish, Image is
+  // ımage, and neither condition found the "image" the person wrote.
+  it.each(['tr', 'es'])('reads the case of the source as English in %s', (locale) => {
+    const p: CustomPattern = { kind: 'pattern', text: 'resim', level: 'hint', ignoreCase: true }
+    const only: CustomPattern = { ...p, whenSource: 'image' }
+    const unless: CustomPattern = { ...p, whenNotSource: 'image' }
+    for (const source of ['Image size', 'IMAGE SIZE', 'image size']) {
+      expect(customFindings(entry(source, 'resim boyutu'), [only], locale), source).toHaveLength(1)
+      expect(customFindings(entry(source, 'resim boyutu'), [unless], locale), source).toHaveLength(0)
+    }
+    expect(customFindings(entry('image size', 'resim boyutu'), [{ ...p, whenSource: 'Image' }], locale)).toHaveLength(1)
+  })
+
+  it('looks for a condition in the plural source too', () => {
+    const p: CustomPattern = { kind: 'pattern', text: 'kişi', level: 'hint', ignoreCase: true }
+    const e = plural('One person', '%s people', 'Bir kişi', '%s kişi')
+    expect(customFindings(e, [{ ...p, whenSource: 'people' }], 'tr')).toHaveLength(1)
+    expect(customFindings(e, [{ ...p, whenNotSource: 'people' }], 'tr')).toHaveLength(0)
+    expect(customFindings(e, [{ ...p, whenSource: 'person' }], 'tr')).toHaveLength(1)
   })
 
   it('runs a regular expression, case-sensitive unless asked', () => {
@@ -213,6 +227,13 @@ describe('applyFixPatterns', () => {
     const p: CustomPattern = { kind: 'pattern', text: 'blog', replace: 'sitio', level: 'fix', ignoreCase: true, whenNotSource: 'blog' }
     expect(applyFixPatterns(entry('Import a blog', 'blog'), [p], 'es')).toBeUndefined()
     expect(applyFixPatterns(entry('Visit the site', 'blog'), [p], 'es')).toBeDefined()
+  })
+
+  it('reads the plural source for its conditions', () => {
+    const p: CustomPattern = { kind: 'pattern', text: 'kişi', replace: 'kullanıcı', level: 'fix', ignoreCase: true }
+    const e = plural('One person', '%s Individuals', 'Bir kişi', '%s kişi')
+    expect(applyFixPatterns(e, [{ ...p, whenSource: 'individuals' }], 'tr')?.forms).toEqual(['Bir kullanıcı', '%s kullanıcı'])
+    expect(applyFixPatterns(e, [{ ...p, whenNotSource: 'individuals' }], 'tr')).toBeUndefined()
   })
 
   it('respects the source condition', () => {
