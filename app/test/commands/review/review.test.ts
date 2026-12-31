@@ -154,6 +154,60 @@ describe('reviewFile', () => {
     expect(summary.repaired).toBe(1)
   })
 
+  // GlotPress exports waiting strings and fuzzy ones together, and a repair that
+  // goes back fuzzy is not offered as a translation (#137).
+  describe('an entry that arrived fuzzy', () => {
+    const fuzzyFile = async (msgstr: string) => {
+      const entry = 'msgid "Save all changes"'
+      expect(PO).toContain(entry)
+      await writeFile(file, PO.replace(entry, `#, fuzzy\n${entry}`).replace('kaydet"', `${msgstr}"`), 'utf8')
+    }
+    const answer = (result: Record<string, unknown>) =>
+      vi.fn(async (batch: { id: number; msgid: string }[]) =>
+        batch.map((c) => ({
+          id: c.id,
+          problem: false,
+          categories: [] as never[],
+          reason: 'ok',
+          ...(c.msgid === 'Save all changes' ? result : {}),
+        })),
+      )
+    const saved = async (overrides: Record<string, unknown>) => {
+      const summary = await run(overrides)
+      const entries = await loadPo(summary.problemsFile!).then((p) => p.auditEntries())
+      return entries.find((e) => e.msgid === 'Save all changes')!
+    }
+    const wrong = { problem: true, categories: ['meaning'], reason: 'wrong verb' }
+
+    it('loses the mark with the fix of the model', async () => {
+      await fuzzyFile('sil')
+      const e = await saved({ adjudicate: answer({ ...wrong, fix: ['Tüm değişiklikleri kaydet'] }) })
+      expect(e).toMatchObject({ msgstr: ['Tüm değişiklikleri kaydet'], fuzzy: false })
+    })
+
+    it('loses it when the rules put a space right and the model found nothing else', async () => {
+      await fuzzyFile('kaydet ')
+      expect(await saved({})).toMatchObject({ msgstr: ['Tüm değişiklikleri kaydet'], fuzzy: false })
+    })
+
+    it('keeps it when only a space was put right and the meaning is still wrong', async () => {
+      await fuzzyFile('sil ')
+      expect(await saved({ adjudicate: answer(wrong) })).toMatchObject({ msgstr: ['Tüm değişiklikleri sil'], fuzzy: true })
+    })
+
+    it('loses it when the memory has the text approved, with an AI or without', async () => {
+      await fuzzyFile('kaydet ')
+      upsertTm(db, [{ locale: 'tr', source: 'Save all changes', target: 'Tüm değişiklikleri kaydet' }])
+      expect(await saved({ noAi: true })).toMatchObject({ msgstr: ['Tüm değişiklikleri kaydet'], fuzzy: false })
+      expect(await saved({})).toMatchObject({ fuzzy: false })
+    })
+
+    it('keeps it when no AI read the entry', async () => {
+      await fuzzyFile('kaydet ')
+      expect(await saved({ noAi: true })).toMatchObject({ msgstr: ['Tüm değişiklikleri kaydet'], fuzzy: true })
+    })
+  })
+
   it('reports how many entries it wrote', async () => {
     const summary = await run()
     const entries = await loadPo(summary.problemsFile!).then((p) => p.auditEntries())

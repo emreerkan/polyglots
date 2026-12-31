@@ -12,6 +12,10 @@ export interface Annotation {
   notes: string[]
   // The repaired translation, when the reviewer produced one.
   text?: string[]
+  // Whether nothing is left to do on the entry. Not the same as having a text:
+  // the rules put the spaces back at the edges of a translation whose meaning
+  // the review found wrong and could not correct.
+  settled?: boolean
 }
 
 export interface ApplyResult {
@@ -172,6 +176,16 @@ function setNotes(entry: GetTextTranslation, notes: string[]): void {
   entry.comments = comments
 }
 
+function setFuzzy(entry: GetTextTranslation, fuzzy: boolean): void {
+  const flags = flagList(entry).filter((f) => f !== 'fuzzy')
+  if (fuzzy) flags.push('fuzzy')
+  if (flags.length === 0) {
+    if (entry.comments) delete entry.comments.flag
+  } else {
+    entry.comments = { ...entry.comments, flag: flags.join(', ') }
+  }
+}
+
 function decode(buffer: Buffer, charset: string): string {
   try {
     return new TextDecoder(charset).decode(buffer)
@@ -304,8 +318,11 @@ export class PoFile {
    * them all, read from the top, and mark the single entry they stopped at.
    * With one or two marked, the flag points at the work instead.
    *
-   * Flags the entry already carried are left alone. A submission that came in
-   * fuzzy is reporting the contributor's own state.
+   * An entry that arrived fuzzy loses the mark when the run settled it, and only
+   * then. The mark is the contributor's own state, but it was about their text,
+   * and the file holds another one now. Left on, GlotPress would import the
+   * repair as fuzzy, for somebody to work on once more. Every other flag, such as
+   * php-format, stays.
    */
   keepOnly(annotations: Map<string, Annotation>): void {
     for (const ctx of Object.keys(this.raw.translations)) {
@@ -326,11 +343,8 @@ export class PoFile {
               : [repair[0] ?? '']
         }
         setNotes(entry, readableNotes(annotation.notes))
-        if (!repair) {
-          const flags = flagList(entry).filter((f) => f !== 'fuzzy')
-          flags.push('fuzzy')
-          entry.comments = { ...entry.comments, flag: flags.join(', ') }
-        }
+        if (!repair) setFuzzy(entry, true)
+        else if (annotation.settled) setFuzzy(entry, false)
       }
       if (ctx !== '' && Object.keys(this.raw.translations[ctx]).length === 0) {
         delete this.raw.translations[ctx]
@@ -350,13 +364,7 @@ export class PoFile {
       const reason = result.fuzzy ? result.reason?.trim() : undefined
       setNotes(entry, [...(result.notes ?? []), ...(reason ? [reason] : [])])
 
-      const flags = flagList(entry).filter((f) => f !== 'fuzzy')
-      if (result.fuzzy) flags.push('fuzzy')
-      if (flags.length === 0) {
-        if (entry.comments) delete entry.comments.flag
-      } else {
-        entry.comments = { ...entry.comments, flag: flags.join(', ') }
-      }
+      setFuzzy(entry, result.fuzzy)
     }
   }
 

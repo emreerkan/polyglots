@@ -20,6 +20,7 @@ Entries say what changed. For why and how, read the commit.
 ### Fixed
 
 - `when: { source, notSource }` in a rules file finds a word with a capital I in Turkish and Azerbaijani, such as "Image", and also reads the plural source (#133).
+- A string that arrives fuzzy and is repaired by a review is no longer fuzzy in the repaired file (#137).
 
 ## [1.17.0] - 2026-12-30
 

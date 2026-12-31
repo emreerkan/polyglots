@@ -195,6 +195,23 @@ function submitted(entry: AuditEntry): boolean {
   return entry.msgstr.some((s) => s !== '')
 }
 
+/**
+ * Whether the text of a verdict leaves nothing to do on the entry.
+ *
+ * The model's fix and the memory's approved wording do, a fix that brought in
+ * something of its own included: it was kept, and its note says what to weigh.
+ * A repair by the rules is a space or a locale rule's word, and says nothing of
+ * the rest. Such an entry is settled when the memory has the text approved, or
+ * when the model read it and found nothing wrong. With no AI, only the first can
+ * be.
+ */
+function isSettled(verdict: Verdict, noAi: boolean): boolean {
+  if (verdict.text === undefined) return false
+  if (verdict.repairedBy !== 'rules') return true
+  if (verdict.approvedByMemory) return true
+  return !noAi && !verdict.problem && !verdict.needsReview
+}
+
 // byRule: how often each rule fired over the flagged entries, for the reviewer
 // and the stats page, never for the requester. A locale rule skipped as a
 // runaway is counted here, under `custom`, on an entry flagged for something
@@ -581,6 +598,7 @@ export async function reviewFile(opts: ReviewOptions): Promise<ReviewSummary> {
             // the better line to give the human reading the file.
             notes: notes.length > 0 ? notes : [verdict.reason],
             ...(verdict.text === undefined ? {} : { text: verdict.text }),
+            settled: isSettled(verdict, noAi),
           })
         }
         if (opts.outDir) await mkdir(opts.outDir, { recursive: true })

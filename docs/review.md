@@ -53,6 +53,10 @@ made with the filter set: in GlotPress, filter by Waiting or Fuzzy and export
 for you, and takes the fuzzy strings with the waiting ones, since both need a
 reviewer's decision.
 
+A fuzzy string that the review repairs loses its fuzzy mark in the output, so
+GlotPress imports it as a translation. One that polyglots could not repair keeps
+it, and so does one where `--no-ai` only put a space or a locale rule right.
+
 Entries with no translation are skipped and counted as "not submitted".
 
 ## Reviewing approved strings

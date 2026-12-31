@@ -93,6 +93,26 @@ describe('PoFile.keepOnly', () => {
     expect(text).toMatch(/#,\s*fuzzy/)
   })
 
+  // GlotPress takes a fuzzy entry for one that still needs work, so a repair
+  // imported under the flag it arrived with would not be offered as a translation.
+  it('takes the mark off an entry the run settled', async () => {
+    const text = await keep(new Map([['Arrived fuzzy', { notes: ['meaning'], text: ['Düzeltildi'], settled: true }]]))
+    expect(text).not.toMatch(/#,/)
+    expect(text).toContain('msgstr "Düzeltildi"')
+  })
+
+  it('leaves the mark on an entry whose repair did not settle it', async () => {
+    const text = await keep(new Map([['Arrived fuzzy', { notes: ['whitespace'], text: ['Bulanık geldi '] }]]))
+    expect(text).toMatch(/#,\s*fuzzy/)
+  })
+
+  it('takes off the mark alone, and no other flag', async () => {
+    await writeFile(file, PO.replace('#, fuzzy', '#, fuzzy, php-format'), 'utf8')
+    const text = await keep(new Map([['Arrived fuzzy', { notes: ['meaning'], text: ['Düzeltildi'], settled: true }]]))
+    expect(text).toMatch(/#, php-format\n/)
+    expect(text).not.toMatch(/fuzzy\n|fuzzy,/)
+  })
+
   it('writes each annotation as a translator comment', async () => {
     const text = await keep(
       new Map([['Settings', { notes: ['title case mirrors the source', 'glossary term not used'] }]]),

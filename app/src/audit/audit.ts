@@ -38,6 +38,8 @@ export interface Verdict {
   // rest.
   text?: string[]
   repairedBy?: 'rules' | 'model' | 'memory'
+  // The memory had this very text approved, so nobody was asked about it.
+  approvedByMemory?: true
 }
 
 export type Adjudicator = (
@@ -265,6 +267,7 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
         problem: false,
         findings: [],
         reason: 'identical to a translation the locale already approved',
+        approvedByMemory: true,
         ...base,
       })
       memoryApproved += 1
