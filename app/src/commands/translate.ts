@@ -211,7 +211,8 @@ function tmLookup(
   for (const variant of findMemoryIgnoringCase(db, unit.msgid, locale, unit.msgctxt)) {
     const text = formsOf(variant)
     if (check.glossary(unit, text).length > 0) continue
-    const terms = check.terms(unit).map((m) => `${m.term} → ${m.translations.join(' / ')}`)
+    const checked = check.terms(unit).filter((m) => !m.inflected)
+    const terms = checked.map((m) => `${m.term} → ${m.translations.join(' / ')}`)
     return { key: unit.key, text, fuzzy: true, reason: `from the memory of "${variant.source}"; glossary: ${terms.join('; ')}` }
   }
   const text = formsOf(singular[0]!)

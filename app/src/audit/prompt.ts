@@ -10,6 +10,17 @@ import { isSkipFinding } from '../rules/custom.js'
 const GLOSSARY_LIMIT = 12
 
 /**
+ * An entry's glossary terms without the verbs in -ed and -ing that the prompt
+ * has no room for. The cache key is made of all the terms an entry carries, and
+ * one that is never shown would have the entry reviewed again for nothing. The
+ * other terms past the limit stay, because the saved verdicts have them in
+ * their keys.
+ */
+export function promptTerms(terms: readonly GlossaryMatch[]): GlossaryMatch[] {
+  return terms.filter((term, at) => !term.inflected || at < GLOSSARY_LIMIT)
+}
+
+/**
  * The register line both review prompts carry for a locale whose rules file
  * says nothing about register. It used to ask for "the formal, neutral
  * register ... no over-familiar address", which asserted a convention that is

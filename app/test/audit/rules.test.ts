@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AuditEntry, GlossaryEntry } from '../../src/types.js'
-import { buildRuleContext, glossaryAlternatives, glossaryMatches, runRules, termForms, tmKey } from '../../src/audit/rules/index.js'
+import { buildRuleContext, glossaryAlternatives, glossaryMatches, runRules, termForms, tmKey, verbForms } from '../../src/audit/rules/index.js'
 import { profileFor } from '../../src/audit/rules/profiles.js'
 import { pluralDistribution } from '../../src/po/plural-forms.js'
 import { useLocaleFixture } from '../locale-fixture.js'
@@ -742,6 +742,102 @@ describe('glossary term forms', () => {
   it('does not find a term inside a longer word', () => {
     expect(terms('course', 'kurs', 'Of coursework')).toHaveLength(0)
     expect(terms('add-on', 'modül', 'Addons-manager')).toHaveLength(1)
+  })
+})
+
+// A verb's -ed and -ing forms give its row to the model and nothing to the
+// rule: the translation changes its form with the source, so "Post deleted"
+// rightly holds another word than the row for "delete".
+describe('glossary verbs in -ed and -ing', () => {
+  const row = (sourceTerm: string, translation: string, partOfSpeech?: string): GlossaryEntry => ({
+    locale: 'de',
+    sourceTerm,
+    translation,
+    ...(partOfSpeech === undefined ? {} : { partOfSpeech }),
+  })
+  const context = (glossary: GlossaryEntry[]) => buildRuleContext({ locale: 'de', glossary, nplurals: 2, entries: [] })
+  const terms = (glossary: GlossaryEntry[], msgid: string, plural?: string) => glossaryMatches(msgid, context(glossary), plural).map((m) => m.term)
+  const findings = (glossary: GlossaryEntry[], msgid: string, msgstr: string) =>
+    runRules(entry(msgid, msgstr), context(glossary)).filter((f) => f.rule === 'glossary')
+
+  it.each([
+    ['delete', ['deleted', 'deleting']],
+    ['install', ['installed', 'installing']],
+    ['apply', ['applied', 'applying']],
+    ['display', ['displayed', 'displaying']],
+    ['crop', ['cropped', 'cropping']],
+    ['cancel', ['canceled', 'cancelled', 'canceling', 'cancelling']],
+    ['agree', ['agreed', 'agreeing']],
+    ['quit', ['quitting']],
+    ['log in', ['logged in', 'logging in']],
+    ['bulk edit', ['bulk edited', 'bulk editing']],
+    ['sign-in', ['signed-in', 'signed in', 'signing in']],
+  ])('spells %s', (term, forms) => {
+    expect(verbForms(term)).toEqual(expect.arrayContaining(forms))
+  })
+
+  it('doubles the consonant of a short verb, which is another word without it', () => {
+    expect(verbForms('strip')).toEqual(['stripped', 'stripping'])
+    expect(verbForms('scrap')).not.toContain('scraped')
+  })
+
+  it('finds a verb inside a longer term that the source has', () => {
+    const glossary = [row('delete', 'löschen', 'verb'), row('deleted post', 'gelöschter Beitrag', 'noun')]
+    expect(terms(glossary, 'Restore the deleted post')).toEqual(['deleted post', 'delete'])
+    expect(findings(glossary, 'Restore the deleted post', 'Den gelöschten Beitrag holen')).toEqual(
+      findings(glossary.slice(1), 'Restore the deleted post', 'Den gelöschten Beitrag holen'),
+    )
+  })
+
+  it('gives the model the row of a verb, and reports nothing', () => {
+    const glossary = [row('delete', 'löschen', 'verb')]
+    expect(terms(glossary, 'Post deleted.')).toEqual(['delete'])
+    expect(terms(glossary, 'Deleting %s')).toEqual(['delete'])
+    expect(findings(glossary, 'Post deleted.', 'Beitrag entfernt.')).toEqual([])
+  })
+
+  it('goes on reporting the verb itself, also beside another form of it', () => {
+    const glossary = [row('delete', 'löschen', 'verb')]
+    expect(findings(glossary, 'Delete the post', 'Beitrag entfernen')).toHaveLength(1)
+    expect(findings(glossary, 'Delete what others deleted', 'Entfernen')).toHaveLength(1)
+  })
+
+  it('leaves nouns, adjectives and rows with no part of speech alone', () => {
+    expect(terms([row('store', 'Shop', 'noun')], 'Data is stored')).toEqual([])
+    expect(terms([row('store', 'Shop')], 'Data is stored')).toEqual([])
+  })
+
+  it('reads the part of speech however the cell is typed', () => {
+    expect(terms([row('delete', 'löschen', ' Verb ')], 'Post deleted.')).toEqual(['delete'])
+  })
+
+  it('gives the row of the verb alone when the term is a noun too', () => {
+    const glossary = [row('comment', 'Kommentar', 'noun'), row('comment', 'kommentieren', 'verb')]
+    const rows = (msgid: string) => glossaryMatches(msgid, context(glossary)).flatMap((m) => m.rows.map((r) => r.translation))
+    expect(rows('Ann commented on it')).toEqual(['kommentieren'])
+    expect(rows('Add a comment')).toEqual(['Kommentar', 'kommentieren'])
+  })
+
+  it('leaves a form to the row that covers it', () => {
+    expect(terms([row('update', 'aktualisieren', 'verb'), row('updated', 'aktualisiert', 'adjective')], 'Updated')).toEqual(['updated'])
+    expect(terms([row('set', 'festlegen', 'verb'), row('settings', 'Einstellungen', 'noun')], 'This setting')).toEqual(['settings'])
+  })
+
+  it('does not take "the following" for the verb', () => {
+    const glossary = [row('follow', 'folgen', 'verb')]
+    expect(terms(glossary, 'The following plugins')).toEqual([])
+    expect(terms(glossary, 'You followed %s')).toEqual(['follow'])
+  })
+
+  it('lists such a term after the others', () => {
+    const glossary = [row('delete', 'löschen', 'verb'), row('post', 'Beitrag', 'noun')]
+    expect(terms(glossary, 'Deleted the post')).toEqual(['post', 'delete'])
+  })
+
+  it('looks in the plural source as well, and not in markup or code', () => {
+    const glossary = [row('delete', 'löschen', 'verb')]
+    expect(terms(glossary, 'One gone', '%d posts deleted')).toEqual(['delete'])
+    expect(terms(glossary, 'See <a href="deleted">this</a> or `deleted`')).toEqual([])
   })
 })
 

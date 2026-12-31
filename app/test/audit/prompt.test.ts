@@ -1,7 +1,7 @@
 import { mkdir, utimes, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { buildAuditPrompt, type AuditCandidate } from '../../src/audit/prompt.js'
+import { buildAuditPrompt, type AuditCandidate, promptTerms } from '../../src/audit/prompt.js'
 import { buildRuleContext, glossaryMatches, runRules } from '../../src/audit/rules/index.js'
 import { buildReviewPrompt } from '../../src/review/prompt.js'
 import { skipFinding } from '../../src/rules/custom.js'
@@ -244,5 +244,21 @@ describe('a glossary term with a part of speech and a note', () => {
     const de = buildRuleContext({ locale: 'de', glossary: [{ locale: 'de', sourceTerm: 'post', translation: 'Beitrag' }], nplurals: 2, entries: [] })
     const input: ReviewInput = { key: 'Edit post', msgid: 'Edit post', comments: [], drafts: ['Beitrag bearbeiten'], glossary: glossaryMatches('Edit post', de) }
     expect(buildReviewPrompt([input], 'de', 2)).toContain('"glossary":{"post":[{"tr":"Beitrag"}]}')
+  })
+})
+
+// What the prompt does not show must not be in the cache key either, or an
+// entry is reviewed again although nothing it is shown has changed.
+describe('promptTerms', () => {
+  const term = (n: number, inflected?: true) => ({ term: `t${n}`, translations: [], rows: [], ...(inflected ? { inflected } : {}) })
+
+  it('drops a verb in -ed or -ing that the prompt has no room for', () => {
+    const plain = Array.from({ length: 11 }, (_, i) => term(i))
+    expect(promptTerms([...plain, term(11, true), term(12, true)]).map((t) => t.term)).toEqual([...plain.map((t) => t.term), 't11'])
+  })
+
+  it('keeps every other term, as the keys of saved verdicts have them', () => {
+    const plain = Array.from({ length: 14 }, (_, i) => term(i))
+    expect(promptTerms([...plain, term(14, true)])).toEqual(plain)
   })
 })

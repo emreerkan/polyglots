@@ -43,7 +43,8 @@ export interface DraftChecker {
   /**
    * The glossary terms the source contains, by the same matcher the glossary
    * rule and review's prompt use. Handed to a reviewer that cannot look them
-   * up, so it and the rule never disagree about which terms apply.
+   * up, so it and the rule agree on which terms apply. The ones marked
+   * `inflected` are for the reviewer alone.
    */
   terms(unit: TranslationUnit): GlossaryMatch[]
   /**

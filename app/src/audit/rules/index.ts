@@ -803,6 +803,10 @@ export interface GlossaryMatch {
   term: string
   translations: string[]
   rows: GlossaryMatchRow[]
+  // The source has the term only as a verb in -ed or -ing. Shown to a model and
+  // checked by no rule, see verbForms: whoever says what was checked, as the
+  // note on a memory match does, leaves it out.
+  inflected?: true
 }
 
 // Each row's term lowered once per glossary rather than once per entry: the
@@ -810,7 +814,7 @@ export interface GlossaryMatch {
 // context holds for its whole life. Not on the locale: a source term is
 // English, and lowers by English rules in every locale.
 interface LoweredTerms {
-  rows: Array<{ item: GlossaryEntry; term: string; forms: string[] }>
+  rows: Array<{ item: GlossaryEntry; term: string; forms: string[]; verbs: string[] }>
   terms: ReadonlySet<string>
 }
 const LOWERED = new WeakMap<readonly GlossaryEntry[], LoweredTerms>()
@@ -823,8 +827,13 @@ function loweredTerms(ctx: RuleContext): LoweredTerms {
   const rows = ctx.glossary.map((stored) => {
     const item = { ...stored, sourceTerm: plainCell(stored.sourceTerm), translation: plainCell(stored.translation) }
     const term = lowerSource(item.sourceTerm)
-    return { item, term, forms: termForms(term) }
+    const isVerb = item.partOfSpeech?.trim().toLowerCase() === 'verb'
+    return { item, term, forms: termForms(term), verbs: isVerb ? verbForms(term) : [] }
   })
+  // A form that some row is already found under belongs to that row: "updated"
+  // where the team lists it, and "setting" where it lists "settings".
+  const covered = new Set(rows.flatMap((row) => row.forms))
+  for (const row of rows) row.verbs = row.verbs.filter((form) => !covered.has(form))
   const lowered = { rows, terms: new Set(rows.map((row) => row.term)) }
   LOWERED.set(ctx.glossary, lowered)
   return lowered
@@ -849,14 +858,59 @@ function loweredTerms(ctx: RuleContext): LoweredTerms {
  * or the model reads, which is what the rule only ever reports.
  */
 export function termForms(term: string): string[] {
-  const spellings = term.includes('-') ? [term, term.replaceAll('-', ''), term.replaceAll('-', ' ')] : [term]
   const forms = new Set<string>()
-  for (const spelling of spellings) {
+  for (const spelling of spellingsOf(term)) {
     const split = Math.max(spelling.lastIndexOf(' '), spelling.lastIndexOf('-')) + 1
     const head = spelling.slice(0, split)
     for (const word of wordForms(spelling.slice(split))) forms.add(head + word)
   }
   return [...forms].filter((f) => f.length >= 3)
+}
+
+function spellingsOf(term: string): string[] {
+  return term.includes('-') ? [term, term.replaceAll('-', ''), term.replaceAll('-', ' ')] : [term]
+}
+
+/**
+ * The regular -ed and -ing forms of a glossary verb. In a verb of several words
+ * the first one changes, or the last: "logged in", "bulk edited".
+ *
+ * They bring the row to the model and never make a finding. A translation
+ * changes its verb along with the source, so the glossary's own form is rightly
+ * absent: with these in the rule, the flagged strings of approved Hindi core
+ * went from 806 to 1,432, and of forty new ones read nearly all were correct,
+ * "हटाया गया" for "deleted" where the row has "हटाएँ". Without them the model
+ * was left to think that "deleted" is in no row at all.
+ *
+ * Only for rows marked as verbs: "stored" is no form of the noun for a shop.
+ * Over-generated like the plurals, since "canceled" and "cancelled" are both
+ * written and "visitted" by nobody.
+ */
+export function verbForms(term: string): string[] {
+  const forms = new Set<string>()
+  for (const spelling of spellingsOf(term)) {
+    const parts = spelling.split(/([ -])/)
+    for (const at of new Set([0, parts.length - 1])) {
+      for (const word of inflected(parts[at]!)) forms.add([...parts.slice(0, at), word, ...parts.slice(at + 1)].join(''))
+    }
+  }
+  // "The following plugins" is hardly ever about somebody who follows.
+  forms.delete('following')
+  return [...forms]
+}
+
+function inflected(verb: string): string[] {
+  if (!/^[a-z]{3,}$/.test(verb)) return []
+  if (/[^aeiou]y$/.test(verb)) return [`${verb.slice(0, -1)}ied`, `${verb}ing`]
+  if (/[eoy]e$/.test(verb)) return [`${verb}d`, `${verb}ing`]
+  if (verb.endsWith('e')) return [`${verb}d`, `${verb.slice(0, -1)}ing`]
+  const forms = [`${verb}ed`, `${verb}ing`]
+  // One vowel and one consonant at the end: "cropped", "quitting".
+  if (!/(?:[^aeiou]|qu)[aeiou][^aeiouwxy]$/.test(verb)) return forms
+  const doubled = [`${verb}${verb.at(-1)}ed`, `${verb}${verb.at(-1)}ing`]
+  // Always doubled in a verb of one syllable, and without it "striped" and
+  // "scraped" are other words. In a longer one it depends on the stress.
+  return /^[^aeiou]*(?:qu)?[aeiou][^aeiouwxy]$/.test(verb) ? doubled : [...forms, ...doubled]
 }
 
 function wordForms(word: string): string[] {
@@ -929,8 +983,8 @@ function hasNamedTerm(msgid: string, form: string): boolean {
 /**
  * The binding glossary terms a source string actually contains.
  *
- * Shared by the glossary rule and the prompt so the two can never disagree
- * about which terms apply. The prompt carries these inline: asking the model to
+ * Shared by the glossary rule and the prompt so the two cannot disagree about
+ * which terms apply, but for the ones marked `inflected`. The prompt carries these inline: asking the model to
  * look each one up costs a round trip per term, which on an agent that issues
  * tool calls one at a time is most of the time a batch takes.
  *
@@ -945,6 +999,10 @@ function hasNamedTerm(msgid: string, form: string): boolean {
  *
  * Given a plural entry's msgid_plural, its terms are listed as well, since the
  * rule checks the other forms against that wording.
+ *
+ * A verb found only in -ed or -ing is marked `inflected` and listed last: a
+ * prompt shows a limited number of terms, and these must not take the place of
+ * one that the source has as it stands.
  */
 export function glossaryMatches(msgid: string, ctx: RuleContext, msgidPlural?: string): GlossaryMatch[] {
   const text = msgidPlural === undefined ? msgid : `${msgid}\n${msgidPlural}`
@@ -953,14 +1011,15 @@ export function glossaryMatches(msgid: string, ctx: RuleContext, msgidPlural?: s
   const hasName = text.search(KEPT_NAMES) !== -1
   const byTerm = new Map<string, GlossaryMatch>()
   const { rows, terms } = loweredTerms(ctx)
-  for (const { item, term, forms } of rows) {
+  for (const { item, term, forms, verbs } of rows) {
     if (term.length < 3) continue
     // The substring test first: hasWord builds a regex, and this runs for
     // every glossary row on every entry, which on a real glossary and file
     // was seconds of a run spent compiling patterns for terms not present.
     const written = forms.filter((form) => (source.includes(form) && hasWord(source, form)) || (hasName && hasNamedTerm(text, form)))
-    if (written.every((form) => terms.has(form) && isPluralOf(term, form))) continue
-    const found = byTerm.get(term) ?? { term: item.sourceTerm, translations: [], rows: [] }
+    const isInflected = written.length === 0 && verbs.some((form) => source.includes(form) && hasWord(source, form))
+    if (!isInflected && written.every((form) => terms.has(form) && isPluralOf(term, form))) continue
+    const found = byTerm.get(term) ?? { term: item.sourceTerm, translations: [], rows: [], ...(isInflected ? { inflected: true as const } : {}) }
     // Compared under NFC, so a translation stored in both encodings is listed
     // once; the first spelling stored is the one kept. Rows follow the same
     // rule, with the part of speech and note beside it: the same wording under
@@ -977,7 +1036,8 @@ export function glossaryMatches(msgid: string, ctx: RuleContext, msgidPlural?: s
     if (!found.rows.some(same)) found.rows.push(row)
     byTerm.set(term, found)
   }
-  return [...byTerm.values()]
+  const matches = [...byTerm.values()]
+  return [...matches.filter((m) => !m.inflected), ...matches.filter((m) => m.inflected)]
 }
 
 /**
@@ -1134,6 +1194,7 @@ const glossary: Rule = (entry, ctx) => {
   const missed: GlossaryMatch[] = []
   const used: GlossaryMatch[] = []
   for (const match of glossaryMatches(entry.msgid, ctx)) {
+    if (match.inflected) continue
     const accepted = match.translations.flatMap((t) => glossaryAlternatives(t).map((a) => glossaryComparable(a, ctx.locale)))
     // By each wording, and by the whole row for a team that copies it as is.
     const listed = [...accepted, ...match.translations.map((t) => glossaryComparable(t, ctx.locale))]

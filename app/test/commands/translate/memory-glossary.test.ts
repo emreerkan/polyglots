@@ -27,6 +27,9 @@ msgstr ""
 msgid "Save Changes"
 msgstr ""
 
+msgid "Deleted social icons"
+msgstr ""
+
 msgid "Social icons widget"
 msgid_plural "Social icons widgets"
 msgstr[0] ""
@@ -147,6 +150,22 @@ describe('translate: case variants as a fallback', () => {
     expect(entry.msgstr).toEqual(['Sociale iconen'])
     expect(entry.fuzzy).toBe(true)
     expect(entry.note).toBe('polyglots: from the memory of "Social Icons"; glossary: icons → iconen')
+  })
+
+  // The note says what the wording was checked against, and a verb in -ed is
+  // shown to a model and checked by nothing.
+  it('does not name a glossary verb that the check does not read', async () => {
+    replaceGlossary(db, 'nl', [
+      { locale: 'nl', sourceTerm: 'icons', translation: 'iconen' },
+      { locale: 'nl', sourceTerm: 'delete', translation: 'verwijderen', partOfSpeech: 'verb' },
+    ])
+    remember(
+      { source: 'Deleted Social Icons', target: 'Gewiste sociale iconen' },
+      { source: 'Deleted social icons', target: 'Gewiste sociale pictogrammen' },
+    )
+    await translateFile(base())
+    const entry = await written('Deleted social icons')
+    expect(entry.note).toBe('polyglots: from the memory of "Deleted Social Icons"; glossary: icons → iconen')
   })
 
   it('marks a case variant fuzzy even when it is the only wording', async () => {
