@@ -34,7 +34,8 @@ again.
    [existing translations need a review](locale-rules.md), the wording is only a
    draft, and step 3 reviews it. The summary counts these as "drafts from TM".
 2. **A draft.** The rest are drafted in batches by DeepL, OpenAI or a local
-   model.
+   model, with strings from the same source file in the same batch where that is
+   possible.
 3. **A review of the draft.** The agent reviews each batch of drafts against
    the glossary, your memory and translate.wordpress.org's consistency data,
    corrects them, and marks fuzzy the ones it is unsure of.

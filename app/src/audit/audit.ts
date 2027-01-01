@@ -1,4 +1,4 @@
-import { chunk } from '../batch.js'
+import { chunkByFile } from '../batch.js'
 import { controlSpec } from './control.js'
 import type { RunControl } from '../run-control.js'
 import { BATCH_ATTEMPTS } from '../agent/providers.js'
@@ -431,7 +431,7 @@ export async function auditEntries(opts: AuditOptions): Promise<Verdict[]> {
   }
   if (fromCache.length > 0) await opts.onCached?.(fromCache)
 
-  const batches = chunk(outstanding, opts.batchSize ?? DEFAULT_BATCH_SIZE)
+  const batches = chunkByFile(outstanding, opts.batchSize ?? DEFAULT_BATCH_SIZE)
 
   // 1-based index of the first batch in the current run of failures, so the
   // breaker can rewind past the whole streak rather than just the last one.

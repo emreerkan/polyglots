@@ -1,3 +1,4 @@
+import { referenceFile } from '../batch.js'
 import { PRINTF_PLACEHOLDER } from '../draft/placeholders.js'
 import type { TranslationUnit } from '../types.js'
 
@@ -158,8 +159,6 @@ function countsWithoutPlural(text: string): boolean {
   }
   return false
 }
-
-const referenceFile = (ref: string): string => ref.replace(/:\d+$/, '')
 
 const URL = /https?:\/\//i
 // A string that is only a URL is translated on purpose, so a locale can link

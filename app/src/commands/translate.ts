@@ -7,7 +7,7 @@ import { createDraftChecker, type DraftChecker } from '../translate/checks.js'
 import { glossaryKey, type GlossaryMatch } from '../audit/rules/index.js'
 import { configuredProperNouns, shortMsgid, shownText } from './review.js'
 import { intlTag } from '../wporg/locales.js'
-import { chunk } from '../batch.js'
+import { chunkByFile } from '../batch.js'
 import type { RunControl } from '../run-control.js'
 import { loadConfig, loadSecrets } from '../config.js'
 import { agentEngineLabel, agentModel, agentSpawnModel, BATCH_ATTEMPTS, type AgentModel, type AgentRunOptions, type ProbeExec } from '../agent/providers.js'
@@ -710,8 +710,8 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
         const hit = tmLookup(db, unit, locale, po.nplurals, memoryCheck)
         if (!hit) rest.push(unit)
         else if (trusted) hits.push(hit)
-        // Kept in the file's order among the drafts, so a batch reads as the
-        // file does. A setting the code reads is drafted as its source value
+        // Kept in the file's order among the drafts, so a batch reads as its
+        // source file does. A setting the code reads is drafted as its source value
         // whatever the memory holds, so it is not one of these.
         else if (!memoryOnly && !unreviewed) {
           if (!controlSpec(unit)) memoryDrafts.set(unit.key, hit.text)
@@ -740,7 +740,7 @@ export async function translateFile(opts: TranslateOptions): Promise<TranslateSu
       if (savedHits) emit({ type: 'saved' })
 
       if (memoryOnly) summary.untranslated = rest.length
-      const batches = memoryOnly ? [] : chunk(rest, batchSize)
+      const batches = memoryOnly ? [] : chunkByFile(rest, batchSize)
       if (batches.length > 0) {
         const engine =
           opts.engine ??

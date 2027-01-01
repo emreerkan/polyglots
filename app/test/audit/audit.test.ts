@@ -156,6 +156,20 @@ describe('auditEntries', () => {
     expect(verdict!.needsReview).toBeFalsy()
   })
 
+  // What the model is not shown together it cannot compare (#142).
+  it('puts the strings of one source file in one batch, and answers in the order of the file', async () => {
+    const from = (key: string, file: string) => ({ ...entry(key, `Sidebar ${key}`, 'Yan menü'), references: [`${file}.php:${key}`] })
+    const entries = [from('1', 'a'), from('2', 'b'), from('3', 'a'), from('4', 'b')]
+    const seen: string[][] = []
+    const adjudicate = async (batch: { id: number; key: string }[]) => {
+      seen.push(batch.map((c) => c.key))
+      return batch.map((c) => ({ id: c.id, problem: false, categories: [] as never[], reason: 'ok' }))
+    }
+    const verdicts = await auditEntries({ entries, ...base({ batchSize: 2 }), adjudicate })
+    expect(seen).toEqual([['1', '3'], ['2', '4']])
+    expect(verdicts.map((v) => v.key)).toEqual(['1', '2', '3', '4'])
+  })
+
   it('batches candidates by batchSize', async () => {
     const many = Array.from({ length: 5 }, (_, i) => entry(`k${i}`, `Source ${i}`, `Çeviri ${i}`))
     const adjudicate = vi
