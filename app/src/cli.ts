@@ -113,7 +113,7 @@ import { reviewSummary, statsServingSummary, statsSummary, translateSummary } fr
 import { LOCAL_REVIEW_NOTICE, localReviewBatchSize } from './review/local.js'
 import type { RunTuiOptions } from './tui/index.js'
 import type { DraftEngineChoice, Locale, PolyglotsConfig } from './types.js'
-import { VERSION } from './version.js'
+import { FULL_VERSION, VERSION } from './version.js'
 import { previewUsagePayload, resetUsageState, sendUsageInBackground, usageStatus, usageStateFile } from './usage/index.js'
 import { checkForUpdate, installedBy, updateCheckEnabled, updateCommand, updateNotice } from './update/index.js'
 import { debugEnabled } from './logs/debug.js'
@@ -1534,7 +1534,7 @@ function buildProgram(cli: Cli, setExitCode: (code: number) => void): Command {
   const program = new Command()
     .name('polyglots')
     .description('Translate WordPress .po files with machine drafts and AI review. Run without arguments for the interactive menu.')
-    .version(VERSION)
+    .version(FULL_VERSION)
     .exitOverride()
     .configureOutput({
       writeOut: (chunk) => cli.streams.stdout.write(chunk),

@@ -6,6 +6,7 @@ import { configDir, dataDir } from '../../paths.js'
 import { localReviewBatchSize } from '../../review/local.js'
 import type { PolyglotsConfig, Secrets } from '../../types.js'
 import { previewUsagePayload, usageStatus } from '../../usage/index.js'
+import { fullVersion } from '../../version.js'
 import type { AboutInfo, KeyInfo, KeyRequest, LocalModelInfo, RevealAnswer, RevealRequest, Settings, SettingValues, UsageInfo } from '../api-types.js'
 import { keyHint, pastedKey } from '../api-key.js'
 import { reveal } from '../reveal.js'
@@ -222,7 +223,7 @@ export const routes: Route[] = [
     path: '/api/settings/about',
     // Reads no config, so that it is there when the config is broken: the
     // person needs to know where the file is then.
-    handler: ({ services }): AboutInfo => ({ version: services.version, settingsFolder: configDir(), dataFolder: dataDir() }),
+    handler: ({ services }): AboutInfo => ({ version: fullVersion({ ...services.build, version: services.version }), settingsFolder: configDir(), dataFolder: dataDir() }),
   },
   { method: 'POST', path: '/api/settings/reveal', handler: show },
   ...modelRoutes,

@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'n
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { dirname } from 'node:path'
 import { serveFile } from '../paths.js'
-import { VERSION } from '../version.js'
+import { BUILD, VERSION } from '../version.js'
 import { checkRequest, mediaType } from './fences.js'
 import { textForPage } from './page-text.js'
 import { ApiError, createRouter, isApiPath, type Route } from './router.js'
@@ -72,6 +72,8 @@ export interface ServeOptions {
   // false: never stop for being idle.
   idleMs?: number | false
   version?: string
+  /** When it was built, by which `polyglots serve` tells two builds of one version apart. */
+  built?: number
   // Whether the person has it start with the computer. While they have, it
   // does not stop for being idle, or it would be gone when they need it. Asked
   // each time, as they can change that while it runs.
@@ -195,6 +197,7 @@ function readJson(req: IncomingMessage, goAhead: () => void): Promise<unknown> {
 export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
   const { services, assets, sessions } = opts
   const version = opts.version ?? VERSION
+  const built = opts.built ?? BUILD.built
   const idleMs = opts.idleMs ?? SERVE_IDLE_MS
   const report = (err: unknown) => opts.onError?.(err instanceof Error ? err : new Error(String(err)))
   // Asked in a timer and by anybody who asks for health, so a count that
@@ -224,7 +227,9 @@ export async function startServe(opts: ServeOptions): Promise<ServeHandle> {
       method: 'GET',
       path: '/api/health',
       open: true,
-      handler: () => ({ polyglots: true, version, pid: process.pid, runs: runningJobs() }),
+      // built: two builds of one version are told apart by it, before either has
+      // proved anything (src/commands/serve.ts).
+      handler: () => ({ polyglots: true, version, ...(built === undefined ? {} : { built }), pid: process.pid, runs: runningJobs() }),
     },
     ...sessionRoutes(sessions, {
       port: () => port,

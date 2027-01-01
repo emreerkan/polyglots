@@ -11,6 +11,7 @@ import { RELEASES_URL } from '../../../src/docs-links.js'
 import { askManifest } from '../../../src/serve/api/setup-published.js'
 import { DEFAULT_TUI_STATE } from '../../../src/tui/state.js'
 import { WHATS_NEW } from '../../../src/tui/whats-new.js'
+import type { Build } from '../../../src/version.js'
 import { agentStatus, manifestWith, memoryTuiState, tmEntry } from '../../tui/helpers.js'
 import { send } from '../helpers.js'
 import { fakeServices, startApi, type Api, type FakeJobs } from '../services.js'
@@ -236,6 +237,15 @@ describe('another version', () => {
     expect((await version()).installed).toEqual({ version: '1.17.0', waitsFor: 'runs' })
   })
 
+  it('can be a later build of this version, and an earlier one is none', async () => {
+    const { services, wants, version } = await started({ build: { built: 2 } })
+    void services.busy.while(() => new Promise(() => {}))
+    for (const built of [1, 2, '3', null]) expect(await wants({ version: '1.16.0', built })).toBe(409)
+    expect(await version()).not.toHaveProperty('installed')
+    expect(await wants({ version: '1.16.0', commits: 3, built: 3 })).toBe(409)
+    expect((await version()).installed).toEqual({ version: '1.16.0+3', waitsFor: 'work' })
+  })
+
   it('is none when it only asked to stop, is this one or an older one, or sends something else', async () => {
     const { services, told, wants, version } = await started()
     void services.busy.while(() => new Promise(() => {}))
@@ -249,7 +259,7 @@ describe('another version', () => {
 describe('a newer version in the files of this one', () => {
   async function started(patch: Partial<Services> = {}) {
     const ends: Array<(how: { code: number; said: string }) => void> = []
-    const services = fakeServices({ version: '1.16.0', installedVersion: () => '1.17.0', startInstalled: () => new Promise((resolve) => ends.push(resolve)), ...patch })
+    const services = fakeServices({ version: '1.16.0', installedVersion: () => ({ version: '1.17.0' }), startInstalled: () => new Promise((resolve) => ends.push(resolve)), ...patch })
     api = await startApi(services, undefined, undefined, () => services.jobs.running())
     const told: string[] = []
     services.changes.subscribe((what) => told.push(what))
@@ -265,6 +275,12 @@ describe('a newer version in the files of this one', () => {
   it('does not hide one that is newer still', async () => {
     await started({ newerVersion: async () => '1.18.0' })
     expect((await api!.get('/api/system/update')).value.latest).toBe('1.18.0')
+  })
+
+  // Two builds of a checkout between two releases.
+  it('can be a later build of the same version', async () => {
+    const { version } = await started({ version: '1.17.0', build: { commits: 7, built: 1 }, installedVersion: () => ({ version: '1.17.0', commits: 7, built: 2 }), newerVersion: async () => undefined })
+    expect(await version()).toEqual({ version: '1.17.0+7', built: 1, installed: { version: '1.17.0+7', canRestart: true } })
   })
 
   it('is started once, and takes the port by itself', async () => {
@@ -290,11 +306,11 @@ describe('a newer version in the files of this one', () => {
   })
 
   it('has failed too when it throws at once or says nothing for a minute, and the next version has not', async () => {
-    let installed = '1.17.0'
+    let installed: Build = { version: '1.17.0' }
     const thrown = await started({ installedVersion: () => installed, startInstalled: () => { throw new Error('the disk is full') } })
     expect((await thrown.restart()).status).toBe(200)
     await vi.waitFor(async () => expect((await thrown.version()).installed).toHaveProperty('hasFailed'))
-    installed = '1.17.1'
+    installed = { version: '1.17.1' }
     expect((await thrown.version()).installed).toEqual({ version: '1.17.1', canRestart: true })
     await api!.server.close()
     const silent = await started()

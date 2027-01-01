@@ -12,6 +12,8 @@ import type { WebAssets } from './server.js'
 
 // The same from src/serve/ and from dist/serve/.
 const BUILT = fileURLToPath(new URL('../../dist/web', import.meta.url))
+// Not in a published package.
+const BUILD_SCRIPT = fileURLToPath(new URL('../../scripts/web-build.mjs', import.meta.url))
 
 // Nothing else is served: what is in the folder by accident, as a .DS_Store,
 // is not part of the page.
@@ -34,13 +36,25 @@ const NOTICES = 'THIRD-PARTY-NOTICES.txt'
 // load, and be an empty or a bare window that says nothing of why.
 const NEEDED = ['index.html', 'app.js', 'app.css']
 
+const GONE = "The web interface's files are missing from this copy of polyglots; install polyglots again."
+const isWhole = (dir: string): boolean => NEEDED.every((name) => existsSync(join(dir, name)))
+
+/**
+ * Throws when loadAssets could only fail. Asked before a server that works is
+ * told to make way, and so without building anything: a checkout that can
+ * build the page is taken at its word.
+ */
+export function checkAssets(dir: string = BUILT, script: string = BUILD_SCRIPT): void {
+  if (!isWhole(dir) && !existsSync(script)) throw new Error(GONE)
+}
+
 /**
  * The page's files, in memory. When dir lacks one of those it needs, as in a
  * checkout that was never built, they are built from web/ first, into a folder
  * that is then removed: dist/ belongs to `npm run build` and its guard.
  */
 export async function loadAssets(dir: string = BUILT, build: (outDir: string) => Promise<void> = buildFromSource): Promise<WebAssets> {
-  if (NEEDED.every((name) => existsSync(join(dir, name)))) return read(dir)
+  if (isWhole(dir)) return read(dir)
   const built = mkdtempSync(join(tmpdir(), 'polyglots-web-'))
   try {
     await build(built)
@@ -49,7 +63,7 @@ export async function loadAssets(dir: string = BUILT, build: (outDir: string) =>
     // The script or esbuild. A published package has neither, and needs
     // neither unless its own files are gone.
     if ((err as NodeJS.ErrnoException).code === 'ERR_MODULE_NOT_FOUND') {
-      throw new Error("The web interface's files are missing from this copy of polyglots; install polyglots again.", { cause: err })
+      throw new Error(GONE, { cause: err })
     }
     throw err
   } finally {

@@ -32,6 +32,8 @@ function As-Version([string]$as) {
   $json = Join-Path $folder 'package\package.json'
   # Without a byte order mark, which npm does not read.
   [IO.File]::WriteAllText($json, ([IO.File]::ReadAllText($json) -replace '(?m)^  "version": ".*",', "  `"version`": `"$as`","))
+  # What the build says it is, which is what the command answers.
+  [IO.File]::WriteAllText((Join-Path $folder 'package\dist\version.json'), "{`"version`":`"$as`",`"built`":1}")
   & "$env:SystemRoot\System32\tar.exe" -czf "$folder.tgz" -C $folder package
   "$folder.tgz"
 }

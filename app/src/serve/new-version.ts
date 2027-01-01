@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isNewer, PACKAGE_ROOT } from '../update/index.js'
-import { VERSION } from '../version.js'
+import { PACKAGE_ROOT } from '../update/index.js'
+import { BUILD, isNewerBuild, readBuild, type Build } from '../version.js'
 import type { Services } from './services.js'
 
 // An update by npm, or a build in a checkout, puts other files under a server
@@ -15,7 +14,7 @@ import type { Services } from './services.js'
 export const LOOK_EVERY_MS = 30_000
 
 /**
- * The version that the files of this polyglots have by now, when it is newer
+ * The build that the files of this polyglots are by now, when it is a newer one
  * than the one that runs. Never throws: while npm replaces them there can be
  * none, or half of one.
  *
@@ -25,22 +24,19 @@ export const LOOK_EVERY_MS = 30_000
  * is the last thing that the build writes (scripts/write-version.mjs), and the
  * first that it removes.
  */
-export function installedVersion(running: string = VERSION, root: string = PACKAGE_ROOT): string | undefined {
-  try {
-    const { version } = JSON.parse(readFileSync(join(root, 'dist', 'version.json'), 'utf8')) as { version?: unknown }
-    // isNewer takes three numbers and nothing else, so what goes to the page
-    // is a version.
-    return typeof version === 'string' && isNewer(version, running) ? version : undefined
-  } catch {
-    return undefined
-  }
+export function installedVersion(running: Build = BUILD, root: string = PACKAGE_ROOT): Build | undefined {
+  const build = readBuild(join(root, 'dist', 'version.json'))
+  return build !== undefined && isNewerBuild(build, running) ? build : undefined
 }
+
+/** The same for the same build, and another for any other. */
+export const buildKey = (build: Build | undefined): string | undefined => build && `${build.version} ${build.built ?? ''}`
 
 /** Tells the pages when a newer version has come. Returns the way to stop. */
 export function watchInstalled(services: Pick<Services, 'changes' | 'installedVersion'>, everyMs = LOOK_EVERY_MS): () => void {
-  let known = services.installedVersion()
+  let known = buildKey(services.installedVersion())
   const timer = setInterval(() => {
-    const now = services.installedVersion()
+    const now = buildKey(services.installedVersion())
     if (now === known) return
     known = now
     services.changes.tell('setup')

@@ -7,7 +7,7 @@ import { DEFAULT_CONFIG } from '../../config.js'
 import { configDir, dataDir } from '../../paths.js'
 import { localReviewBatchSize } from '../../review/local.js'
 import { TOKENS } from '../../ui/tokens.js'
-import { VERSION } from '../../version.js'
+import { FULL_VERSION } from '../../version.js'
 import { batchSizeChoices } from '../batch-size.js'
 import { errorMessage, useCommands } from '../commands.js'
 import { FilePicker } from '../components/FilePicker.js'
@@ -93,7 +93,7 @@ export function About({ onBack }: { onBack: () => void }) {
   )
   return (
     <Box flexDirection="column">
-      <Text {...TOKENS.heading.ink}>polyglots {VERSION}</Text>
+      <Text {...TOKENS.heading.ink}>polyglots {FULL_VERSION}</Text>
       <Text>Translates and reviews WordPress .po files with machine drafts, translation memory and AI review.</Text>
       <Text> </Text>
       {row('config', configDir())}

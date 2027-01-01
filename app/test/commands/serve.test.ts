@@ -299,6 +299,40 @@ describe('serve, with the port held', () => {
   })
 })
 
+describe('another build of the same version', () => {
+  it('makes way when it is the older one, and is told which one comes', async () => {
+    for (const theirs of [{ built: 1 }, {}]) {
+      const answers: Probed[] = [ours(theirs), 'free', 'free']
+      const h = harness({ probe: async () => answers.shift()!, build: { version: VERSION, commits: 7, built: 2 } })
+      expect(await h.run()).toBe(0)
+      expect(h.calls).toEqual(['/api/system/stop'])
+      expect(h.bodies[0]).toMatchObject({ version: VERSION, commits: 7, built: 2 })
+      expect(h.started).toHaveLength(1)
+    }
+  })
+
+  it('is used when it is this one or a later one', async () => {
+    for (const built of [2, 3]) {
+      const h = harness({ probe: async () => ours({ built }), build: { version: VERSION, built: 2 } })
+      expect(await h.run()).toBe(0)
+      expect(h.calls).toEqual(['/api/session/code'])
+    }
+  })
+
+  it('says so when that one has a run going', async () => {
+    const h = harness({
+      probe: async () => ours({ built: 1, runs: 1 }),
+      build: { version: VERSION, built: 2 },
+      call: async (_port, path) => {
+        if (path === '/api/system/stop') throw new ApiError(409, 'A run.')
+        return { code: 'the-code' }
+      },
+    })
+    expect(await h.run()).toBe(0)
+    expect(h.all()).toContain('an older build')
+  })
+})
+
 describe('the version that an update has put in its place', () => {
   it('is started on the same port in a process of its own, and as this one was', async () => {
     const starts: string[][] = []

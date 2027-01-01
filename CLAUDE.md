@@ -389,9 +389,13 @@ requester wording, or anything that moves `configHash` or an engine id and so
 prunes the verdict cache, which also gets its own changelog line), patch for
 the rest. When it is a coin toss between minor and patch, take minor.
 
-`polyglots --version` reads `package.json` at run time, so after a refused build
-it reports the new version while running the old code. It is never evidence
-that `dist/` is current.
+`polyglots --version` names what is in `dist/`: the build writes
+`dist/version.json` as its last step, with the version, the commits since its
+tag (`1.17.0+7` is seven after 1.17.0) and the time. Run from source there is no
+such file, and it is the version in `package.json`. The number counts commits
+only, so a build of uncommitted changes has that of the last commit; the web
+interface tells two such builds apart by the time. Compare, save and send
+`VERSION`, which is without the number, and show `FULL_VERSION`.
 
 ## Local notes
 

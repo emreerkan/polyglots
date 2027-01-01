@@ -15,7 +15,7 @@ import { strings } from './strings.js'
 // from the one whose page it shows, one that is installed and waits for its
 // turn, and one that is out.
 
-// The version that answered this page first, whose page it therefore is. For
+// The build that answered this page first, whose page it therefore is. For
 // the page and not for the hook, which ends when the window has to sign in
 // again, as it does after every start of a server.
 let own: string | undefined
@@ -28,6 +28,9 @@ const useVersions = (): VersionInfo | undefined => useApi<VersionInfo>('/api/sys
 
 const useIsConnected = (): boolean => useSyncExternalStore(events.onConnection, events.connection) === 'open'
 
+/** Two builds can have the same number. */
+const keyOf = ({ version, built }: VersionInfo): string => `${version} ${built ?? ''}`
+
 export const useVersion: UseNotice = () => {
   const versions = useVersions()
   const isConnected = useIsConnected()
@@ -37,7 +40,7 @@ export const useVersion: UseNotice = () => {
   // question. Not when the answer changes later. A window can get its new
   // token from another one and keep its screens, with what is typed there.
   const first = useRef<string>(undefined)
-  const now = versions?.version
+  const now = versions && keyOf(versions)
   if (now !== undefined) first.current ??= now
   const isOther = now !== undefined && own !== undefined && now !== own
   const isFresh = isOther && first.current === now
@@ -57,8 +60,8 @@ export const useVersion: UseNotice = () => {
     if (isConnected && versions !== undefined) expectVersion(starting)
   }, [isConnected, versions, starting])
   if (versions === undefined) return undefined
-  own ??= versions.version
-  if (versions.version !== own) {
+  own ??= keyOf(versions)
+  if (isOther) {
     if (isFresh) return undefined
     // Asked for and not done: there can be words in a field.
     return { title: strings.updated(versions.version), text: strings.updatedWhat, action: { label: strings.reload, onPress: () => location.reload() } }
@@ -67,14 +70,16 @@ export const useVersion: UseNotice = () => {
   // What was true of a server that is gone is not any more.
   if (installed === undefined || !isConnected) return undefined
   const { version, waitsFor } = installed
-  const title = strings.installed(version)
+  // "1.17.0+7 is installed, 1.17.0+7 is still running" would say nothing.
+  const isRebuilt = version === versions.version
+  const title = isRebuilt ? strings.rebuilt(version) : strings.installed(version)
   if (installed.isStarting) return { title: strings.starting(version), text: strings.startingWhat, icon: RotateCcw }
   if (!installed.canRestart) return { title, text: waitsFor === undefined ? strings.installedReady : strings.installedWaits[waitsFor], tone: 'warn', icon: RotateCcw }
   if (waitsFor !== undefined) return { title, text: strings.restartWaits[waitsFor], tone: 'warn', icon: RotateCcw }
   const problem = (pressedAt.current === versions ? restart.problem : undefined) ?? (installed.hasFailed ? strings.restartFailed(versions.version) : undefined)
   return {
     title,
-    text: problem ?? strings.restartReady(versions.version),
+    text: problem ?? (isRebuilt ? strings.restartRebuilt : strings.restartReady(versions.version)),
     tone: 'warn',
     ...(problem === undefined ? { icon: RotateCcw } : {}),
     action: { label: strings.restart, onPress: () => void restart.run(), isPending: restart.isPending },

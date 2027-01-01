@@ -1,7 +1,7 @@
 import { Box, Text } from 'ink'
 import { TOKENS } from '../../ui/tokens.js'
 import { WORDMARK } from '../../ui/wordmark.js'
-import { VERSION } from '../../version.js'
+import { FULL_VERSION } from '../../version.js'
 import { ASCII_GLYPHS } from '../../ui/glyphs.js'
 import type { KeyHelp } from '../keys.js'
 import { STEP_LABELS, type SetupStatus } from '../setup.js'
@@ -190,7 +190,7 @@ function Version({ update }: { update?: string | undefined }) {
   const glyphs = useGlyphs()
   return (
     <Text>
-      <Text {...TOKENS.heading.ink}>polyglots</Text> <Text {...TOKENS.muted.ink}>{VERSION}</Text>
+      <Text {...TOKENS.heading.ink}>polyglots</Text> <Text {...TOKENS.muted.ink}>{FULL_VERSION}</Text>
       {update ? (
         <Text {...TOKENS.warn.ink}>
           {' '}

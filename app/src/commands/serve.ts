@@ -8,7 +8,7 @@ import { serveDir, serveFile, serveJobsDir } from '../paths.js'
 import { routes } from '../serve/api/index.js'
 import { finishParts } from '../serve/api/setup-parts.js'
 import { stopWorks } from '../serve/api/setup-works.js'
-import { loadAssets } from '../serve/assets.js'
+import { checkAssets, loadAssets } from '../serve/assets.js'
 import { cliLaunch, createJobManager } from '../serve/jobs.js'
 import { isDropped, isRefused, localRequest } from '../serve/local-request.js'
 import { createLoginItem, type LoginItem } from '../serve/login-item.js'
@@ -19,7 +19,7 @@ import { defaultServices, type Services } from '../serve/services.js'
 import { createSessions, loadSecret, localCall, signInUrl, WrongServerError } from '../serve/session.js'
 import type { AskingBrowser } from '../serve/open-page.js'
 import { openSignInPage, sweepSignInPages } from '../serve/sign-in.js'
-import { VERSION } from '../version.js'
+import { BUILD, fullVersion, isNewerBuild, type Build } from '../version.js'
 
 // `polyglots serve`: starts the web interface, or finds the one that runs.
 //
@@ -64,6 +64,8 @@ export interface ServeFlags {
 export interface RunningServer {
   polyglots: true
   version: string
+  // Absent for one from before builds had it, and for one that runs from its source.
+  built?: number
   pid: number
   runs: number
 }
@@ -87,6 +89,8 @@ export interface ServeDeps {
   // The default is the computer's own. It leaves that alone in a test, which
   // has POLYGLOTS_HOME set.
   loginItem?: Pick<LoginItem, 'reconcile'>
+  // The one that runs, unless a test says another.
+  build?: Build
   // Before the server starts, for one that no terminal has started
   // (src/serve/shell-path.ts). Only the command line gives it: a test must not
   // run the developer's shell.
@@ -116,7 +120,7 @@ export async function probeServer(port: number): Promise<Probed> {
 async function probeOnce(port: number): Promise<Probed | 'dropped'> {
   try {
     const { status, body } = await localRequest(port, '/api/health', { limit: PROBE_LIMIT, timeoutMs: PROBE_TIMEOUT_MS })
-    const { polyglots, version, pid, runs } = (JSON.parse(body) ?? {}) as Partial<RunningServer>
+    const { polyglots, version, built, pid, runs } = (JSON.parse(body) ?? {}) as Partial<RunningServer>
     const known =
       status === 200 &&
       polyglots === true &&
@@ -125,7 +129,7 @@ async function probeOnce(port: number): Promise<Probed | 'dropped'> {
       /^[\w.+-]{1,64}$/.test(version) &&
       typeof pid === 'number' &&
       typeof runs === 'number'
-    return known ? { polyglots, version, pid, runs } : 'other'
+    return known ? { polyglots, version, ...(typeof built === 'number' ? { built } : {}), pid, runs } : 'other'
   } catch (err) {
     if (isRefused(err)) return 'free'
     // Anything else is something that took the connection and is not ours.
@@ -444,6 +448,9 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
   }
 }
 
+/** Whether that server is to make way: one of another version, as ever, and an older build of this one. */
+const isOutdated = (found: RunningServer, { build = BUILD }: ServeDeps): boolean => found.version !== build.version || isNewerBuild(build, found)
+
 /** Uses the server that runs. 'taken' when it was gone by then. */
 async function useRunning(port: number, found: RunningServer, flags: ServeFlags, deps: ServeDeps, isNew = false): Promise<number | 'taken'> {
   // Asked for even when no page is to open, because the server proves itself
@@ -457,8 +464,10 @@ async function useRunning(port: number, found: RunningServer, flags: ServeFlags,
     return EXIT_ERROR
   }
   deps.out(`The web interface ${isNew ? '' : 'already '}runs at ${address(port)}.`)
-  if (found.version !== VERSION) {
-    deps.out(`It is polyglots ${found.version} and has a run or other work going. The update to ${VERSION} takes effect when that ends and you start it again.`)
+  if (isOutdated(found, deps)) {
+    const build = deps.build ?? BUILD
+    const isSame = found.version === build.version
+    deps.out(`It is ${isSame ? 'an older build of ' : ''}polyglots ${found.version} and has a run or other work going. The update to ${isSame ? 'this build' : fullVersion(build)} takes effect when that ends and you start it again.`)
   }
   if (flags.open) await openForCommand(port, code, deps)
   return EXIT_OK
@@ -471,13 +480,14 @@ export async function serve(flags: ServeFlags, deps: ServeDeps): Promise<number>
   for (let tries = 0; tries < TRIES; tries++) {
     const found = await deps.probe(port)
     if (found === 'other') return refusePort(port, deps)
-    if (found !== 'free' && found.version !== VERSION) {
+    if (found !== 'free' && isOutdated(found, deps)) {
       // Also while it has a run, and will refuse: it learns by this which
       // version waits, and its pages say so.
       // After a look at its own page files, without which it could not take the
-      // place of a server that works.
-      await loadAssets()
-      const asked = await ask(port, '/api/system/stop', deps, { pid: found.pid, version: VERSION })
+      // place of a server that works. In a checkout without a build it is the
+      // build that can still fail, and to do that here doubled every start.
+      checkAssets()
+      const asked = await ask(port, '/api/system/stop', deps, { ...(deps.build ?? BUILD), pid: found.pid })
       if (asked === 'other') return refusePort(port, deps, found)
       if (asked === 'gone' || !('refused' in asked)) {
         if (!(await waitForEnd(port, found.pid, deps))) return EXIT_ERROR

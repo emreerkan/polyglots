@@ -12,6 +12,7 @@ Entries say what changed. For why and how, read the commit.
 
 ### Changed
 
+- In a checkout, `polyglots --version` and the web interface show the commits since the release, such as `1.17.0+7`, and name the version that was built. **Restart** and `polyglots serve` also tell a later build of the same version (#146).
 - Review and translate put strings from the same source file in the same batch where possible, with no more batches than before. The idea is from Zhdan (#142).
 - The AI also gets the glossary row of a verb when the source has it in -ed or -ing, such as "deleted". The glossary check reports the same as before (#138).
 - The `apostrophe` rule checks only well-known brands and names with a capital inside, such as GitHub, and no longer looks for Turkish letters only. Ordinary words are no longer reported (#135).

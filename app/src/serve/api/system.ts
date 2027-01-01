@@ -7,8 +7,9 @@ import { memoryState, setupStatus, tmListed } from '../../tui/setup.js'
 import { migrateTuiState } from '../../tui/state.js'
 import { laterVersion, whatsNewFor } from '../../tui/whats-new.js'
 import type { Locale, PolyglotsConfig, Secrets } from '../../types.js'
-import { isNewer } from '../../update/index.js'
+import { asBuild, fullVersion, isNewer, isNewerBuild, type Build } from '../../version.js'
 import type { SetupInfo, SystemInfo, UpdateAnswer, VersionInfo, WhatsNewAnswer } from '../api-types.js'
+import { buildKey } from '../new-version.js'
 import { textWithPath } from '../page-text.js'
 import { ApiError, type RequestContext, type Route } from '../router.js'
 import { readConfig } from '../safe-config.js'
@@ -163,39 +164,44 @@ function whatsNew({ query, services }: RequestContext): WhatsNewAnswer {
 // A newer version that was refused the port here, for as long as this server
 // lives. It starts nothing by itself: a server that made way under an open
 // page would have it sign in again, with a tab that nobody asked for.
-const waiting = new WeakMap<Services, string>()
+const waiting = new WeakMap<Services, Build>()
 
-function setWaiting(services: Services, version: unknown): void {
-  if (typeof version !== 'string' || !isNewer(version, services.version)) return
-  waiting.set(services, version)
+const running = ({ version, build }: Services): Build => ({ ...build, version })
+
+function setWaiting(services: Services, sent: unknown): void {
+  const build = asBuild(sent)
+  if (build === undefined || !isNewerBuild(build, running(services))) return
+  waiting.set(services, build)
   services.changes.tell('setup')
 }
 
 // The start of the version in this one's files, and how the last one went.
 // By its version: what one did says nothing of the next.
-const starts = new WeakMap<Services, { version: string; how: 'going' | 'failed' }>()
+const starts = new WeakMap<Services, { build: string | undefined; how: 'going' | 'failed' }>()
 // A virus scanner reads every file of a new version at its first start. One
 // that says nothing for longer has failed, or its button would never be back.
 const START_PATIENCE_MS = 60_000
 
 const waitsFor = (services: Services, runs: number): 'runs' | 'work' | undefined => (runs > 0 ? 'runs' : services.busy.count() > 0 ? 'work' : undefined)
 
-const startOf = (services: Services, version: string | undefined): 'going' | 'failed' | undefined => {
+const startOf = (services: Services, build: Build | undefined): 'going' | 'failed' | undefined => {
   const start = starts.get(services)
-  return start !== undefined && start.version === version ? start.how : undefined
+  return start !== undefined && start.build === buildKey(build) ? start.how : undefined
 }
 
 function versions({ services, runningJobs }: RequestContext): VersionInfo {
   // The one in the files first, since that is the one a button can start.
   const own = services.installedVersion()
-  const version = own ?? waiting.get(services)
-  if (version === undefined) return { version: services.version }
+  const next = own ?? waiting.get(services)
+  const self = running(services)
+  const answer: VersionInfo = { version: fullVersion(self), ...(self.built === undefined ? {} : { built: self.built }) }
+  if (next === undefined) return answer
   const work = waitsFor(services, runningJobs())
   const start = startOf(services, own)
   return {
-    version: services.version,
+    ...answer,
     installed: {
-      version,
+      version: fullVersion(next),
       ...(work === undefined ? {} : { waitsFor: work }),
       ...(own === undefined ? {} : { canRestart: true }),
       ...(start === 'going' ? { isStarting: true } : start === 'failed' ? { hasFailed: true } : {}),
@@ -206,7 +212,7 @@ function versions({ services, runningJobs }: RequestContext): VersionInfo {
 async function update({ services }: RequestContext): Promise<UpdateAnswer> {
   const latest = await services.newerVersion()
   const installed = services.installedVersion() ?? waiting.get(services)
-  const isNews = latest !== undefined && (installed === undefined || isNewer(latest, installed))
+  const isNews = latest !== undefined && (installed === undefined || isNewer(latest, installed.version))
   return { ...(isNews ? { latest } : {}), page: `${SITE_URL}docs/install/#update` }
 }
 
@@ -216,15 +222,15 @@ async function update({ services }: RequestContext): Promise<UpdateAnswer> {
  * never left with neither.
  */
 function restart({ services, runningJobs }: RequestContext): { restarting: true } {
-  const version = services.installedVersion()
-  if (version === undefined) throw new ApiError(409, 'There is no newer version of polyglots on this computer to start.')
+  const next = services.installedVersion()
+  if (next === undefined) throw new ApiError(409, 'There is no newer version of polyglots on this computer to start.')
   const work = waitsFor(services, runningJobs())
   if (work === 'runs') throw new ApiError(409, 'A run is going. Stop it or wait for it to end.')
   if (work === 'work') throw new ApiError(409, 'polyglots is doing something that a restart would cut off. Wait for it to end, and try again.')
-  if (startOf(services, version) === 'going') return { restarting: true }
+  if (startOf(services, next) === 'going') return { restarting: true }
   const become = (how: 'going' | 'failed' | undefined): void => {
     if (how === undefined) starts.delete(services)
-    else starts.set(services, { version, how })
+    else starts.set(services, { build: buildKey(next), how })
     services.changes.tell('setup')
   }
   let isOver = false
@@ -265,12 +271,12 @@ export const routes: Route[] = [
       // The caller looked first, and says which process it saw. That one can
       // have ended since and another have taken the port, perhaps the very
       // version the caller wants to make room for.
-      const { pid, version } = (body ?? {}) as { pid?: unknown; version?: unknown }
+      const { pid } = (body ?? {}) as { pid?: unknown }
       if (pid !== process.pid) {
         throw new ApiError(409, 'Another polyglots has started on this port since. Try again.')
       }
       // Sent by a version that wants the place, and by no other.
-      if (runningJobs() > 0 || services.busy.count() > 0) setWaiting(services, version)
+      if (runningJobs() > 0 || services.busy.count() > 0) setWaiting(services, body)
       // A run outlives the server, but nobody would see it end.
       if (runningJobs() > 0) throw new ApiError(409, 'The web interface has a run going. Stop the run or wait for it to end.')
       // This would not outlive it.

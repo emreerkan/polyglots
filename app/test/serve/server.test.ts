@@ -187,10 +187,10 @@ describe('a document to be shown inside the page', () => {
 
 describe('the API', () => {
   it('answers health with the version, the process and the runs going', async () => {
-    const port = await start([], { version: '9.9.9', runningJobs: () => 2 })
+    const port = await start([], { version: '9.9.9', built: 5, runningJobs: () => 2 })
     const res = await send(port, '/api/health')
     expect(res.status).toBe(200)
-    expect(JSON.parse(res.body)).toEqual({ polyglots: true, version: '9.9.9', pid: process.pid, runs: 2 })
+    expect(JSON.parse(res.body)).toEqual({ polyglots: true, version: '9.9.9', built: 5, pid: process.pid, runs: 2 })
   })
 
   it('counts no runs when nobody says how many', async () => {

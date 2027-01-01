@@ -1,5 +1,7 @@
 // The words of the frame around the screens, and of the pages that are no
 // screen of their own. Each screen has its words in its own strings.ts.
+const SAVE_FIRST = 'Save what you have typed, then restart. It takes a few seconds, and a tab may open to sign this window in again.'
+
 export const strings = {
   sections: {
     home: 'Home',
@@ -44,7 +46,9 @@ export const strings = {
     runs: 'You can restart polyglots when the runs have ended.',
     work: 'You can restart polyglots when it has finished what it is doing.',
   },
-  restartReady: (running: string) => `polyglots ${running} is still running. Save what you have typed, then restart. It takes a few seconds, and a tab may open to sign this window in again.`,
+  rebuilt: (version: string) => `A newer build of polyglots ${version} is there`,
+  restartRebuilt: `The build before it is still running. ${SAVE_FIRST}`,
+  restartReady: (running: string) => `polyglots ${running} is still running. ${SAVE_FIRST}`,
   starting: (version: string) => `polyglots ${version} is starting`,
   startingWhat: 'This window goes on by itself.',
   restartFailed: (running: string) => `It has not started, so polyglots ${running} goes on. Try again, or install it again.`,

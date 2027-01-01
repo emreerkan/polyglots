@@ -137,6 +137,7 @@ export function fakeServices(patch: Partial<Services> = {}): Services {
     installedVersion: () => undefined,
     startInstalled: () => Promise.reject(new Error('a test started polyglots')),
     version: '9.9.9',
+    build: {},
     ...patch,
   }
 }

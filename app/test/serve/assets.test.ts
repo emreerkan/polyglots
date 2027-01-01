@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildWeb, embedEntries, offlineVersion } from '../../scripts/web-build.mjs'
 import { noticesOf } from '../../scripts/web-notices.mjs'
-import { loadAssets } from '../../src/serve/assets.js'
+import { checkAssets, loadAssets } from '../../src/serve/assets.js'
 
 let dir: string
 
@@ -328,6 +328,18 @@ describe('loadAssets', () => {
     writeFileSync(join(page, 'icons', 'mark.svg'), 'mark')
     symlinkSync(page, join(dir, 'link'), 'dir')
     expect((await loadAssets(join(dir, 'link'))).get('/icons/mark.svg')?.body.toString()).toBe('mark')
+  })
+
+  it('can be asked whether it would fail, before a server is stopped for it', () => {
+    const script = join(dir, 'web-build.mjs')
+    const page = join(dir, 'page')
+    expect(() => checkAssets(page, script)).toThrow(/install polyglots again/)
+    writeFileSync(script, '')
+    expect(() => checkAssets(page, script)).not.toThrow()
+    rmSync(script)
+    mkdirSync(page)
+    writePage(page)
+    expect(() => checkAssets(page, script)).not.toThrow()
   })
 
   // Neither the page nor esbuild: a package that was taken apart.

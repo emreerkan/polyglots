@@ -34,6 +34,8 @@ as_version() {
   tar -xzf "$package" -C "$base/$1"
   sed "s/^  \"version\": \".*\",/  \"version\": \"$1\",/" "$base/$1/package/package.json" >"$base/$1/package.json"
   mv "$base/$1/package.json" "$base/$1/package/package.json"
+  # What the build says it is, which is what the command answers.
+  echo "{\"version\":\"$1\",\"built\":1}" >"$base/$1/package/dist/version.json"
   tar -czf "$base/$1.tgz" -C "$base/$1" package
 }
 root="$home/.local/lib/polyglots"
@@ -55,8 +57,10 @@ rm "$bin"
 echo '== installs'
 printf 'export MINE=1\n' >"$home/.profile"
 out="$(installer)" || fail "$out"
-echo "$out" | grep -q "polyglots $version is installed" || fail "$out"
-[ "$(run "$bin" --version)" = "$version" ] || fail 'the command does not run'
+echo "$out" | grep -Eq "polyglots $version(\+[0-9]+)? is installed" || fail "$out"
+# A package made from a checkout has the commits since the release as well.
+built="$(run "$bin" --version)"
+[ "${built%%+*}" = "$version" ] || fail 'the command does not run'
 # Opens a database, so the native module has loaded.
 run "$bin" locale list >/dev/null || fail 'the database does not open'
 [ -d "$home/polyglots" ] || fail 'no working folder'

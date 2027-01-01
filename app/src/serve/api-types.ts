@@ -66,7 +66,10 @@ export interface WhatsNewAnswer {
 
 /** GET /api/system/version: the polyglots that answers, and one that is to take its place. */
 export interface VersionInfo {
+  // To read, as 1.17.0+7.
   version: string
+  // Which build of it, as two can have the same number. Absent when it runs from its source.
+  built?: number
   installed?: InstalledVersion
 }
 
@@ -76,6 +79,7 @@ export interface VersionInfo {
  * here. waitsFor is absent once it could have the port.
  */
 export interface InstalledVersion {
+  // To read. The same as that of the one that answers when it is a later build of it.
   version: string
   waitsFor?: 'runs' | 'work'
   // It is in the files of this one, so POST /api/system/restart starts it.

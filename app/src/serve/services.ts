@@ -5,7 +5,7 @@ import { defaultCommands, type TuiCommands } from '../tui/command-list.js'
 import { glossaryRows } from '../tui/setup.js'
 import type { Locale } from '../types.js'
 import { checkForUpdate, updateCheckEnabled } from '../update/index.js'
-import { VERSION } from '../version.js'
+import { BUILD, RUNS_FROM_SOURCE, type Build } from '../version.js'
 import { createBusy, type Busy } from './busy.js'
 import { createChanges, type Changes } from './changes.js'
 import { fetchMemoryApart } from './fetch-memory.js'
@@ -46,7 +46,7 @@ export type Services = TuiCommands & {
   /** A newer version that npm has, asked for once a day. Undefined when there is none or the person does not want to know. */
   newerVersion(): Promise<string | undefined>
   /** A newer version that is installed in the place of this one, which goes on with what it has loaded: src/serve/new-version.ts. */
-  installedVersion(): string | undefined
+  installedVersion(): Build | undefined
   /**
    * Starts that version on the port of this server, in a process of its own.
    * It asks this one to stop, as every `polyglots serve` of another version
@@ -57,6 +57,8 @@ export type Services = TuiCommands & {
   /** Whether this installation has reviewed with an agent before. */
   hasRunWith(provider: ReviewProvider): boolean | 'unknown'
   version: string
+  /** Which build of it, for a page that shows the version and for a later build that takes over. */
+  build: Omit<Build, 'version'>
 }
 
 /** As at the end of a command, by the same setting and the same variables. */
@@ -73,5 +75,5 @@ export async function newerVersion(config: () => Pick<PolyglotsConfig, 'updateCh
 export function defaultServices(own: Pick<Services, 'jobs' | 'sessions' | 'onError' | 'startInstalled'>): Services {
   // Asked each time, since the settings can change while the server runs.
   const folder = (): string => workingFolder(readConfig(defaultCommands))
-  return { ...defaultCommands, ...own, runTmFetch: fetchMemoryApart, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, showInFolder: (path, file) => showInFolder(path, file), setStartAtSignIn: (isOn) => createLoginItem().set(isOn), newerVersion: () => newerVersion(defaultCommands.loadConfig), installedVersion: () => installedVersion(), termCount: (locale) => glossaryRows(locale).length, agentModels: createAgentModels(), hasRunWith: (provider) => hasRunWith(provider), version: VERSION }
+  return { ...defaultCommands, ...own, runTmFetch: fetchMemoryApart, files: createServedFiles(folder), changes: createChanges(), busy: createBusy(), workingFolder: folder, showInFolder: (path, file) => showInFolder(path, file), setStartAtSignIn: (isOn) => createLoginItem().set(isOn), newerVersion: () => newerVersion(defaultCommands.loadConfig), installedVersion: () => (RUNS_FROM_SOURCE ? undefined : installedVersion()), termCount: (locale) => glossaryRows(locale).length, agentModels: createAgentModels(), hasRunWith: (provider) => hasRunWith(provider), version: BUILD.version, build: BUILD }
 }

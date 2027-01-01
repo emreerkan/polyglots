@@ -136,6 +136,21 @@ describe('a version that is installed', () => {
     expect(text()).not.toMatch(/not running|is stopping|still running/)
   })
 
+  it('can be another build with the same number, which is said to be one', async () => {
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {})
+    version = { version: '1.17.0+7', built: 1 }
+    await open()
+    await become({ version: '1.17.0+7', built: 1, installed: { version: '1.17.0+7', canRestart: true } })
+    await screen.findByText('A newer build of polyglots 1.17.0+7 is there')
+    expect(text()).toContain('The build before it is still running.')
+    await act(async () => session.end())
+    cleanup()
+    localStorage.setItem(TOKEN_KEY, 'T1')
+    version = { version: '1.17.0+7', built: 2 }
+    await open()
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+  })
+
   it('offers no restart of a server that is gone', async () => {
     await open()
     await become({ version: '1.16.0', installed: { version: '1.17.0', canRestart: true } })

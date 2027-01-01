@@ -5,7 +5,9 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { dataDir } from '../paths.js'
 import type { PolyglotsConfig } from '../types.js'
-import { VERSION } from '../version.js'
+import { asBuild, isNewer, VERSION } from '../version.js'
+
+export { isNewer }
 
 // Whether npm holds a newer polyglots than the one running. Asked at most once
 // a day, in the background, and said at the end of a command or on the way out
@@ -47,26 +49,6 @@ const set = (value: string | undefined): boolean => {
 export function updateUrl(env: NodeJS.ProcessEnv): string {
   const value = env.POLYGLOTS_UPDATE_URL?.trim()
   return value ? value : DEFAULT_UPDATE_URL
-}
-
-const RELEASE = /^(\d+)\.(\d+)\.(\d+)$/
-const ANY = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$/
-
-/**
- * Whether `latest` is a release newer than `current`. A pre-release on the
- * latest tag is never offered; a running pre-release counts as its release,
- * so a build of 0.27.0-rc.1 is not told about 0.27.0's own publication but is
- * told about 0.27.1.
- */
-export function isNewer(latest: string, current: string): boolean {
-  const l = RELEASE.exec(latest)
-  const c = ANY.exec(current)
-  if (!l || !c) return false
-  for (let i = 1; i <= 3; i++) {
-    const diff = Number(l[i]) - Number(c[i])
-    if (diff !== 0) return diff > 0
-  }
-  return false
 }
 
 // The package root, the directory holding package.json, from src and dist alike.
@@ -239,7 +221,7 @@ function manifestVersion(body: string): string | undefined {
   try {
     const raw: unknown = JSON.parse(body)
     const version = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>).version : undefined
-    return typeof version === 'string' && ANY.test(version) ? version : undefined
+    return asBuild({ version })?.version
   } catch {
     return undefined
   }
