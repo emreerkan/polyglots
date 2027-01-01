@@ -299,6 +299,31 @@ describe('serve, with the port held', () => {
   })
 })
 
+describe('the version that an update has put in its place', () => {
+  it('is started on the same port in a process of its own, and as this one was', async () => {
+    const starts: string[][] = []
+    for (const flags of [{}, { idleStop: false }]) {
+      const h = harness({ startApart: async (args) => (starts.push(args), { code: 0, said: '' }) })
+      expect(await h.run(flags)).toBe(0)
+      await h.started[0]!.services.startInstalled()
+    }
+    expect(starts).toEqual([['--port', '29118'], ['--port', '29118', '--no-idle-stop']])
+  })
+
+  it('is what a terminal is told of when it has taken over, and not how to open the old one', async () => {
+    const h: ReturnType<typeof harness> = harness({
+      startApart: () => new Promise(() => {}),
+      start: async (opts) => {
+        void opts.services.startInstalled()
+        return { url: 'http://127.0.0.1:29118/', port: 29118, done: Promise.resolve(), close: async () => {} }
+      },
+    })
+    expect(await h.run()).toBe(0)
+    expect(h.said.out.at(-1)).toContain('polyglots serve --stop')
+    expect(h.all()).not.toContain('Open it again')
+  })
+})
+
 describe('serve --background', () => {
   const apart = (code: number | undefined, said = '') => {
     const starts: string[][] = []

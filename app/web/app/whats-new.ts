@@ -39,11 +39,16 @@ export const useWhatsNew: UseNotice = () => {
   useEffect(() => onStoredElsewhere(SEEN_KEY, setSeen), [])
 
   if (data === undefined || isNothing) return undefined
-  const [first, ...others] = data.news
-  const lines = data.news.flatMap(({ version, items }) => items.map((item) => (others.length > 0 ? strings.newIn(version, item) : item)))
+  // Also for the lines of one version, when a patch with none came after it:
+  // the title has the version that runs.
+  const areNamed = data.news.length > 1 || data.news[0]!.version !== data.seen
+  const lines = data.news.flatMap(({ version, items }) => items.map((item) => (areNamed ? strings.newIn(version, item) : item)))
   const more = lines.length - MOST
   return {
-    title: others.length > 0 ? strings.whatsNew : strings.whatsNewIn(first!.version),
+    // Done, and in the colour for that. In the one of "is out", with the same
+    // number, it was taken for that and nearly closed unread.
+    title: strings.whatsNewIn(data.seen),
+    tone: 'success',
     text: more > 0 ? [...lines.slice(0, MOST), strings.moreNews(more)] : lines,
     ...(more > 0 ? { action: { label: strings.allReleases, href: data.releases } } : {}),
     onDismiss: () => read(data.seen),

@@ -23,6 +23,8 @@ Entries say what changed. For why and how, read the commit.
 - `when: { source, notSource }` in a rules file finds a word with a capital I in Turkish and Azerbaijani, such as "Image", and also reads the plural source (#133).
 - A string that arrives fuzzy and is repaired by a review is no longer fuzzy in the repaired file (#137).
 - The `html` check compares web addresses in plain text with their non-English letters, such as Cyrillic or Greek (#139).
+- The web interface notices a newer version that npm has installed while it runs, and has a **Restart** button for it. A window loads the new page by itself after the change (#143).
+- "What's new" on the page is green and says that polyglots was updated, so it no longer looks like the notice of a version that is out (#143).
 
 ## [1.17.0] - 2026-12-30
 

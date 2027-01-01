@@ -26,7 +26,7 @@ it.each([
   const jobs = fakeJobs()
   const errors: string[] = []
   const onError = (err: Error): void => void errors.push(`${err.stack} ${String(err.cause)}`)
-  api = await startApi(defaultServices({ jobs, sessions: createSessions(Buffer.alloc(32, 3)), onError }), onError)
+  api = await startApi(defaultServices({ jobs, sessions: createSessions(Buffer.alloc(32, 3)), onError, startInstalled: () => Promise.reject(new Error('not here')) }), onError)
   const [file] = (await api.get('/api/files')).value as FileInfo[]
   const summary = { ...reviewSummaryOf(join(visibleDir(), 'a.po')), locale: 'tr' }
   jobs.put({ id: 'r', state: 'done', endedAt: 2 }, [{ type: 'done', summary }], [join(visibleDir(), 'a.po')])
@@ -61,7 +61,7 @@ it.each([
   jobs.put({ id: 'r', kind: 'fetch', state: 'done', endedAt: 2 }, [{ type: 'done', summary: { ...reviewSummaryOf(join(visibleDir(), 'a.po')), locale: 'tr' } }], [join(visibleDir(), 'a.po')])
   // Nothing on this computer is asked, and nothing outside it.
   const services = {
-    ...defaultServices({ jobs, sessions: createSessions(Buffer.alloc(32, 3)), onError }),
+    ...defaultServices({ jobs, sessions: createSessions(Buffer.alloc(32, 3)), onError, startInstalled: () => Promise.reject(new Error('not here')) }),
     discoverAgents: async () => [agentStatus('claude')],
     connectAgent: async () => ({ state: 'connected' }) as never,
     showInFolder: async () => true,

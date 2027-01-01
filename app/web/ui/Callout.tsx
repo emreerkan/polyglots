@@ -3,13 +3,15 @@ import Info from 'lucide-react/icons/info'
 import OctagonAlert from 'lucide-react/icons/octagon-alert'
 import TriangleAlert from 'lucide-react/icons/triangle-alert'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { Icon } from './Icon.js'
+import { Icon, type IconType } from './Icon.js'
 import { announce } from './LiveRegion.js'
 import { toneClass, type Tone } from './tone.js'
 import './Callout.css'
 
 export interface CalloutProps {
   tone?: Exclude<Tone, 'neutral'>
+  /** In the place of the one of its tone: for two that stand side by side and say different things. */
+  icon?: IconType
   title?: string
   /** What it is, and what the person can do now. */
   children: ReactNode
@@ -30,7 +32,7 @@ const wordsOf = (element: HTMLElement): string =>
  * is so. For news that may pass by, use a toast; for the error of one field,
  * the field's `error`.
  */
-export function Callout({ tone = 'accent', title, children, action, isAnnounced = false }: CalloutProps) {
+export function Callout({ tone = 'accent', icon = ICONS[tone], title, children, action, isAnnounced = false }: CalloutProps) {
   const text = useRef<HTMLDivElement>(null)
   const said = useRef('')
   // After every drawing, since the words can change while it is there, and
@@ -42,7 +44,7 @@ export function Callout({ tone = 'accent', title, children, action, isAnnounced 
   })
   return (
     <div className={`ui-callout ${toneClass(tone)}`}>
-      <Icon of={ICONS[tone]} />
+      <Icon of={icon} />
       <div className="ui-callout-text" ref={text}>
         {title !== undefined && <strong>{title}</strong>}
         {children}

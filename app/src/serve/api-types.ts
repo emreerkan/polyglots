@@ -67,10 +67,23 @@ export interface WhatsNewAnswer {
 /** GET /api/system/version: the polyglots that answers, and one that is to take its place. */
 export interface VersionInfo {
   version: string
-  // A newer version is installed, was started, and was refused the port because
-  // of what goes on here. waitsFor is absent once it could have it: the person
-  // has to open polyglots again.
-  installed?: { version: string; waitsFor?: 'runs' | 'work' }
+  installed?: InstalledVersion
+}
+
+/**
+ * A newer version that is there. It is in the files of this polyglots, or it
+ * was started from elsewhere and refused the port because of what goes on
+ * here. waitsFor is absent once it could have the port.
+ */
+export interface InstalledVersion {
+  version: string
+  waitsFor?: 'runs' | 'work'
+  // It is in the files of this one, so POST /api/system/restart starts it.
+  // Another has to be started by the person, the way they did before.
+  canRestart?: true
+  isStarting?: true
+  // The last try ended, and this one goes on.
+  hasFailed?: true
 }
 
 /** GET /api/system/update: whether there is a newer polyglots to install. */

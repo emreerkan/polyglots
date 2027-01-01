@@ -458,7 +458,8 @@ With fields in it, give it `onSubmit` and no `Form`; Enter in a field works then
 
 **Callout**: what a person must know to go on. **useToast**: news that may pass.
 `isAnnounced` has a screen reader read it out when it comes, for an answer to
-something. Not for one that is there from the start.
+something. Not for one that is there from the start. `icon` takes the place of the tone's,
+where two stand side by side and say different things.
 
 ```tsx
 <Callout tone="danger" title="The review failed" isAnnounced>{error.message}</Callout>

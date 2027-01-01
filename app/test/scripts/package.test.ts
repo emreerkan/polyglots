@@ -49,7 +49,7 @@ describe('package.json', () => {
   // the package, and the server would look for an esbuild no user has.
   it('builds the web page into the dist/ that is published', () => {
     const steps = pkg.scripts.build!.split(' && ')
-    expect(steps).toEqual(['node scripts/clean-dist.mjs', 'tsc', 'node scripts/web-build.mjs', 'node scripts/bin-mode.mjs'])
+    expect(steps).toEqual(['node scripts/clean-dist.mjs', 'tsc', 'node scripts/web-build.mjs', 'node scripts/bin-mode.mjs', 'node scripts/write-version.mjs'])
   })
 
   // They are inside the page's bundle. As dependencies every install would

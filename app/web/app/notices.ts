@@ -1,4 +1,4 @@
-import type { Tone } from '../ui/index.js'
+import type { CalloutProps, Tone } from '../ui/index.js'
 import { useConnection } from './connection.js'
 import { useUpdate, useVersion } from './versions.js'
 import { useWhatsNew } from './whats-new.js'
@@ -22,8 +22,10 @@ export interface Notice {
   /** Several stand each on a line of its own. */
   text: string | readonly string[]
   tone?: Exclude<Tone, 'neutral'>
+  /** For one that could be taken for another: these stand side by side, and several can name the same version. */
+  icon?: NonNullable<CalloutProps['icon']>
   /** Where the person can do something about it, or what does it at once. */
-  action?: { label: string; href: string } | { label: string; onPress: () => void }
+  action?: { label: string; href: string } | { label: string; onPress: () => void; isPending?: boolean }
   /** Gives it a cross. The source must then not give it any more, and keeps that itself when it is to last. Without it the notice stays as long as it is so. */
   onDismiss?: () => void
 }

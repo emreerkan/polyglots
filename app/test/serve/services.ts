@@ -133,6 +133,9 @@ export function fakeServices(patch: Partial<Services> = {}): Services {
     setStartAtSignIn: async () => {},
     // Nor npm, about a newer version.
     newerVersion: async () => undefined,
+    // Nor another polyglots.
+    installedVersion: () => undefined,
+    startInstalled: () => Promise.reject(new Error('a test started polyglots')),
     version: '9.9.9',
     ...patch,
   }

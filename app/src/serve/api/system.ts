@@ -171,16 +171,82 @@ function setWaiting(services: Services, version: unknown): void {
   services.changes.tell('setup')
 }
 
+// The start of the version in this one's files, and how the last one went.
+// By its version: what one did says nothing of the next.
+const starts = new WeakMap<Services, { version: string; how: 'going' | 'failed' }>()
+// A virus scanner reads every file of a new version at its first start. One
+// that says nothing for longer has failed, or its button would never be back.
+const START_PATIENCE_MS = 60_000
+
+const waitsFor = (services: Services, runs: number): 'runs' | 'work' | undefined => (runs > 0 ? 'runs' : services.busy.count() > 0 ? 'work' : undefined)
+
+const startOf = (services: Services, version: string | undefined): 'going' | 'failed' | undefined => {
+  const start = starts.get(services)
+  return start !== undefined && start.version === version ? start.how : undefined
+}
+
 function versions({ services, runningJobs }: RequestContext): VersionInfo {
-  const version = waiting.get(services)
+  // The one in the files first, since that is the one a button can start.
+  const own = services.installedVersion()
+  const version = own ?? waiting.get(services)
   if (version === undefined) return { version: services.version }
-  const waitsFor = runningJobs() > 0 ? 'runs' : services.busy.count() > 0 ? 'work' : undefined
-  return { version: services.version, installed: { version, ...(waitsFor === undefined ? {} : { waitsFor }) } }
+  const work = waitsFor(services, runningJobs())
+  const start = startOf(services, own)
+  return {
+    version: services.version,
+    installed: {
+      version,
+      ...(work === undefined ? {} : { waitsFor: work }),
+      ...(own === undefined ? {} : { canRestart: true }),
+      ...(start === 'going' ? { isStarting: true } : start === 'failed' ? { hasFailed: true } : {}),
+    },
+  }
 }
 
 async function update({ services }: RequestContext): Promise<UpdateAnswer> {
   const latest = await services.newerVersion()
-  return { ...(latest === undefined || latest === waiting.get(services) ? {} : { latest }), page: `${SITE_URL}docs/install/#update` }
+  const installed = services.installedVersion() ?? waiting.get(services)
+  const isNews = latest !== undefined && (installed === undefined || isNewer(latest, installed))
+  return { ...(isNews ? { latest } : {}), page: `${SITE_URL}docs/install/#update` }
+}
+
+/**
+ * Has the version in this one's files take over. Nothing is stopped here: the
+ * new one asks for that by the route below once it runs, so the person is
+ * never left with neither.
+ */
+function restart({ services, runningJobs }: RequestContext): { restarting: true } {
+  const version = services.installedVersion()
+  if (version === undefined) throw new ApiError(409, 'There is no newer version of polyglots on this computer to start.')
+  const work = waitsFor(services, runningJobs())
+  if (work === 'runs') throw new ApiError(409, 'A run is going. Stop it or wait for it to end.')
+  if (work === 'work') throw new ApiError(409, 'polyglots is doing something that a restart would cut off. Wait for it to end, and try again.')
+  if (startOf(services, version) === 'going') return { restarting: true }
+  const become = (how: 'going' | 'failed' | undefined): void => {
+    if (how === undefined) starts.delete(services)
+    else starts.set(services, { version, how })
+    services.changes.tell('setup')
+  }
+  let isOver = false
+  // It ends well too while this one goes on: a run began meanwhile, and it was
+  // refused the port. What is in the way is then said by waitsFor.
+  const end = (code: number, said: string): void => {
+    if (isOver) return
+    isOver = true
+    clearTimeout(patience)
+    if (code !== 0) services.onError(new Error(`the installed version did not start: ${said}`))
+    become(code === 0 ? undefined : 'failed')
+  }
+  const patience = setTimeout(() => end(1, 'it did not answer in time'), START_PATIENCE_MS)
+  patience.unref()
+  become('going')
+  // Inside a promise, as it can throw before it has one: with a full disk there
+  // is no file for what the new process says.
+  Promise.resolve().then(() => services.startInstalled()).then(
+    ({ code, said }) => end(code, said),
+    (err: unknown) => end(1, err instanceof Error ? err.message : String(err)),
+  )
+  return { restarting: true }
 }
 
 export const routes: Route[] = [
@@ -188,6 +254,7 @@ export const routes: Route[] = [
   { method: 'GET', path: '/api/system/whats-new', handler: whatsNew },
   { method: 'GET', path: '/api/system/version', handler: versions },
   { method: 'GET', path: '/api/system/update', handler: update },
+  { method: 'POST', path: '/api/system/restart', handler: restart },
   {
     // For `polyglots serve --stop` and for a newer version that takes over.
     // Not for the page, whose session a stop would end.

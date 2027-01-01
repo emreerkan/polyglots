@@ -297,10 +297,18 @@ When there is a newer version, every page says "polyglots … is out", with its 
 and a button, **How to update**. That opens the [Update](install.md#update) section
 of the install page. You run the same line again as for the install.
 
-After the update, open polyglots again, from its shortcut, to use the new version.
-If a run is still going, the update takes effect after the run has ended and you
-open polyglots again. A window that was open all the time asks to be loaded again:
-press **Load it again**.
+The installer stops polyglots and opens the new version. After an update with npm,
+polyglots goes on with the version it was started with. Within half a minute the
+page says that the new one is installed: save what you have typed, and press
+**Restart**. While a run is going
+there is no button, and the page says so. A tab may open to sign the window in
+again, and the window then loads the new page by itself. If the new version cannot
+start, the one you have goes on. If you had started polyglots in a terminal, the new
+version runs in the background: stop it with `polyglots serve --stop`.
+
+Opening the installed app again does not restart polyglots: it is only a window.
+After an update the page says "Updated to ..." in green, with what is new, until you
+close it.
 
 ## Home
 

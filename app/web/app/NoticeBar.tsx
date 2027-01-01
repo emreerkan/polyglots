@@ -7,15 +7,16 @@ import { strings } from './strings.js'
 function Source({ use }: { use: UseNotice }) {
   const notice = use()
   if (notice === undefined) return null
-  const { title, text, tone, action, onDismiss } = notice
+  const { title, text, tone, icon, action, onDismiss } = notice
   return (
     <Callout
       isAnnounced
       {...(title === undefined ? {} : { title })}
       {...(tone === undefined ? {} : { tone })}
+      {...(icon === undefined ? {} : { icon })}
       action={
         <>
-          {action && ('href' in action ? <Button href={action.href}>{action.label}</Button> : <Button onPress={action.onPress}>{action.label}</Button>)}
+          {action && ('href' in action ? <Button href={action.href}>{action.label}</Button> : <Button onPress={action.onPress} isPending={action.isPending ?? false}>{action.label}</Button>)}
           {onDismiss && <Button variant="quiet" icon={X} isIconOnly onPress={onDismiss}>{strings.closeNotice}</Button>}
         </>
       }

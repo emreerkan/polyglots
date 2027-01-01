@@ -245,6 +245,97 @@ describe('another version', () => {
   })
 })
 
+// What npm has put there under a server that goes on with what it has loaded.
+describe('a newer version in the files of this one', () => {
+  async function started(patch: Partial<Services> = {}) {
+    const ends: Array<(how: { code: number; said: string }) => void> = []
+    const services = fakeServices({ version: '1.16.0', installedVersion: () => '1.17.0', startInstalled: () => new Promise((resolve) => ends.push(resolve)), ...patch })
+    api = await startApi(services, undefined, undefined, () => services.jobs.running())
+    const told: string[] = []
+    services.changes.subscribe((what) => told.push(what))
+    return { services, ends, told, version: async () => (await api!.get('/api/system/version')).value, restart: () => api!.post('/api/system/restart', {}) }
+  }
+
+  it('is known to the pages, which can have it started', async () => {
+    const { version } = await started({ newerVersion: async () => '1.17.0' })
+    expect(await version()).toEqual({ version: '1.16.0', installed: { version: '1.17.0', canRestart: true } })
+    expect((await api!.get('/api/system/update')).value).not.toHaveProperty('latest')
+  })
+
+  it('does not hide one that is newer still', async () => {
+    await started({ newerVersion: async () => '1.18.0' })
+    expect((await api!.get('/api/system/update')).value.latest).toBe('1.18.0')
+  })
+
+  it('is started once, and takes the port by itself', async () => {
+    const { ends, restart, version } = await started()
+    expect((await restart()).status).toBe(200)
+    expect((await restart()).status).toBe(200)
+    expect(ends).toHaveLength(1)
+    expect((await version()).installed).toEqual({ version: '1.17.0', canRestart: true, isStarting: true })
+    expect((await api!.get('/api/system/info')).status).toBe(200)
+  })
+
+  it('is said not to have started, without its words, and can be tried again', async () => {
+    const onError = vi.fn()
+    const { ends, restart, version, told } = await started({ onError })
+    await restart()
+    ends[0]!({ code: 1, said: "Cannot find module '/Users/jane/x.js'" })
+    await vi.waitFor(() => expect(told).toEqual(['setup', 'setup']))
+    expect((await version()).installed).toEqual({ version: '1.17.0', canRestart: true, hasFailed: true })
+    expect(onError.mock.calls[0]![0].message).toContain('Cannot find module')
+    await restart()
+    expect(ends).toHaveLength(2)
+    expect((await version()).installed).not.toHaveProperty('hasFailed')
+  })
+
+  it('has failed too when it throws at once or says nothing for a minute, and the next version has not', async () => {
+    let installed = '1.17.0'
+    const thrown = await started({ installedVersion: () => installed, startInstalled: () => { throw new Error('the disk is full') } })
+    expect((await thrown.restart()).status).toBe(200)
+    await vi.waitFor(async () => expect((await thrown.version()).installed).toHaveProperty('hasFailed'))
+    installed = '1.17.1'
+    expect((await thrown.version()).installed).toEqual({ version: '1.17.1', canRestart: true })
+    await api!.server.close()
+    const silent = await started()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await silent.restart()
+      vi.advanceTimersByTime(60_000)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect((await silent.version()).installed).toHaveProperty('hasFailed')
+  })
+
+  // It ends well when work began meanwhile and it was refused the port.
+  it('has not failed when it left the port to this one', async () => {
+    const { ends, restart, version, told } = await started()
+    await restart()
+    ends[0]!({ code: 0, said: '' })
+    await vi.waitFor(() => expect(told).toEqual(['setup', 'setup']))
+    expect((await version()).installed).toEqual({ version: '1.17.0', canRestart: true })
+  })
+
+  it('is not started while a run or other work goes on, nor when there is none', async () => {
+    const { services, ends, restart, version } = await started()
+    let end!: () => void
+    const work = services.busy.while(() => new Promise<void>((resolve) => (end = resolve)))
+    expect((await restart()).status).toBe(409)
+    expect((await version()).installed).toMatchObject({ waitsFor: 'work' })
+    end()
+    await work
+    ;(services.jobs as FakeJobs).put({ id: 'a' })
+    expect((await restart()).status).toBe(409)
+    expect((await version()).installed).toMatchObject({ waitsFor: 'runs' })
+    expect(ends).toHaveLength(0)
+    await api!.server.close()
+    const none = await started({ installedVersion: () => undefined })
+    expect((await none.restart()).status).toBe(409)
+    expect(none.ends).toHaveLength(0)
+  })
+})
+
 describe('GET /api/system/update', () => {
   it('has the newest version when it is a newer one, and the page that says how to get it', async () => {
     api = await startApi(fakeServices({ version: '1.16.0', newerVersion: async () => '1.17.0' }))

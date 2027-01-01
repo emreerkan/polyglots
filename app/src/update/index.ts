@@ -70,7 +70,7 @@ export function isNewer(latest: string, current: string): boolean {
 }
 
 // The package root, the directory holding package.json, from src and dist alike.
-const PACKAGE_ROOT = dirname(createRequire(import.meta.url).resolve('../../package.json'))
+export const PACKAGE_ROOT = dirname(createRequire(import.meta.url).resolve('../../package.json'))
 
 // The one line of the install page, which installs and updates alike.
 const INSTALLERS = {

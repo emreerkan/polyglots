@@ -14,6 +14,7 @@ import { isDropped, isRefused, localRequest } from '../serve/local-request.js'
 import { createLoginItem, type LoginItem } from '../serve/login-item.js'
 import { ApiError } from '../serve/router.js'
 import { SERVE_PORT, type ServeHandle, type startServe } from '../serve/server.js'
+import { watchInstalled } from '../serve/new-version.js'
 import { defaultServices, type Services } from '../serve/services.js'
 import { createSessions, loadSecret, localCall, signInUrl, WrongServerError } from '../serve/session.js'
 import type { AskingBrowser } from '../serve/open-page.js'
@@ -329,10 +330,12 @@ function startApart(args: string[]): Promise<Ended> {
   })
 }
 
+const apartArgs = (port: number, flags: ServeFlags): string[] => ['--port', String(port), ...(flags.idleStop === false ? ['--no-idle-stop'] : [])]
+
 /** Starts the server for a caller that does not stay: the shortcut and the login item of Windows. 'taken' when somebody else got the port first. */
 async function startInBackground(port: number, flags: ServeFlags, deps: ServeDeps): Promise<number | 'taken'> {
   let ended: Ended | undefined
-  void (deps.startApart ?? startApart)(['--port', String(port), ...(flags.idleStop === false ? ['--no-idle-stop'] : [])]).then((how) => (ended = how))
+  void (deps.startApart ?? startApart)(apartArgs(port, flags)).then((how) => (ended = how))
   const until = performance.now() + (deps.startWaitMs ?? START_WAIT_MS)
   do {
     const found = await deps.probe(port)
@@ -374,7 +377,13 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
   const onError = (err: Error): void => deps.err(`web interface: ${err.message}`)
   // Takes up the runs that an earlier server left going.
   const jobs = createJobManager({ dir: serveJobsDir(), onError })
-  const services = defaultServices({ jobs, sessions, onError })
+  // Until that process ends, which is when it was refused the port or failed.
+  let hasSuccessor = false
+  const startInstalled = (): Promise<Ended> => {
+    hasSuccessor = true
+    return (deps.startApart ?? startApart)(apartArgs(port, flags)).finally(() => (hasSuccessor = false))
+  }
+  const services = defaultServices({ jobs, sessions, onError, startInstalled })
   let server: ServeHandle
   try {
     server = await deps.start({
@@ -397,6 +406,7 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
     throw err
   }
   const endSweep = sweepSignInPages(server.port)
+  const endWatch = watchInstalled(services)
   const signal = deps.untilStopped ? { stopped: deps.untilStopped(), dispose: () => {} } : untilSignal()
   try {
     deps.out(`Web interface at ${server.url}. Press Ctrl+C to stop.`)
@@ -407,7 +417,9 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
     if (isWanted !== undefined) void agreeOnSignIn(isWanted, deps.loginItem ?? createLoginItem(), services).catch(onError)
     if (flags.open) await openForCommand(server.port, sessions.issueCode(), deps)
     const end = await Promise.race([signal.stopped.then(() => 'stopped' as const), server.done.then(() => 'closed' as const)])
-    deps.out(end === 'stopped' ? 'Stopped' : `The web interface closed. Open it again with: ${openCommand(server.port)}`)
+    // A terminal that it ran in has nothing to do with the new one.
+    if (end === 'closed' && hasSuccessor) deps.out('The new version takes over, and runs in the background. Stop it with: polyglots serve --stop')
+    else deps.out(end === 'stopped' ? 'Stopped' : `The web interface closed. Open it again with: ${openCommand(server.port)}`)
     return EXIT_OK
   } finally {
     signal.dispose()
@@ -428,6 +440,7 @@ async function startHere(port: number, flags: ServeFlags, deps: ServeDeps): Prom
     killAgents()
     await server.close()
     endSweep()
+    endWatch()
   }
 }
 
@@ -461,6 +474,9 @@ export async function serve(flags: ServeFlags, deps: ServeDeps): Promise<number>
     if (found !== 'free' && found.version !== VERSION) {
       // Also while it has a run, and will refuse: it learns by this which
       // version waits, and its pages say so.
+      // After a look at its own page files, without which it could not take the
+      // place of a server that works.
+      await loadAssets()
       const asked = await ask(port, '/api/system/stop', deps, { pid: found.pid, version: VERSION })
       if (asked === 'other') return refusePort(port, deps, found)
       if (asked === 'gone' || !('refused' in asked)) {
